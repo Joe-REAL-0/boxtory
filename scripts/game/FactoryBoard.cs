@@ -1,0 +1,606 @@
+#nullable enable
+using System;
+using Godot;
+
+public partial class FactoryBoard : Control
+{
+	public const int CellSize = 52;
+	private static int BoardWidth => FactoryWorld.Width;
+	private static int BoardHeight => FactoryWorld.Height;
+	private static readonly Vector2I Outside = new(-1, -1);
+	private static readonly Color Rust = new("98623f");
+	// Atlas bits in building-local space: forward, right side, rear, left side.
+	private static readonly Vector2I[] BeltSides = { Vector2I.Right, Vector2I.Down, Vector2I.Left, Vector2I.Up };
+	private static readonly Texture2D BeltAtlas = LoadBeltAtlas();
+	private static readonly Texture2D ProductionAtlas = GD.Load<Texture2D>("res://assets/production.png");
+	public static readonly Texture2D WoodTexture = CreateItemTexture(new Color("c98b50"));
+	public static readonly Texture2D PlankTexture = CreateItemTexture(new Color("d9b66c"));
+	private static readonly Color Copper = new("dc875b");
+	private static readonly Color Iron = new("9bb7c8");
+	private static readonly Texture2D CopperOreTexture = CreateMetalTexture(Copper, false);
+	private static readonly Texture2D IronOreTexture = CreateMetalTexture(Iron, false);
+	private static readonly Texture2D CopperIngotTexture = CreateMetalTexture(Copper, true);
+	private static readonly Texture2D IronIngotTexture = CreateMetalTexture(Iron, true);
+	private FactoryWorld? _world;
+	private Vector2I _hover = Outside;
+	private Node2D? _belts;
+	private Node2D? _machinery;
+	private Node2D? _overlay;
+	private Node2D? _items;
+	private BuildingKind? _selected;
+	private int _rotation;
+	private int _variant;
+	private bool _mirrored;
+	public bool PlacementMirrored
+	{
+		get => _mirrored;
+		set { if (_mirrored != value) { _mirrored = value; _overlay?.QueueRedraw(); } }
+	}
+	public int PlacementVariant
+	{
+		get => _variant;
+		set { if (_variant != value) { _variant = value; _overlay?.QueueRedraw(); } }
+	}
+	public bool DeleteMode { get; set; }
+	private PlacedBuilding? _inspected;
+	public PlacedBuilding? Inspected
+	{
+		get => _inspected;
+		set { if (_inspected != value) { _inspected = value; Refresh(); } }
+	}
+
+	public static Texture2D GetItemTexture(string itemId) => itemId switch
+	{
+		ItemManager.WoodId => WoodTexture,
+		ItemManager.PlankId => PlankTexture,
+		ItemManager.CopperOreId => CopperOreTexture,
+		ItemManager.IronOreId => IronOreTexture,
+		ItemManager.CopperIngotId => CopperIngotTexture,
+		ItemManager.IronIngotId => IronIngotTexture,
+		_ => throw new ArgumentOutOfRangeException(nameof(itemId), itemId, "Unrecognized item icon.")
+	};
+
+	private static Texture2D CreateItemTexture(Color color)
+	{
+		using var image = Image.CreateEmpty(16, 16, false, Image.Format.Rgba8);
+		image.Fill(Colors.Transparent);
+		image.FillRect(new Rect2I(2, 2, 12, 12), StyleManager.Instance.OutlineHard);
+		image.FillRect(new Rect2I(3, 3, 10, 10), new Color("302923"));
+		image.FillRect(new Rect2I(4, 4, 8, 8), color);
+		image.FillRect(new Rect2I(4, 4, 8, 2), color.Lightened(0.22f));
+		return ImageTexture.CreateFromImage(image);
+	}
+
+	private static Texture2D CreateMetalTexture(Color metal, bool ingot)
+	{
+		// '.' transparent, '#' outline, '-' shadow, '+' metal, '*' polished face.
+		const string oreShape =
+			"......####......" +
+			"....##***+#....." +
+			"..##****+++#...." +
+			".#***++++--#...." +
+			".#*+++++---###.." +
+			".#+++++---#**+#." +
+			"..#++----#**+++#" +
+			"..#-----##+++--#" +
+			"...#####.#++--#." +
+			"..........####..";
+		const string ingotShape =
+			"....###########." +
+			"...#*********+#." +
+			"..#*********+--#" +
+			".#*********+---#" +
+			"#++++++++++---#." +
+			"#++++++++++--#.." +
+			"#----------##..." +
+			".##########.....";
+
+		using var image = Image.CreateEmpty(16, 16, false, Image.Format.Rgba8);
+		image.Fill(Colors.Transparent);
+		string shape = ingot ? ingotShape : oreShape;
+		int top = (16 - shape.Length / 16) / 2;
+		var shadow = metal.Darkened(0.38f);
+		var light = metal.Lightened(0.40f);
+		for (int i = 0; i < shape.Length; i++)
+		{
+			if (shape[i] == '.') continue;
+			var color = shape[i] switch { '#' => StyleManager.Instance.OutlineHard, '-' => shadow, '*' => light, _ => metal };
+			image.SetPixel(i % 16, top + i / 16, color);
+		}
+		return ImageTexture.CreateFromImage(image);
+	}
+
+	private static Texture2D LoadBeltAtlas()
+	{
+		var texture = ResourceLoader.Load<Texture2D>("res://assets/conveyors.png");
+		return texture ?? throw new InvalidOperationException("Unable to load conveyor atlas.");
+	}
+
+	public FactoryWorld World
+	{
+		get => _world!;
+		set { _world = value; Refresh(); }
+	}
+	public BuildingKind? Selected
+	{
+		get => _selected;
+		set { if (_selected != value) { _selected = value; Refresh(); } }
+	}
+	public int RotationSteps
+	{
+		get => _rotation;
+		set { if (_rotation != (value & 3)) { _rotation = value & 3; Refresh(); } }
+	}
+	public Vector2I HoverCell
+	{
+		get => _hover;
+		set
+		{
+			var cell = (uint)value.X < BoardWidth && (uint)value.Y < BoardHeight ? value : Outside;
+			if (_hover == cell) return;
+			_hover = cell;
+			Refresh();
+		}
+	}
+
+	public override void _Ready()
+	{
+		MouseFilter = MouseFilterEnum.Ignore;
+		TextureFilter = TextureFilterEnum.Nearest;
+		Size = CustomMinimumSize = new Vector2(BoardWidth, BoardHeight) * CellSize;
+		AddChild(CreateFloor());
+		// Explicit Z indices keep world objects above the floor (0), independent of sibling order.
+		AddChild(new Node2D { Name = "WaterPipes", ZIndex = 1 });
+		_belts = new Node2D { Name = "Logistics", ZIndex = 2 };
+		_belts.Draw += DrawBelts;
+		AddChild(_belts);
+		_machinery = new Node2D { Name = "Buildings", ZIndex = 4 };
+		_machinery.Draw += DrawMachinery;
+		AddChild(_machinery);
+		_items = new Node2D { Name = "Items", ZIndex = 3 };
+		_items.Draw += DrawItems;
+		AddChild(_items);
+		_overlay = new Node2D { Name = "Highlights", ZIndex = 5 };
+		_overlay.Draw += DrawOverlay;
+		AddChild(_overlay);
+	}
+
+	public void Refresh()
+	{
+		_belts?.QueueRedraw();
+		_machinery?.QueueRedraw();
+		_overlay?.QueueRedraw();
+		_items?.QueueRedraw();
+	}
+
+	public void RefreshItems() => _items?.QueueRedraw();
+
+	private void DrawItems()
+	{
+		if (_world == null) return;
+		foreach (var building in _world.Buildings)
+		{
+			var center = (Vector2)building.Cell + (Vector2)building.Size * 0.5f;
+			if (building.Kind == BuildingKind.Belt)
+			{
+				for (int slot = 0; slot < building.BeltInputSlots.Count; slot++)
+					if (building.BeltInputSlots[slot] is ItemDefinition item)
+						DrawItem(_items!, item, center);
+			}
+			else if (building.Kind == BuildingKind.Crossing)
+			{
+				for (int lane = 0; lane < building.InputPorts.Count; lane++)
+					if (building.CrossingInputSlots[lane] is ItemDefinition incoming)
+						DrawItem(_items!, incoming, center + (Vector2)building.InputPorts[lane].Facing * 0.3f);
+			}
+			else if (building.Kind != BuildingKind.Warehouse && building.InputBuffer.Count != 0)
+				DrawItem(_items!, building.InputBuffer[0], center);
+
+			bool moving = false;
+			for (int port = 0; port < building.OutputPorts.Count; port++)
+			{
+				if (!_world.TryGetDelivery(building, port, out var shipment, out var offset))
+				{
+					if (building.Kind == BuildingKind.Crossing && building.CrossingOutputSlots[port] is ItemDefinition waiting)
+						DrawItem(_items!, waiting, center + (Vector2)building.OutputPorts[port].Facing * 0.3f);
+					continue;
+				}
+				DrawItem(_items!, shipment, center + offset);
+				moving = true;
+			}
+			if (!moving && building.OutputBuffer.Count != 0)
+				DrawItem(_items!, building.OutputBuffer[0], center);
+		}
+	}
+
+	private static void DrawItem(CanvasItem canvas, ItemDefinition item, Vector2 cellCenter)
+	{
+		var texture = GetItemTexture(item.Id);
+		canvas.DrawTextureRect(texture, new Rect2(cellCenter * CellSize - Vector2.One * 8, Vector2.One * 16), false);
+	}
+
+	private static TileMapLayer CreateFloor()
+	{
+		var tileSize = Vector2I.One * CellSize;
+		using var image = Image.CreateEmpty(CellSize * 2, CellSize, false, Image.Format.Rgba8);
+		image.Fill(StyleManager.Instance.BoardGridLine);
+		for (int variant = 0; variant < 2; variant++)
+		{
+			int x = variant * CellSize;
+			var tileFill = variant == 0 ? StyleManager.Instance.BoardTileA : StyleManager.Instance.BoardTileB;
+			image.FillRect(new Rect2I(x + 1, 1, CellSize - 1, CellSize - 1), tileFill);
+			// Subtle center blueprint calibration dot (2x2px aligned to 2px grid)
+			int mid = CellSize / 2;
+			image.FillRect(new Rect2I(x + mid - 1, mid - 1, 2, 2), StyleManager.Instance.BoardGridLine.Darkened(0.18f));
+		}
+		var atlas = new TileSetAtlasSource { Texture = ImageTexture.CreateFromImage(image), TextureRegionSize = tileSize };
+		atlas.CreateTile(Vector2I.Zero);
+		atlas.CreateTile(Vector2I.Right);
+		var tiles = new TileSet { TileSize = tileSize };
+		tiles.AddSource(atlas, 0);
+		var floor = new TileMapLayer { Name = "Floor", TileSet = tiles, TextureFilter = TextureFilterEnum.Linear };
+		for (int y = 0; y < BoardHeight; y++)
+			for (int x = 0; x < BoardWidth; x++)
+				floor.SetCell(new Vector2I(x, y), 0, new Vector2I((x + y) & 1, 0));
+		return floor;
+	}
+
+	private static Rect2 Footprint(Vector2I cell, Vector2I size) => new((Vector2)(cell * CellSize), (Vector2)(size * CellSize));
+
+	private int BeltMask(Vector2I cell, int rotation, bool mirrored)
+	{
+		int mask = 0;
+		for (int i = 0; i < BeltSides.Length; i++)
+		{
+			var side = new BuildingPort(Vector2I.Zero, BeltSides[i]).InWorld(cell, Vector2I.One, rotation, mirrored).Facing;
+			var neighbor = _world?.At(cell + side);
+			if (neighbor == null) continue;
+			var ports = i == 0 ? neighbor.InputPorts : neighbor.OutputPorts;
+			bool connected = HasPort(ports, cell + side, -side);
+			if (connected) mask |= 1 << i;
+		}
+		return mask;
+	}
+
+	private static bool HasPort(System.Collections.Generic.IReadOnlyList<BuildingPort> ports, Vector2I cell, Vector2I facing)
+	{
+		for (int i = 0; i < ports.Count; i++)
+			if (ports[i] == new BuildingPort(cell, facing)) return true;
+		return false;
+	}
+
+	private static void DrawBelt(CanvasItem canvas, Rect2 rect, int mask, int rotation, bool mirrored)
+	{
+		bool front = (mask & 1) != 0, right = (mask & 2) != 0;
+		bool rear = (mask & 4) != 0, left = (mask & 8) != 0;
+		Vector2I tile;
+		if (left && right)
+			tile = new(2, rear ? 1 : 2);
+		else if (left || right)
+			// Upward exit: (7,2) enters from the left, (4,2) from the right.
+			// A rear input makes this a merge instead of a corner.
+			tile = rear ? new(1, left ? 1 : 2) : new(left ? 7 : 4, 2);
+		else
+			tile = new(rear ? 0 : 3, front ? 2 : 1);
+
+		float scale = Mathf.Min(rect.Size.X, rect.Size.Y) / 32f;
+		// The atlas faces up rather than right, so the building-local X reflection is atlas-local Y.
+		canvas.DrawSetTransform(rect.GetCenter(), ((rotation + 1) & 3) * Mathf.Pi / 2f, new Vector2(scale, mirrored ? -scale : scale));
+		canvas.DrawTextureRectRegion(BeltAtlas, new Rect2(-16, -16, 32, 32), new Rect2(tile * 32, new Vector2I(32, 32)));
+		canvas.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+	}
+
+	private void DrawBelts()
+	{
+		if (_world == null) return;
+		for (int i = 0; i < _world.Buildings.Count; i++)
+		{
+			var belt = _world.Buildings[i];
+			if (!belt.Definition.IsTransport) continue;
+			var rect = Footprint(belt.Cell, belt.Size);
+			if (belt.Kind == BuildingKind.Belt)
+			{
+				DrawBelt(_belts!, rect, BeltMask(belt.Cell, belt.Rotation, belt.Mirrored), belt.Rotation, belt.Mirrored);
+				DrawBufferLamp(_belts!, belt, rect);
+			}
+			else DrawMachine(_belts!, belt.Kind, rect, belt.Rotation, variant: belt.Definition.Variant, mirrored: belt.Mirrored);
+		}
+	}
+
+	private static void DrawBufferLamp(CanvasItem canvas, PlacedBuilding building, Rect2 rect)
+	{
+		if (building.InputCount == 0 && building.OutputBuffer.Count == 0) return;
+		var lampRect = new Rect2(rect.End - new Vector2(10, 10), new Vector2(6, 6));
+		canvas.DrawRect(lampRect, StyleManager.Instance.OutlineHard);
+		canvas.DrawRect(lampRect.Grow(-1), StyleManager.Instance.SignalAmber);
+	}
+
+	private void DrawMachinery()
+	{
+		var canvas = _machinery!;
+		if (_world != null)
+		{
+			for (int i = 0; i < _world.Buildings.Count; i++)
+			{
+				var building = _world.Buildings[i];
+				if (building.Definition.IsTransport) continue;
+				var rect = Footprint(building.Cell, building.Size);
+				DrawMachine(canvas, building.Kind, rect, building.Rotation, building.IsProducing, mirrored: building.Mirrored);
+				if (building.Definition.SourceItemId != null)
+				{
+					var tagRect = new Rect2(rect.Position + new Vector2(2, 2), new Vector2(30, 14));
+					canvas.DrawRect(tagRect, new Color(StyleManager.Instance.OutlineHard, 0.82f));
+					canvas.DrawString(
+						StyleManager.Instance.MonoBoldFont,
+						rect.Position + new Vector2(4, 12),
+						$"{building.RemainingStock}/{PlacedBuilding.ResourceBoxCapacity}",
+						HorizontalAlignment.Left,
+						-1,
+						10,
+						StyleManager.Instance.InkPrimary);
+				}
+				DrawBufferLamp(canvas, building, rect);
+				if (building.Kind == BuildingKind.Warehouse)
+				{
+					foreach (var port in building.OutputPorts)
+						DrawWarehousePort(canvas, port);
+				}
+			}
+		}
+	}
+
+	private void DrawOverlay()
+	{
+		var canvas = _overlay!;
+		if (_inspected != null && _world?.At(_inspected.Cell) == _inspected)
+		{
+			var inspectedRect = Footprint(_inspected.Cell, _inspected.Size);
+			canvas.DrawRect(inspectedRect.Grow(-1), new Color(StyleManager.Instance.SignalCyan, 0.10f));
+			StyleManager.Instance.DrawCornerBrackets(canvas, inspectedRect.Grow(-2), StyleManager.Instance.OutlineHard, 12f, 4f);
+			StyleManager.Instance.DrawCornerBrackets(canvas, inspectedRect.Grow(-2), StyleManager.Instance.SignalCyan, 10f, 2f);
+		}
+
+		if (_hover == Outside) return;
+
+		if (DeleteMode)
+		{
+			var target = _world?.At(_hover);
+			var targetRect = Footprint(target?.Cell ?? _hover, target?.Size ?? Vector2I.One);
+			var inner = targetRect.Grow(-2);
+			canvas.DrawRect(inner, new Color(StyleManager.Instance.SignalCoralBacking, 0.55f));
+			StyleManager.Instance.DrawHazardHatching(canvas, inner, new Color(StyleManager.Instance.SignalCoral, 0.35f), 8f, 2f);
+			StyleManager.Instance.DrawCornerBrackets(canvas, inner, StyleManager.Instance.SignalCoral, 10f, 2f);
+			return;
+		}
+
+		if (_selected is not BuildingKind kind)
+		{
+			var hovered = _world?.At(_hover);
+			var highlight = Footprint(hovered?.Cell ?? _hover, hovered?.Size ?? Vector2I.One);
+			if (hovered != null && hovered == _inspected) return;
+			var bracketColor = hovered != null ? StyleManager.Instance.SignalCyan : StyleManager.Instance.InkSecondary;
+			StyleManager.Instance.DrawCornerBrackets(canvas, highlight.Grow(-2), bracketColor, 10f, 2f);
+			return;
+		}
+
+		var definition = BuildingCatalog.Get(kind, _variant);
+		var preview = Footprint(_hover, definition.RotatedSize(_rotation));
+		bool valid = _world?.CanPlace(kind, _hover, _rotation, _variant) == true;
+		Color accent = valid ? StyleManager.Instance.SignalCyan : StyleManager.Instance.SignalCoral;
+
+		if (valid)
+		{
+			if (kind == BuildingKind.Belt) DrawBelt(canvas, preview, BeltMask(_hover, _rotation, _mirrored), _rotation, _mirrored);
+			else DrawMachine(canvas, kind, preview, _rotation, variant: _variant, mirrored: _mirrored);
+			canvas.DrawRect(preview, new Color(StyleManager.Instance.BgCanvas, 0.36f));
+			canvas.DrawRect(preview, new Color(StyleManager.Instance.SignalCyan, 0.12f));
+		}
+		else
+		{
+			canvas.DrawRect(preview.Grow(-1), new Color(StyleManager.Instance.SignalCoralBacking, 0.58f));
+			StyleManager.Instance.DrawHazardHatching(canvas, preview.Grow(-2), new Color(StyleManager.Instance.SignalCoral, 0.36f), 8f, 2f);
+		}
+
+		StyleManager.Instance.DrawCornerBrackets(canvas, preview.Grow(-2), StyleManager.Instance.OutlineHard, 12f, 4f);
+		StyleManager.Instance.DrawCornerBrackets(canvas, preview.Grow(-2), accent, 10f, 2f);
+
+		if (!valid) return;
+		if (kind == BuildingKind.Warehouse)
+		{
+			foreach (var port in definition.OutputPorts)
+				DrawWarehousePort(canvas, port.InWorld(_hover, definition.Size, _rotation, _mirrored));
+		}
+		else
+		{
+			for (int i = 0; i < definition.InputPorts.Count; i++)
+				DrawPort(canvas, definition.InputPorts[i].InWorld(_hover, definition.Size, _rotation, _mirrored), false);
+			for (int i = 0; i < definition.OutputPorts.Count; i++)
+				DrawPort(canvas, definition.OutputPorts[i].InWorld(_hover, definition.Size, _rotation, _mirrored), true);
+		}
+	}
+
+	public static void DrawMachine(CanvasItem canvas, BuildingKind kind, Rect2 rect, int rotation, bool producing = false, int variant = 0, bool mirrored = false)
+	{
+		if (kind == BuildingKind.Belt)
+		{
+			DrawBelt(canvas, rect, 0, rotation, mirrored);
+			return;
+		}
+
+		float artSize = kind == BuildingKind.Warehouse ? CellSize * 3 : CellSize;
+		float scale = Mathf.Min(rect.Size.X, rect.Size.Y) / artSize;
+		if (scale <= 0) return;
+
+		canvas.DrawSetTransform(rect.GetCenter(), (rotation & 3) * Mathf.Pi / 2, new Vector2(mirrored ? -scale : scale, scale));
+		switch (kind)
+		{
+			case BuildingKind.Source:
+			case BuildingKind.Cutter:
+				// Atlas columns: idle, working. Rows: resource box, cutter.
+				const int frameSize = 52;
+				bool cutter = kind == BuildingKind.Cutter;
+				var frame = new Rect2(cutter && producing ? frameSize : 0, cutter ? frameSize : 0, frameSize, frameSize);
+				canvas.DrawTextureRectRegion(ProductionAtlas, new Rect2(-CellSize / 2f, -CellSize / 2f, CellSize, CellSize), frame);
+				break;
+			case BuildingKind.Crossing:
+			case BuildingKind.Splitter:
+				DrawJunction(canvas, BuildingCatalog.Get(kind, variant));
+				break;
+			case BuildingKind.Market: DrawMarket(canvas); break;
+			case BuildingKind.Warehouse: DrawWarehouse(canvas, producing); break;
+			case BuildingKind.Buyer: DrawBuyer(canvas); break;
+			case BuildingKind.CopperSource: DrawOreBox(canvas, Copper, CopperOreTexture); break;
+			case BuildingKind.IronSource: DrawOreBox(canvas, Iron, IronOreTexture); break;
+			case BuildingKind.Furnace: DrawFurnace(canvas, false, producing); break;
+			case BuildingKind.FurnaceMkII: DrawFurnace(canvas, true, producing); break;
+		}
+		canvas.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+	}
+
+	private static void DrawJunction(CanvasItem canvas, BuildingDefinition definition)
+	{
+		Panel(canvas, new Rect2(-24, -24, 48, 48), StyleManager.Instance.BorderStruct);
+		canvas.DrawRect(new Rect2(-20, -20, 40, 40), StyleManager.Instance.BgCanvas);
+		bool crossing = definition.Kind == BuildingKind.Crossing;
+		for (int port = 0; port < definition.OutputPorts.Count; port++)
+		{
+			var input = (Vector2)definition.InputPorts[crossing ? port : 0].Facing;
+			var output = (Vector2)definition.OutputPorts[port].Facing;
+			var color = crossing && port == 1 ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan;
+			// Separate the two corner tracks; the outlined upper track bridges straight crossings.
+			var elbow = crossing ? (input + output) * 10 : Vector2.Zero;
+			for (int pass = 0; pass < 2; pass++)
+			{
+				var stroke = pass == 0 ? StyleManager.Instance.OutlineHard : color;
+				int width = pass == 0 ? 10 : 4;
+				canvas.DrawLine(input * 24, elbow, stroke, width);
+				canvas.DrawLine(elbow, output * 24, stroke, width);
+			}
+			DrawArrow(canvas, output * 17, output, color);
+		}
+		if (!crossing) Panel(canvas, new Rect2(-5, -5, 10, 10), StyleManager.Instance.SignalAmber);
+	}
+
+	private static void DrawWarehousePort(CanvasItem canvas, BuildingPort port)
+	{
+		var normal = (Vector2)port.Facing;
+		var dock = Footprint(port.Cell, Vector2I.One).GetCenter() + normal * (CellSize / 2f - 8);
+		var lane = normal.Orthogonal() * 6;
+		DrawArrow(canvas, dock - lane, -normal, StyleManager.Instance.SignalAmber);
+		DrawArrow(canvas, dock + lane, normal, StyleManager.Instance.SignalCyan);
+	}
+
+	private static void DrawPort(CanvasItem canvas, BuildingPort port, bool output)
+	{
+		var normal = (Vector2)port.Facing;
+		var direction = output ? normal : -normal;
+		var center = Footprint(port.Cell, Vector2I.One).GetCenter() + normal * (CellSize / 2f + 5);
+		DrawArrow(canvas, center, direction, output ? StyleManager.Instance.SignalCyan : StyleManager.Instance.SignalAmber);
+	}
+
+	private static void DrawArrow(CanvasItem canvas, Vector2 center, Vector2 direction, Color accent)
+	{
+		var tip = center + direction * 6;
+		var tail = center - direction * 6;
+		var wing = direction.Orthogonal() * 4;
+		var shoulder = tip - direction * 5;
+		for (int pass = 0; pass < 2; pass++)
+		{
+			var color = pass == 0 ? StyleManager.Instance.OutlineHard : accent;
+			float width = pass == 0 ? 5 : 2;
+			canvas.DrawLine(tail, tip, color, width, false);
+			canvas.DrawLine(shoulder + wing, tip, color, width, false);
+			canvas.DrawLine(shoulder - wing, tip, color, width, false);
+		}
+	}
+
+	private static void Panel(CanvasItem c, Rect2 rect, Color color)
+	{
+		c.DrawRect(rect, StyleManager.Instance.OutlineHard);
+		c.DrawRect(rect.Grow(-2), color);
+	}
+
+	private static void DrawOreBox(CanvasItem c, Color metal, Texture2D ore)
+	{
+		Panel(c, new Rect2(-25, -25, 50, 50), metal.Darkened(0.40f));
+		Panel(c, new Rect2(-21, -16, 42, 33), StyleManager.Instance.BgCanvas);
+		c.DrawRect(new Rect2(-21, -21, 42, 4), metal);
+		c.DrawRect(new Rect2(-21, 18, 42, 3), metal);
+		c.DrawLine(new Vector2(-18, 12), new Vector2(18, -12), metal, 3);
+		Panel(c, new Rect2(-12, -11, 24, 22), metal.Darkened(0.60f));
+		c.DrawTextureRect(ore, new Rect2(-11, -11, 22, 22), false);
+	}
+
+	private static void DrawFurnace(CanvasItem c, bool mkII, bool producing)
+	{
+		Color casing = mkII ? Iron : Rust;
+		Color trim = mkII ? StyleManager.Instance.SignalCyan : Copper;
+		// The upgraded furnace has paired flues and a bright steel jacket.
+		for (int x = mkII ? -17 : 7; x <= 7; x += 24)
+		{
+			Panel(c, new Rect2(x, -24, 10, 17), casing);
+			c.DrawRect(new Rect2(x - 1, -25, 12, 4), StyleManager.Instance.OutlineHard);
+		}
+		Panel(c, new Rect2(-24, -12, 48, 36), casing);
+		c.DrawRect(new Rect2(-20, -9, 40, 4), trim);
+		// Stepped masonry arch and recessed grate; flames only during processing.
+		c.DrawRect(new Rect2(-12, -2, 24, 5), StyleManager.Instance.OutlineHard);
+		c.DrawRect(new Rect2(-16, 2, 32, 16), StyleManager.Instance.OutlineHard);
+		if (producing)
+		{
+			c.DrawRect(new Rect2(-12, 8, 24, 8), StyleManager.Instance.SignalCoral);
+			c.DrawRect(new Rect2(-9, 4, 6, 10), StyleManager.Instance.SignalAmber);
+			c.DrawRect(new Rect2(2, 1, 6, 13), StyleManager.Instance.SignalAmber);
+			c.DrawRect(new Rect2(-5, 11, 10, 5), StyleManager.Instance.InkPrimary);
+		}
+		for (int x = -14; x <= 10; x += 8)
+			c.DrawRect(new Rect2(x, 13, 3, 5), casing.Darkened(0.45f));
+		c.DrawRect(new Rect2(-21, 19, 42, 2), trim);
+	}
+
+	private static void DrawMarket(CanvasItem c)
+	{
+		Panel(c, new Rect2(-26, -26, 52, 52), new Color("356f64"));
+		c.DrawRect(new Rect2(-18, -10, 36, 24), StyleManager.Instance.OutlineHard);
+		c.DrawRect(new Rect2(-8, -6, 16, 16), StyleManager.Instance.SignalAmber);
+		c.DrawRect(new Rect2(-2, -6, 4, 6), Rust);
+		c.DrawRect(new Rect2(-22, 12, 44, 6), StyleManager.Instance.InkSecondary);
+		c.DrawRect(new Rect2(-26, -26, 52, 14), StyleManager.Instance.OutlineHard);
+		for (int x = -24; x < 24; x += 8)
+			c.DrawRect(new Rect2(x, -24, 8, 10), ((x + 24) % 16 == 0) ? StyleManager.Instance.SignalCyan : new Color("285952"));
+	}
+
+	private static void DrawWarehouse(CanvasItem c, bool producing)
+	{
+		const float half = CellSize * 1.5f;
+		var frame = new Rect2(-half, -half, half * 2, half * 2);
+		c.DrawRect(frame, StyleManager.Instance.OutlineHard);
+		c.DrawRect(frame.Grow(-4), new Color("a87543"));
+		c.DrawRect(frame.Grow(-9), new Color("d2a56b"));
+		c.DrawRect(new Rect2(-half + 4, -half + 4, half * 2 - 8, half * 2 - 8), new Color("835a3d"));
+		for (int offset = -52; offset <= 52; offset += 26)
+		{
+			c.DrawRect(new Rect2(offset - 4, -half + 8, 8, half * 2 - 16), new Color("c99052"));
+			c.DrawRect(new Rect2(-half + 8, offset - 4, half * 2 - 16, 8), new Color("c99052"));
+		}
+		c.DrawRect(new Rect2(-38, -38, 76, 76), new Color("5b4636"));
+		c.DrawRect(new Rect2(-32, -32, 64, 64), producing ? StyleManager.Instance.SignalCyan : new Color("d9b66c"));
+		c.DrawRect(new Rect2(-25, -25, 50, 50), new Color("795538"));
+		c.DrawRect(new Rect2(-21, -21, 42, 42), new Color("b9854d"));
+		c.DrawRect(new Rect2(-3, -21, 6, 42), new Color("704a31"));
+		c.DrawRect(new Rect2(-21, -3, 42, 6), new Color("704a31"));
+	}
+
+	private static void DrawBuyer(CanvasItem c)
+	{
+		Panel(c, new Rect2(-26, -26, 52, 52), new Color("a47b48"));
+		c.DrawRect(new Rect2(-20, -18, 40, 10), new Color("5b4432"));
+		c.DrawRect(new Rect2(-18, -8, 36, 26), new Color("d4b16d"));
+		c.DrawRect(new Rect2(-12, -2, 24, 16), new Color("73543a"));
+		c.DrawRect(new Rect2(-8, 2, 16, 8), StyleManager.Instance.SignalCyan);
+		c.DrawRect(new Rect2(8, -16, 8, 8), StyleManager.Instance.OutlineHard);
+		c.DrawRect(new Rect2(10, -14, 4, 4), StyleManager.Instance.SignalAmber);
+		c.DrawRect(new Rect2(-22, 20, 44, 4), StyleManager.Instance.OutlineHard);
+		c.DrawRect(new Rect2(-16, 20, 32, 2), StyleManager.Instance.SignalAmber);
+	}
+}

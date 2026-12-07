@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/game/MainScene.cs" id="1"]
+[ext_resource type="PackedScene" path="res://scene/workbench.tscn" id="2"]
+
+[node name="Main" type="Node"]
+script = ExtResource("1")
+InitialScene = ExtResource("2")
+
+[node name="SceneContent" type="Node" parent="."]
+
+[node name="UI" type="CanvasLayer" parent="."]
+layer = 100
+
+[node name="info_canvas" type="Control" parent="UI"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="HoverInfo" type="Label" parent="UI/info_canvas"]
+visible = false
+mouse_filter = 2

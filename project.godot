@@ -1,0 +1,43 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+
+config/name="boxtory"
+config/description="在 5×5 地块上用 100 金钱建造工厂。按 B 打开建筑目录，选择设备后左键连续放置，R 旋转，F 左右镜像，右键返回当前分类；未选择设备时右键退出建造模式。X 拆除，Esc 返回查看模式。点击建筑查看运行信息，设置仓库各端口的输出物品或采购站的采购品种。采购按物品自身价值结算。WASD 移动视角，滚轮缩放。"
+run/main_scene="res://scene/main.tscn"
+config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
+config/icon="res://icon.svg"
+
+[autoload]
+
+StyleManager="*res://scripts/manager/StyleManager.cs"
+SceneManager="*res://scripts/manager/SceneManager.cs"
+InfoManager="*res://scripts/manager/InfoManager.cs"
+
+[display]
+
+window/size/viewport_width=1080
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+
+[dotnet]
+
+project/assembly_name="boxtory"
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.0431373, 0.0627451, 0.0862745, 1)

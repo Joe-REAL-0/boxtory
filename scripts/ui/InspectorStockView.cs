@@ -1,0 +1,107 @@
+#nullable enable
+using System.Collections.Generic;
+using Godot;
+
+/// <summary>Reusable stock cells for storage, trade, sources and transport.</summary>
+internal sealed partial class InspectorStockView : VBoxContainer
+{
+	private readonly GridContainer _grid = new() { Columns = 3 };
+	private readonly List<(VBoxContainer Cell, ItemInfo Slot, Label Caption)> _cells = new();
+	private readonly Label _empty = MakeCaption("");
+	private readonly string[]? _crossingCaptions;
+	private int _used;
+
+	public InspectorStockView(PlacedBuilding building)
+	{
+		if (building.Kind == BuildingKind.Crossing)
+		{
+			_grid.Columns = 2;
+			_crossingCaptions = new string[building.InputPorts.Count * 2];
+			for (int lane = 0; lane < building.InputPorts.Count; lane++)
+			{
+				char name = (char)('A' + lane);
+				_crossingCaptions[2 * lane] = $"{name} · {WorkshopHud.PortSide(building.InputPorts[lane].Facing)}侧输入";
+				_crossingCaptions[2 * lane + 1] = $"{name} · {WorkshopHud.PortSide(building.OutputPorts[lane].Facing)}侧输出";
+			}
+		}
+		AddChild(_grid);
+		AddChild(_empty);
+		Refresh(building);
+	}
+
+	private static Label MakeCaption(string text) => StyleManager.Instance.ApplyLabelStyle(new Label
+	{
+		Text = text, HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore
+	}, StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+
+	private void ShowItem(string? id, int count, string caption)
+	{
+		if (_used == _cells.Count)
+		{
+			var cell = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+			cell.AddThemeConstantOverride("separation", 2);
+			var slot = ItemInfo.Create();
+			var label = MakeCaption("");
+			_grid.AddChild(cell);
+			cell.AddChild(slot);
+			cell.AddChild(label);
+			_cells.Add((cell, slot, label));
+		}
+		var entry = _cells[_used++];
+		entry.Cell.Visible = true;
+		entry.Slot.SetItem(id, count);
+		entry.Caption.Text = caption;
+	}
+
+	public void Refresh(PlacedBuilding building)
+	{
+		int previouslyUsed = _used;
+		_used = 0;
+		string empty = "缓存空闲";
+		if (building.Definition.SourceItemId is string source)
+		{
+			ShowItem(source, building.RemainingStock, ItemManager.Instance.GetInfo(source).Name);
+			if (building.OutputBuffer.Count != 0)
+				ShowItem(building.OutputBuffer[0].Id, building.OutputBuffer.Count, "出口待发");
+		}
+		else if (building.Kind == BuildingKind.Market)
+		{
+			empty = "等待货物输入";
+			if (building.InputBuffer.Count != 0)
+				ShowItem(building.InputBuffer[0].Id, building.InputBuffer.Count, "结算中");
+		}
+		else if (building.Kind == BuildingKind.Buyer)
+		{
+			empty = "未选择采购品";
+			var output = building.OutputBuffer;
+			string? id = output.Count != 0 ? output[0].Id : building.PurchaseItemId;
+			if (id != null) ShowItem(id, output.Count, $"单价 ¥{ItemManager.Instance.GetInfo(id).Value}");
+		}
+		else if (building.Kind == BuildingKind.Belt)
+		{
+			for (int i = 0; i < building.BeltInputSlots.Count; i++)
+				if (building.BeltInputSlots[i] is ItemDefinition item)
+					ShowItem(item.Id, 1, "输入段");
+			if (building.OutputBuffer.Count != 0)
+				ShowItem(building.OutputBuffer[0].Id, building.OutputBuffer.Count, "输出缓存");
+		}
+		else if (_crossingCaptions != null)
+		{
+			for (int lane = 0; lane < building.CrossingInputSlots.Count; lane++)
+			{
+				ShowItem(building.CrossingInputSlots[lane]?.Id, 1, _crossingCaptions[2 * lane]);
+				ShowItem(building.CrossingOutputSlots[lane]?.Id, 1, _crossingCaptions[2 * lane + 1]);
+			}
+		}
+		else if (building.Kind == BuildingKind.Splitter)
+		{
+			ShowItem(building.InputBuffer.Count == 0 ? null : building.InputBuffer[0].Id, 1, "输入缓存");
+			ShowItem(building.OutputBuffer.Count == 0 ? null : building.OutputBuffer[0].Id, 1, "输出缓存");
+		}
+
+		for (int i = _used; i < previouslyUsed; i++) _cells[i].Cell.Visible = false;
+		_grid.Visible = _used != 0;
+		_empty.Visible = _used == 0;
+		if (_used == 0) _empty.Text = empty;
+	}
+}

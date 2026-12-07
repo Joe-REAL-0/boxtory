@@ -1,0 +1,1340 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using Godot;
+
+public enum HudMode { Inspect, Build, Demolish }
+
+/// <summary>
+/// Floating Modular HUD implementing the Tactile Blueprint design language:
+/// A. Top Telemetry Pod (center-top, auto-hugging width, 42px height: Mode Pill | Economy Readout | Cursor Readout)
+/// B. Floating Build Dock (center-bottom, auto-hugging width: top Category Strip + bottom 92x110 BuildCards)
+/// C. Placement Strip (center-bottom compact 36px tactical bar when a building is selected for placement)
+/// D. Contextual Inspector (top-right, 264px width, auto-shrinking height, visual item slots with searchable pickers)
+/// E. Keybind Legend (bottom-right clickable tactile micro-keycaps)
+/// </summary>
+public partial class WorkshopHud : Control
+{
+	public event Action<BuildingKind>? BuildSelected;
+	public event Action<HudMode>? ModeRequested;
+	public event Action? CancelRequested;
+
+	private static readonly (BuildingKind Kind, string Description)[] Catalog =
+	{
+		(BuildingKind.Source, $"供应木材（{PlacedBuilding.ResourceBoxCapacity} 单位）"),
+		(BuildingKind.Belt, "单格定向输送物品"),
+		(BuildingKind.Cutter, "将木材切割加工为木板"),
+		(BuildingKind.Market, "接收并出售物品换取资金"),
+		(BuildingKind.Warehouse, $"四向输入/输出过滤 · 最多 {PlacedBuilding.WarehouseTypeLimit} 种物品，每种 {PlacedBuilding.WarehouseStackLimit} 个"),
+		(BuildingKind.Buyer, "消耗资金按设定自动采购物品"),
+		(BuildingKind.CopperSource, $"供应铜矿石（{PlacedBuilding.ResourceBoxCapacity} 单位）"),
+		(BuildingKind.IronSource, $"供应铁矿石（{PlacedBuilding.ResourceBoxCapacity} 单位）"),
+		(BuildingKind.Furnace, "将铜矿石或铁矿石冶炼为对应的金属锭"),
+		(BuildingKind.FurnaceMkII, "以更高加工等级冶炼铜矿石或铁矿石"),
+		(BuildingKind.Crossing, "两条独立线路交错输送 · Tab 切换线路 · 可直接替换传送带"),
+		(BuildingKind.Splitter, "单向输入，向三个出口分流 · 可设优先出口 · 可直接替换传送带")
+	};
+
+	private static readonly string[] Categories = { "全部", "物流", "加工", "仓储", "交易", "资源" };
+	private static readonly string[] RotationNames = { "朝右 →", "朝下 ↓", "朝左 ←", "朝上 ↑" };
+	private static string FacingLabel(int rotation, bool mirrored) => mirrored
+		? $"{RotationNames[(rotation + 2) & 3]} · 镜像" : RotationNames[rotation & 3];
+
+	private readonly List<BuildCard> _cards = new();
+	private readonly List<TactileTabButton> _categoryButtons = new();
+	private readonly List<Node> _inspectorDynamic = new();
+
+	// Module A: Top Telemetry Pod
+	private HBoxContainer _topPodAnchor = null!;
+	private ChamferPanelContainer _telemetryPod = null!;
+	private ModeBadgeControl _modeBadge = null!;
+	private RecessedSlotContainer _moneyWell = null!;
+	private Label _moneyLabel = null!;
+	private Label _earnedLabel = null!;
+	private Label _cursorCoordLabel = null!;
+	private Label _cursorTargetLabel = null!;
+
+	// Module B: Floating Build Dock
+	private HBoxContainer _buildDockAnchor = null!;
+	private ChamferPanelContainer _buildDock = null!;
+	private GridContainer _cardGrid = null!;
+
+	// Module C: Placement Strip
+	private HBoxContainer _placementStripAnchor = null!;
+	private ChamferPanelContainer _placementStrip = null!;
+	private MachineThumbControl _placementIcon = null!;
+	private Label _placementTitleLabel = null!;
+	private KeycapActionChip _variantChip = null!;
+
+	// Module D: Contextual Inspector
+	private HBoxContainer _inspectorAnchor = null!;
+	private ChamferPanelContainer _inspector = null!;
+	private VBoxContainer _inspectorContent = null!;
+	private Label _inspectTitle = null!;
+	private Label _inspectFacingBadge = null!;
+	private StatusDotControl _inspectStatusDot = null!;
+	private ChooseItem? _openItemPicker;
+	public bool IsChoosingItem => _openItemPicker != null;
+	private InspectorStockView? _stockView;
+	private ProductionStockView? _productionView;
+	private WarehouseView? _warehouseView;
+	private int _warehouseInputMask;
+
+	// Module E: Keybind Legend
+	private HBoxContainer _keybindLegend = null!;
+	private KeycapActionChip _buildKeyChip = null!;
+	private KeycapActionChip _demolishKeyChip = null!;
+	private KeycapActionChip _returnKeyChip = null!;
+
+	// State
+	private HudMode _mode = HudMode.Inspect;
+	private BuildingKind? _selectedKind;
+	private int _rotationSteps;
+	private int _category;
+	private int _money = -1;
+	private PlacedBuilding? _inspected;
+
+	private Tween? _dockTween;
+	private Tween? _stripTween;
+	private Tween? _inspectorTween;
+	private Tween? _moneyTween;
+
+	public Vector2 WorkspaceCenter => Size * 0.5f;
+
+	public override void _Ready()
+	{
+		SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+		MouseFilter = MouseFilterEnum.Ignore;
+		Theme = new Theme
+		{
+			DefaultFont = StyleManager.Instance.UiFont,
+			DefaultFontSize = StyleManager.Instance.SizeBodyMeta
+		};
+
+		BuildTelemetryPod();
+		BuildFloatingDock();
+		BuildPlacementStrip();
+		BuildContextualInspector();
+		BuildKeybindLegend();
+
+		SetEconomy(FactoryWorld.StartingMoney, 0, animate: false);
+		SetCursorTelemetry(new Vector2I(-1, -1), null, 0);
+		SetHudMode(HudMode.Inspect, animate: false);
+		RebuildCategoryCards();
+	}
+
+	// -------------------------------------------------------------------------
+	// Public API (compatible with Workshop.cs + richer semantic entrypoints)
+	// -------------------------------------------------------------------------
+
+	public void SetHudMode(HudMode mode, bool animate = true)
+	{
+		bool changed = _mode != mode;
+		_mode = mode;
+		_modeBadge.Mode = mode;
+
+		if (mode != HudMode.Build)
+			_selectedKind = null;
+		if (mode != HudMode.Inspect)
+			SetInspection(null, 0);
+
+		_buildKeyChip.ActiveAccent = mode == HudMode.Build ? StyleManager.Instance.SignalCyan : null;
+		_demolishKeyChip.ActiveAccent = mode == HudMode.Demolish ? StyleManager.Instance.SignalCoral : null;
+		_returnKeyChip.Visible = mode == HudMode.Demolish;
+
+		UpdateBottomModules(animate && changed);
+	}
+
+	public void SetBuildMode(bool enabled) =>
+		SetHudMode(enabled ? HudMode.Build : HudMode.Inspect);
+
+	public void SetDemolishMode(bool enabled) =>
+		SetHudMode(enabled ? HudMode.Demolish : HudMode.Inspect);
+
+	public void SetSelection(BuildingKind? kind, int rotationSteps = 0, int variant = 0, bool mirrored = false)
+	{
+		bool changed = _selectedKind != kind;
+		_selectedKind = kind;
+		_rotationSteps = rotationSteps & 3;
+
+		if (kind is BuildingKind k)
+		{
+			var def = BuildingCatalog.Get(k, variant);
+			var rotSize = def.RotatedSize(_rotationSteps);
+			_placementIcon.Configure(k, _rotationSteps, variant, mirrored);
+			_variantChip.Visible = k == BuildingKind.Crossing;
+			_placementTitleLabel.Text = $"{def.Name} ({rotSize.X}×{rotSize.Y}) · {FacingLabel(_rotationSteps, mirrored)}";
+			if (k == BuildingKind.Crossing) _placementTitleLabel.Text += $" · 线路 {variant + 1}/3";
+		}
+
+		UpdateBottomModules(animate: changed);
+	}
+
+	public void SelectSlotIndex(int zeroBasedIndex)
+	{
+		if (_mode != HudMode.Build || _selectedKind.HasValue) return;
+		if ((uint)zeroBasedIndex < (uint)_cards.Count)
+			BuildSelected?.Invoke(_cards[zeroBasedIndex].Kind);
+	}
+
+	public void PulseInsufficientFunds()
+	{
+		_moneyTween?.Kill();
+		_moneyWell.AlertBorder = StyleManager.Instance.SignalCoral;
+		float baseX = _moneyWell.Position.X;
+		_moneyTween = CreateTween().SetTrans(Tween.TransitionType.Quart).SetEase(Tween.EaseType.Out);
+		_moneyTween.TweenProperty(_moneyWell, "position:x", baseX - 3f, 0.025);
+		_moneyTween.TweenProperty(_moneyWell, "position:x", baseX + 3f, 0.025);
+		_moneyTween.TweenProperty(_moneyWell, "position:x", baseX - 2f, 0.025);
+		_moneyTween.TweenProperty(_moneyWell, "position:x", baseX, 0.025);
+		_moneyTween.TweenCallback(Callable.From(() => { _moneyWell.AlertBorder = null; }));
+	}
+
+	public void SetEconomy(int money, int earned) => SetEconomy(money, earned, animate: true);
+
+	private void SetEconomy(int money, int earned, bool animate)
+	{
+		int prevMoney = _money;
+		_money = money;
+		_moneyLabel.Text = $"¥{money}";
+		_earnedLabel.Text = $"累计 +¥{earned}";
+		_earnedLabel.AddThemeColorOverride("font_color", earned > 0 ? StyleManager.Instance.SignalCyan : StyleManager.Instance.InkSecondary);
+
+		foreach (var card in _cards)
+		{
+			card.Affordable = money >= BuildingCatalog.Get(card.Kind).Price;
+			card.Disabled = false;
+		}
+
+		if (animate && prevMoney >= 0 && money != prevMoney)
+		{
+			_moneyTween?.Kill();
+			if (money > prevMoney)
+			{
+				// 120ms bright white -> SignalAmber pulse on sale income
+				_moneyLabel.Modulate = new Color(1.35f, 1.35f, 1.35f, 1f);
+				_moneyLabel.AddThemeColorOverride("font_color", StyleManager.Instance.InkPrimary);
+				_moneyTween = CreateTween().SetTrans(Tween.TransitionType.Quart).SetEase(Tween.EaseType.Out);
+				_moneyTween.TweenProperty(_moneyLabel, "modulate", Colors.White, 0.12);
+				_moneyTween.TweenCallback(Callable.From(() =>
+				{
+					_moneyLabel.AddThemeColorOverride("font_color", StyleManager.Instance.SignalAmber);
+				}));
+			}
+			else
+			{
+				// Subtle deduction feedback
+				_moneyWell.AlertBorder = StyleManager.Instance.SignalAmber;
+				_moneyTween = CreateTween().SetTrans(Tween.TransitionType.Quart).SetEase(Tween.EaseType.Out);
+				_moneyTween.TweenInterval(0.10);
+				_moneyTween.TweenCallback(Callable.From(() => { _moneyWell.AlertBorder = null; }));
+			}
+		}
+	}
+
+	public void SetCursorTelemetry(Vector2I cell, PlacedBuilding? building, int totalBuildings)
+	{
+		if (cell.X >= 0 && cell.Y >= 0)
+		{
+			string coord = $"{(char)('A' + cell.X)}{cell.Y + 1:00}";
+			_cursorCoordLabel.Text = coord;
+			_cursorCoordLabel.Visible = true;
+			_cursorTargetLabel.Text = $"· {(building != null ? building.Definition.Name : "空地")}";
+			_cursorTargetLabel.AddThemeColorOverride(
+				"font_color",
+				building != null ? StyleManager.Instance.InkPrimary : StyleManager.Instance.InkSecondary);
+		}
+		else
+		{
+			_cursorCoordLabel.Visible = false;
+			_cursorTargetLabel.Text = $"设备 {totalBuildings}";
+			_cursorTargetLabel.AddThemeColorOverride("font_color", StyleManager.Instance.InkSecondary);
+		}
+	}
+
+	public void SetReadout(string readout)
+	{
+		_cursorCoordLabel.Visible = false;
+		_cursorTargetLabel.Text = readout;
+	}
+
+	public void SetStatus(string hint)
+	{
+		// Long sentence status prompts have been superseded by contextual mode pill,
+		// placement strip, and keybind legend per Tactile Blueprint Section 1.3 & 6.
+		if (hint.Contains("资金不足", StringComparison.Ordinal))
+			PulseInsufficientFunds();
+	}
+
+	public void SetInspection(PlacedBuilding? building, int warehouseInputMask)
+	{
+		if (_mode != HudMode.Inspect) building = null;
+		_warehouseInputMask = warehouseInputMask;
+
+		if (_inspected == building)
+		{
+			if (building == null)
+			{
+				HideAnchorFast(_inspectorAnchor, _inspector, ref _inspectorTween);
+				return;
+			}
+			UpdateInspectionReadouts(building);
+			return;
+		}
+
+		_openItemPicker?.Close(restoreFocus: false);
+		bool wasVisible = _inspectorAnchor.Visible;
+		_inspected = building;
+
+		if (building == null)
+		{
+			HideAnchorFast(_inspectorAnchor, _inspector, ref _inspectorTween);
+			return;
+		}
+
+		RebuildInspectorContent(building);
+		_inspector.Visible = true;
+		_inspector.ResetSize();
+
+		if (!wasVisible)
+			AnimateAnchorIn(_inspectorAnchor, ref _inspectorTween, -280f, 66f, -16f, 66f, new Vector2(8f, 0f));
+	}
+
+	public bool BlocksWorld(Vector2 viewportPosition) =>
+		IsVisibleInTree() &&
+		ContainsPoint(this, viewportPosition) &&
+		(IsChoosingItem || ContainsPoint(_telemetryPod, viewportPosition) ||
+		 (_buildDockAnchor.Visible && ContainsPoint(_buildDock, viewportPosition)) ||
+		 (_placementStripAnchor.Visible && ContainsPoint(_placementStrip, viewportPosition)) ||
+		 (_inspectorAnchor.Visible && ContainsPoint(_inspector, viewportPosition)) ||
+		 ContainsPoint(_keybindLegend, viewportPosition));
+
+	// -------------------------------------------------------------------------
+	// Module A: Top Telemetry Pod
+	// -------------------------------------------------------------------------
+
+	private void BuildTelemetryPod()
+	{
+		_topPodAnchor = new HBoxContainer
+		{
+			Name = "TopTelemetryAnchor",
+			Alignment = BoxContainer.AlignmentMode.Center,
+			AnchorLeft = 0f,
+			AnchorRight = 1f,
+			AnchorTop = 0f,
+			AnchorBottom = 0f,
+			OffsetTop = 12f,
+			OffsetBottom = 54f,
+			GrowVertical = GrowDirection.End,
+			MouseFilter = MouseFilterEnum.Ignore
+		};
+		AddChild(_topPodAnchor);
+
+		_telemetryPod = new ChamferPanelContainer
+		{
+			Name = "TopTelemetryPod",
+			Cut = 8f,
+			AllCorners = true,
+			CustomMinimumSize = new Vector2(0, 42),
+			SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+			SizeFlagsVertical = SizeFlags.ShrinkBegin,
+			MouseFilter = MouseFilterEnum.Stop
+		};
+		_topPodAnchor.AddChild(_telemetryPod);
+
+		var margin = MakeMargin(8, 5, 12, 5);
+		_telemetryPod.AddChild(margin);
+
+		var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+		row.AddThemeConstantOverride("separation", 10);
+		margin.AddChild(row);
+
+		// 1. Mode Pill
+		_modeBadge = new ModeBadgeControl();
+		row.AddChild(_modeBadge);
+
+		row.AddChild(MakeVerticalDivider());
+
+		// 2. Core Economy Readout
+		var econRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+		econRow.AddThemeConstantOverride("separation", 8);
+		row.AddChild(econRow);
+
+		_moneyWell = new RecessedSlotContainer { CustomMinimumSize = new Vector2(78, 28) };
+		var moneyMargin = MakeMargin(10, 2, 10, 2);
+		_moneyWell.AddChild(moneyMargin);
+		_moneyLabel = MakeLabel("¥100", StyleManager.Instance.MonoBoldFont, StyleManager.Instance.SizeDataHero, StyleManager.Instance.SignalAmber);
+		_moneyLabel.HorizontalAlignment = HorizontalAlignment.Center;
+		moneyMargin.AddChild(_moneyLabel);
+		econRow.AddChild(_moneyWell);
+
+		_earnedLabel = MakeLabel("累计 +¥0", StyleManager.Instance.MonoFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+		econRow.AddChild(_earnedLabel);
+
+		row.AddChild(MakeVerticalDivider());
+
+		// 3. Cursor Telemetry Readout
+		var cursorRow = new HBoxContainer
+		{
+			CustomMinimumSize = new Vector2(114, 0),
+			Alignment = BoxContainer.AlignmentMode.Begin
+		};
+		cursorRow.AddThemeConstantOverride("separation", 4);
+		row.AddChild(cursorRow);
+
+		_cursorCoordLabel = MakeLabel("A01", StyleManager.Instance.MonoBoldFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.SignalCyan);
+		cursorRow.AddChild(_cursorCoordLabel);
+
+		_cursorTargetLabel = MakeLabel("设备 0", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+		cursorRow.AddChild(_cursorTargetLabel);
+	}
+
+	// -------------------------------------------------------------------------
+	// Module B: Floating Build Dock
+	// -------------------------------------------------------------------------
+
+	private void BuildFloatingDock()
+	{
+		_buildDockAnchor = new HBoxContainer
+		{
+			Name = "FloatingBuildDockAnchor",
+			Alignment = BoxContainer.AlignmentMode.Center,
+			Visible = false,
+			AnchorLeft = 0f,
+			AnchorRight = 1f,
+			AnchorTop = 1f,
+			AnchorBottom = 1f,
+			OffsetTop = -16f,
+			OffsetBottom = -16f,
+			GrowVertical = GrowDirection.Begin,
+			MouseFilter = MouseFilterEnum.Ignore
+		};
+		AddChild(_buildDockAnchor);
+
+		_buildDock = new ChamferPanelContainer
+		{
+			Name = "FloatingBuildDock",
+			Cut = 8f,
+			AllCorners = false,
+			SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+			SizeFlagsVertical = SizeFlags.ShrinkEnd,
+			MouseFilter = MouseFilterEnum.Stop
+		};
+		_buildDockAnchor.AddChild(_buildDock);
+
+		var outerMargin = MakeMargin(12, 8, 12, 12);
+		_buildDock.AddChild(outerMargin);
+
+		var dockColumn = new VBoxContainer { Name = "DockContent" };
+		dockColumn.AddThemeConstantOverride("separation", 8);
+		outerMargin.AddChild(dockColumn);
+
+		// Top layer: Category tabs + [RMB] 退出
+		var topBar = new HBoxContainer { CustomMinimumSize = new Vector2(0, 30) };
+		topBar.AddThemeConstantOverride("separation", 6);
+		dockColumn.AddChild(topBar);
+
+		for (int i = 0; i < Categories.Length; i++)
+		{
+			int cat = i;
+			var tab = new TactileTabButton
+			{
+				Name = "Category" + i,
+				LabelText = Categories[i]
+			};
+			tab.Pressed += () => SelectCategory(cat);
+			topBar.AddChild(tab);
+			_categoryButtons.Add(tab);
+		}
+
+		var spacer = new Control { CustomMinimumSize = new Vector2(12, 0), SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore };
+		topBar.AddChild(spacer);
+
+		var exitHint = new KeycapActionChip("RMB", "退出", clickable: true);
+		exitHint.Clicked += () => CancelRequested?.Invoke();
+		topBar.AddChild(exitHint);
+
+		// Divider line between tabs and card slots
+		dockColumn.AddChild(MakeHorizontalDivider());
+
+		// Keep the All tab within the workspace without shrinking the cards.
+		var cardRowHolder = new HBoxContainer
+		{
+			Alignment = BoxContainer.AlignmentMode.Center,
+			SizeFlagsHorizontal = SizeFlags.Fill
+		};
+		dockColumn.AddChild(cardRowHolder);
+
+		_cardGrid = new GridContainer { Name = "BuildCards", Columns = 6 };
+		_cardGrid.AddThemeConstantOverride("h_separation", 8);
+		_cardGrid.AddThemeConstantOverride("v_separation", 8);
+		cardRowHolder.AddChild(_cardGrid);
+	}
+
+	// -------------------------------------------------------------------------
+	// Module C: Placement Tactical Strip
+	// -------------------------------------------------------------------------
+
+	private void BuildPlacementStrip()
+	{
+		_placementStripAnchor = new HBoxContainer
+		{
+			Name = "PlacementStripAnchor",
+			Alignment = BoxContainer.AlignmentMode.Center,
+			Visible = false,
+			AnchorLeft = 0f,
+			AnchorRight = 1f,
+			AnchorTop = 1f,
+			AnchorBottom = 1f,
+			OffsetTop = -16f,
+			OffsetBottom = -16f,
+			GrowVertical = GrowDirection.Begin,
+			MouseFilter = MouseFilterEnum.Ignore
+		};
+		AddChild(_placementStripAnchor);
+
+		_placementStrip = new ChamferPanelContainer
+		{
+			Name = "PlacementStrip",
+			Cut = 8f,
+			AllCorners = true,
+			AccentSpine = StyleManager.Instance.SignalCyan,
+			CustomMinimumSize = new Vector2(0, 36),
+			SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+			SizeFlagsVertical = SizeFlags.ShrinkEnd,
+			MouseFilter = MouseFilterEnum.Stop
+		};
+		_placementStripAnchor.AddChild(_placementStrip);
+
+		var margin = MakeMargin(12, 5, 12, 5);
+		_placementStrip.AddChild(margin);
+
+		var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+		row.AddThemeConstantOverride("separation", 10);
+		margin.AddChild(row);
+
+		_placementIcon = new MachineThumbControl();
+		row.AddChild(_placementIcon);
+
+		_placementTitleLabel = MakeLabel("切割机 (1×1) · 朝右 →", StyleManager.Instance.UiBoldFont, StyleManager.Instance.SizeLabelControl, StyleManager.Instance.InkPrimary);
+		row.AddChild(_placementTitleLabel);
+
+		row.AddChild(MakeVerticalDivider());
+
+		row.AddChild(new KeycapActionChip("LMB", "放置", clickable: false));
+		row.AddChild(new KeycapActionChip("R", "旋转", clickable: false));
+		row.AddChild(new KeycapActionChip("F", "镜像", clickable: false));
+		_variantChip = new KeycapActionChip("Tab", "换线", clickable: false) { Visible = false };
+		row.AddChild(_variantChip);
+
+		var reselectChip = new KeycapActionChip("RMB", "重选", clickable: true);
+		reselectChip.Clicked += () => CancelRequested?.Invoke();
+		row.AddChild(reselectChip);
+	}
+
+	// -------------------------------------------------------------------------
+	// Module D: Contextual Inspector
+	// -------------------------------------------------------------------------
+
+	private void BuildContextualInspector()
+	{
+		_inspectorAnchor = new HBoxContainer
+		{
+			Name = "BuildingInspectorAnchor",
+			Alignment = BoxContainer.AlignmentMode.End,
+			Visible = false,
+			AnchorLeft = 1f,
+			AnchorRight = 1f,
+			AnchorTop = 0f,
+			AnchorBottom = 0f,
+			OffsetLeft = -280f,
+			OffsetRight = -16f,
+			OffsetTop = 66f,
+			OffsetBottom = 66f,
+			GrowVertical = GrowDirection.End,
+			MouseFilter = MouseFilterEnum.Ignore
+		};
+		AddChild(_inspectorAnchor);
+
+		_inspector = new ChamferPanelContainer
+		{
+			Name = "BuildingInspector",
+			Cut = 8f,
+			AllCorners = false,
+			AccentSpine = StyleManager.Instance.SignalCyan,
+			CustomMinimumSize = new Vector2(264, 0),
+			SizeFlagsHorizontal = SizeFlags.ShrinkEnd,
+			SizeFlagsVertical = SizeFlags.ShrinkBegin,
+			MouseFilter = MouseFilterEnum.Stop
+		};
+		_inspectorAnchor.AddChild(_inspector);
+
+		var margin = MakeMargin(14, 10, 12, 12);
+		_inspector.AddChild(margin);
+
+		_inspectorContent = new VBoxContainer
+		{
+			Name = "InspectorContent",
+			SizeFlagsVertical = SizeFlags.ShrinkBegin
+		};
+		_inspectorContent.AddThemeConstantOverride("separation", 8);
+		margin.AddChild(_inspectorContent);
+
+		// Header row: Building title + Facing badge + Status LED dot
+		var headerRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Begin };
+		headerRow.AddThemeConstantOverride("separation", 8);
+		_inspectorContent.AddChild(headerRow);
+
+		_inspectTitle = MakeLabel("设备检查器", StyleManager.Instance.UiBoldFont, StyleManager.Instance.SizeTitlePanel, StyleManager.Instance.InkPrimary);
+		_inspectTitle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+		headerRow.AddChild(_inspectTitle);
+
+		var facingWell = new RecessedSlotContainer();
+		var facingMargin = MakeMargin(6, 2, 6, 2);
+		facingWell.AddChild(facingMargin);
+		_inspectFacingBadge = MakeLabel("朝右 →", StyleManager.Instance.MonoBoldFont, StyleManager.Instance.SizeMicroTag, StyleManager.Instance.InkSecondary);
+		facingMargin.AddChild(_inspectFacingBadge);
+		headerRow.AddChild(facingWell);
+
+		_inspectStatusDot = new StatusDotControl();
+		headerRow.AddChild(_inspectStatusDot);
+
+		_inspectorContent.AddChild(MakeHorizontalDivider());
+	}
+
+	private void RebuildInspectorContent(PlacedBuilding building)
+	{
+		_inspectTitle.Text = building.Definition.Name;
+		_inspectFacingBadge.Text = FacingLabel(building.Rotation, building.Mirrored);
+		_inspectStatusDot.StatusColor = EvaluateBuildingStatusColor(building);
+
+		foreach (var node in _inspectorDynamic)
+		{
+			_inspectorContent.RemoveChild(node);
+			node.QueueFree();
+		}
+		_inspectorDynamic.Clear();
+		_stockView = null;
+		_productionView = null;
+		_warehouseView = null;
+
+		// Section 1: Visual Inventory / Buffer Slots
+		var stockLabel = MakeLabel(StockHeading(building), StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+		_inspectorContent.AddChild(stockLabel);
+		_inspectorDynamic.Add(stockLabel);
+
+		Control stock;
+		if (building.Definition.ProcessingLevel.HasValue)
+			stock = _productionView = new ProductionStockView(building);
+		else if (building.Kind == BuildingKind.Warehouse)
+		{
+			stock = _warehouseView = new WarehouseView(building, i => CreateItemSelector(
+				"WarehouseOutput" + i, building.GetOutputFilter(i), building, id => building.SetOutputFilter(i, id)));
+		}
+		else
+			stock = _stockView = new InspectorStockView(building);
+		_inspectorContent.AddChild(stock);
+		_inspectorDynamic.Add(stock);
+		_warehouseView?.Refresh(building, _warehouseInputMask);
+
+		if (building.Kind == BuildingKind.Buyer)
+		{
+			var div = MakeHorizontalDivider();
+			_inspectorContent.AddChild(div);
+			_inspectorDynamic.Add(div);
+
+			var buyerHeading = MakeLabel("自动采购品种", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+			_inspectorContent.AddChild(buyerHeading);
+			_inspectorDynamic.Add(buyerHeading);
+
+			var option = CreateItemSelector("BuyerPurchaseItem", building.PurchaseItemId,
+				building, id => building.PurchaseItemId = id);
+			_inspectorContent.AddChild(option);
+			_inspectorDynamic.Add(option);
+		}
+		else if (building.Kind == BuildingKind.Splitter)
+		{
+			var heading = MakeLabel("优先出口 · 选择方向", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+			_inspectorContent.AddChild(heading);
+			_inspectorDynamic.Add(heading);
+			var row = new HBoxContainer { Name = "SplitterPriority" };
+			row.AddThemeConstantOverride("separation", 2);
+			_inspectorContent.AddChild(row);
+			_inspectorDynamic.Add(row);
+			var choices = new TactileTabButton[1 + building.OutputPorts.Count];
+			for (int i = 0; i < choices.Length; i++)
+			{
+				int? port = i == 0 ? null : i - 1;
+				var button = choices[i] = new TactileTabButton
+				{
+					LabelText = port.HasValue ? PortSide(building.OutputPorts[port.Value].Facing) : "自动",
+					Active = building.PriorityOutputPort == port
+				};
+				button.Pressed += () =>
+				{
+					building.PriorityOutputPort = port;
+					foreach (var choice in choices) choice.Active = choice == button;
+				};
+				row.AddChild(button);
+			}
+		}
+	}
+
+	internal static string PortSide(Vector2I facing) => facing switch
+	{
+		{ X: 1 } => "右", { X: -1 } => "左", { Y: 1 } => "下", _ => "上"
+	};
+
+	private void UpdateInspectionReadouts(PlacedBuilding building)
+	{
+		_inspectStatusDot.StatusColor = EvaluateBuildingStatusColor(building);
+		if (_inspectorDynamic.Count > 0 && _inspectorDynamic[0] is Label stockHeader)
+			stockHeader.Text = StockHeading(building);
+		_productionView?.Refresh(building);
+		_stockView?.Refresh(building);
+		_warehouseView?.Refresh(building, _warehouseInputMask);
+		_inspector.ResetSize();
+	}
+
+	private static string StockHeading(PlacedBuilding building)
+	{
+		if (building.Definition.SourceItemId is string id)
+		{
+			var item = ItemManager.Instance.GetInfo(id);
+			return $"{item.Name}储量 ({building.RemainingStock}/{PlacedBuilding.ResourceBoxCapacity}) · 难度 {item.ProcessingDifficulty}";
+		}
+		if (building.Definition.ProcessingLevel.HasValue)
+			return $"输入缓存 ({building.InputCount}/{PlacedBuilding.MachineInputCapacity})";
+		return building.Kind switch
+		{
+			BuildingKind.Warehouse => $"库存槽位 ({CountTotalWarehouseItems(building)}/{PlacedBuilding.WarehouseStackLimit * PlacedBuilding.WarehouseTypeLimit})",
+			BuildingKind.Market => "交易状态",
+			BuildingKind.Crossing => $"线路 {building.Definition.Variant + 1}/3 · 独立缓存",
+			_ => "运行缓存槽"
+		};
+	}
+
+	public void RefreshProcessingProgress()
+	{
+		if (_inspected is PlacedBuilding building) _productionView?.RefreshProgress(building);
+	}
+
+	private static Color EvaluateBuildingStatusColor(PlacedBuilding b)
+	{
+		if (b.Definition.ProcessingLevel.HasValue)
+		{
+			if (b.ProcessingDurationSeconds > 0)
+				return b.ProcessingElapsedSeconds >= b.ProcessingDurationSeconds ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan;
+			return b.OutputBuffer.Count > 0 ? StyleManager.Instance.SignalAmber : StyleManager.Instance.InkMuted;
+		}
+		if (b.IsProducing) return StyleManager.Instance.SignalCyan;
+		if (b.OutputBuffer.Count > 0) return StyleManager.Instance.SignalAmber; // Output buffered / waiting downstream
+		if (b.Kind == BuildingKind.Crossing)
+			for (int lane = 0; lane < b.CrossingOutputSlots.Count; lane++)
+				if (b.CrossingOutputSlots[lane] != null || b.CrossingInputSlots[lane] != null) return StyleManager.Instance.SignalAmber;
+		if (b.Kind == BuildingKind.Warehouse && b.Inventory.Count > 0) return StyleManager.Instance.SignalCyan;
+		if (b.Kind == BuildingKind.Buyer && b.PurchaseItemId != null) return StyleManager.Instance.SignalCyan;
+		if (b.InputCount > 0) return StyleManager.Instance.SignalAmber;
+		return StyleManager.Instance.InkMuted;
+	}
+
+	private static int CountTotalWarehouseItems(PlacedBuilding b)
+	{
+		int sum = 0;
+		foreach (var count in b.Inventory.Values) sum += count;
+		return sum;
+	}
+
+	// -------------------------------------------------------------------------
+	// Module E: Bottom-Right Keybind Legend
+	// -------------------------------------------------------------------------
+
+	private void BuildKeybindLegend()
+	{
+		_keybindLegend = new HBoxContainer
+		{
+			Name = "KeybindLegend",
+			Alignment = BoxContainer.AlignmentMode.End,
+			AnchorLeft = 1f,
+			AnchorRight = 1f,
+			AnchorTop = 1f,
+			AnchorBottom = 1f,
+			OffsetRight = -16f,
+			OffsetBottom = -16f,
+			GrowHorizontal = GrowDirection.Begin,
+			GrowVertical = GrowDirection.Begin,
+			MouseFilter = MouseFilterEnum.Stop
+		};
+		_keybindLegend.AddThemeConstantOverride("separation", 8);
+		AddChild(_keybindLegend);
+
+		_buildKeyChip = new KeycapActionChip("B", "建造", clickable: true);
+		_buildKeyChip.Clicked += () => ModeRequested?.Invoke(_mode == HudMode.Build ? HudMode.Inspect : HudMode.Build);
+		_keybindLegend.AddChild(_buildKeyChip);
+
+		_demolishKeyChip = new KeycapActionChip("X", "拆除", clickable: true);
+		_demolishKeyChip.Clicked += () => ModeRequested?.Invoke(_mode == HudMode.Demolish ? HudMode.Inspect : HudMode.Demolish);
+		_keybindLegend.AddChild(_demolishKeyChip);
+
+		_returnKeyChip = new KeycapActionChip("RMB", "返回", clickable: true) { Visible = false };
+		_returnKeyChip.Clicked += () => CancelRequested?.Invoke();
+		_keybindLegend.AddChild(_returnKeyChip);
+	}
+
+	// -------------------------------------------------------------------------
+	// Dock Category & Card Management
+	// -------------------------------------------------------------------------
+
+	private void SelectCategory(int category)
+	{
+		if (_category == category) return;
+		_category = category;
+		RebuildCategoryCards();
+		_buildDock.ResetSize();
+	}
+
+	private void RebuildCategoryCards()
+	{
+		foreach (var child in _cardGrid.GetChildren())
+		{
+			_cardGrid.RemoveChild(child);
+			child.QueueFree();
+		}
+		_cards.Clear();
+
+		int slot = 1;
+		foreach (var entry in Catalog)
+		{
+			if (_category == 0 || CategoryFor(entry.Kind) == _category)
+			{
+				AddCard(_cardGrid, entry.Kind, entry.Description, slot++);
+			}
+		}
+
+		for (int i = 0; i < _categoryButtons.Count; i++)
+			_categoryButtons[i].Active = i == _category;
+	}
+
+	private static int CategoryFor(BuildingKind kind) => kind switch
+	{
+		BuildingKind.Belt or BuildingKind.Crossing or BuildingKind.Splitter => 1,
+		BuildingKind.Cutter or BuildingKind.Furnace or BuildingKind.FurnaceMkII => 2,
+		BuildingKind.Warehouse => 3,
+		BuildingKind.Market or BuildingKind.Buyer => 4,
+		BuildingKind.Source or BuildingKind.CopperSource or BuildingKind.IronSource => 5,
+		_ => 0
+	};
+
+	private void AddCard(Control parent, BuildingKind kind, string description, int slotNumber)
+	{
+		var def = BuildingCatalog.Get(kind);
+		var card = new BuildCard
+		{
+			Name = kind.ToString(),
+			Kind = kind,
+			SlotNumber = slotNumber,
+			Affordable = _money >= def.Price
+		};
+		InfoManager.Instance.Register(card, $"{def.Name} ({def.Size.X}×{def.Size.Y}) · ¥{def.Price}\n{description}");
+		card.Pressed += () => BuildSelected?.Invoke(kind);
+		parent.AddChild(card);
+		_cards.Add(card);
+	}
+
+	// -------------------------------------------------------------------------
+	// Micro-Motion Transitions (Section 8: 80ms-140ms, Quart Out)
+	// -------------------------------------------------------------------------
+
+	private void UpdateBottomModules(bool animate)
+	{
+		bool showDock = _mode == HudMode.Build && !_selectedKind.HasValue;
+		bool showStrip = _mode == HudMode.Build && _selectedKind.HasValue;
+
+		if (showDock)
+		{
+			_buildDock.Visible = true;
+			_buildDock.ResetSize();
+			if (!_buildDockAnchor.Visible)
+			{
+				if (animate)
+					AnimateAnchorIn(_buildDockAnchor, ref _dockTween, 0f, -16f, 0f, -16f, new Vector2(0, 8f));
+				else
+					ShowAnchorImmediate(_buildDockAnchor, ref _dockTween, 0f, -16f, 0f, -16f);
+			}
+		}
+		else
+		{
+			HideAnchorFast(_buildDockAnchor, _buildDock, ref _dockTween);
+		}
+
+		if (showStrip)
+		{
+			_placementStrip.Visible = true;
+			_placementStrip.ResetSize();
+			if (!_placementStripAnchor.Visible)
+			{
+				if (animate)
+					AnimateAnchorIn(_placementStripAnchor, ref _stripTween, 0f, -16f, 0f, -16f, new Vector2(0, 8f));
+				else
+					ShowAnchorImmediate(_placementStripAnchor, ref _stripTween, 0f, -16f, 0f, -16f);
+			}
+		}
+		else
+		{
+			HideAnchorFast(_placementStripAnchor, _placementStrip, ref _stripTween);
+		}
+	}
+
+	private void AnimateAnchorIn(
+		Control anchor,
+		ref Tween? tween,
+		float baseLeft,
+		float baseTop,
+		float baseRight,
+		float baseBottom,
+		Vector2 slideOffset)
+	{
+		tween?.Kill();
+		anchor.Visible = true;
+		anchor.Modulate = new Color(1, 1, 1, 0f);
+		anchor.OffsetLeft = baseLeft + slideOffset.X;
+		anchor.OffsetRight = baseRight + slideOffset.X;
+		anchor.OffsetTop = baseTop + slideOffset.Y;
+		anchor.OffsetBottom = baseBottom + slideOffset.Y;
+
+		tween = CreateTween().SetParallel(true).SetTrans(Tween.TransitionType.Quart).SetEase(Tween.EaseType.Out);
+		tween.TweenProperty(anchor, "modulate:a", 1f, 0.11);
+		tween.TweenProperty(anchor, "offset_left", baseLeft, 0.11);
+		tween.TweenProperty(anchor, "offset_right", baseRight, 0.11);
+		tween.TweenProperty(anchor, "offset_top", baseTop, 0.11);
+		tween.TweenProperty(anchor, "offset_bottom", baseBottom, 0.11);
+	}
+
+	private static void ShowAnchorImmediate(
+		Control anchor,
+		ref Tween? tween,
+		float baseLeft,
+		float baseTop,
+		float baseRight,
+		float baseBottom)
+	{
+		tween?.Kill();
+		anchor.OffsetLeft = baseLeft;
+		anchor.OffsetRight = baseRight;
+		anchor.OffsetTop = baseTop;
+		anchor.OffsetBottom = baseBottom;
+		anchor.Modulate = Colors.White;
+		anchor.Visible = true;
+	}
+
+	private static void HideAnchorFast(Control anchor, Control panel, ref Tween? tween)
+	{
+		tween?.Kill();
+		anchor.Visible = false;
+		anchor.Modulate = Colors.White;
+		panel.Visible = false;
+	}
+
+	// -------------------------------------------------------------------------
+	// Helpers & Blueprint Sub-Controls
+	// -------------------------------------------------------------------------
+
+	private ItemInfo CreateItemSelector(string name, string? selectedId, PlacedBuilding building, Action<string?> setFilter)
+	{
+		var slot = ItemInfo.Create();
+		slot.Name = name;
+		slot.SetItem(selectedId);
+		var picker = ChooseItem.Create();
+		picker.OpenChanged += open => _openItemPicker = open ? picker : null;
+		picker.ItemChosen += id =>
+		{
+			if (_inspected != building) return;
+			setFilter(id);
+			UpdateInspectionReadouts(building);
+		};
+		slot.AddChild(picker);
+		return slot;
+	}
+
+	private static bool ContainsPoint(Control control, Vector2 point) =>
+		control.IsVisibleInTree() &&
+		new Rect2(Vector2.Zero, control.Size).HasPoint(control.GetGlobalTransformWithCanvas().AffineInverse() * point);
+
+	private static MarginContainer MakeMargin(int left, int top, int right, int bottom)
+	{
+		var m = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+		m.AddThemeConstantOverride("margin_left", left);
+		m.AddThemeConstantOverride("margin_top", top);
+		m.AddThemeConstantOverride("margin_right", right);
+		m.AddThemeConstantOverride("margin_bottom", bottom);
+		return m;
+	}
+
+	private static Label MakeLabel(string text, Font font, int size, Color color)
+	{
+		var label = new Label
+		{
+			Text = text,
+			VerticalAlignment = VerticalAlignment.Center,
+			MouseFilter = MouseFilterEnum.Ignore
+		};
+		return StyleManager.Instance.ApplyLabelStyle(label, font, size, color);
+	}
+
+	private static Control MakeVerticalDivider()
+	{
+		var line = new ColorRect
+		{
+			Color = StyleManager.Instance.BorderStruct,
+			CustomMinimumSize = new Vector2(1, 22),
+			SizeFlagsVertical = SizeFlags.ShrinkCenter,
+			MouseFilter = MouseFilterEnum.Ignore
+		};
+		return line;
+	}
+
+	private static Control MakeHorizontalDivider()
+	{
+		return new ColorRect
+		{
+			Color = StyleManager.Instance.BorderStruct,
+			CustomMinimumSize = new Vector2(0, 1),
+			MouseFilter = MouseFilterEnum.Ignore
+		};
+	}
+}
+
+// =============================================================================
+// Custom Tactile Blueprint Controls
+// =============================================================================
+
+/// <summary>
+/// Auto-hugging Container that renders a primary 8px 45-degree chamfered blueprint panel
+/// with hard outer outline, structural border, optional top highlight, and optional 3px left accent spine.
+/// </summary>
+internal sealed partial class ChamferPanelContainer : PanelContainer
+{
+	public float Cut { get; set; } = 8f;
+	public bool AllCorners { get; set; }
+	public Color? AccentSpine { get; set; }
+
+	public override void _Ready()
+	{
+		AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+	}
+
+	public override void _Draw()
+	{
+		var rect = new Rect2(Vector2.Zero, Size);
+		StyleManager.Instance.DrawChamferPanel(
+			this,
+			rect,
+			Cut,
+			StyleManager.Instance.SurfacePanel,
+			StyleManager.Instance.BorderStruct,
+			topBevel: new Color(StyleManager.Instance.BevelLight, 0.45f),
+			bottomShadow: StyleManager.Instance.BevelDark,
+			allCorners: AllCorners);
+
+		if (AccentSpine is Color spine)
+		{
+			float topPad = Cut + 2f;
+			float bottomPad = (AllCorners ? Cut : 0f) + 4f;
+			float spineHeight = Mathf.Max(6f, Size.Y - topPad - bottomPad);
+			DrawRect(new Rect2(2f, topPad, 3f, spineHeight), spine);
+		}
+	}
+}
+
+/// <summary>Recessed well container for numeric readouts, directional tags, and badges.</summary>
+internal sealed partial class RecessedSlotContainer : PanelContainer
+{
+	private Color? _alertBorder;
+	public Color? AlertBorder
+	{
+		get => _alertBorder;
+		set { _alertBorder = value; QueueRedraw(); }
+	}
+
+	public override void _Ready()
+	{
+		MouseFilter = MouseFilterEnum.Ignore;
+		AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+	}
+
+	public override void _Draw()
+	{
+		var rect = new Rect2(Vector2.Zero, Size);
+		StyleManager.Instance.DrawRecessedWell(this, rect, borderOverride: _alertBorder);
+		if (_alertBorder is Color alert)
+			DrawRect(rect, alert, false, 1f);
+	}
+}
+
+/// <summary>
+/// Mode Pill inside Top Telemetry Pod:
+/// - Inspect: BorderStruct spine + "查看"
+/// - Build: SignalCyan spine + #123532 backing + "建造中"
+/// - Demolish: SignalCoral spine + #3A171A hazard hatching backing + "拆除 · 退50%"
+/// </summary>
+internal sealed partial class ModeBadgeControl : Control
+{
+	private HudMode _mode = HudMode.Inspect;
+	public HudMode Mode
+	{
+		get => _mode;
+		set
+		{
+			if (_mode == value) return;
+			_mode = value;
+			UpdateMinimumSize();
+			QueueRedraw();
+		}
+	}
+
+	public override Vector2 _GetMinimumSize() => _mode switch
+	{
+		HudMode.Demolish => new Vector2(106, 28),
+		HudMode.Build => new Vector2(74, 28),
+		_ => new Vector2(62, 28)
+	};
+
+	public override void _Draw()
+	{
+		var rect = new Rect2(Vector2.Zero, Size);
+		(Color bg, Color spine, Color textCol, string label, bool hazard) = _mode switch
+		{
+			HudMode.Build => (StyleManager.Instance.SignalCyanBacking, StyleManager.Instance.SignalCyan, StyleManager.Instance.SignalCyan, "建造中", false),
+			HudMode.Demolish => (StyleManager.Instance.SignalCoralBacking, StyleManager.Instance.SignalCoral, StyleManager.Instance.SignalCoral, "拆除 · 退50%", true),
+			_ => (StyleManager.Instance.SurfaceRecessed, StyleManager.Instance.BorderStruct, StyleManager.Instance.InkPrimary, "查看", false)
+		};
+
+		DrawRect(rect, bg);
+		if (hazard)
+			StyleManager.Instance.DrawHazardHatching(this, rect.Grow(-1f), new Color(StyleManager.Instance.SignalCoral, 0.24f), 8f, 2f);
+		DrawRect(rect, new Color(spine, 0.55f), false, 1f);
+		// 3px left status spine
+		DrawRect(new Rect2(0, 0, 3f, Size.Y), spine);
+
+		DrawString(
+			StyleManager.Instance.UiBoldFont,
+			new Vector2(8f, 19f),
+			label,
+			HorizontalAlignment.Center,
+			Size.X - 10f,
+			StyleManager.Instance.SizeLabelControl,
+			textCol);
+	}
+}
+
+/// <summary>Category segmented button with bottom 2px SignalCyan indicator bar and tactile press feedback.</summary>
+internal sealed partial class TactileTabButton : Button
+{
+	public string LabelText { get; init; } = "";
+	private bool _active;
+	public bool Active
+	{
+		get => _active;
+		set { if (_active != value) { _active = value; QueueRedraw(); } }
+	}
+
+	public override void _Ready()
+	{
+		Flat = true;
+		FocusMode = FocusModeEnum.None;
+		MouseDefaultCursorShape = CursorShape.PointingHand;
+		CustomMinimumSize = new Vector2(58, 30);
+		MouseEntered += QueueRedraw;
+		MouseExited += QueueRedraw;
+		ButtonDown += QueueRedraw;
+		ButtonUp += QueueRedraw;
+	}
+
+	public override void _Draw()
+	{
+		bool hovered = IsHovered();
+		bool pressed = IsPressed();
+		var rect = new Rect2(Vector2.Zero, Size);
+
+		var fill = _active ? StyleManager.Instance.SurfaceActive : (hovered ? StyleManager.Instance.SurfaceHover : StyleManager.Instance.SurfaceKeycap);
+		var border = _active ? StyleManager.Instance.SignalCyan : (hovered ? StyleManager.Instance.BevelLight : StyleManager.Instance.BorderStruct);
+		var topBevel = _active ? StyleManager.Instance.SignalCyan.Darkened(0.35f) : StyleManager.Instance.BevelLight;
+
+		StyleManager.Instance.DrawKeycap(this, rect, fill, border, topBevel, StyleManager.Instance.BevelDark, topRightCut: 4f, pressed: pressed);
+
+		if (_active)
+		{
+			float barY = rect.End.Y - (pressed ? 2f : 3f);
+			DrawRect(new Rect2(3f, barY, Size.X - 6f, 2f), StyleManager.Instance.SignalCyan);
+		}
+
+		float textY = 20f + (pressed ? 2f : 0f);
+		DrawString(
+			_active ? StyleManager.Instance.UiBoldFont : StyleManager.Instance.UiFont,
+			new Vector2(0, textY),
+			LabelText,
+			HorizontalAlignment.Center,
+			Size.X,
+			StyleManager.Instance.SizeLabelControl,
+			_active ? StyleManager.Instance.InkPrimary : (hovered ? StyleManager.Instance.InkPrimary : StyleManager.Instance.InkSecondary));
+	}
+}
+
+/// <summary>
+/// Tactile micro-keycap chip used in Keybind Legend, Build Dock exit tag, and Placement Strip:
+/// Renders a physical [KEY] cap (2px bottom thickness, 2px press sink) paired with an action label.
+/// </summary>
+internal sealed partial class KeycapActionChip : Control
+{
+	public event Action? Clicked;
+
+	private readonly string _keyText;
+	private readonly string _actionText;
+	private readonly bool _clickable;
+	private bool _hovered;
+	private bool _pressed;
+	private Color? _activeAccent;
+
+	public Color? ActiveAccent
+	{
+		get => _activeAccent;
+		set { _activeAccent = value; QueueRedraw(); }
+	}
+
+	public KeycapActionChip(string keyText, string actionText, bool clickable)
+	{
+		_keyText = keyText;
+		_actionText = actionText;
+		_clickable = clickable;
+		MouseFilter = clickable ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
+		if (clickable)
+			MouseDefaultCursorShape = CursorShape.PointingHand;
+
+		MouseEntered += () => { _hovered = true; QueueRedraw(); };
+		MouseExited += () => { _hovered = false; _pressed = false; QueueRedraw(); };
+	}
+
+	public override Vector2 _GetMinimumSize()
+	{
+		float keyWidth = Mathf.Max(24f, _keyText.Length * 8f + 12f);
+		if ((int)keyWidth % 2 != 0) keyWidth += 1f;
+		float labelWidth = _actionText.Length * 13f + 10f;
+		return new Vector2(keyWidth + labelWidth, 26f);
+	}
+
+	public override void _GuiInput(InputEvent @event)
+	{
+		if (!_clickable) return;
+		if (@event is InputEventMouseButton { ButtonIndex: MouseButton.Left } mb)
+		{
+			if (mb.Pressed)
+			{
+				_pressed = true;
+				QueueRedraw();
+			}
+			else
+			{
+				bool trigger = _pressed && _hovered;
+				_pressed = false;
+				QueueRedraw();
+				if (trigger) Clicked?.Invoke();
+			}
+			AcceptEvent();
+		}
+	}
+
+	public override void _Draw()
+	{
+		float keyWidth = Mathf.Max(24f, _keyText.Length * 8f + 12f);
+		if ((int)keyWidth % 2 != 0) keyWidth += 1f;
+
+		// Backing plate behind chip so bottom-right legend stays legible over any world state
+		var pillRect = new Rect2(0, 1f, Size.X, Size.Y - 2f);
+		DrawRect(pillRect, new Color(StyleManager.Instance.SurfacePanelSolid, 0.88f));
+		DrawRect(pillRect, _activeAccent ?? StyleManager.Instance.BorderStruct, false, 1f);
+
+		var capRect = new Rect2(2f, 2f, keyWidth, Size.Y - 4f);
+		var capFill = _activeAccent.HasValue
+			? (_activeAccent.Value == StyleManager.Instance.SignalCoral ? StyleManager.Instance.SignalCoralBacking : StyleManager.Instance.SurfaceActive)
+			: (_hovered && _clickable ? StyleManager.Instance.SurfaceHover : StyleManager.Instance.SurfaceKeycap);
+		var capBorder = _activeAccent ?? (_hovered && _clickable ? StyleManager.Instance.SignalCyan : StyleManager.Instance.BorderStruct);
+		var capTop = _activeAccent ?? StyleManager.Instance.BevelLight;
+
+		StyleManager.Instance.DrawKeycap(this, capRect, capFill, capBorder, capTop, StyleManager.Instance.BevelDark, topRightCut: 2f, pressed: _pressed);
+
+		float shift = _pressed ? 2f : 0f;
+		DrawString(
+			StyleManager.Instance.MonoBoldFont,
+			new Vector2(capRect.Position.X, 17f + shift),
+			_keyText,
+			HorizontalAlignment.Center,
+			capRect.Size.X,
+			StyleManager.Instance.SizeMicroTag,
+			_activeAccent ?? StyleManager.Instance.InkPrimary);
+
+		DrawString(
+			StyleManager.Instance.UiFont,
+			new Vector2(capRect.End.X + 6f, 18f),
+			_actionText,
+			HorizontalAlignment.Left,
+			Size.X - capRect.End.X - 6f,
+			StyleManager.Instance.SizeBodyMeta,
+			_activeAccent ?? (_hovered && _clickable ? StyleManager.Instance.InkPrimary : StyleManager.Instance.InkSecondary));
+	}
+}
+
+/// <summary>24x24 recessed machine thumbnail inside the Placement Strip.</summary>
+internal sealed partial class MachineThumbControl : Control
+{
+	private BuildingKind _kind;
+	private int _rotation;
+	private int _variant;
+	private bool _mirrored;
+
+	public MachineThumbControl()
+	{
+		CustomMinimumSize = new Vector2(26, 26);
+		TextureFilter = TextureFilterEnum.Nearest;
+		MouseFilter = MouseFilterEnum.Ignore;
+	}
+
+	public void Configure(BuildingKind kind, int rotation, int variant = 0, bool mirrored = false)
+	{
+		_kind = kind;
+		_rotation = rotation & 3;
+		_variant = variant;
+		_mirrored = mirrored;
+		QueueRedraw();
+	}
+
+	public override void _Draw()
+	{
+		var well = new Rect2(Vector2.Zero, Size);
+		StyleManager.Instance.DrawRecessedWell(this, well);
+		FactoryBoard.DrawMachine(this, _kind, well.Grow(-2f), _rotation, variant: _variant, mirrored: _mirrored);
+	}
+}
+
+/// <summary>Crisp pixel status LED indicator in the Inspector header.</summary>
+internal sealed partial class StatusDotControl : Control
+{
+	private Color _statusColor = StyleManager.Instance.InkMuted;
+	public Color StatusColor
+	{
+		get => _statusColor;
+		set { if (_statusColor != value) { _statusColor = value; QueueRedraw(); } }
+	}
+
+	public StatusDotControl()
+	{
+		CustomMinimumSize = new Vector2(12, 22);
+		MouseFilter = MouseFilterEnum.Ignore;
+	}
+
+	public override void _Draw()
+	{
+		var box = new Rect2(2f, (Size.Y - 8f) * 0.5f, 8f, 8f);
+		DrawRect(box, StyleManager.Instance.OutlineHard);
+		DrawRect(box.Grow(-1f), _statusColor);
+	}
+}
