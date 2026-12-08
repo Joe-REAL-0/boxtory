@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using Godot;
 
 internal sealed partial class ProductionStockView : VBoxContainer
@@ -14,7 +15,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	{
 		var flow = new HBoxContainer();
 		AddChild(flow);
-		_inputs = AddSlots(flow, "输入缓存", building.InputSlots.Count);
+		_inputs = AddSlots(flow, "输入缓存", building.Definition.InputBufferSlots);
 
 		var center = new VBoxContainer { Alignment = AlignmentMode.Center, SizeFlagsHorizontal = SizeFlags.ExpandFill };
 		center.AddThemeConstantOverride("separation", 3);
@@ -24,7 +25,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		_progress.AddThemeStyleboxOverride("background", StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceRecessed, StyleManager.Instance.BorderStruct, 1, 0, 0));
 		_progress.AddThemeStyleboxOverride("fill", StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SignalCyan, StyleManager.Instance.SignalCyan, 0, 0, 0));
 		center.AddChild(_progress);
-		_outputs = AddSlots(flow, "输出缓存", building.OutputSlots.Count);
+		_outputs = AddSlots(flow, "输出缓存", building.Definition.OutputBufferSlots);
 		AddChild(_status);
 
 		Refresh(building);
@@ -35,8 +36,9 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		Text = text, HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore
 	}, StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
 
-	private static ItemInfo[] AddSlots(HBoxContainer flow, string caption, int count)
+	private static ItemInfo[] AddSlots(HBoxContainer flow, string caption, IReadOnlyList<BufferSlotDefinition> definitions)
 	{
+		int count = definitions.Count;
 		var column = new VBoxContainer { Alignment = AlignmentMode.Center };
 		column.AddThemeConstantOverride("separation", 2);
 		flow.AddChild(column);
@@ -49,6 +51,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		{
 			var slot = slots[i] = ItemInfo.Create();
 			slot.CustomMinimumSize = new Vector2(40, 40);
+			slot.SetAcceptedItems(definitions[i].AcceptedItemIds);
 			grid.AddChild(slot);
 		}
 		column.AddChild(Caption(caption));

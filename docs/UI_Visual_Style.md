@@ -227,7 +227,7 @@
 - **Hover 态**：背景提亮至 `SurfaceHover`，外框点亮 `1px SignalCyan`，卡片整体向上微浮 `2px`。
 
 ### 7.2 复用物品格、选择器与悬停信息
-- `ItemInfo.Create()` 实例化物品格，`SetItem(itemId, quantity)` 更新显示；`null` 清空图标。
+- `ItemInfo.Create()` 实例化物品格，`SetItem(itemId, quantity)` 更新显示。空格有准入列表时，每秒切换一个半透明物品图标，只有一项时常显；悬停列出全部准入物品，不随图标切换。无准入项的空格不显示图标或提示。有库存时优先显示实际物品与详情；虚影不显示库存数量。
 - `ChooseItem.Create()` 挂在可选的 `ItemInfo` 上。点击后在格子下方展开搜索框与图标网格；按物品名或 ID 搜索。第 0 格始终为空按钮，即使搜索无结果也能清空选择。按 Esc 或点击面板外取消，不改动当前选择。
 - 游戏从 `scene/main.tscn` 启动，`SceneManager.Instance.SwitchScene(PackedScene)` 替换主场景内容，不替换 `UI/info_canvas`。悬停控件通过 `InfoManager.Instance.Register(control, text)` 登记或更新文字；传空字符串取消登记。信息层绘制在下拉框上方，不拦截指针。
 

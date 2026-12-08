@@ -7,6 +7,7 @@ internal sealed partial class WarehouseView : VBoxContainer
 	private readonly ItemInfo[] _stock = new ItemInfo[PlacedBuilding.WarehouseTypeLimit];
 	private readonly ItemInfo[] _inputs;
 	private readonly ItemInfo[] _outputs;
+	private readonly string?[] _outputAdmissions = new string?[PlacedBuilding.WarehouseBufferSlots];
 	private readonly ItemInfo[] _ports = new ItemInfo[PlacedBuilding.WarehouseBufferSlots];
 	private readonly Label[] _inputLabels = new Label[PlacedBuilding.WarehouseBufferSlots];
 	private readonly Label _inputHeading = Caption("");
@@ -112,6 +113,10 @@ internal sealed partial class WarehouseView : VBoxContainer
 		{
 			var stack = warehouse.OutputSlots[i];
 			_outputs[i].SetItem(stack.Count > 0 ? stack.Item?.Id : null, stack.Count);
+			string? filter = warehouse.GetOutputFilter(i);
+			if (_outputAdmissions[i] == filter) continue;
+			_outputAdmissions[i] = filter;
+			_outputs[i].SetAcceptedItems(filter == null ? null : new[] { filter });
 		}
 
 		for (int i = 0; i < _ports.Length; i++)
