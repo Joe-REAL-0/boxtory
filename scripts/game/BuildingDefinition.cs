@@ -38,6 +38,7 @@ public sealed class BuildingDefinition
     internal bool AllowsConcurrentInputs { get; }
     public string? SourceItemId { get; }
     public int? ProcessingLevel { get; }
+    internal int RecipeCount => _recipes?.Count ?? 0;
     private readonly IReadOnlyList<string> _acceptedItemIds;
     private readonly IReadOnlyDictionary<string, string>? _recipes;
 
@@ -81,7 +82,11 @@ public static class BuildingCatalog
 {
     private const int BeltPrice = 5;
     private static BuildingPort Port(Vector2I facing) => new(Vector2I.Zero, facing);
-    private static readonly BuildingPort[] WarehousePorts = { Port(Vector2I.Left), Port(Vector2I.Up), Port(Vector2I.Right), Port(Vector2I.Down) };
+    internal static int WarehouseDirectionIndex(Vector2I facing) => facing switch
+    {
+        { Y: -1 } => 0, { X: 1 } => 1, { Y: 1 } => 2, _ => 3,
+    };
+    private static readonly BuildingPort[] WarehousePorts = { Port(Vector2I.Up), Port(Vector2I.Right), Port(Vector2I.Down), Port(Vector2I.Left) };
     private static readonly Dictionary<string, string> SawmillRecipes = new() { [ItemManager.WoodId] = ItemManager.PlankId };
     private static readonly Dictionary<string, string> FurnaceRecipes = new()
     {
