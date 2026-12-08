@@ -26,6 +26,7 @@ public readonly record struct BuildingPort(Vector2I Cell, Vector2I Facing)
 
 public sealed class BuildingDefinition
 {
+    public const int MaxAcceptedLevelGap = 2;
     public BuildingKind Kind { get; }
     public int Variant { get; }
     internal bool IsTransport => Kind is BuildingKind.Belt or BuildingKind.Crossing or BuildingKind.Splitter;
@@ -55,7 +56,7 @@ public sealed class BuildingDefinition
         AllowsConcurrentInputs = allowsConcurrentInputs;
         _acceptedItemIds = acceptedItemIds;
         SourceItemId = sourceItemId;
-        if (processingLevel is < 1 or > 3) throw new ArgumentOutOfRangeException(nameof(processingLevel));
+        if (processingLevel is < 1 or > ItemDefinition.MaxLevel) throw new ArgumentOutOfRangeException(nameof(processingLevel));
         ProcessingLevel = processingLevel;
         _recipes = recipes;
     }
@@ -66,6 +67,8 @@ public sealed class BuildingDefinition
 
     public bool Accepts(ItemDefinition item)
     {
+        if (ProcessingLevel is int level && Math.Abs(item.ProcessingDifficulty - level) > MaxAcceptedLevelGap)
+            return false;
         if (_recipes != null) return _recipes.ContainsKey(item.Id);
         for (int i = 0; i < _acceptedItemIds.Count; i++)
             if (_acceptedItemIds[i] == item.Id)

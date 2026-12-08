@@ -3,7 +3,8 @@ using System.Collections.Generic;
 
 public sealed record ItemDefinition(string Id, string Name, int Value, int ProcessingDifficulty)
 {
-	public int ProcessingDifficulty { get; } = ProcessingDifficulty is >= 1 and <= 3
+	public const int MaxLevel = 10;
+	public int ProcessingDifficulty { get; } = ProcessingDifficulty is >= 1 and <= MaxLevel
 		? ProcessingDifficulty : throw new ArgumentOutOfRangeException(nameof(ProcessingDifficulty));
 }
 

@@ -90,9 +90,9 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		}
 		else
 		{
-			// No job selected yet: preview the first supported recipe in catalog order.
-			string recipeInput = head?.Id ?? _inputs[0].Item.Id;
-			_output.SetItem(building.Definition.ProductFor(recipeInput), ghost: true);
+			// No job selected yet: preview the first accepted recipe in catalog order.
+			string? recipeInput = head?.Id ?? (_inputs.Count != 0 ? _inputs[0].Item.Id : null);
+			_output.SetItem(recipeInput == null ? null : building.Definition.ProductFor(recipeInput), ghost: true);
 			_outputCaption.Text = "产物预览";
 		}
 		RefreshProgress(building);

@@ -252,10 +252,18 @@ public sealed class PlacedBuilding
 		if (Definition.ProcessingLevel.HasValue) _output.Add(item);
 	}
 
+	internal static double ProcessingDurationFor(int machineLevel, int itemLevel) => (itemLevel - machineLevel) switch
+	{
+		<= 0 => BaseProcessingSeconds,
+		1 => BaseProcessingSeconds * 1.25,
+		2 => BaseProcessingSeconds * 3.0,
+		_ => throw new ArgumentOutOfRangeException(nameof(itemLevel)),
+	};
+
 	private void StartProcessingIfReady()
 	{
 		if (Definition.ProcessingLevel is not int level || ProcessingDurationSeconds > 0 || _output.Count != 0 || _input.Count == 0) return;
-		ProcessingDurationSeconds = BaseProcessingSeconds * Math.Max(1, _input[0].ProcessingDifficulty - level);
+		ProcessingDurationSeconds = ProcessingDurationFor(level, _input[0].ProcessingDifficulty);
 		IsProducing = true;
 	}
 
