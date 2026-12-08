@@ -44,8 +44,8 @@ public partial class GameManager : Node
 	private string _currentSaveName = "存档 01";
 
 	public int StartingFunds { get; set; } = DefaultStartingFunds;
-	public int BoardWidth => FactoryWorld.Width;
-	public int BoardHeight => FactoryWorld.Height;
+	public int BoardWidth => ActiveWorld?.Width ?? FactoryWorld.DefaultWidth;
+	public int BoardHeight => ActiveWorld?.Height ?? FactoryWorld.DefaultHeight;
 
 	public int Funds
 	{
@@ -219,6 +219,7 @@ public partial class GameManager : Node
 	{
 		IsPaused = false;
 		_isInSession = false;
+		ActiveWorld?.BindToGameManager(false);
 		ActiveWorld = null;
 	}
 

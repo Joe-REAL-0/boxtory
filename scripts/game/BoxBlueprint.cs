@@ -1,0 +1,156 @@
+#nullable enable
+using System.Linq;
+using System.Collections.Generic;
+using Godot;
+
+/// <summary>
+/// Maps fixed interior blueprint I/O ports (spaced every other cell on a (2n+1)x(2n+1) grid)
+/// to the exterior n x n factory box perimeter ports.
+/// </summary>
+public static class BoxGeometry
+{
+	public static int InteriorSize(int level) => level * 2 + 1;
+	public static int ExteriorSize(int level) => level;
+
+	/// <summary>
+	/// Returns all 4*n exterior perimeter ports in deterministic side order:
+	/// Left (top-to-bottom), Up (left-to-right), Right (top-to-bottom), Down (left-to-right).
+	/// Index matches InteriorPorts(n).
+	/// </summary>
+	public static BuildingPort[] ExteriorPorts(int n)
+	{
+		var ports = new BuildingPort[n * 4];
+		int idx = 0;
+		for (int i = 0; i < n; i++) ports[idx++] = new BuildingPort(new Vector2I(0, i), Vector2I.Left);
+		for (int i = 0; i < n; i++) ports[idx++] = new BuildingPort(new Vector2I(i, 0), Vector2I.Up);
+		for (int i = 0; i < n; i++) ports[idx++] = new BuildingPort(new Vector2I(n - 1, i), Vector2I.Right);
+		for (int i = 0; i < n; i++) ports[idx++] = new BuildingPort(new Vector2I(i, n - 1), Vector2I.Down);
+		return ports;
+	}
+
+	/// <summary>
+	/// Returns all 4*n interior boundary port cells on a (2n+1)x(2n+1) blueprint grid.
+	/// On each side, ports sit at odd coordinates 1, 3, ..., 2n-1 (spaced by 1 cell).
+	/// Facing points OUT of the interior grid (same direction as the corresponding exterior port).
+	/// </summary>
+	public static BuildingPort[] InteriorPorts(int n)
+	{
+		int size = InteriorSize(n);
+		var ports = new BuildingPort[n * 4];
+		int idx = 0;
+		for (int i = 0; i < n; i++) ports[idx++] = new BuildingPort(new Vector2I(0, 2 * i + 1), Vector2I.Left);
+		for (int i = 0; i < n; i++) ports[idx++] = new BuildingPort(new Vector2I(2 * i + 1, 0), Vector2I.Up);
+		for (int i = 0; i < n; i++) ports[idx++] = new BuildingPort(new Vector2I(size - 1, 2 * i + 1), Vector2I.Right);
+		for (int i = 0; i < n; i++) ports[idx++] = new BuildingPort(new Vector2I(2 * i + 1, size - 1), Vector2I.Down);
+		return ports;
+	}
+
+	public static string PortLabel(int level, int portIndex)
+	{
+		int side = portIndex / level;
+		int slot = portIndex % level;
+		string dir = side switch { 0 => "左", 1 => "上", 2 => "右", _ => "下" };
+		return level == 1 ? dir : $"{dir}{slot + 1}";
+	}
+}
+
+public sealed class BlueprintBuildingData
+{
+	public BuildingKind Kind { get; set; }
+	public int X { get; set; }
+	public int Y { get; set; }
+	public int Rotation { get; set; }
+	public int Variant { get; set; }
+	public bool Mirrored { get; set; }
+	public string? PurchaseItemId { get; set; }
+	public string?[]? WarehouseFilters { get; set; }
+	public bool WarehouseFiltersUseWorldDirections { get; set; }
+	public int? PriorityOutputPort { get; set; }
+	public string? BlueprintId { get; set; }
+
+	internal static BlueprintBuildingData Snapshot(PlacedBuilding building) => new()
+	{
+		Kind = building.Kind,
+		X = building.Cell.X,
+		Y = building.Cell.Y,
+		Rotation = building.Rotation,
+		Variant = building.Definition.Variant,
+		Mirrored = building.Mirrored,
+		PurchaseItemId = building.PurchaseItemId,
+		WarehouseFilters = building.Kind == BuildingKind.Warehouse
+			? Enumerable.Range(0, building.OutputPorts.Count).Select(building.GetOutputFilter).ToArray() : null,
+		WarehouseFiltersUseWorldDirections = building.Kind == BuildingKind.Warehouse,
+		PriorityOutputPort = building.Kind == BuildingKind.Splitter ? building.PriorityOutputPort : null,
+		BlueprintId = building.BlueprintId,
+	};
+
+	internal PlacedBuilding Instantiate()
+	{
+		var building = new PlacedBuilding(BuildingCatalog.Get(Kind, Variant), new Vector2I(X, Y), Rotation, Mirrored, insideBox: true);
+		Configure(building);
+		return building;
+	}
+
+	internal void Configure(PlacedBuilding building)
+	{
+		building.PurchaseItemId = PurchaseItemId;
+		if (Kind == BuildingKind.Warehouse && WarehouseFilters != null)
+			for (int port = 0; port < System.Math.Min(building.OutputPorts.Count, WarehouseFilters.Length); port++)
+				building.SetOutputFilter(WarehouseFiltersUseWorldDirections ? port :
+					BuildingCatalog.RestoreWarehouseDirection(port, Rotation, Mirrored), WarehouseFilters[port]);
+		if (Kind == BuildingKind.Splitter) building.PriorityOutputPort = PriorityOutputPort;
+	}
+}
+
+/// <summary>Maps one exterior port to its native input or output, with the permitted boundary items.</summary>
+public sealed class MachinePortBinding
+{
+	public int PortIndex { get; set; }
+	public CompiledEndpoint Endpoint { get; set; }
+	public List<string> ResourceIds { get; set; } = new();
+}
+
+public sealed record CompiledDevice(string Id, BlueprintBuildingData Layout);
+public readonly record struct CompiledEndpoint(string DeviceId, int Port);
+
+/// <summary>A physical hop. Null means unrestricted; an empty resource list means a blocked box boundary.</summary>
+public sealed record CompiledEdge(CompiledEndpoint From, CompiledEndpoint To, List<string>? ResourceIds = null);
+
+public sealed record CompiledCore(string Id, List<string> StageIds)
+{
+	public bool HasInternalSupply { get; init; }
+}
+
+public sealed record CoreBoundaryRoute(int PortIndex, string ResourceId, string CoreId, string StageId, int SlotIndex, IReadOnlyList<CompiledEdge> Edges)
+{
+	public int TransportUnits => Edges.Count;
+	internal double DelaySeconds(double travelSeconds) => TransportUnits * travelSeconds;
+}
+
+public sealed class CompiledBoxData
+{
+	public const int CurrentVersion = 1;
+	public int Version { get; set; }
+	public string Revision { get; set; } = "";
+	public List<CompiledDevice> Devices { get; set; } = new();
+	public List<CompiledEdge> Edges { get; set; } = new();
+	public List<CompiledCore> Cores { get; set; } = new();
+	public List<CoreBoundaryRoute> EntryRoutes { get; set; } = new();
+	public List<CoreBoundaryRoute> ExitRoutes { get; set; } = new();
+	public List<int> ActiveInputPorts { get; set; } = new();
+	public List<int> ActiveOutputPorts { get; set; } = new();
+	public List<MachinePortBinding> Inputs { get; set; } = new();
+	public List<MachinePortBinding> Outputs { get; set; } = new();
+	public int ConnectedBuildingCount { get; set; }
+	public int TotalBuildingCount { get; set; }
+	public string Summary { get; set; } = "";
+}
+
+public sealed class BoxBlueprint
+{
+	public string Id { get; set; } = "";
+	public string Name { get; set; } = "";
+	public int Level { get; set; } = 1; // 1 => 3x3 -> 1x1; 2 => 5x5 -> 2x2
+	public List<BlueprintBuildingData> Buildings { get; set; } = new();
+	public CompiledBoxData Compiled { get; set; } = new();
+}

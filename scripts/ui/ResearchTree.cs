@@ -246,7 +246,7 @@ public sealed partial class ResearchTree : Control
 
 	public override void _Input(InputEvent e)
 	{
-		if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape or Key.T } && _world != null)
+		if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape or Key.Y } && _world != null)
 		{
 			GetViewport().SetInputAsHandled();
 			RequestReturn();

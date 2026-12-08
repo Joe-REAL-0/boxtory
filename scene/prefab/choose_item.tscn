@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scripts/ui/ChooseItem.cs" id="1"]
 
 [node name="ChooseItem" type="CanvasLayer"]
-layer = 2
+layer = 3
 visible = false
 script = ExtResource("1")
 

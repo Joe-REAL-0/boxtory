@@ -74,7 +74,8 @@ public sealed class ResearchManager
 
 	public static ResearchNode GetNode(string id) => NodesById[id];
 	public bool IsUnlocked(ResearchNode node) => node.IsStartingTechnology || _unlocked.Contains(node.Id);
-	internal bool IsBuildingLocked(BuildingKind kind) => !IsUnlocked(NodeByBuilding[kind]);
+	internal bool IsBuildingLocked(BuildingKind kind) =>
+		kind is not (BuildingKind.BoxLv1 or BuildingKind.BoxLv2) && !IsUnlocked(NodeByBuilding[kind]);
 
 	public bool HasPrerequisites(ResearchNode node)
 	{

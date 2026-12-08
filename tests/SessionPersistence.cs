@@ -51,7 +51,8 @@ public partial class SessionPersistence : Node
             buyer.PurchaseItemId = ItemManager.PlankId;
             restored = FactoryWorld.Deserialize(committed.World);
             restored.Advance(1.01);
-            Require(restored.Money == world.Money - ItemManager.Instance.GetInfo(ItemManager.PlankId).Value && restored.At(Vector2I.Zero)!.OutputBuffer[0].Id == ItemManager.PlankId, "Valid purchase was not restored");
+            Require(restored.Money == world.Money - ItemManager.Instance.GetInfo(ItemManager.PlankId).Value &&
+                restored.At(Vector2I.Zero)!.DisplayOutput()?.Id == ItemManager.PlankId, "Valid purchase was not restored");
 
             GD.Print("Session persistence: independent timing, failed write, save-as retry and restored buyer ticks passed.");
             GetTree().Quit();

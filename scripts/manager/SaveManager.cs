@@ -52,6 +52,20 @@ public sealed class BuildingSaveData
 	public Dictionary<string, int>? NextOutputByItem { get; set; }
 	public string?[] OutputFilters { get; set; } = Array.Empty<string?>();
 	public string? PurchaseItemId { get; set; }
+	public string? BlueprintId { get; set; }
+	public MachineState? Machine { get; set; }
+	public ProcessingStageSaveData? Processing { get; set; }
+	public BoxInstanceSaveData? Box { get; set; }
+	public List<List<ItemSaveData>>? BoxInputs { get; set; }
+	public ItemSaveData?[]? BoxOutputs { get; set; }
+	public int PendingBoxSaleIncome { get; set; }
+}
+
+public sealed class BoxInstanceSaveData
+{
+	public int Version { get; set; }
+	public string Revision { get; set; } = "";
+	public Dictionary<string, BuildingSaveData> Devices { get; set; } = new(StringComparer.Ordinal);
 }
 
 /// <summary>JSON DTO for an in-flight item shipment between two buildings.</summary>
@@ -60,16 +74,22 @@ public sealed class InFlightDeliverySaveData
 	public int SenderX { get; set; }
 	public int SenderY { get; set; }
 	public int SenderPort { get; set; }
+	public string? SenderDevice { get; set; }
 	public int ReceiverX { get; set; }
 	public int ReceiverY { get; set; }
 	public int ReceiverInputPort { get; set; }
+	public string? ReceiverDevice { get; set; }
 	public ItemSaveData Item { get; set; } = new();
 	public double RemainingArrivalSeconds { get; set; }
+	public double TravelSeconds { get; set; }
+	public long Sequence { get; set; }
 }
 
 /// <summary>JSON DTO for the factory board simulation world.</summary>
 public sealed class FactoryWorldSaveData
 {
+	public int Width { get; set; } = FactoryWorld.DefaultWidth;
+	public int Height { get; set; } = FactoryWorld.DefaultHeight;
 	public int Money { get; set; } = FactoryWorld.StartingMoney;
 	public int Earned { get; set; }
 	public int ResearchPoints { get; set; }
@@ -112,7 +132,7 @@ public sealed record SaveSlotSummary(
 public partial class SaveManager : Node
 {
 	public const int MaxSlots = 3;
-	public const int CurrentSaveVersion = 2;
+	public const int CurrentSaveVersion = 3;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
 	{
@@ -173,7 +193,7 @@ public partial class SaveManager : Node
 		var previousValues = research.ExportValues();
 		var previousUnlocks = research.ExportUnlocks();
 		research.Reset();
-		var world = new FactoryWorld(gm.StartingFunds, gm.TickDurationSeconds);
+		var world = FactoryWorld.CreateForSession(gm);
 		if (!TryWriteWorld(slotIndex, world, saveName, 0.0, gm.TickDurationSeconds, gm.TravelDurationSeconds))
 		{
 			research.ImportValues(previousValues);
@@ -298,13 +318,13 @@ public partial class SaveManager : Node
 			var doc = ReadSaveDocument(slotIndex);
 			if (doc?.World == null) return false;
 
+			world = FactoryWorld.Deserialize(doc.World);
 			var gm = GameManager.Instance;
 			if (doc.TickDurationSeconds > 0)
 				gm.TickDurationSeconds = doc.TickDurationSeconds;
 			if (doc.TravelDurationSeconds > 0)
 				gm.TravelDurationSeconds = doc.TravelDurationSeconds;
 
-			world = FactoryWorld.Deserialize(doc.World);
 			ResearchManager.Instance.ImportValues(doc.ResearchValues);
 			ResearchManager.Instance.ImportUnlocks(doc.UnlockedResearch);
 			gm.AttachSession(slotIndex, doc.SaveName, doc.PlayTimeSeconds, world);

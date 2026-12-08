@@ -123,7 +123,7 @@ public partial class LogisticsJunctions : Node
                 world.TryGetDelivery(cross, 1, out var b, out _) && b.Id == ItemManager.CopperOreId,
             $"Wrong dispatch at crossing variant {variant}, rotation {rotation}");
         world.Advance(0.45);
-        Require(cutter.InputSlots[0].Item?.Id == ItemManager.WoodId && furnace.InputSlots[0].Item?.Id == ItemManager.CopperOreId,
+        Require(cutter.GetInputSlot(0).Item?.Id == ItemManager.WoodId && furnace.GetInputSlot(0).Item?.Id == ItemManager.CopperOreId,
             "Crossing swapped machine inputs");
     }
 
@@ -216,15 +216,17 @@ public partial class LogisticsJunctions : Node
         var preferred = Place(world, BuildingKind.Cutter, Center + Vector2I.Down, 1);
         splitter.PriorityOutputPort = 1;
         world.Advance(2.9);
-        Require(world.Earned == 0 && preferred.InputCount == 3, "Fallback used while preferred machine was open");
+        Require(world.Earned == 0 && preferred.InputCount > 0 && preferred.IsProducing,
+            "Fallback used while preferred machine was open, or preferred input was not processed");
         world.TryRemove(preferred.Cell);
         var blocked = Place(world, BuildingKind.Furnace, preferred.Cell, 1); // Connected but cannot accept wood.
         world.Advance(2.6);
         Require(!blocked.IsProducing && world.Earned > 0, "Rejected item did not fall back");
         world.TryRemove(blocked.Cell);
         preferred = Place(world, BuildingKind.Cutter, preferred.Cell, 1);
-        world.Advance(5);
-        Require(preferred.InputCount + preferred.OutputCount == 3 && world.Earned == 4,
-            $"Preference did not recover: input={preferred.InputCount}, output={preferred.OutputCount}, sold={world.Earned}");
+        world.Advance(20);
+        Require(world.Earned == 4 && preferred.Machine!.OutputCount == 1 &&
+            preferred.InputCount + preferred.Machine.OutputCount == 3,
+            $"Preference did not recover: input={preferred.InputCount}, output={preferred.Machine!.OutputCount}, sold={world.Earned}");
     }
 }

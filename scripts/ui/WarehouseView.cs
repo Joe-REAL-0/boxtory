@@ -7,9 +7,9 @@ internal sealed partial class WarehouseView : VBoxContainer
 	private readonly ItemInfo[] _stock = new ItemInfo[PlacedBuilding.WarehouseTypeLimit];
 	private readonly ItemInfo[] _inputs;
 	private readonly ItemInfo[] _outputs;
-	private readonly string?[] _outputAdmissions = new string?[PlacedBuilding.WarehouseBufferSlots];
-	private readonly ItemInfo[] _ports = new ItemInfo[PlacedBuilding.WarehouseBufferSlots];
-	private readonly Label[] _inputLabels = new Label[PlacedBuilding.WarehouseBufferSlots];
+	private readonly string?[] _outputAdmissions;
+	private readonly ItemInfo[] _ports;
+	private readonly Label[] _inputLabels;
 	private readonly Label _inputHeading = Caption("");
 	private readonly Label _outputHeading = Caption("");
 
@@ -25,10 +25,13 @@ internal sealed partial class WarehouseView : VBoxContainer
 		}
 
 		AddChild(_inputHeading);
-		_inputs = AddBuffers(warehouse.InputSlots.Count);
+		_inputs = AddBuffers(warehouse.InputSlotCount);
 		AddChild(_outputHeading);
-		_outputs = AddBuffers(warehouse.OutputSlots.Count, i => WorkshopHud.PortSide(warehouse.OutputPorts[i].Facing));
+		_outputs = AddBuffers(warehouse.OutputSlotCount, i => WorkshopHud.PortSide(warehouse.OutputPorts[i].Facing));
+		_outputAdmissions = new string?[_outputs.Length];
 
+		_ports = new ItemInfo[warehouse.OutputPorts.Count];
+		_inputLabels = new Label[_ports.Length];
 		AddChild(Caption("输出筛选 · 点击选择物品"));
 		var diagram = new GridContainer { Name = "WarehousePorts", Columns = 3, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
 		diagram.AddThemeConstantOverride("h_separation", 6);
@@ -102,16 +105,16 @@ internal sealed partial class WarehouseView : VBoxContainer
 			if (warehouse.Inventory.TryGetValue(ids[i], out int count)) _stock[used++].SetItem(ids[i], count);
 		for (; used < _stock.Length; used++) _stock[used].SetItem(null);
 
-		_inputHeading.Text = $"输入缓存 ({warehouse.InputCount}/{_inputs.Length * PlacedBuilding.WarehouseInputCapacity})";
+		_inputHeading.Text = $"输入缓存 ({warehouse.InputCount}/{warehouse.InputCapacity})";
 		for (int i = 0; i < _inputs.Length; i++)
 		{
-			var stack = warehouse.InputSlots[i];
+			var stack = warehouse.GetInputSlot(i);
 			_inputs[i].SetItem(stack.Count > 0 ? stack.Item?.Id : null, stack.Count);
 		}
-		_outputHeading.Text = $"输出缓存 ({warehouse.OutputCount}/{_outputs.Length * PlacedBuilding.WarehouseOutputCapacity})";
+		_outputHeading.Text = $"输出缓存 ({warehouse.OutputCount}/{warehouse.OutputCapacity})";
 		for (int i = 0; i < _outputs.Length; i++)
 		{
-			var stack = warehouse.OutputSlots[i];
+			var stack = warehouse.GetOutputSlot(i);
 			_outputs[i].SetItem(stack.Count > 0 ? stack.Item?.Id : null, stack.Count);
 			string? filter = warehouse.GetOutputFilter(i);
 			if (_outputAdmissions[i] == filter) continue;

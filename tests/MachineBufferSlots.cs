@@ -11,9 +11,11 @@ public partial class MachineBufferSlots : Node
     {
         try
         {
+            NativeArrivalDeadline();
             SharedFurnaceSlots(BuildingKind.Furnace);
             SharedFurnaceSlots(BuildingKind.FurnaceMkII);
-            RestoreSharedFurnaceSlots();
+            RestoreSharedFurnaceSlots(splitSlots: true);
+            RestoreSharedFurnaceSlots(splitSlots: false);
             GenerateDefaultAdmissions();
             DiscardUnadmittedProducts();
             GD.Print("Machine buffers: shared furnace slots, recipe switching, backpressure, save migration, and custom slot admissions passed.");
@@ -26,8 +28,60 @@ public partial class MachineBufferSlots : Node
         }
     }
 
+    private static void NativeArrivalDeadline()
+    {
+        const double epsilon = 0.00001;
+        double tick = FactoryWorld.DefaultTickSeconds;
+        double arrival = tick + FactoryWorld.DefaultTravelSeconds;
+
+        var world = new FactoryWorld(freeBuild: true);
+        Require(world.TryPlace(BuildingKind.Source, WarehouseCell, 0) && world.TryPlace(BuildingKind.Cutter, FurnaceCell, 0),
+            "Could not place the direct saw line");
+        var saw = world.At(FurnaceCell)!;
+        world.Advance(arrival - epsilon);
+        Require(saw.GetInputSlot(0) is { Count: 0, Reserved: 1 } && !saw.IsProducing,
+            "The saw received wood before its upstream shipment arrived");
+        world.Advance(2 * epsilon);
+        Require(saw.GetInputSlot(0) is { Count: 1, Occupied: 1 } && saw.IsProducing && saw.ProcessingElapsedSeconds < 2 * epsilon,
+            "The saw did not admit wood and start at the upstream arrival deadline");
+
+        world = FactoryWorld.Deserialize(new FactoryWorldSaveData
+        {
+            Buildings =
+            [
+                new() { Kind = BuildingKind.Furnace, CellX = FurnaceCell.X, CellY = FurnaceCell.Y },
+                new()
+                {
+                    Kind = BuildingKind.Warehouse, CellX = WarehouseCell.X, CellY = WarehouseCell.Y,
+                    Inventory = { [ItemManager.CopperOreId] = 1, [ItemManager.IronOreId] = 1 },
+                },
+            ],
+        });
+        var furnace = world.At(FurnaceCell)!;
+        var warehouse = world.At(WarehouseCell)!;
+        warehouse.SetOutputFilter(1, ItemManager.CopperOreId);
+        world.Advance(arrival - epsilon);
+        Require(furnace.GetInputSlot(0) is { Count: 0, Reserved: 1 } && !furnace.IsProducing,
+            "The furnace received copper before its upstream shipment arrived");
+        world.Advance(2 * epsilon);
+        Require(furnace.GetInputSlot(0).Occupied == 1 && furnace.ProcessingElapsedSeconds < 2 * epsilon,
+            "The furnace did not admit copper and start at the upstream arrival deadline");
+        warehouse.SetOutputFilter(1, ItemManager.IronOreId);
+        world.Advance(tick);
+        Require(!world.HasMovingItems && furnace.GetInputSlot(0) is { Count: 1, Occupied: 1, Reserved: 0 },
+            "Iron reserved the shared slot while copper was still processing");
+    }
+
     private static void SharedFurnaceSlots(BuildingKind kind)
     {
+        var definition = BuildingCatalog.Get(kind);
+        var stack = new ProcessingStage(definition, definition.ProcessingLevel!.Value);
+        stack.ReserveInput(ItemManager.CopperOreId);
+        Require(stack.Accept(ItemManager.CopperOreId, 9) && !stack.CanAccept(ItemManager.IronOreId) &&
+            !stack.CanAccept(ItemManager.CopperOreId), $"{kind} did not count incoming copper against its ten-item shared input");
+        stack.ReleaseInput(ItemManager.CopperOreId, arrived: true);
+        Require(stack.GetInputSlot(0) is { Count: 10, Reserved: 0 }, $"{kind} lost copper at the capacity boundary");
+
         var world = FactoryWorld.Deserialize(new FactoryWorldSaveData
         {
             Buildings =
@@ -48,32 +102,33 @@ public partial class MachineBufferSlots : Node
 
         warehouse.SetOutputFilter(1, ItemManager.IronOreId);
         world.Advance(0.65);
-        Require(furnace.InputSlots.Count == 1 && furnace.OutputSlots.Count == 1 &&
-            furnace.InputSlots[0].Item?.Id == ItemManager.IronOreId && furnace.InputSlots[0].Reserved == 1,
+        Require(furnace.InputSlotCount == 1 && furnace.OutputSlotCount == 1 &&
+            furnace.InputCapacity == 10 && furnace.OutputCapacity == 1 &&
+            furnace.GetInputSlot(0).Item?.Id == ItemManager.IronOreId && furnace.GetInputSlot(0).Reserved == 1,
             "The furnace must have one input slot and one output slot; incoming iron owns the input slot");
         world = FactoryWorld.Deserialize(world.Serialize());
         furnace = world.At(FurnaceCell)!;
         warehouse = world.At(WarehouseCell)!;
-        Require(furnace.InputSlots[0].Item?.Id == ItemManager.IronOreId && furnace.InputSlots[0].Reserved == 1,
+        Require(furnace.GetInputSlot(0).Item?.Id == ItemManager.IronOreId && furnace.GetInputSlot(0).Reserved == 1,
             "Reload lost the incoming iron reservation");
 
         warehouse.SetOutputFilter(1, ItemManager.CopperOreId);
         world.Advance(1);
-        Require(!world.HasMovingItems && furnace.InputCount == 1 && furnace.ProcessingInput?.Id == ItemManager.IronOreId,
+        Require(!world.HasMovingItems && furnace.InputCount == 1 && furnace.DisplayInput()?.Id == ItemManager.IronOreId,
             "Copper entered the shared input slot before the iron was consumed");
         world.Advance(4);
-        Require(furnace.InputSlots[0].Item?.Id == ItemManager.CopperOreId &&
-            furnace.OutputSlots[0].Item?.Id == ItemManager.IronIngotId && !furnace.IsProducing,
+        Require(furnace.GetInputSlot(0).Item?.Id == ItemManager.CopperOreId &&
+            furnace.GetOutputSlot(0).Item?.Id == ItemManager.IronIngotId && !furnace.IsProducing,
             "Copper did not enter after the input slot cleared, or bypassed the occupied output slot");
 
         Require(world.TryPlace(BuildingKind.Belt, BeltCell, 0), "Could not place a receiver for the iron ingot");
         world.Advance(5);
         Require(world.At(BeltCell)!.OutputBuffer[0].Id == ItemManager.IronIngotId && furnace.InputCount == 0 &&
-            furnace.OutputSlots[0].Item?.Id == ItemManager.CopperIngotId,
+            furnace.GetOutputSlot(0).Item?.Id == ItemManager.CopperIngotId,
             "The furnace did not switch from iron to copper after the shared output slot cleared");
     }
 
-    private static void RestoreSharedFurnaceSlots()
+    private static void RestoreSharedFurnaceSlots(bool splitSlots)
     {
         var world = FactoryWorld.Deserialize(new FactoryWorldSaveData
         {
@@ -82,9 +137,11 @@ public partial class MachineBufferSlots : Node
                 new()
                 {
                     Kind = BuildingKind.FurnaceMkII, CellX = FurnaceCell.X, CellY = FurnaceCell.Y,
-                    ProcessingSlot = 1, ProcessingDurationSeconds = 2, ProcessingElapsedSeconds = 1.25,
-                    InputSlots = [new() { ItemId = ItemManager.CopperOreId, Count = 1 }, new() { ItemId = ItemManager.IronOreId, Count = 2 }],
-                    OutputSlots = [null, new() { ItemId = ItemManager.IronIngotId }],
+                    ProcessingSlot = splitSlots ? 1 : 0, ProcessingDurationSeconds = 2, ProcessingElapsedSeconds = 1.25,
+                    InputSlots = splitSlots
+                        ? [new() { ItemId = ItemManager.CopperOreId, Count = 1 }, new() { ItemId = ItemManager.IronOreId, Count = 2 }]
+                        : [new() { ItemId = ItemManager.IronOreId, Count = 2 }],
+                    OutputSlots = splitSlots ? [null, new() { ItemId = ItemManager.IronIngotId }] : [new() { ItemId = ItemManager.IronIngotId }],
                 },
                 new() { Kind = BuildingKind.Belt, CellX = BeltCell.X, CellY = BeltCell.Y },
             ],
@@ -98,94 +155,79 @@ public partial class MachineBufferSlots : Node
             ],
         });
         var furnace = world.At(FurnaceCell)!;
-        Require(furnace.InputSlots.Count == 1 && furnace.InputSlots[0].Count == 2 &&
-            furnace.ProcessingInput?.Id == ItemManager.IronOreId && furnace.ProcessingElapsedSeconds == 1.25,
-            "Shrinking the legacy input slots lost the active iron recipe or its progress");
-        Require(furnace.OutputSlots.Count == 1 && furnace.OutputSlots[0].Item?.Id == ItemManager.IronIngotId &&
-            furnace.OutputSlots[0].Reserved == 1,
-            "Shrinking the legacy output slots lost the in-flight iron reservation");
+        Require(furnace.InputSlotCount == 1 && furnace.GetInputSlot(0).Count == 2 &&
+            furnace.DisplayInput()?.Id == ItemManager.IronOreId && furnace.ProcessingElapsedSeconds == 1.25,
+            "Restoring the legacy input slots lost the active iron recipe or its progress");
+        Require(furnace.OutputSlotCount == 1 && furnace.GetOutputSlot(0).Item?.Id == ItemManager.IronIngotId &&
+            furnace.GetOutputSlot(0).Reserved == 1,
+            "Restoring the legacy output slots lost the in-flight iron reservation");
 
         world.TryRemove(BeltCell);
-        Require(furnace.OutputSlots[0].Count == 1 && furnace.OutputSlots[0].Reserved == 0,
+        Require(furnace.GetOutputSlot(0).Count == 1 && furnace.GetOutputSlot(0).Reserved == 0,
             "Cancelled iron did not return to the shared output slot");
     }
 
     private static void GenerateDefaultAdmissions()
     {
-        var definition = Machine(4, new()
-        {
-            [ItemManager.WoodId] = ItemManager.PlankId,
-            [ItemManager.CopperOreId] = ItemManager.CopperIngotId,
-            [ItemManager.IronOreId] = ItemManager.CopperIngotId,
-        });
-        var machine = new PlacedBuilding(definition, FurnaceCell, 0, false);
-        Require(!machine.CanAccept(ItemManager.Instance.GetInfo(ItemManager.WoodId)) &&
-            machine.InputSlots.Count == 2 && machine.OutputSlots.Count == 1,
+        // Smelting and purchasing copper share one product. With no funds only smelting can start.
+        var stage = Stage(4, [RecipeManager.SawingId, RecipeManager.CopperSmeltingId,
+            RecipeManager.PurchaseId(ItemManager.CopperIngotId)]);
+        Require(!stage.CanAccept(ItemManager.WoodId) && stage.InputSlotCount == 1 && stage.OutputSlotCount == 1,
             "Defaults did not exclude the level-ineligible recipe or deduplicate its shared product");
-        DeliverIngredient(machine, ItemManager.IronOreId);
-        DeliverIngredient(machine, ItemManager.CopperOreId);
-        Require(machine.AdvanceProcessing(2, out _) && machine.OutputSlots[0].Item?.Id == ItemManager.CopperIngotId && machine.InputCount == 1 && !machine.IsProducing,
-            "The shared product did not use its default output slot or backpressure the next recipe");
-        DeliverIngredient(machine, ItemManager.IronOreId);
-        var belt = new PlacedBuilding(BuildingCatalog.Get(BuildingKind.Belt), BeltCell, 0, false);
-        var outgoing = machine.BeginDelivery(0, belt);
-        belt.ReserveInput(0, outgoing);
-        Require(machine.IsProducing && !machine.AdvanceProcessing(2, out _) && machine.InputCount == 2 && machine.OutputCount == 0,
+        int funds = 0, points = 0;
+        Require(stage.Accept(ItemManager.CopperOreId, 2), "The machine refused copper ore");
+        stage.Start(ref funds);
+        Require(stage.Advance(2, ref points) && stage.GetOutputSlot(0).Count == 1 && stage.InputCount == 1,
+            "The shared product did not enter its default output slot");
+        stage.Start(ref funds);
+        Require(!stage.IsProducing, "The next recipe started with a full output buffer");
+        stage.TakeOutput(ItemManager.CopperIngotId);
+        stage.Start(ref funds);
+        Require(stage.IsProducing && !stage.Advance(2, ref points) && stage.InputCount == 1 && stage.OutputCount == 0,
             "A completed product did not wait for its in-flight output reservation");
-        machine.DeliverTo(0, belt, 0, outgoing);
-        Require(machine.AdvanceProcessing(0, out _) && machine.OutputSlots[0].Item?.Id == ItemManager.CopperIngotId && machine.InputCount == 1,
+        stage.CompleteOutput(ItemManager.CopperIngotId);
+        Require(stage.Advance(0, ref points) && stage.GetOutputSlot(0).Item?.Id == ItemManager.CopperIngotId && stage.InputCount == 0,
             "The waiting product did not enter the output slot when the reservation cleared");
     }
 
     private static void DiscardUnadmittedProducts()
     {
-        var noOutputs = new PlacedBuilding(Machine(2, new() { [ItemManager.CopperOreId] = ItemManager.CopperIngotId }, []), FurnaceCell, 0, false);
-        DeliverIngredient(noOutputs, ItemManager.CopperOreId);
-        Require(noOutputs.AdvanceProcessing(2, out _) && noOutputs.InputCount == 0 && noOutputs.OutputCount == 0 && !noOutputs.IsProducing,
+        int funds = 0, points = 0;
+        var noOutputs = Stage(2, [RecipeManager.CopperSmeltingId], []);
+        Require(noOutputs.Accept(ItemManager.CopperOreId), "The machine refused copper ore");
+        noOutputs.Start(ref funds);
+        Require(noOutputs.Advance(2, ref points) && noOutputs.InputCount == 0 && noOutputs.OutputCount == 0 && !noOutputs.IsProducing,
             "A machine with no output slots failed to finish and discard the product");
         DiscardProductWithMismatchedSlot();
     }
 
     private static void DiscardProductWithMismatchedSlot()
     {
-        var definition = Machine(2, new()
-        {
-            [ItemManager.CopperOreId] = ItemManager.CopperIngotId,
-            [ItemManager.IronOreId] = ItemManager.IronIngotId,
-        }, [new(ItemManager.IronIngotId)]);
-        var machine = new PlacedBuilding(definition, FurnaceCell, 0, false);
-        DeliverIngredient(machine, ItemManager.CopperOreId);
-        DeliverIngredient(machine, ItemManager.IronOreId);
-        Require(machine.IsProducing && machine.CanFinishProcessing && !machine.AdvanceProcessing(1, out _) && machine.InputCount == 2,
+        int funds = 0, points = 0;
+        var stage = Stage(2, [RecipeManager.CopperSmeltingId, RecipeManager.IronSmeltingId], [new(ItemManager.IronIngotId)]);
+        Require(stage.Accept(ItemManager.CopperOreId), "The machine refused copper ore");
+        stage.Start(ref funds);
+        Require(stage.IsProducing && !stage.Advance(1, ref points) && stage.InputCount == 1,
             "An unadmitted product must start processing and take the normal time");
-        Require(machine.AdvanceProcessing(1, out _) && machine.OutputCount == 0 && machine.InputCount == 1 && machine.IsProducing,
-            "The unadmitted product was not discarded or blocked the next recipe");
-        Require(machine.AdvanceProcessing(2, out _) && machine.OutputSlots[0].Item?.Id == ItemManager.IronIngotId && machine.InputCount == 0,
+        Require(stage.Advance(1, ref points) && stage.OutputCount == 0 && stage.InputCount == 0,
+            "The unadmitted product was not discarded");
+        Require(stage.Accept(ItemManager.IronOreId, 2), "The machine refused iron ore");
+        stage.Start(ref funds);
+        Require(stage.Advance(2, ref points) && stage.GetOutputSlot(0).Item?.Id == ItemManager.IronIngotId && stage.InputCount == 1,
             "The admitted product did not enter its output slot after a discard");
-        DeliverIngredient(machine, ItemManager.IronOreId);
-        Require(!machine.AdvanceProcessing(2, out _) && machine.InputCount == 1 && machine.OutputCount == 1,
+        stage.Start(ref funds);
+        Require(!stage.Advance(2, ref points) && stage.InputCount == 1 && stage.OutputCount == 1,
             "A full admissible output slot incorrectly discarded a product");
-        DeliverIngredient(machine, ItemManager.CopperOreId);
-        Require(machine.AdvanceProcessing(2, out _) && machine.InputCount == 1 && machine.OutputSlots[0].Item?.Id == ItemManager.IronIngotId,
+        Require(stage.Accept(ItemManager.CopperOreId), "The machine refused copper behind a blocked iron product");
+        stage.Start(ref funds);
+        Require(stage.Advance(2, ref points) && stage.InputCount == 1 && stage.GetOutputSlot(0).Item?.Id == ItemManager.IronIngotId,
             "A full slot for another product prevented an unadmitted product from being discarded");
     }
 
-    private static BuildingDefinition Machine(int level, System.Collections.Generic.Dictionary<string, string> recipes,
-        BufferSlotDefinition[]? outputs = null) => new(BuildingKind.Furnace, "Test furnace", 0, Vector2I.One,
-            [new(Vector2I.Zero, Vector2I.Left)], [new(Vector2I.Zero, Vector2I.Right)],
-            processingLevel: level, recipes: recipes, outputBufferSlots: outputs);
-
-    private static void DeliverIngredient(PlacedBuilding machine, string id)
-    {
-        var belt = PlacedBuilding.Deserialize(new BuildingSaveData
-        {
-            Kind = BuildingKind.Belt, CellX = WarehouseCell.X, CellY = WarehouseCell.Y, OutputBuffer = [new() { Id = id }],
-        });
-        Require(belt.FindOutputFor(machine, 0) == 0, $"Machine refused {id}");
-        var item = belt.BeginDelivery(0, machine);
-        machine.ReserveInput(0, item);
-        belt.DeliverTo(0, machine, 0, item);
-    }
+    private static ProcessingStage Stage(int level, string[] recipeIds, BufferSlotDefinition[]? outputs = null) =>
+        new(new BuildingDefinition(BuildingKind.Furnace, "Test furnace", 0, Vector2I.One,
+            [new(Vector2I.Zero, Vector2I.Left)], [new(Vector2I.Zero, Vector2I.Right)], processingLevel: level,
+            recipes: Array.ConvertAll(recipeIds, RecipeManager.Instance.GetInfo), outputBufferSlots: outputs), level);
 
     private static void Require(bool condition, string message)
     {

@@ -228,7 +228,7 @@ public partial class ResearchSystem : Node
 			var hud = workshop.GetNode<WorkshopHud>("UI/WorkshopHud");
 			var cards = (HBoxContainer)hud.FindChild("BuildCards", recursive: true, owned: false);
 			var starters = new[] { BuildingKind.Market, BuildingKind.Source, BuildingKind.Cutter, BuildingKind.Belt,
-				BuildingKind.Crossing, BuildingKind.Splitter, BuildingKind.ResearchLab };
+				BuildingKind.Crossing, BuildingKind.Splitter, BuildingKind.ResearchLab, BuildingKind.BoxLv1, BuildingKind.BoxLv2 };
 			foreach (var kind in Enum.GetValues<BuildingKind>())
 			{
 				bool available = Array.IndexOf(starters, kind) >= 0;
@@ -315,9 +315,9 @@ public partial class ResearchSystem : Node
 
 			workshop.SetTimePaused(false);
 			workshop.Select((int)BuildingKind.Crossing);
-			viewport.PushInput(new InputEventKey { Keycode = Key.T, Pressed = true }, inLocalCoords: true);
+			viewport.PushInput(new InputEventKey { Keycode = Key.Y, Pressed = true }, inLocalCoords: true);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			Require(host.GetChild(0) is ResearchTree, "T did not open research while placing a building");
+			Require(host.GetChild(0) is ResearchTree, "Y did not open research while placing a building");
 			double playTime = manager.PlayTimeSeconds;
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Require(manager.PlayTimeSeconds == playTime, "The workshop advanced while research was open");

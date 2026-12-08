@@ -1,0 +1,87 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+
+public readonly record struct ResourceAmount(string ResourceId, int Amount);
+
+public sealed class Recipe
+{
+	public string Id { get; }
+	public IReadOnlyList<ResourceAmount> Inputs { get; }
+	public IReadOnlyList<ResourceAmount> Outputs { get; }
+	public double DurationSeconds { get; }
+
+	private Recipe(string id, ResourceAmount[] inputs, ResourceAmount[] outputs, double durationSeconds)
+	{
+		if (!double.IsFinite(durationSeconds) || durationSeconds <= 0 || (inputs.Length == 0 && outputs.Length == 0))
+			throw new ArgumentException($"Recipe '{id}' needs a positive duration and at least one resource.");
+		ValidateAmounts(inputs);
+		ValidateAmounts(outputs);
+		Id = id;
+		Inputs = Array.AsReadOnly(inputs);
+		Outputs = Array.AsReadOnly(outputs);
+		DurationSeconds = durationSeconds;
+	}
+
+	private static void ValidateAmounts(ResourceAmount[] quantities)
+	{
+		for (int i = 0; i < quantities.Length; i++)
+		{
+			var (id, amount) = quantities[i];
+			if (amount <= 0 || (id != RecipeManager.FundsId && !ItemManager.Instance.TryGetInfo(id, out _)))
+				throw new ArgumentException("A recipe resource must be recognized and have a positive quantity.");
+			for (int j = 0; j < i; j++)
+				if (quantities[j].ResourceId == id) throw new ArgumentException($"Recipe lists resource '{id}' more than once.");
+		}
+	}
+
+	// Only the fixed catalog can construct recipes. The supplied arrays belong to their recipe.
+	internal static Dictionary<string, Recipe> BuildCatalog()
+	{
+		const double processingSeconds = 2.0, transferSeconds = 0.65;
+		const string funds = RecipeManager.FundsId;
+		var recipes = new Dictionary<string, Recipe>(StringComparer.Ordinal);
+
+		Add(RecipeManager.SawingId, [new(ItemManager.WoodId, 1)], [new(ItemManager.PlankId, 1)], processingSeconds);
+		Add(RecipeManager.IronSmeltingId, [new(ItemManager.IronOreId, 1)], [new(ItemManager.IronIngotId, 1)], processingSeconds);
+		Add(RecipeManager.CopperSmeltingId, [new(ItemManager.CopperOreId, 1)], [new(ItemManager.CopperIngotId, 1)], processingSeconds);
+		foreach (var itemId in ItemManager.Instance.ItemIds)
+		{
+			var item = new ResourceAmount(itemId, 1);
+			var price = new ResourceAmount(funds, ItemManager.Instance.GetInfo(itemId).Value);
+			Add(RecipeManager.PurchaseId(itemId), [price], [item], transferSeconds);
+			Add(RecipeManager.SaleId(itemId), [item], [price], transferSeconds);
+			Add(RecipeManager.SourceId(itemId), [], [item], transferSeconds);
+			Add(RecipeManager.StudyId(itemId), [item], [], 10.0);
+		}
+		return recipes;
+
+		void Add(string id, ResourceAmount[] inputs, ResourceAmount[] outputs, double seconds) =>
+			recipes.Add(id, new Recipe(id, inputs, outputs, seconds));
+	}
+}
+
+public sealed class RecipeManager
+{
+	public const string FundsId = "funds";
+	public const string SawingId = "sawing";
+	public const string IronSmeltingId = "iron_smelting";
+	public const string CopperSmeltingId = "copper_smelting";
+
+	public static RecipeManager Instance { get; } = new();
+
+	private readonly Dictionary<string, Recipe> _recipes = Recipe.BuildCatalog();
+
+	private RecipeManager() { }
+
+	public static string PurchaseId(string itemId) => "purchase:" + itemId;
+	public static string SaleId(string itemId) => "sale:" + itemId;
+	public static string SourceId(string itemId) => "source:" + itemId;
+	public static string StudyId(string itemId) => "study:" + itemId;
+
+	public Recipe GetInfo(string id) => _recipes[id];
+	public bool TryGetInfo(string id, out Recipe? recipe) => _recipes.TryGetValue(id, out recipe);
+
+	// Recipes are immutable; gameplay instances safely share prototypes.
+	public Recipe Create(string id) => GetInfo(id);
+}
