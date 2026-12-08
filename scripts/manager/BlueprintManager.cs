@@ -7,8 +7,7 @@ using System.Text.Json.Serialization;
 using Godot;
 
 /// <summary>
-/// Autoload singleton storing player-created BoxBlueprints (persisted to user://box_blueprints.json)
-/// and holding the persistent main factory FactoryWorld across scene switches.
+/// Autoload singleton storing player-created BoxBlueprints (persisted to user://box_blueprints.json).
 /// </summary>
 public partial class BlueprintManager : Node
 {
@@ -24,11 +23,9 @@ public partial class BlueprintManager : Node
 
 	private readonly Dictionary<string, BoxBlueprint> _blueprints = new(StringComparer.Ordinal);
 	private readonly List<string> _order = new();
-	private FactoryWorld? _mainWorld;
 
 	public event Action? BlueprintsChanged;
 
-	public FactoryWorld MainWorld => _mainWorld ??= new FactoryWorld();
 
 	public override void _EnterTree()
 	{
@@ -92,7 +89,7 @@ public partial class BlueprintManager : Node
 
 		// Recompile any higher-level blueprints that reference this blueprint, and refresh main world boxes.
 		RecompileDependents(id);
-		RefreshWorldBoxes(_mainWorld, id);
+		RefreshWorldBoxes(GameManager.Instance?.ActiveWorld, id);
 
 		if (!string.IsNullOrEmpty(savePath)) SaveToFile(savePath);
 		BlueprintsChanged?.Invoke();
@@ -104,12 +101,7 @@ public partial class BlueprintManager : Node
 	{
 		if (!_blueprints.Remove(id)) return false;
 		_order.Remove(id);
-		if (_mainWorld != null)
-		{
-			foreach (var b in _mainWorld.Buildings)
-				if (b.Definition.IsBox && b.BlueprintId == id)
-					b.AssignBlueprint(null);
-		}
+		RefreshWorldBoxes(GameManager.Instance.ActiveWorld, id);
 		if (!string.IsNullOrEmpty(savePath)) SaveToFile(savePath);
 		BlueprintsChanged?.Invoke();
 		return true;
@@ -185,7 +177,7 @@ public partial class BlueprintManager : Node
 				bp.Compiled = res.Compiled;
 				visited.Add(bp.Id);
 				queue.Enqueue(bp.Id);
-				RefreshWorldBoxes(_mainWorld, bp.Id);
+				RefreshWorldBoxes(GameManager.Instance?.ActiveWorld, bp.Id);
 			}
 		}
 	}
@@ -197,7 +189,7 @@ public partial class BlueprintManager : Node
 		foreach (var b in world.Buildings)
 		{
 			if (b.Definition.IsBox && b.BlueprintId == blueprintId)
-				b.AssignBlueprint(bp);
+				world.AssignBoxBlueprint(b, bp);
 		}
 	}
 

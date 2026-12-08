@@ -22,6 +22,8 @@ StyleManager="*res://scripts/manager/StyleManager.cs"
 SceneManager="*res://scripts/manager/SceneManager.cs"
 InfoManager="*res://scripts/manager/InfoManager.cs"
 BlueprintManager="*res://scripts/manager/BlueprintManager.cs"
+GameManager="*res://scripts/manager/GameManager.cs"
+SaveManager="*res://scripts/manager/SaveManager.cs"
 
 [display]
 

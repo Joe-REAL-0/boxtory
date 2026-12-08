@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/game/MainScene.cs" id="1"]
-[ext_resource type="PackedScene" path="res://scene/workbench.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://scene/main_menu.tscn" id="2"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1")

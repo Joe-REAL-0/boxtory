@@ -11,7 +11,6 @@ using Godot;
 /// </summary>
 public static class BlueprintCompiler
 {
-	private const double BaseProcessingSeconds = 2.0;
 	private const double TransportHopSeconds = 0.45;
 	private const double InternalTickSeconds = 0.65;
 
@@ -279,7 +278,7 @@ public static class BlueprintCompiler
 		{
 			if (!building.Definition.Accepts(item)) return;
 			string productId = building.Definition.ProductFor(item.Id);
-			double procTime = BaseProcessingSeconds * Math.Max(1, item.ProcessingDifficulty - level);
+			double procTime = PlacedBuilding.ProcessingDurationFor(level, item.ProcessingDifficulty);
 			var next = state with
 			{
 				CurrentItemId = productId,

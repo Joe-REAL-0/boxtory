@@ -15,10 +15,13 @@ public sealed class FactoryWorld
 
 	private readonly PlacedBuilding?[,] _cells;
 	private readonly List<PlacedBuilding> _buildings = new();
-	private const double TickSeconds = 0.65;
-	private const double TravelSeconds = 0.45;
+	public const double DefaultTickSeconds = 0.65;
+	public const double DefaultTravelSeconds = 0.45;
 	private double _time;
-	private double _nextTick = TickSeconds;
+	private double _nextTick = DefaultTickSeconds;
+	private bool _boundToGameManager;
+	private double CurrentTickSeconds => _boundToGameManager ? GameManager.Instance.TickDurationSeconds : DefaultTickSeconds;
+	private double CurrentTravelSeconds => _boundToGameManager ? GameManager.Instance.TravelDurationSeconds : DefaultTravelSeconds;
 	private readonly record struct Outlet(PlacedBuilding Sender, int Port);
 	private readonly Dictionary<Outlet, (PlacedBuilding Receiver, int Input, ItemDefinition Item, double Arrival)> _inFlight = new();
 	private readonly List<Outlet> _arrivals = new();
@@ -39,21 +42,59 @@ public sealed class FactoryWorld
 		}
 		var start = sender.OutputPorts[port].Cell;
 		var end = delivery.Receiver.InputPorts[delivery.Input].Cell;
-		offset = (Vector2)(start - sender.Cell - sender.Size / 2) + (Vector2)(end - start) * (float)(1 - (delivery.Arrival - _time) / TravelSeconds);
+		double travel = CurrentTravelSeconds;
+		float progress = travel > 1e-6 ? (float)Math.Clamp(1.0 - (delivery.Arrival - _time) / travel, 0.0, 1.0) : 1f;
+		offset = (Vector2)(start - sender.Cell - sender.Size / 2) + (Vector2)(end - start) * progress;
 		item = delivery.Item;
 		return true;
 	}
 	public IReadOnlyList<PlacedBuilding> Buildings { get; }
-	public int Money { get; private set; } = StartingMoney;
-	public int Earned { get; private set; }
+	private int _money = StartingMoney;
+	private int _earned;
+	public int Money
+	{
+		get => _money;
+		private set
+		{
+			if (_money == value) return;
+			_money = value;
+			if (_boundToGameManager)
+				GameManager.Instance.SetEconomyState(_money, _earned);
+		}
+	}
+	public int Earned
+	{
+		get => _earned;
+		private set
+		{
+			if (_earned == value) return;
+			_earned = value;
+			if (_boundToGameManager)
+				GameManager.Instance.SetEconomyState(_money, _earned);
+		}
+	}
 
-	public FactoryWorld(int width = DefaultWidth, int height = DefaultHeight, bool freeBuild = false)
+	public FactoryWorld(int width = DefaultWidth, int height = DefaultHeight, bool freeBuild = false, bool bindToGameManager = false)
 	{
 		Width = width;
 		Height = height;
 		FreeBuild = freeBuild;
 		_cells = new PlacedBuilding?[width, height];
 		Buildings = _buildings.AsReadOnly();
+		_boundToGameManager = bindToGameManager;
+		if (_boundToGameManager)
+		{
+			_money = GameManager.Instance.StartingFunds;
+			_nextTick = CurrentTickSeconds;
+			GameManager.Instance.SetEconomyState(_money, _earned);
+		}
+	}
+
+	public void BindToGameManager(bool bound)
+	{
+		_boundToGameManager = bound;
+		if (_boundToGameManager)
+			GameManager.Instance.SetEconomyState(_money, _earned);
 	}
 
 	public PlacedBuilding? At(Vector2I cell) =>
@@ -170,6 +211,8 @@ public sealed class FactoryWorld
 		double end = _time + delta;
 		while (_time < end)
 		{
+			if (_nextTick - _time > CurrentTickSeconds)
+				_nextTick = _time + CurrentTickSeconds;
 			double next = Math.Min(end, _nextTick);
 			foreach (var delivery in _inFlight.Values) next = Math.Min(next, delivery.Arrival);
 			foreach (var machine in _buildings)
@@ -184,7 +227,7 @@ public sealed class FactoryWorld
 			bool tickDue = _time >= _nextTick;
 			if (tickDue)
 			{
-				_nextTick += TickSeconds;
+				_nextTick += CurrentTickSeconds;
 				Tick();
 			}
 			if (tickDue || completed || arrived)
@@ -381,7 +424,87 @@ public sealed class FactoryWorld
 	{
 		var item = outlet.Sender.BeginDelivery(outlet.Port);
 		receiver.ReserveInput(input, item);
-		_inFlight.Add(outlet, (receiver, input, item, _time + TravelSeconds));
+		_inFlight.Add(outlet, (receiver, input, item, _time + CurrentTravelSeconds));
 		if (outlet.Sender.Definition.IsTransport) _openReceivers.Enqueue(outlet.Sender);
+	}
+
+	public FactoryWorldSaveData Serialize()
+	{
+		var data = new FactoryWorldSaveData
+		{
+			Width = Width,
+			Height = Height,
+			Money = _money,
+			Earned = _earned,
+			WorldTime = _time,
+			RemainingToNextTickSeconds = Math.Max(0.0, _nextTick - _time),
+			Buildings = _buildings.ConvertAll(b => b.Serialize()),
+			InFlightDeliveries = new List<InFlightDeliverySaveData>(_inFlight.Count)
+		};
+
+		foreach (var (outlet, delivery) in _inFlight)
+		{
+			data.InFlightDeliveries.Add(new InFlightDeliverySaveData
+			{
+				SenderX = outlet.Sender.Cell.X,
+				SenderY = outlet.Sender.Cell.Y,
+				SenderPort = outlet.Port,
+				ReceiverX = delivery.Receiver.Cell.X,
+				ReceiverY = delivery.Receiver.Cell.Y,
+				ReceiverInputPort = delivery.Input,
+				Item = delivery.Item.Serialize(),
+				RemainingArrivalSeconds = Math.Max(0.0, delivery.Arrival - _time)
+			});
+		}
+
+		return data;
+	}
+
+	public static FactoryWorld Deserialize(FactoryWorldSaveData data, bool bindToGameManager = false, Func<string, BoxBlueprint?>? blueprintResolver = null)
+	{
+		if (data == null) throw new ArgumentNullException(nameof(data));
+		int width = data.Width > 0 ? data.Width : DefaultWidth;
+		int height = data.Height > 0 ? data.Height : DefaultHeight;
+		var world = new FactoryWorld(width, height, freeBuild: false, bindToGameManager: false)
+		{
+			_money = data.Money,
+			_earned = data.Earned,
+			_time = Math.Max(0.0, data.WorldTime),
+		};
+		world._nextTick = world._time + Math.Max(0.0, data.RemainingToNextTickSeconds);
+
+		if (data.Buildings != null)
+		{
+			foreach (var savedBuilding in data.Buildings)
+			{
+				var building = PlacedBuilding.Deserialize(savedBuilding, blueprintResolver);
+				var end = building.Cell + building.Size;
+				if (building.Cell.X < 0 || building.Cell.Y < 0 || end.X > world.Width || end.Y > world.Height)
+					continue;
+				world.FillFootprint(building, building);
+				world._buildings.Add(building);
+			}
+		}
+
+		if (data.InFlightDeliveries != null)
+		{
+			foreach (var savedDelivery in data.InFlightDeliveries)
+			{
+				var sender = world.At(new Vector2I(savedDelivery.SenderX, savedDelivery.SenderY));
+				var receiver = world.At(new Vector2I(savedDelivery.ReceiverX, savedDelivery.ReceiverY));
+				var item = ItemDefinition.DeserializeOrNull(savedDelivery.Item);
+				if (sender == null || receiver == null || item == null) continue;
+				if ((uint)savedDelivery.SenderPort >= sender.OutputPorts.Count) continue;
+				if ((uint)savedDelivery.ReceiverInputPort >= receiver.InputPorts.Count) continue;
+				var outlet = new Outlet(sender, savedDelivery.SenderPort);
+				if (world._inFlight.ContainsKey(outlet)) continue;
+				world._inFlight.Add(outlet, (receiver, savedDelivery.ReceiverInputPort, item, world._time + Math.Max(0.0, savedDelivery.RemainingArrivalSeconds)));
+			}
+		}
+
+		if (bindToGameManager)
+			world.BindToGameManager(true);
+
+		return world;
 	}
 }

@@ -17,11 +17,13 @@ public partial class Workshop : Node2D
 	private Marker2D _viewAnchor = null!;
 	private Camera2D _camera = null!;
 	private WorkshopHud _hud = null!;
+	private EscapeMenu _escapeMenu = null!;
 	private BuildingKind? _selected;
 	private Vector2I _hover = Outside;
 	private int _rotation;
 	private Mode _mode;
 	private PlacedBuilding? _inspected;
+	private bool _timePaused;
 
 	public int GetMoney() => _world.Money;
 	public int GetEarned() => _world.Earned;
@@ -36,15 +38,29 @@ public partial class Workshop : Node2D
 		return summary.ToString();
 	}
 	public int GetSelection() => _selected.HasValue ? (int)_selected.Value : -1;
+	public void Place(int kind, Vector2I cell) => Place((BuildingKind)kind, cell);
+	public void Select(int kind)
+	{
+		if (_mode != Mode.Build) SetMode(Mode.Build);
+		Select((BuildingKind)kind);
+	}
+	public void SetMode(int mode) => SetMode((Mode)System.Math.Clamp(mode, 0, 2));
 
 	public override void _Ready()
 	{
-		_world = BlueprintManager.Instance != null ? BlueprintManager.Instance.MainWorld : new FactoryWorld();
 		_plot = GetNode<FactoryPlot>("World");
 		_board = GetNode<FactoryBoard>("World/FactoryBoard");
 		_viewAnchor = GetNode<Marker2D>("World/ViewAnchor");
 		_camera = GetNode<Camera2D>("World/Camera2D");
 		_hud = GetNode<WorkshopHud>("UI/WorkshopHud");
+		if (GameManager.Instance.ActiveWorld != null)
+		{
+			_world = GameManager.Instance.ActiveWorld;
+		}
+		else
+		{
+			_world = GameManager.Instance.StartNewSession(GameManager.Instance.CurrentSaveSlot, GameManager.Instance.CurrentSaveName);
+		}
 		_plot.SetBoardSize(_world.Width, _world.Height);
 		_board.World = _world;
 		_floor = _board.GetNode<TileMapLayer>("Floor");
@@ -58,11 +74,22 @@ public partial class Workshop : Node2D
 		_hud.CancelRequested += HandleCancelAction;
 		_hud.WorkbenchRequested += OpenBlueprintWorkbench;
 		_hud.BoxBlueprintSelected += OnBoxBlueprintSelected;
+		_hud.MenuRequested += OpenEscapeMenu;
+		_hud.PauseToggleRequested += ToggleTimePause;
+		GameManager.Instance.PauseChanged += OnGamePauseChanged;
+
+		_escapeMenu = new EscapeMenu();
+		_escapeMenu.ResumeRequested += CloseEscapeMenu;
+		_escapeMenu.ReturnToMainMenuRequested += () => GameManager.Instance.OpenMainMenu();
+		GetNode<CanvasLayer>("UI").AddChild(_escapeMenu);
 
 		_camera.Position = _viewAnchor.Position = ClampViewPosition(_board.Position + _board.Size * 0.5f);
 		_camera.ForceUpdateScroll();
 		SetMode(Mode.Inspect);
 		RefreshWorld();
+		_timePaused = GameManager.Instance.IsPaused;
+		_hud.SetPlayTime(GameManager.Instance.PlayTimeSeconds);
+		_hud.SetTimePaused(_timePaused);
 	}
 
 	private void OpenBlueprintWorkbench()
@@ -80,6 +107,7 @@ public partial class Workshop : Node2D
 
 	public override void _Process(double delta)
 	{
+		if (_escapeMenu.Visible) return;
 		var direction = _hud.IsChoosingItem ? Vector2.Zero : new Vector2(
 			(Input.IsPhysicalKeyPressed(Key.D) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.A) ? 1 : 0),
 			(Input.IsPhysicalKeyPressed(Key.S) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.W) ? 1 : 0));
@@ -98,6 +126,12 @@ public partial class Workshop : Node2D
 			_camera.ForceUpdateScroll();
 		}
 		UpdateHover(CellAt(GetViewport().GetMousePosition()));
+		if (_timePaused || GameManager.Instance.IsPaused) return;
+		if (GameManager.Instance.IsInSession)
+		{
+			GameManager.Instance.AdvancePlayTime(delta);
+			_hud.SetPlayTime(GameManager.Instance.PlayTimeSeconds);
+		}
 		if (_world.Advance(delta)) RefreshWorld();
 		else
 		{
@@ -137,7 +171,7 @@ public partial class Workshop : Node2D
 
 	private Vector2I CellAt(Vector2 pointer)
 	{
-		if (!GetViewportRect().HasPoint(pointer) || _hud.BlocksWorld(pointer)) return Outside;
+		if (!GetViewportRect().HasPoint(pointer) || _escapeMenu.Visible || _hud.BlocksWorld(pointer)) return Outside;
 		var cell = _floor.LocalToMap(_floor.GetGlobalTransformWithCanvas().AffineInverse() * pointer);
 		return (uint)cell.X < _world.Width && (uint)cell.Y < _world.Height ? cell : Outside;
 	}
@@ -152,7 +186,15 @@ public partial class Workshop : Node2D
 
 	public override void _Input(InputEvent e)
 	{
-		if (_hud.IsChoosingItem) return;
+		if (_escapeMenu.Visible || _hud.IsChoosingItem) return;
+		if (e is InputEventKey { Keycode: Key.Space } space &&
+			GetViewport().GuiGetFocusOwner() is not LineEdit)
+		{
+			if (space.Pressed && !space.Echo)
+				ToggleTimePause();
+			GetViewport().SetInputAsHandled();
+			return;
+		}
 		// Consume Tab before UI focus traversal, but only while placing a crossing.
 		if (_selected == BuildingKind.Crossing && e is InputEventKey { Keycode: Key.Tab } tab)
 		{
@@ -173,6 +215,12 @@ public partial class Workshop : Node2D
 
 	public override void _UnhandledInput(InputEvent e)
 	{
+		if (_escapeMenu.Visible)
+		{
+			if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } && _escapeMenu.HandleEscapeKey())
+				GetViewport().SetInputAsHandled();
+			return;
+		}
 		if (_hud.IsChoosingItem)
 		{
 			GetViewport().SetInputAsHandled();
@@ -233,11 +281,15 @@ public partial class Workshop : Node2D
 				SetMode(_mode == Mode.Demolish ? Mode.Inspect : Mode.Demolish);
 				break;
 			case Key.Escape:
-				SetMode(Mode.Inspect);
+				if (_mode != Mode.Inspect || _inspected != null)
+					SetMode(Mode.Inspect);
+				else
+					OpenEscapeMenu();
 				break;
 			case Key.T:
+				GetViewport().SetInputAsHandled();
 				OpenBlueprintWorkbench();
-				break;
+				return;
 			case Key.Key0 when _mode == Mode.Build && !_selected.HasValue:
 				_hud.SelectSlotIndex(9);
 				break;
@@ -329,4 +381,45 @@ public partial class Workshop : Node2D
 		}
 		_board.Refresh();
 	}
+
+	public override void _ExitTree()
+	{
+		GameManager.Instance.PauseChanged -= OnGamePauseChanged;
+	}
+
+	private void OnGamePauseChanged(bool paused)
+	{
+		if (_escapeMenu.Visible) return;
+		_timePaused = paused;
+		_hud.SetTimePaused(_timePaused);
+	}
+
+	public bool IsTimePaused => _timePaused;
+
+	public void SetTimePaused(bool paused)
+	{
+		_timePaused = paused;
+		_hud.SetTimePaused(_timePaused);
+		GameManager.Instance.IsPaused = _timePaused || _escapeMenu.Visible;
+	}
+
+	public void ToggleTimePause() => SetTimePaused(!_timePaused);
+
+	public void OpenEscapeMenu()
+	{
+		if (_escapeMenu.Visible) return;
+		_escapeMenu.OpenMenu();
+		GameManager.Instance.IsPaused = true;
+	}
+
+	public void CloseEscapeMenu()
+	{
+		if (!_escapeMenu.Visible) return;
+		_escapeMenu.CloseMenu();
+		GameManager.Instance.IsPaused = _timePaused;
+		_hud.SetTimePaused(_timePaused);
+		RefreshWorld();
+	}
+
+	public bool IsEscapeMenuOpen() => _escapeMenu.Visible;
 }

@@ -20,6 +20,8 @@ public partial class WorkshopHud : Control
 	public event Action? CancelRequested;
 	public event Action? WorkbenchRequested;
 	public event Action<PlacedBuilding, BoxBlueprint?>? BoxBlueprintSelected;
+	public event Action? MenuRequested;
+	public event Action? PauseToggleRequested;
 
 	private static readonly (BuildingKind Kind, string Description)[] Catalog =
 	{
@@ -55,6 +57,8 @@ public partial class WorkshopHud : Control
 	private RecessedSlotContainer _moneyWell = null!;
 	private Label _moneyLabel = null!;
 	private Label _earnedLabel = null!;
+	private Label _playTimeLabel = null!;
+	private KeycapActionChip _pauseKeyChip = null!;
 	private Label _cursorCoordLabel = null!;
 	private Label _cursorTargetLabel = null!;
 
@@ -90,6 +94,7 @@ public partial class WorkshopHud : Control
 	private KeycapActionChip _buildKeyChip = null!;
 	private KeycapActionChip _demolishKeyChip = null!;
 	private KeycapActionChip _returnKeyChip = null!;
+	private KeycapActionChip _menuKeyChip = null!;
 
 	// State
 	private HudMode _mode = HudMode.Inspect;
@@ -104,6 +109,8 @@ public partial class WorkshopHud : Control
 	private Control? _econRow;
 	private Control? _econDivider;
 	public Func<BoxBlueprint, bool>? BlueprintFilter { get; set; }
+	private double _lastPlayTimeSeconds;
+	private bool _timePaused;
 
 	public bool FreeBuildMode
 	{
@@ -141,6 +148,8 @@ public partial class WorkshopHud : Control
 		BuildKeybindLegend();
 
 		SetEconomy(FactoryWorld.StartingMoney, 0, animate: false);
+		SetPlayTime(GameManager.Instance.PlayTimeSeconds);
+		SetTimePaused(GameManager.Instance.IsPaused);
 		SetCursorTelemetry(new Vector2I(-1, -1), null, 0);
 		SetHudMode(HudMode.Inspect, animate: false);
 		RebuildCategoryCards();
@@ -270,6 +279,32 @@ public partial class WorkshopHud : Control
 			_cursorTargetLabel.Text = $"设备 {totalBuildings}";
 			_cursorTargetLabel.AddThemeColorOverride("font_color", StyleManager.Instance.InkSecondary);
 		}
+	}
+
+	public void SetPlayTime(double playTimeSeconds)
+	{
+		_lastPlayTimeSeconds = playTimeSeconds;
+		RefreshTimeReadout();
+	}
+
+	public void SetTimePaused(bool paused)
+	{
+		_timePaused = paused;
+		if (_pauseKeyChip != null)
+		{
+			_pauseKeyChip.ActionText = paused ? "已暂停" : "暂停";
+			_pauseKeyChip.ActiveAccent = paused ? StyleManager.Instance.SignalAmber : null;
+		}
+		RefreshTimeReadout();
+	}
+
+	private void RefreshTimeReadout()
+	{
+		if (_playTimeLabel == null) return;
+		_playTimeLabel.Text = $"{(_timePaused ? "⏸" : "⏱")} {GameManager.FormatPlayTime(_lastPlayTimeSeconds)}";
+		_playTimeLabel.AddThemeColorOverride(
+			"font_color",
+			_timePaused ? StyleManager.Instance.SignalAmber : StyleManager.Instance.InkSecondary);
 	}
 
 	public void SetReadout(string readout)
@@ -409,6 +444,16 @@ public partial class WorkshopHud : Control
 
 		_cursorTargetLabel = MakeLabel("设备 0", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
 		cursorRow.AddChild(_cursorTargetLabel);
+
+		row.AddChild(MakeVerticalDivider());
+
+		_playTimeLabel = MakeLabel("⏱ 00:00", StyleManager.Instance.MonoFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+		row.AddChild(_playTimeLabel);
+
+		_pauseKeyChip = new KeycapActionChip("SPACE", "暂停", clickable: true);
+		_pauseKeyChip.Clicked += () => PauseToggleRequested?.Invoke();
+		InfoManager.Instance.Register(_pauseKeyChip, "空格 (Space)：暂停 / 继续游戏时间");
+		row.AddChild(_pauseKeyChip);
 	}
 
 	// -------------------------------------------------------------------------
@@ -917,6 +962,10 @@ public partial class WorkshopHud : Control
 		_returnKeyChip = new KeycapActionChip("RMB", "返回", clickable: true) { Visible = false };
 		_returnKeyChip.Clicked += () => CancelRequested?.Invoke();
 		_keybindLegend.AddChild(_returnKeyChip);
+
+		_menuKeyChip = new KeycapActionChip("ESC", "菜单", clickable: true);
+		_menuKeyChip.Clicked += () => MenuRequested?.Invoke();
+		_keybindLegend.AddChild(_menuKeyChip);
 	}
 
 	// -------------------------------------------------------------------------
@@ -1328,7 +1377,7 @@ internal sealed partial class KeycapActionChip : Control
 	public event Action? Clicked;
 
 	private readonly string _keyText;
-	private readonly string _actionText;
+	private string _actionText;
 	private readonly bool _clickable;
 	private bool _hovered;
 	private bool _pressed;
@@ -1338,6 +1387,18 @@ internal sealed partial class KeycapActionChip : Control
 	{
 		get => _activeAccent;
 		set { _activeAccent = value; QueueRedraw(); }
+	}
+
+	public string ActionText
+	{
+		get => _actionText;
+		set
+		{
+			if (_actionText == value) return;
+			_actionText = value;
+			UpdateMinimumSize();
+			QueueRedraw();
+		}
 	}
 
 	public KeycapActionChip(string keyText, string actionText, bool clickable)
@@ -1394,7 +1455,11 @@ internal sealed partial class KeycapActionChip : Control
 
 		var capRect = new Rect2(2f, 2f, keyWidth, Size.Y - 4f);
 		var capFill = _activeAccent.HasValue
-			? (_activeAccent.Value == StyleManager.Instance.SignalCoral ? StyleManager.Instance.SignalCoralBacking : StyleManager.Instance.SurfaceActive)
+			? (_activeAccent.Value == StyleManager.Instance.SignalCoral
+				? StyleManager.Instance.SignalCoralBacking
+				: (_activeAccent.Value == StyleManager.Instance.SignalAmber
+					? StyleManager.Instance.SignalAmberBacking
+					: StyleManager.Instance.SurfaceActive))
 			: (_hovered && _clickable ? StyleManager.Instance.SurfaceHover : StyleManager.Instance.SurfaceKeycap);
 		var capBorder = _activeAccent ?? (_hovered && _clickable ? StyleManager.Instance.SignalCyan : StyleManager.Instance.BorderStruct);
 		var capTop = _activeAccent ?? StyleManager.Instance.BevelLight;

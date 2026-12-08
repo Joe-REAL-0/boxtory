@@ -1,10 +1,24 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 
 public sealed record ItemDefinition(string Id, string Name, int Value, int ProcessingDifficulty)
 {
-	public int ProcessingDifficulty { get; } = ProcessingDifficulty is >= 1 and <= 3
+	public const int MaxLevel = 10;
+	public int ProcessingDifficulty { get; } = ProcessingDifficulty is >= 1 and <= MaxLevel
 		? ProcessingDifficulty : throw new ArgumentOutOfRangeException(nameof(ProcessingDifficulty));
+
+	public ItemSaveData Serialize() => new() { Id = Id };
+
+	public static ItemDefinition Deserialize(ItemSaveData data) =>
+		data != null && !string.IsNullOrWhiteSpace(data.Id)
+			? ItemManager.Instance.Create(data.Id)
+			: throw new ArgumentException("Invalid serialized item data.", nameof(data));
+
+	public static ItemDefinition? DeserializeOrNull(ItemSaveData? data) =>
+		data != null && !string.IsNullOrWhiteSpace(data.Id)
+			? ItemManager.Instance.Create(data.Id)
+			: null;
 }
 
 /// <summary>Owns immutable item prototypes. Read metadata with GetInfo; create gameplay items with Create.</summary>
@@ -30,4 +44,7 @@ public sealed class ItemManager
 
 	public ItemDefinition GetInfo(string id) => _prototypes[id];
 	public ItemDefinition Create(string id) => GetInfo(id) with { };
+	public bool TryGetInfo(string id, out ItemDefinition? item) => _prototypes.TryGetValue(id, out item);
+	public ItemSaveData SerializeItem(ItemDefinition item) => item.Serialize();
+	public ItemDefinition DeserializeItem(ItemSaveData data) => ItemDefinition.Deserialize(data);
 }
