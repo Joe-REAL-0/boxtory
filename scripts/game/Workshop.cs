@@ -296,11 +296,11 @@ public partial class Workshop : Node2D
 			GetViewport().SetInputAsHandled();
 			return;
 		}
-		if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.T } &&
+		if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.G or Key.H } workspaceKey &&
 			GetViewport().GuiGetFocusOwner() is not LineEdit)
 		{
 			GetViewport().SetInputAsHandled();
-			ShowWorkspace(!_editingBlueprint);
+			ShowWorkspace(blueprints: workspaceKey.Keycode == Key.G);
 			return;
 		}
 		if (_editingBlueprint) return;

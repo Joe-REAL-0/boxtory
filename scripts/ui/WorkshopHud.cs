@@ -901,7 +901,7 @@ public partial class WorkshopHud : Control
 
 		if (!_freeBuildMode)
 		{
-			var openWb = new TactileTabButton { LabelText = "打开蓝图工作台 [T]", Active = false, CustomMinimumSize = new Vector2(236, 28) };
+			var openWb = new TactileTabButton { LabelText = "打开蓝图工作台 [G]", Active = false, CustomMinimumSize = new Vector2(236, 28) };
 			openWb.Pressed += () => WorkbenchRequested?.Invoke();
 			listBox.AddChild(openWb);
 		}
