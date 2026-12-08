@@ -66,6 +66,7 @@ public partial class BlueprintWorkbench : Node2D
 		_hud = _ui.GetNode<WorkshopHud>("WorkshopHud");
 
 		_hud.FreeBuildMode = true;
+		_hud.RebuildCategoryCards();
 		_hud.BlueprintFilter = bp => bp.Id != _editingBlueprintId;
 		_hud.BuildSelected += Select;
 		_hud.ModeRequested += requested => SetMode(requested switch
@@ -413,11 +414,11 @@ public partial class BlueprintWorkbench : Node2D
 			}
 			return;
 		}
-		if (_selected == BuildingKind.Crossing && e is InputEventKey { Keycode: Key.Tab } tab)
+		if (e is InputEventKey { Keycode: Key.Tab } tab && _selected is BuildingKind kind && BuildingCatalog.VariantCount(kind, freeBuild: true) > 1)
 		{
 			if (tab.Pressed && !tab.Echo)
 			{
-				_board.PlacementVariant = (_board.PlacementVariant + 1) % BuildingCatalog.CrossingVariantCount;
+				_board.PlacementVariant = (_board.PlacementVariant + 1) % BuildingCatalog.VariantCount(kind, freeBuild: true);
 				RefreshPlacement();
 			}
 			GetViewport().SetInputAsHandled();

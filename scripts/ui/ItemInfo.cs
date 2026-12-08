@@ -1,15 +1,23 @@
 #nullable enable
+using System.Collections.Generic;
+using System.Text;
 using Godot;
 
 public partial class ItemInfo : BaseButton
 {
+	private const double GhostInterval = 1.0;
 	private static PackedScene? _prefab;
 	private static StyleBoxFlat? _badgeStyle;
 	private TextureRect? _icon;
 	private Label? _badge;
 	private string? _itemId;
 	private int _quantity = 1;
-	private bool _ghost;
+	private bool _reserved;
+	private string _slotDetails = "";
+	private IReadOnlyList<string>? _acceptedItemIds;
+	private int _ghostIndex;
+	private double _ghostElapsed;
+	private int _researchValue = int.MinValue;
 
 	public static ItemInfo Create() =>
 		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/item_info.tscn")).Instantiate<ItemInfo>();
@@ -21,28 +29,104 @@ public partial class ItemInfo : BaseButton
 		_badge.AddThemeFontSizeOverride("font_size", StyleManager.Instance.SizeMicroTag);
 		_badge.AddThemeColorOverride("font_color", StyleManager.Instance.InkPrimary);
 		_badge.AddThemeStyleboxOverride("normal", _badgeStyle ??= StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceKeycap, StyleManager.Instance.BorderStruct, 1, 3, 0));
+		UpdateGhostProcessing();
+		VisibilityChanged += UpdateGhostProcessing;
+		MouseEntered += RefreshTooltip;
 	}
 
-	public void SetItem(string? itemId, int quantity = 1, bool ghost = false)
+	public void SetItem(string? itemId, int quantity = 1, bool reserved = false)
 	{
-		if (_itemId == itemId && _quantity == quantity && _ghost == ghost) return;
-		_icon ??= GetNode<TextureRect>("Icon");
-		_badge ??= GetNode<Label>("Quantity");
-		if (_itemId != itemId || _ghost != ghost)
+		if (_itemId != itemId || _reserved != reserved)
 		{
-			_icon.Texture = itemId == null ? null : FactoryBoard.GetItemTexture(itemId);
-			_icon.SelfModulate = ghost ? new Color(1f, 1f, 1f, 0.36f) : Colors.White;
-			string description = "";
-			if (itemId != null)
-			{
-				var item = ItemManager.Instance.GetInfo(itemId);
-				description = $"{item.Name}{(ghost ? " · 预览" : "")}\n价值 ¥{item.Value} · 加工难度 {item.ProcessingDifficulty}";
-			}
-			InfoManager.Instance.Register(this, description);
+			(_itemId, _quantity, _reserved) = (itemId, quantity, reserved);
+			RefreshDisplay();
+			return;
 		}
-		_badge.Visible = itemId != null && quantity != 1 && !ghost;
-		if (_badge.Visible) _badge.Text = quantity.ToString();
-		(_itemId, _quantity, _ghost) = (itemId, quantity, ghost);
+		RefreshTooltip();
+		if (_quantity == quantity) return;
+		_quantity = quantity;
+		RefreshQuantity();
+	}
+
+	internal void SetAcceptedItems(IReadOnlyList<string>? itemIds)
+	{
+		if (ReferenceEquals(_acceptedItemIds, itemIds)) return;
+		_acceptedItemIds = itemIds;
+		if (_itemId == null) RefreshDisplay();
+	}
+
+	internal void SetSlotDetails(string details)
+	{
+		if (_slotDetails == details) return;
+		_slotDetails = details;
+		if (_itemId == null) RefreshDisplay();
+		else
+		{
+			_researchValue = int.MinValue;
+			RefreshTooltip();
+		}
+	}
+
+	private void RegisterTooltip(string text) => InfoManager.Instance.Register(this,
+		_slotDetails.Length == 0 ? text : text.Length == 0 ? _slotDetails : $"{_slotDetails}\n{text}");
+
+	private void RefreshDisplay()
+	{
+		_ghostIndex = 0;
+		_ghostElapsed = 0;
+		string? itemId = _itemId;
+		bool ghost = _reserved;
+		if (itemId != null)
+		{
+			_researchValue = int.MinValue;
+			RefreshTooltip();
+		}
+		else if (_acceptedItemIds is { Count: > 0 } accepted)
+		{
+			itemId = accepted[0];
+			ghost = true;
+			var text = new StringBuilder("准入物品");
+			for (int i = 0; i < accepted.Count; i++)
+				text.Append('\n').Append(ItemManager.Instance.GetInfo(accepted[i]).Name);
+			RegisterTooltip(text.ToString());
+		}
+		else RegisterTooltip("");
+		_icon ??= GetNode<TextureRect>("Icon");
+		_icon.Texture = itemId == null ? null : FactoryBoard.GetItemTexture(itemId);
+		_icon.SelfModulate = ghost ? new Color(1f, 1f, 1f, 0.36f) : Colors.White;
+		RefreshQuantity();
+		UpdateGhostProcessing();
+	}
+
+	private void RefreshQuantity()
+	{
+		_badge ??= GetNode<Label>("Quantity");
+		_badge.Visible = _itemId != null && _quantity != 1 && !_reserved;
+		if (_badge.Visible) _badge.Text = _quantity.ToString();
+	}
+
+	private void UpdateGhostProcessing() =>
+		SetProcess(IsVisibleInTree() && _itemId == null && _acceptedItemIds is { Count: > 1 });
+
+	public override void _Process(double delta)
+	{
+		_ghostElapsed += delta;
+		if (_ghostElapsed < GhostInterval) return;
+		var accepted = _acceptedItemIds!;
+		int steps = (int)(_ghostElapsed / GhostInterval);
+		_ghostElapsed %= GhostInterval;
+		_ghostIndex = (_ghostIndex + steps) % accepted.Count;
+		_icon!.Texture = FactoryBoard.GetItemTexture(accepted[_ghostIndex]);
+	}
+
+	private void RefreshTooltip()
+	{
+		if (_itemId == null) return;
+		int current = ResearchManager.Instance.GetResearchValue(_itemId);
+		if (current == _researchValue) return;
+		_researchValue = current;
+		var item = ItemManager.Instance.GetInfo(_itemId);
+		RegisterTooltip($"{item.Name}\n价值 ¥{item.Value} · 科研价值 {current} · 加工难度 {item.ProcessingDifficulty}");
 	}
 
 	public override void _Draw()

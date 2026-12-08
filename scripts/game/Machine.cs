@@ -79,14 +79,14 @@ internal sealed class ProcessingCore
 		const string id = "0";
 		var entries = new List<CoreBoundaryRoute>(inputPorts * stage.InputSlotCount);
 		for (int port = 0; port < inputPorts; port++)
-			for (int slot = 0; slot < stage.InputSlotCount; slot++)
-				if (stage.AdmittedInput(slot) is { } item)
-					entries.Add(new(port, item.Id, id, id, slot, Array.Empty<CompiledEdge>()));
+			foreach (var item in ItemManager.Instance.ItemIds)
+				if (stage.InputSlotFor(item) is >= 0 and var slot)
+					entries.Add(new(port, item, id, id, slot, Array.Empty<CompiledEdge>()));
 		var exits = new List<CoreBoundaryRoute>(outputPorts * stage.OutputSlotCount);
 		for (int port = 0; port < outputPorts; port++)
-			for (int slot = 0; slot < stage.OutputSlotCount; slot++)
-				if (stage.AdmittedOutput(slot) is { } item)
-					exits.Add(new(port, item.Id, id, id, slot, Array.Empty<CompiledEdge>()));
+			foreach (var item in ItemManager.Instance.ItemIds)
+				if (stage.OutputSlotFor(item) is >= 0 and var slot)
+					exits.Add(new(port, item, id, id, slot, Array.Empty<CompiledEdge>()));
 		return new(id, [(id, stage)], entries, exits);
 	}
 
@@ -97,10 +97,10 @@ internal sealed class ProcessingCore
 		return remaining;
 	}
 
-	internal bool Advance(double delta)
+	internal bool Advance(double delta, ref int researchPoints)
 	{
 		bool completed = false;
-		foreach (var (_, stage) in Stages) completed |= stage.Advance(delta);
+		foreach (var (_, stage) in Stages) completed |= stage.Advance(delta, ref researchPoints);
 		return completed;
 	}
 
@@ -120,7 +120,7 @@ internal sealed class ProcessingCore
 // A preallocated process for one recipe. Active jobs hold stage-local claims until settlement.
 internal sealed class ProcessOption
 {
-	internal readonly record struct Claim(int Slot, int Amount);
+	internal readonly record struct Claim(int Slot, ItemDefinition Item, int Amount);
 
 	internal Recipe Recipe { get; }
 	internal double Duration { get; }
@@ -146,14 +146,14 @@ internal sealed class ProcessingStage
 {
 	private struct Slot
 	{
-		internal ItemDefinition Item;
-		internal bool Enabled;
+		// Buffered/in-flight stock and the next job's output claim can have different types.
+		internal ItemDefinition? Item;
+		internal ItemDefinition? ClaimedItem;
 		internal int Count;
 		internal int Reserved;
 		internal int Occupied;
 
-		internal readonly BufferSlot ForDisplay => Count == 0 && Reserved == 0 && Occupied == 0
-			? default : new(Item, Count, Reserved, Occupied);
+		internal readonly BufferSlot ForDisplay => new(Count != 0 || Reserved != 0 ? Item : ClaimedItem, Count, Reserved, Occupied);
 	}
 
 	private readonly Slot[] _inputs;
@@ -169,7 +169,9 @@ internal sealed class ProcessingStage
 	internal int OutputCount { get; private set; }
 	internal int InputSlotCount => _inputs.Length;
 	internal int OutputSlotCount => _outputs.Length;
-	internal int InputCapacity => InputSlotCount * PlacedBuilding.MachineInputCapacity;
+	private int InputStackLimit => Definition.Kind == BuildingKind.ResearchLab ? 1 : PlacedBuilding.MachineInputCapacity;
+	internal int ResearchProgress { get; set; }
+	internal int InputCapacity => InputSlotCount * InputStackLimit;
 	internal int OutputCapacity => OutputSlotCount * PlacedBuilding.MachineOutputCapacity;
 	internal bool IsProducing => _activeJobs != 0;
 	internal ProcessOption? FirstActive
@@ -186,8 +188,8 @@ internal sealed class ProcessingStage
 	internal ProcessingStage(BuildingDefinition definition, int level)
 	{
 		Definition = definition;
-		_inputs = CreateSlots(definition.InputSlotIds);
-		_outputs = CreateSlots(definition.OutputSlotIds);
+		_inputs = definition.InputBufferSlots.Count == 0 ? Array.Empty<Slot>() : new Slot[definition.InputBufferSlots.Count];
+		_outputs = definition.OutputBufferSlots.Count == 0 ? Array.Empty<Slot>() : new Slot[definition.OutputBufferSlots.Count];
 		var recipes = new ProcessOption[definition.Recipes.Count];
 		int count = 0;
 		foreach (var recipe in definition.Recipes)
@@ -205,90 +207,110 @@ internal sealed class ProcessingStage
 			bool duplicate = false;
 			for (int i = 0; i < count && !duplicate; i++) duplicate = recipes[i].Recipe.Id == recipe.Id;
 			if (duplicate) continue;
-			var inputs = BindClaims(recipe.Inputs, _inputs, PlacedBuilding.MachineInputCapacity, out int fundsCost);
-			var outputs = BindClaims(recipe.Outputs, _outputs, PlacedBuilding.MachineOutputCapacity, out int fundsYield);
-			recipes[count++] = new(recipe, PlacedBuilding.ProcessingDurationFor(level, difficulty, recipe.DurationSeconds),
-				inputs, outputs, fundsCost, fundsYield);
+			var inputs = BindClaims(recipe.Inputs, definition.InputBufferSlots, InputStackLimit, out int fundsCost);
+			var outputs = BindClaims(recipe.Outputs, definition.OutputBufferSlots, PlacedBuilding.MachineOutputCapacity, out int fundsYield);
+			double duration = definition.Kind == BuildingKind.ResearchLab
+				? recipe.DurationSeconds * (1 << Math.Max(0, difficulty - level))
+				: PlacedBuilding.ProcessingDurationFor(level, difficulty, recipe.DurationSeconds);
+			recipes[count++] = new(recipe, duration, inputs, outputs, fundsCost, fundsYield);
 		}
 		if (count != recipes.Length) Array.Resize(ref recipes, count);
 		_recipes = recipes;
 	}
 
-	private static Slot[] CreateSlots(IReadOnlyList<string> ids)
-	{
-		if (ids.Count == 0) return Array.Empty<Slot>();
-		var slots = new Slot[ids.Count];
-		for (int i = 0; i < slots.Length; i++) slots[i].Item = ItemManager.Instance.GetInfo(ids[i]);
-		return slots;
-	}
-
-	private static ProcessOption.Claim[] BindClaims(IReadOnlyList<ResourceAmount> amounts, Slot[] slots, int capacity, out int funds)
+	private static ProcessOption.Claim[] BindClaims(IReadOnlyList<ResourceAmount> amounts,
+		IReadOnlyList<BufferSlotDefinition> slots, int capacity, out int funds)
 	{
 		funds = 0;
-		for (int i = 0; i < amounts.Count; i++)
-			if (amounts[i].ResourceId == RecipeManager.FundsId) funds = amounts[i].Amount;
-		int count = amounts.Count - (funds != 0 ? 1 : 0);
+		int count = 0;
+		foreach (var (id, amount) in amounts)
+		{
+			if (id == RecipeManager.FundsId) funds = amount;
+			else if (FindSlot(slots, id) >= 0) count++;
+		}
 		if (count == 0) return Array.Empty<ProcessOption.Claim>();
 		var claims = new ProcessOption.Claim[count];
-		for (int i = 0, j = 0; i < amounts.Count; i++)
+		int next = 0;
+		foreach (var (id, amount) in amounts)
 		{
-			var (id, amount) = amounts[i];
 			if (id == RecipeManager.FundsId) continue;
 			int slot = FindSlot(slots, id);
-			if (slot < 0 || amount > capacity)
-				throw new ArgumentException($"Recipe resource '{id}' cannot fit in its processing slot.");
-			slots[slot].Enabled = true;
-			claims[j++] = new(slot, amount);
+			if (slot < 0) continue; // An unadmitted product is discarded on completion.
+			if (amount > capacity) throw new ArgumentException($"Recipe resource '{id}' cannot fit in its processing slot.");
+			for (int j = 0; j < next; j++)
+				if (claims[j].Slot == slot) throw new ArgumentException("Simultaneous recipe resources need separate slots.");
+			claims[next++] = new(slot, ItemManager.Instance.GetInfo(id), amount);
 		}
 		return claims;
 	}
 
-	private static int FindSlot(Slot[] slots, string resource)
+	private static int FindSlot(IReadOnlyList<BufferSlotDefinition> slots, string resource)
 	{
-		for (int i = 0; i < slots.Length; i++)
-			if (slots[i].Item.Id == resource) return i;
+		for (int i = 0; i < slots.Count; i++)
+			if (slots[i].Accepts(resource)) return i;
 		return -1;
 	}
 
-	internal ItemDefinition? AdmittedInput(int index) => _inputs[index].Enabled ? _inputs[index].Item : null;
-	internal ItemDefinition? AdmittedOutput(int index) => _outputs[index].Enabled ? _outputs[index].Item : null;
+	internal int InputSlotFor(string resource) => SlotFor(resource, output: false);
+	internal int OutputSlotFor(string resource) => SlotFor(resource, output: true);
+
+	private int SlotFor(string resource, bool output)
+	{
+		foreach (var option in _recipes)
+			foreach (var claim in output ? option.Outputs : option.Inputs)
+				if (claim.Item.Id == resource) return claim.Slot;
+		return -1;
+	}
+
 	internal BufferSlot GetInputSlot(int index) => _inputs[index].ForDisplay;
 	internal BufferSlot GetOutputSlot(int index) => _outputs[index].ForDisplay;
 	internal ItemDefinition? GetBufferedOutput(int index) => _outputs[index].Count != 0 ? _outputs[index].Item : null;
 
-	private static bool CanFitInput(in Slot slot, int amount) => slot.Enabled &&
-		amount <= PlacedBuilding.MachineInputCapacity - slot.Count - slot.Reserved;
+	private bool CanFitInput(in Slot slot, string id, int amount) =>
+		(slot.Count == 0 && slot.Reserved == 0 || slot.Item?.Id == id) &&
+		amount <= InputStackLimit - slot.Count - slot.Reserved;
 
 	internal bool CanReceive
 	{
 		get
 		{
-			foreach (ref readonly var slot in _inputs.AsSpan())
-				if (CanFitInput(in slot, 1)) return true;
+			foreach (var option in _recipes)
+				foreach (var claim in option.Inputs)
+					if (CanFitInput(in _inputs[claim.Slot], claim.Item.Id, 1)) return true;
 			return false;
 		}
 	}
 
-	internal bool CanAccept(string resource)
+	internal bool CanBufferInput(string resource)
 	{
-		int index = FindSlot(_inputs, resource);
-		return index >= 0 && CanFitInput(in _inputs[index], 1);
+		int index = InputSlotFor(resource);
+		return index >= 0 && CanFitInput(in _inputs[index], resource, 1);
 	}
+
+	internal bool CanAccept(string resource) => CanBufferInput(resource) &&
+		(Definition.Kind != BuildingKind.ResearchLab || ResearchManager.Instance.GetResearchValue(resource) > 0);
 
 	internal bool Accept(string id, int amount = 1)
 	{
-		int index = FindSlot(_inputs, id);
-		if (amount <= 0 || index < 0 || !CanFitInput(in _inputs[index], amount)) return false;
+		int index = InputSlotFor(id);
+		if (amount <= 0 || index < 0 || !CanFitInput(in _inputs[index], id, amount) ||
+			Definition.Kind == BuildingKind.ResearchLab && ResearchManager.Instance.GetResearchValue(id) <= 0) return false;
+		_inputs[index].Item = ItemManager.Instance.GetInfo(id);
 		_inputs[index].Count += amount;
 		InputCount += amount;
 		return true;
 	}
 
-	internal void ReserveInput(string id) => _inputs[FindSlot(_inputs, id)].Reserved++;
+	internal void ReserveInput(string id)
+	{
+		ref var slot = ref _inputs[InputSlotFor(id)];
+		slot.Item = ItemManager.Instance.GetInfo(id);
+		slot.Reserved++;
+	}
 
 	internal void ReleaseInput(string id, bool arrived)
 	{
-		ref var slot = ref _inputs[FindSlot(_inputs, id)];
+		ref var slot = ref _inputs[InputSlotFor(id)];
 		slot.Reserved--;
 		if (!arrived) return;
 		slot.Count++;
@@ -305,7 +327,7 @@ internal sealed class ProcessingStage
 
 	internal void TakeOutput(string resource)
 	{
-		ref var slot = ref _outputs[FindSlot(_outputs, resource)];
+		ref var slot = ref _outputs[OutputSlotFor(resource)];
 		slot.Count--;
 		slot.Reserved++;
 		OutputCount--;
@@ -313,16 +335,16 @@ internal sealed class ProcessingStage
 
 	internal int ReservedShipmentCount(string resource)
 	{
-		int index = FindSlot(_outputs, resource);
-		return index < 0 ? 0 : _outputs[index].Reserved;
+		int index = OutputSlotFor(resource);
+		return index < 0 || _outputs[index].Item?.Id != resource ? 0 : _outputs[index].Reserved;
 	}
 
 	internal bool RestoreLegacyShipment(string resource, bool nativeSlotSave)
 	{
-		int index = FindSlot(_outputs, resource);
+		int index = OutputSlotFor(resource);
 		if (index < 0) return false;
 		ref var slot = ref _outputs[index];
-		if (!slot.Enabled) return false;
+		if ((slot.Count != 0 || slot.Reserved != 0) && slot.Item?.Id != resource) return false;
 		// Before native slot saves, a dispatched item also remained in the old output list.
 		if (!nativeSlotSave && slot.Count != 0)
 		{
@@ -330,15 +352,16 @@ internal sealed class ProcessingStage
 			return true;
 		}
 		if (slot.Count + slot.Reserved >= PlacedBuilding.MachineOutputCapacity) return false;
+		slot.Item = ItemManager.Instance.GetInfo(resource);
 		slot.Reserved++;
 		return true;
 	}
 
-	internal void CompleteOutput(string resource) => _outputs[FindSlot(_outputs, resource)].Reserved--;
+	internal void CompleteOutput(string resource) => _outputs[OutputSlotFor(resource)].Reserved--;
 
 	internal void ReturnOutput(string resource)
 	{
-		ref var slot = ref _outputs[FindSlot(_outputs, resource)];
+		ref var slot = ref _outputs[OutputSlotFor(resource)];
 		slot.Reserved--;
 		slot.Count++;
 		OutputCount++;
@@ -359,14 +382,14 @@ internal sealed class ProcessingStage
 
 	private bool InputsReady(ProcessOption option)
 	{
-		foreach (var (index, amount) in option.Inputs)
-			if (amount > _inputs[index].Count - _inputs[index].Occupied) return false;
+		foreach (var (index, item, amount) in option.Inputs)
+			if (_inputs[index].Item?.Id != item.Id || amount > _inputs[index].Count - _inputs[index].Occupied) return false;
 		return true;
 	}
 
 	private bool CanClaimOutputs(ProcessOption option, bool includeBuffered)
 	{
-		foreach (var (index, amount) in option.Outputs)
+		foreach (var (index, _, amount) in option.Outputs)
 		{
 			ref readonly var slot = ref _outputs[index];
 			if (amount > PlacedBuilding.MachineOutputCapacity - slot.Occupied - (includeBuffered ? slot.Count : 0)) return false;
@@ -376,8 +399,12 @@ internal sealed class ProcessingStage
 
 	private void Claim(ProcessOption option, double elapsed)
 	{
-		foreach (var (index, amount) in option.Inputs) _inputs[index].Occupied += amount;
-		foreach (var (index, amount) in option.Outputs) _outputs[index].Occupied += amount;
+		foreach (var (index, _, amount) in option.Inputs) _inputs[index].Occupied += amount;
+		foreach (var (index, item, amount) in option.Outputs)
+		{
+			_outputs[index].ClaimedItem = item;
+			_outputs[index].Occupied += amount;
+		}
 		_jobFunds += option.FundsYield;
 		option.Active = true;
 		option.Elapsed = elapsed;
@@ -387,12 +414,12 @@ internal sealed class ProcessingStage
 	// An in-flight item frees the processing buffer but not the final output slot.
 	private bool OutputCanSettle(ProcessOption option)
 	{
-		foreach (var (index, amount) in option.Outputs)
+		foreach (var (index, _, amount) in option.Outputs)
 			if (amount > PlacedBuilding.MachineOutputCapacity - _outputs[index].Count - _outputs[index].Reserved) return false;
 		return true;
 	}
 
-	internal bool Advance(double delta)
+	internal bool Advance(double delta, ref int researchPoints)
 	{
 		if (!double.IsFinite(delta) || delta < 0) throw new ArgumentOutOfRangeException(nameof(delta));
 		if (_activeJobs == 0) return false;
@@ -405,15 +432,23 @@ internal sealed class ProcessingStage
 			if (option.Duration - option.Elapsed > Math.Min(1e-9, option.Duration * 1e-9)) continue;
 			option.Elapsed = option.Duration;
 			if (!OutputCanSettle(option)) continue;
-			foreach (var (index, amount) in option.Inputs)
+			if (Definition.Kind == BuildingKind.ResearchLab)
+			{
+				ResearchProgress += ResearchManager.Instance.ConsumeForResearch(option.Inputs[0].Item.Id);
+				researchPoints += ResearchProgress / 100;
+				ResearchProgress %= 100;
+			}
+			foreach (var (index, _, amount) in option.Inputs)
 			{
 				_inputs[index].Occupied -= amount;
 				_inputs[index].Count -= amount;
 				InputCount -= amount;
 			}
-			foreach (var (index, amount) in option.Outputs)
+			foreach (var (index, item, amount) in option.Outputs)
 			{
 				_outputs[index].Occupied -= amount;
+				_outputs[index].Item = item;
+				_outputs[index].ClaimedItem = null;
 				_outputs[index].Count += amount;
 				OutputCount += amount;
 			}
@@ -464,15 +499,19 @@ internal sealed class ProcessingStage
 		{
 			int reserved = saveReserved ? slot.Reserved : 0;
 			if (slot.Count != 0 || reserved != 0)
-				destination.Add(new() { ItemId = slot.Item.Id, Count = slot.Count, Reserved = reserved });
+				destination.Add(new() { ItemId = slot.Item!.Id, Count = slot.Count, Reserved = reserved });
 		}
 	}
 
-	internal void Restore(ProcessingStageSaveData state)
+	internal void Restore(ProcessingStageSaveData state, bool legacyBuffers = false)
 	{
 		if (state.PendingFunds < 0 || state.Jobs == null) throw InvalidState();
-		InputCount = RestoreSlots(state.Inputs, _inputs, PlacedBuilding.MachineInputCapacity, restoreReserved: false);
-		OutputCount = RestoreSlots(state.Outputs, _outputs, PlacedBuilding.MachineOutputCapacity, restoreReserved: true);
+		// Before the furnace used a shared input, both ores (and both jobs) could be present.
+		// Keep the active ingredient first; for outputs, an in-flight shipment owns the slot.
+		string? activeIngredient = state.Jobs.Count > 0 && state.Jobs[0] is { } first &&
+			FindRecipe(first.RecipeId) is { Inputs.Length: > 0 } active ? active.Inputs[0].Item.Id : null;
+		InputCount = RestoreSlots(state.Inputs, _inputs, InputStackLimit, output: false, activeIngredient, legacyBuffers);
+		OutputCount = RestoreSlots(state.Outputs, _outputs, PlacedBuilding.MachineOutputCapacity, output: true, null, legacyBuffers);
 		_activeJobs = _jobFunds = 0;
 		_pendingFunds = state.PendingFunds;
 		foreach (var option in _recipes)
@@ -484,34 +523,51 @@ internal sealed class ProcessingStage
 		foreach (var job in state.Jobs)
 		{
 			if (job == null || FindRecipe(job.RecipeId) is not { } option || option.Active ||
-				!double.IsFinite(job.ElapsedSeconds) || job.ElapsedSeconds < 0 || job.ElapsedSeconds > option.Duration ||
-				!InputsReady(option) || !CanClaimOutputs(option, includeBuffered: false) ||
+				!double.IsFinite(job.ElapsedSeconds) || job.ElapsedSeconds < 0 || job.ElapsedSeconds > option.Duration) throw InvalidState();
+			bool displaced = false;
+			foreach (var claim in option.Inputs)
+				if (_inputs[claim.Slot].Count > 0 && _inputs[claim.Slot].Item?.Id != claim.Item.Id) displaced = true;
+			if (displaced) continue;
+			if (!InputsReady(option) || !CanClaimOutputs(option, includeBuffered: false) ||
 				option.FundsYield > int.MaxValue - _pendingFunds - _jobFunds) throw InvalidState();
 			Claim(option, job.ElapsedSeconds);
 		}
 		// The oldest saves removed active ingredients from stock; those jobs may be restored
 		// with the active batch and a full waiting batch in the same slot.
 		foreach (ref readonly var slot in _inputs.AsSpan())
-			if (slot.Count - slot.Occupied > PlacedBuilding.MachineInputCapacity) throw InvalidState();
+			if (slot.Count - slot.Occupied > InputStackLimit) throw InvalidState();
 	}
 
-	private static int RestoreSlots(List<ProcessingSlotSaveData> saved, Slot[] slots, int capacity, bool restoreReserved)
+	private int RestoreSlots(List<ProcessingSlotSaveData> saved, Slot[] slots, int capacity, bool output,
+		string? activeIngredient, bool legacyBuffers)
 	{
 		if (saved == null) throw InvalidState();
-		foreach (ref var slot in slots.AsSpan()) slot.Count = slot.Reserved = slot.Occupied = 0;
+		Array.Clear(slots);
 		int count = 0;
-		foreach (var entry in saved)
+		for (int pass = 0; pass < 2; pass++)
 		{
-			if (entry == null || entry.Count < 0 || entry.Reserved < 0 || (entry.Count == 0 && entry.Reserved == 0) ||
-				(restoreReserved ? entry.Reserved > capacity || entry.Count > capacity - entry.Reserved
-					: entry.Reserved != 0 || entry.Count > 2 * capacity)) throw InvalidState();
-			int index = FindSlot(slots, entry.ItemId);
-			if (index < 0) throw InvalidState();
-			ref var slot = ref slots[index];
-			if (!slot.Enabled || slot.Count != 0 || slot.Reserved != 0) throw InvalidState();
-			slot.Count = entry.Count;
-			slot.Reserved = entry.Reserved;
-			count += entry.Count;
+			foreach (var entry in saved)
+			{
+				if (entry == null) throw InvalidState();
+				bool priority = output ? entry.Reserved != 0 : entry.ItemId == activeIngredient;
+				if (priority != (pass == 0)) continue;
+				int index = output ? OutputSlotFor(entry.ItemId) : InputSlotFor(entry.ItemId);
+				if (index < 0 && legacyBuffers) continue;
+				int stock = legacyBuffers ? Math.Min(capacity, entry.Count) : entry.Count;
+				if (index < 0 || stock < 0 || entry.Reserved < 0 || (stock == 0 && entry.Reserved == 0) ||
+					(output ? entry.Reserved > capacity || stock > capacity - entry.Reserved
+						: entry.Reserved != 0 || stock > 2 * capacity)) throw InvalidState();
+				ref var slot = ref slots[index];
+				if (slot.Item != null)
+				{
+					if (slot.Item.Id == entry.ItemId) throw InvalidState(); // Duplicate stack, not a legacy alternative.
+					continue;
+				}
+				slot.Item = ItemManager.Instance.GetInfo(entry.ItemId);
+				slot.Count = stock;
+				slot.Reserved = entry.Reserved;
+				count += stock;
+			}
 		}
 		return count;
 	}
@@ -538,9 +594,9 @@ internal sealed class ProcessingStage
 			state.Jobs.Add(new() { RecipeId = option.Recipe.Id, ElapsedSeconds = job.ElapsedSeconds });
 			if (legacy.KeepsActiveInputs || option.Inputs.Length == 0) continue;
 			if (ReferenceEquals(inputs, legacy.Inputs)) inputs = new(legacy.Inputs, StringComparer.Ordinal);
-			foreach (var (index, amount) in option.Inputs)
+			foreach (var (_, item, amount) in option.Inputs)
 			{
-				string id = _inputs[index].Item.Id;
+				string id = item.Id;
 				int saved = inputs.GetValueOrDefault(id);
 				if (saved < 0 || saved > PlacedBuilding.MachineInputCapacity) throw InvalidState();
 				inputs[id] = saved + amount;

@@ -14,8 +14,9 @@ internal sealed class BoxRuntime
 	internal BoxRuntime(CompiledBoxData definition, BoxInstanceSaveData? state = null)
 	{
 		Definition = definition;
-		if (state != null && (state.Version != definition.Version || state.Revision != definition.Revision ||
-			state.Devices == null || state.Devices.Count != definition.Devices.Count)) throw new ArgumentException("Box blueprint revision changed.");
+		if (state != null && (state.Version != definition.Version || state.Devices == null || state.Devices.Count != definition.Devices.Count ||
+			state.Revision != definition.Revision && !BlueprintCompiler.MatchesPreviousFurnaceRevision(definition, state.Revision)))
+			throw new ArgumentException("Box blueprint revision changed.");
 
 		_devices = new(definition.Devices.Count, StringComparer.Ordinal);
 		foreach (var (id, layout) in definition.Devices)
@@ -29,7 +30,7 @@ internal sealed class BoxRuntime
 					saved.PurchaseItemId != layout.PurchaseItemId || saved.PriorityOutputPort != layout.PriorityOutputPort ||
 					(layout.WarehouseFilters != null && !layout.WarehouseFilters.SequenceEqual(saved.OutputFilters)))
 					throw new ArgumentException($"Box device binding changed: {id}.");
-				if (layout.Kind is BuildingKind.Cutter or BuildingKind.Furnace or BuildingKind.FurnaceMkII && saved.Processing == null)
+				if (BuildingCatalog.Get(layout.Kind, layout.Variant).ProcessingLevel.HasValue && saved.Processing == null)
 					throw new ArgumentException($"Missing processing state: {id}.");
 				device = PlacedBuilding.Deserialize(saved, blueprintResolver: null, insideBox: true);
 			}
@@ -79,13 +80,13 @@ internal sealed class BoxRuntime
 		var states = stages.ToDictionary(stage => stage, _ => new ProcessingStageSaveData());
 		foreach (var (id, count) in inputs)
 		{
-			var stage = Unique(stage => stage.Recipes.Any(option => option.Recipe.Inputs.Any(input => input.ResourceId == id)));
+			var stage = Unique(stage => stage.InputSlotFor(id) >= 0);
 			if (stage == null || count <= 0) return null;
 			states[stage].Inputs.Add(new() { ItemId = id, Count = count });
 		}
 		foreach (string id in outputs.Keys.Concat(reserved?.Keys.AsEnumerable() ?? Enumerable.Empty<string>()).Distinct(StringComparer.Ordinal))
 		{
-			var stage = Unique(stage => stage.Recipes.Any(option => option.Recipe.Outputs.Any(output => output.ResourceId == id)));
+			var stage = Unique(stage => stage.OutputSlotFor(id) >= 0);
 			if (stage == null) return null;
 			if (reserved?.GetValueOrDefault(id) > 0 && !definition.Outputs.Any(binding =>
 				binding.ResourceIds.Contains(id) && runtime.Devices[binding.Endpoint.DeviceId].Machine == stage)) return null;

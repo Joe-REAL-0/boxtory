@@ -93,6 +93,7 @@ public sealed class PlacedBuilding
 	public int RemainingStock { get; private set; }
 	public double ProcessingElapsedSeconds => _machine?.FirstActive?.Elapsed ?? 0;
 	public double ProcessingDurationSeconds => _machine?.FirstActive?.Duration ?? 0;
+	public int ResearchProgress => _machine?.ResearchProgress ?? 0;
 	private bool _isProducing;
 	public bool IsProducing
 	{
@@ -563,6 +564,7 @@ public sealed class PlacedBuilding
 			Rotation = Rotation,
 			Mirrored = Mirrored,
 			RemainingStock = RemainingStock,
+			ResearchProgress = ResearchProgress,
 			IsProducing = _isProducing,
 			InputBuffer = _input.ConvertAll(item => item.Serialize()),
 			OutputBuffer = _output.ConvertAll(item => item.Serialize()),
@@ -600,14 +602,15 @@ public sealed class PlacedBuilding
 			_priorityOutputPort = data.Kind == BuildingKind.Splitter ? data.PriorityOutputPort : null,
 			NextInputPort = definition.InputPorts.Count > 0 ? Math.Clamp(data.NextInputPort, 0, definition.InputPorts.Count - 1) : 0,
 			NextSplitterOutputPort = definition.OutputPorts.Count > 0 ? Math.Clamp(data.NextSplitterOutputPort, 0, definition.OutputPorts.Count - 1) : 0,
-			PurchaseItemId = data.PurchaseItemId
+			PurchaseItemId = data.PurchaseItemId is string purchaseId && ItemManager.Instance.TryGetInfo(purchaseId, out _) ? purchaseId : null
 		};
 
 		if (building._machine is { } machine)
 		{
 			if (data.Processing is { } state) machine.Restore(state);
 			else if (data.Machine is { } legacy) machine.RestoreLegacy(legacy);
-			else machine.Restore(MigrateMachineBuffers(data, machine));
+			else machine.Restore(MigrateMachineBuffers(data, machine), legacyBuffers: true);
+			if (data.Kind == BuildingKind.ResearchLab) machine.ResearchProgress = Math.Clamp(data.ResearchProgress, 0, 99);
 		}
 		else if (!definition.IsBox)
 		{
@@ -773,7 +776,13 @@ public sealed class PlacedBuilding
 	}
 
 	internal bool CanRestoreInput(int port, ItemDefinition item) =>
-		CanAcceptAt(port, item) && _reservedInputs[ReservationSlot(port)] == null;
+		_reservedInputs[ReservationSlot(port)] == null && (_machine?.CanBufferInput(item.Id) ?? CanAcceptAt(port, item));
+
+	internal void FinishRestoring()
+	{
+		_legacyWarehousePorts = false;
+		if (Definition.IsTransport) _isProducing = _sendingRoutes != 0;
+	}
 
 	private static void DeserializeSlotArray(ItemSaveData?[]? source, ItemDefinition?[] destination)
 	{

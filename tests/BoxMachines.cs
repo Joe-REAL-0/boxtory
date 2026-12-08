@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Godot;
 
@@ -22,6 +23,8 @@ public partial class BoxMachines : Node
             TradesAndRoundTrip();
             SerialProduction();
             IncompatibleStagesDoNotShareCore();
+            SharedFurnace(BuildingKind.Furnace);
+            SharedFurnace(BuildingKind.FurnaceMkII);
             ParallelProduction();
             GD.Print("Box machines: boundary timing, expanded-line parity, split routes and backpressure, nested saves, trade, and independent cores passed.");
             GetTree().Quit();
@@ -458,6 +461,60 @@ public partial class BoxMachines : Node
         var blueprint = Compile(layout, "incompatible-stages", level: 2);
         Require(!blueprint.Compiled.Cores.Any(core => core.StageIds.Contains("0,1") && core.StageIds.Contains("2,1")),
             "A saw and a furnace with no admissible intermediate product shared a serial core");
+    }
+
+    private static void SharedFurnace(BuildingKind kind)
+    {
+        var layout = new FactoryWorld(3, 3, freeBuild: true);
+        Place(layout, BuildingKind.Belt, 0, 1);
+        Place(layout, BuildingKind.Belt, 1, 1);
+        Place(layout, kind, 2, 1);
+        var blueprint = Compile(layout, $"shared-{kind}");
+        var entries = blueprint.Compiled.EntryRoutes;
+        var exits = blueprint.Compiled.ExitRoutes;
+        Require(entries.Count == 2 && entries.All(r => r.StageId == "2,1" && r.SlotIndex == 0 && r.PortIndex == 0) &&
+            entries.Select(r => r.ResourceId).ToHashSet().SetEquals([ItemManager.CopperOreId, ItemManager.IronOreId]),
+            $"Boxed {kind} did not route both ores to the same physical input");
+        Require(exits.Count == 2 && exits.All(r => r.StageId == "2,1" && r.SlotIndex == 0 && r.PortIndex == 2) &&
+            exits.Select(r => r.ResourceId).ToHashSet().SetEquals([ItemManager.CopperIngotId, ItemManager.IronIngotId]),
+            $"Boxed {kind} did not route both ingots through the same physical output");
+
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData
+        {
+            Buildings = [new() { Kind = BuildingKind.Warehouse, CellX = 0, CellY = 1,
+                Inventory = { [ItemManager.CopperOreId] = 1, [ItemManager.IronOreId] = 1 } }],
+        });
+        var warehouse = world.At(new(0, 1))!;
+        var box = Place(world, BuildingKind.BoxLv1, 1, 1);
+        world.AssignBoxBlueprint(box, blueprint);
+        var furnace = box.Box!.Devices["2,1"];
+        warehouse.SetOutputFilter(1, ItemManager.CopperOreId);
+        world.Advance(2.1);
+        Require(furnace.IsProducing && furnace.DisplayInput()?.Id == ItemManager.CopperOreId &&
+            furnace.InputSlotCount == 1 && furnace.OutputSlotCount == 1 && furnace.InputCapacity == 10 && furnace.OutputCapacity == 1,
+            $"Boxed {kind} did not start copper in its shared slot");
+
+        // A pre-merge box with this exact layout addressed iron at slot 1 in its revision hash.
+        var data = blueprint.Compiled;
+        var oldEntries = entries.Select(r => r.ResourceId == ItemManager.IronOreId ? r with { SlotIndex = 1 } : r).ToArray();
+        var saved = world.Serialize();
+        saved.Buildings.Single(b => b.Kind == BuildingKind.BoxLv1).Box!.Revision = Convert.ToHexString(SHA256.HashData(
+            JsonSerializer.SerializeToUtf8Bytes(new { data.Version, data.Devices, data.Edges, data.Inputs, data.Outputs, data.Cores, EntryRoutes = oldEntries })));
+        double elapsed = furnace.ProcessingElapsedSeconds;
+        world = FactoryWorld.Deserialize(saved, blueprintResolver: id => id == blueprint.Id ? blueprint : null);
+        warehouse = world.At(warehouse.Cell)!;
+        furnace = world.At(box.Cell)!.Box!.Devices["2,1"];
+        Require(world.LoadWarnings.Count == 0 && furnace.IsProducing && furnace.DisplayInput()?.Id == ItemManager.CopperOreId &&
+            furnace.ProcessingElapsedSeconds == elapsed, $"Legacy box revision reset active {kind} production");
+
+        warehouse.SetOutputFilter(1, ItemManager.IronOreId);
+        world.Advance(12);
+        Require(!furnace.IsProducing && furnace.GetInputSlot(0).Item?.Id == ItemManager.IronOreId && furnace.InputCount == 1 &&
+            furnace.DisplayOutput()?.Id == ItemManager.CopperIngotId, $"Boxed {kind} bypassed output backpressure");
+        var belt = Place(world, BuildingKind.Belt, 2, 1);
+        world.Advance(8);
+        Require(belt.DisplayOutput()?.Id == ItemManager.CopperIngotId && furnace.InputCount == 0 &&
+            furnace.DisplayOutput()?.Id == ItemManager.IronIngotId, $"Boxed {kind} did not resume the iron recipe");
     }
 
     private static void ParallelProduction()

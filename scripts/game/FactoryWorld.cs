@@ -19,7 +19,7 @@ public sealed class FactoryWorld
 	public const double DefaultTickSeconds = 0.65;
 	public const double DefaultTravelSeconds = 0.45;
 	private double _time;
-	private double _nextTick = DefaultTickSeconds;
+	private double _nextTick;
 	private bool _boundToGameManager;
 	private double CurrentTickSeconds => _boundToGameManager ? GameManager.Instance.TickDurationSeconds : DefaultTickSeconds;
 	private double CurrentTravelSeconds => _boundToGameManager ? GameManager.Instance.TravelDurationSeconds : DefaultTravelSeconds;
@@ -85,7 +85,7 @@ public sealed class FactoryWorld
 
 	private bool TryGetDeliveryOn(Outlet outlet, out Delivery delivery) => _inFlight.TryGetValue(outlet, out delivery);
 	public IReadOnlyList<PlacedBuilding> Buildings { get; }
-	private int _money = StartingMoney;
+	private int _money;
 	private int _earned;
 	public int Money
 	{
@@ -109,6 +109,14 @@ public sealed class FactoryWorld
 				GameManager.Instance.SetEconomyState(_money, _earned);
 		}
 	}
+	public int ResearchPoints { get; private set; }
+
+	internal bool TrySpendResearchPoints(int cost)
+	{
+		if (ResearchPoints < cost) return false;
+		ResearchPoints -= cost;
+		return true;
+	}
 
 	public FactoryWorld(int width = DefaultWidth, int height = DefaultHeight, bool freeBuild = false, bool bindToGameManager = false)
 	{
@@ -118,14 +126,17 @@ public sealed class FactoryWorld
 		_cells = new PlacedBuilding?[width, height];
 		Buildings = _buildings.AsReadOnly();
 		LoadWarnings = _loadWarnings.AsReadOnly();
-		_boundToGameManager = bindToGameManager;
-		if (_boundToGameManager)
-		{
-			_money = GameManager.Instance.StartingFunds;
-			_nextTick = CurrentTickSeconds;
-			GameManager.Instance.SetEconomyState(_money, _earned);
-		}
+		_money = bindToGameManager ? GameManager.Instance.StartingFunds : StartingMoney;
+		_nextTick = bindToGameManager ? GameManager.Instance.TickDurationSeconds : DefaultTickSeconds;
+		BindToGameManager(bindToGameManager);
 	}
+
+	// Stage the configured starting state without rebinding the existing session before its save succeeds.
+	internal static FactoryWorld CreateForSession(GameManager game) => new()
+	{
+		_money = game.StartingFunds,
+		_nextTick = game.TickDurationSeconds,
+	};
 
 	public void BindToGameManager(bool bound)
 	{
@@ -148,7 +159,7 @@ public sealed class FactoryWorld
 			if (neighbor == null) continue;
 			for (int j = 0; j < neighbor.OutputPorts.Count; j++)
 			{
-				if (neighbor.OutputPorts[j] != opposite) continue;
+				if (neighbor.OutputPorts[j] != opposite || !neighbor.IsOutputPortActive(j)) continue;
 				// A warehouse's bidirectional dock only supplies its neighbor once configured.
 				if (neighbor.Kind != BuildingKind.Warehouse || neighbor.GetOutputFilter(j) != null)
 					mask |= 1 << i;
@@ -159,39 +170,47 @@ public sealed class FactoryWorld
 	}
 
 	public bool CanPlace(BuildingKind kind, Vector2I cell, int rotation, int variant = 0) =>
-		CanPlace(BuildingCatalog.Get(kind, variant), cell, rotation, out _);
+		CanPlace(BuildingCatalog.Get(kind, variant), cell, rotation, out _, out _);
 
-	private bool CanPlace(BuildingDefinition definition, Vector2I cell, int rotation, out PlacedBuilding? replaced)
+	internal int PlacementCost(BuildingDefinition definition, Vector2I cell, out PlacedBuilding? replaced)
 	{
-		replaced = null;
+		replaced = definition.Size == Vector2I.One && definition.Kind is BuildingKind.Crossing or BuildingKind.Splitter &&
+			At(cell) is { Kind: BuildingKind.Belt } belt ? belt : null;
+		if (FreeBuild) return 0;
+		if (replaced == null) return definition.Price;
+		return definition.Kind == BuildingKind.Crossing ? 0 : definition.Price - RemovalRefund(replaced);
+	}
+
+	private static int RemovalRefund(PlacedBuilding building) => building.Definition.Price / 2;
+
+	private bool CanPlace(BuildingDefinition definition, Vector2I cell, int rotation, out PlacedBuilding? replaced, out int cost)
+	{
+		cost = PlacementCost(definition, cell, out replaced);
+		if (!FreeBuild && definition.Locked) return false;
 		var size = definition.RotatedSize(rotation);
 		if (cell.X < 0 || cell.Y < 0 ||
 			cell.X > Width - size.X || cell.Y > Height - size.Y)
 			return false;
-		if (size == Vector2I.One && definition.Kind is BuildingKind.Crossing or BuildingKind.Splitter &&
-			_cells[cell.X, cell.Y] is { Kind: BuildingKind.Belt } belt)
-		{
-			replaced = belt;
-			return FreeBuild || Money >= definition.Price - belt.Definition.Price / 2;
-		}
+		if (Money < cost) return false;
+		if (replaced != null) return true;
 		for (int x = cell.X; x < cell.X + size.X; x++)
 			for (int y = cell.Y; y < cell.Y + size.Y; y++)
 				if (_cells[x, y] != null)
 					return false;
-		return FreeBuild || Money >= definition.Price;
+		return true;
 	}
 
 	public bool TryPlace(BuildingKind kind, Vector2I cell, int rotation, int variant = 0, bool mirrored = false)
 	{
 		var definition = BuildingCatalog.Get(kind, variant);
-		if (!CanPlace(definition, cell, rotation, out var replaced))
+		if (!CanPlace(definition, cell, rotation, out var replaced, out int cost))
 			return false;
 		var building = new PlacedBuilding(definition, cell, rotation, mirrored);
 		if (replaced != null) Remove(replaced);
 		FillFootprint(building, building);
 		_buildings.Add(building);
 		_topologyDirty = true;
-		if (!FreeBuild) Money -= building.Definition.Price;
+		Money -= cost;
 		return true;
 	}
 
@@ -201,6 +220,7 @@ public sealed class FactoryWorld
 		if (building == null)
 			return false;
 		Remove(building);
+		if (!FreeBuild) Money += RemovalRefund(building);
 		return true;
 	}
 
@@ -210,7 +230,6 @@ public sealed class FactoryWorld
 		FillFootprint(building, null);
 		_buildings.Remove(building);
 		_topologyDirty = true;
-		if (!FreeBuild) Money += building.Definition.Price / 2;
 	}
 
 	public void AssignBoxBlueprint(PlacedBuilding box, BoxBlueprint? blueprint)
@@ -237,6 +256,7 @@ public sealed class FactoryWorld
 			if (!BelongsTo(outlet.Sender, building)) outlet.Sender.CancelDelivery(outlet.Port, delivery.Item);
 			delivery.Inlet.Receiver.CancelInput(delivery.Inlet.Port, delivery.Item);
 		}
+
 	}
 
 	private bool BelongsTo(PlacedBuilding device, PlacedBuilding building) => device == building ||
@@ -363,7 +383,9 @@ public sealed class FactoryWorld
 	private bool AdvanceProcessing(double delta)
 	{
 		bool completed = false;
-		foreach (var core in _processingCores) completed |= core.Advance(delta);
+		int points = ResearchPoints;
+		foreach (var core in _processingCores) completed |= core.Advance(delta, ref points);
+		ResearchPoints = points;
 		return completed;
 	}
 
@@ -586,6 +608,7 @@ public sealed class FactoryWorld
 			Height = Height,
 			Money = _money,
 			Earned = _earned,
+			ResearchPoints = ResearchPoints,
 			WorldTime = _time,
 			RemainingToNextTickSeconds = Math.Max(0.0, _nextTick - _time),
 			Buildings = _buildings.ConvertAll(b => b.Serialize()),
@@ -627,7 +650,8 @@ public sealed class FactoryWorld
 		var world = new FactoryWorld(width, height, freeBuild: false, bindToGameManager: false)
 		{
 			_money = data.Money,
-			_earned = data.Earned,
+			Earned = data.Earned,
+			ResearchPoints = Math.Max(0, data.ResearchPoints),
 			_time = Math.Max(0.0, data.WorldTime),
 		};
 		world._nextTick = world._time + Math.Max(0.0, data.RemainingToNextTickSeconds);
@@ -709,6 +733,11 @@ public sealed class FactoryWorld
 				world._inFlight.Add(outlet, new Delivery(link.Inlet, item, world._time + remaining, travel, sequence));
 			}
 		}
+
+		foreach (var device in world._devices) device.FinishRestoring();
+		// Slot saves can hold a waiting ingredient without an active job. Rebuild
+		// output reservations before deciding whether processing can start.
+		foreach (var machine in migratedMachines.Keys) machine.Machine!.Start(ref world._money);
 
 		if (bindToGameManager)
 			world.BindToGameManager(true);

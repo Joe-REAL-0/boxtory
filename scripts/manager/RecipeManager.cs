@@ -52,6 +52,7 @@ public sealed class Recipe
 			Add(RecipeManager.PurchaseId(itemId), [price], [item], transferSeconds);
 			Add(RecipeManager.SaleId(itemId), [item], [price], transferSeconds);
 			Add(RecipeManager.SourceId(itemId), [], [item], transferSeconds);
+			Add(RecipeManager.StudyId(itemId), [item], [], 10.0);
 		}
 		return recipes;
 
@@ -76,6 +77,7 @@ public sealed class RecipeManager
 	public static string PurchaseId(string itemId) => "purchase:" + itemId;
 	public static string SaleId(string itemId) => "sale:" + itemId;
 	public static string SourceId(string itemId) => "source:" + itemId;
+	public static string StudyId(string itemId) => "study:" + itemId;
 
 	public Recipe GetInfo(string id) => _recipes[id];
 	public bool TryGetInfo(string id, out Recipe? recipe) => _recipes.TryGetValue(id, out recipe);

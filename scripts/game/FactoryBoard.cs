@@ -18,16 +18,11 @@ public partial class FactoryBoard : Control
 	private static readonly Color Rust = new("98623f");
 	// Atlas bits in building-local space: forward, right side, rear, left side.
 	private static readonly Vector2I[] BeltSides = { Vector2I.Right, Vector2I.Down, Vector2I.Left, Vector2I.Up };
-	private static readonly Texture2D BeltAtlas = LoadBeltAtlas();
-	private static readonly Texture2D ProductionAtlas = GD.Load<Texture2D>("res://assets/production.png");
-	public static readonly Texture2D WoodTexture = CreateItemTexture(new Color("c98b50"));
-	public static readonly Texture2D PlankTexture = CreateItemTexture(new Color("d9b66c"));
+	// Godot can construct this script before the style autoload enters the tree.
+	private static Texture2D? _beltAtlas, _productionAtlas, _woodTexture, _plankTexture;
 	private static readonly Color Copper = new("dc875b");
 	private static readonly Color Iron = new("9bb7c8");
-	private static readonly Texture2D CopperOreTexture = CreateMetalTexture(Copper, false);
-	private static readonly Texture2D IronOreTexture = CreateMetalTexture(Iron, false);
-	private static readonly Texture2D CopperIngotTexture = CreateMetalTexture(Copper, true);
-	private static readonly Texture2D IronIngotTexture = CreateMetalTexture(Iron, true);
+	private static Texture2D? _copperOreTexture, _ironOreTexture, _copperIngotTexture, _ironIngotTexture;
 	private FactoryWorld? _world;
 	private Vector2I _hover = Outside;
 	private Node2D? _belts;
@@ -58,12 +53,12 @@ public partial class FactoryBoard : Control
 
 	public static Texture2D GetItemTexture(string itemId) => itemId switch
 	{
-		ItemManager.WoodId => WoodTexture,
-		ItemManager.PlankId => PlankTexture,
-		ItemManager.CopperOreId => CopperOreTexture,
-		ItemManager.IronOreId => IronOreTexture,
-		ItemManager.CopperIngotId => CopperIngotTexture,
-		ItemManager.IronIngotId => IronIngotTexture,
+		ItemManager.WoodId => _woodTexture ??= CreateItemTexture(new Color("c98b50")),
+		ItemManager.PlankId => _plankTexture ??= CreateItemTexture(new Color("d9b66c")),
+		ItemManager.CopperOreId => _copperOreTexture ??= CreateMetalTexture(Copper, false),
+		ItemManager.IronOreId => _ironOreTexture ??= CreateMetalTexture(Iron, false),
+		ItemManager.CopperIngotId => _copperIngotTexture ??= CreateMetalTexture(Copper, true),
+		ItemManager.IronIngotId => _ironIngotTexture ??= CreateMetalTexture(Iron, true),
 		_ => throw new ArgumentOutOfRangeException(nameof(itemId), itemId, "Unrecognized item icon.")
 	};
 
@@ -241,10 +236,11 @@ public partial class FactoryBoard : Control
 
 	private static void DrawMachineStocks(CanvasItem canvas, PlacedBuilding building, Vector2 center, bool input)
 	{
+		int count = input ? building.InputSlotCount : building.OutputSlotCount;
+		if (count == 0) return;
 		var normal = (Vector2)(input ? building.InputPorts[0].Facing : building.OutputPorts[0].Facing);
 		var across = normal.Orthogonal();
 		var dock = center + normal * 0.2f;
-		int count = input ? building.InputSlotCount : building.OutputSlotCount;
 		for (int i = 0; i < count; i++)
 		{
 			var slot = input ? building.GetInputSlot(i) : building.GetOutputSlot(i);
@@ -312,13 +308,6 @@ public partial class FactoryBoard : Control
 		return false;
 	}
 
-	private static bool HasPort(System.Collections.Generic.IReadOnlyList<BuildingPort> ports, Vector2I cell, Vector2I facing)
-	{
-		for (int i = 0; i < ports.Count; i++)
-			if (ports[i] == new BuildingPort(cell, facing)) return true;
-		return false;
-	}
-
 	private static void DrawBelt(CanvasItem canvas, Rect2 rect, int mask, int rotation, bool mirrored)
 	{
 		bool front = (mask & 1) != 0, right = (mask & 2) != 0;
@@ -336,7 +325,7 @@ public partial class FactoryBoard : Control
 		float scale = Mathf.Min(rect.Size.X, rect.Size.Y) / 32f;
 		// The atlas faces up rather than right, so the building-local X reflection is atlas-local Y.
 		canvas.DrawSetTransform(rect.GetCenter(), ((rotation + 1) & 3) * Mathf.Pi / 2f, new Vector2(scale, mirrored ? -scale : scale));
-		canvas.DrawTextureRectRegion(BeltAtlas, new Rect2(-16, -16, 32, 32), new Rect2(tile * 32, new Vector2I(32, 32)));
+		canvas.DrawTextureRectRegion(_beltAtlas ??= LoadBeltAtlas(), new Rect2(-16, -16, 32, 32), new Rect2(tile * 32, new Vector2I(32, 32)));
 		canvas.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
 	}
 
@@ -454,7 +443,7 @@ public partial class FactoryBoard : Control
 		if (valid)
 		{
 			if (kind == BuildingKind.Belt) DrawBelt(canvas, preview, BeltMask(_hover, _rotation, _mirrored), _rotation, _mirrored);
-			else DrawMachine(canvas, kind, preview, _rotation, variant: _variant, mirrored: _mirrored);
+			else DrawMachine(canvas, definition.Kind, preview, _rotation, variant: definition.Variant, mirrored: _mirrored);
 			canvas.DrawRect(preview, new Color(StyleManager.Instance.BgCanvas, 0.36f));
 			canvas.DrawRect(preview, new Color(StyleManager.Instance.SignalCyan, 0.12f));
 		}
@@ -495,8 +484,13 @@ public partial class FactoryBoard : Control
 			return;
 		}
 
-		float artSize = kind switch { BuildingKind.Warehouse => CellSize * 3, BuildingKind.BoxLv2 => CellSize * 2, _ => CellSize };
-		float scale = Mathf.Min(rect.Size.X, rect.Size.Y) / artSize;
+		// Art is authored on a per-building canvas: footprint cells for normal machines, a 2x1
+		// block for the research lab, and a fixed 3x3 block for the warehouse's oversized docks.
+		var rotatedSize = BuildingCatalog.Get(kind, variant).RotatedSize(rotation);
+		Vector2 artExtent = kind == BuildingKind.Warehouse
+			? new Vector2(CellSize * 3, CellSize * 3)
+			: (Vector2)rotatedSize * CellSize;
+		float scale = Mathf.Min(rect.Size.X / artExtent.X, rect.Size.Y / artExtent.Y);
 		if (scale <= 0) return;
 
 		canvas.DrawSetTransform(rect.GetCenter(), (rotation & 3) * Mathf.Pi / 2, new Vector2(mirrored ? -scale : scale, scale));
@@ -508,7 +502,7 @@ public partial class FactoryBoard : Control
 				const int frameSize = 52;
 				bool cutter = kind == BuildingKind.Cutter;
 				var frame = new Rect2(cutter && producing ? frameSize : 0, cutter ? frameSize : 0, frameSize, frameSize);
-				canvas.DrawTextureRectRegion(ProductionAtlas, new Rect2(-CellSize / 2f, -CellSize / 2f, CellSize, CellSize), frame);
+				canvas.DrawTextureRectRegion(_productionAtlas ??= GD.Load<Texture2D>("res://assets/production.png"), new Rect2(-CellSize / 2f, -CellSize / 2f, CellSize, CellSize), frame);
 				break;
 			case BuildingKind.Crossing:
 			case BuildingKind.Splitter:
@@ -517,12 +511,13 @@ public partial class FactoryBoard : Control
 			case BuildingKind.Market: DrawMarket(canvas); break;
 			case BuildingKind.Warehouse: DrawWarehouse(canvas, producing); break;
 			case BuildingKind.Buyer: DrawBuyer(canvas); break;
-			case BuildingKind.CopperSource: DrawOreBox(canvas, Copper, CopperOreTexture); break;
-			case BuildingKind.IronSource: DrawOreBox(canvas, Iron, IronOreTexture); break;
+			case BuildingKind.CopperSource: DrawOreBox(canvas, Copper, GetItemTexture(ItemManager.CopperOreId)); break;
+			case BuildingKind.IronSource: DrawOreBox(canvas, Iron, GetItemTexture(ItemManager.IronOreId)); break;
 			case BuildingKind.Furnace: DrawFurnace(canvas, false, producing); break;
 			case BuildingKind.FurnaceMkII: DrawFurnace(canvas, true, producing); break;
 			case BuildingKind.BoxLv1: DrawFactoryBox(canvas, 1, producing); break;
 			case BuildingKind.BoxLv2: DrawFactoryBox(canvas, 2, producing); break;
+			case BuildingKind.ResearchLab: DrawResearchLab(canvas, producing); break;
 		}
 		canvas.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
 	}
@@ -786,5 +781,29 @@ public partial class FactoryBoard : Control
 				10,
 				StyleManager.Instance.SignalCyan);
 		}
+	}
+
+	private static void DrawResearchLab(CanvasItem c, bool producing)
+	{
+		// Unrotated size is 2x1 cells (104x52), input port on the left short edge (-52, 0).
+		Panel(c, new Rect2(-52, -26, 104, 52), new Color("2a3b4c"));
+		c.DrawRect(new Rect2(-48, -22, 96, 44), new Color("1b2733"));
+		// Left intake dock & hopper
+		c.DrawRect(new Rect2(-52, -12, 10, 24), StyleManager.Instance.OutlineHard);
+		c.DrawRect(new Rect2(-50, -9, 8, 18), new Color("476078"));
+		Panel(c, new Rect2(-38, -16, 30, 32), new Color("243444"));
+		c.DrawRect(new Rect2(-33, -11, 20, 22), StyleManager.Instance.BgCanvas);
+		// Conduit bridge
+		c.DrawRect(new Rect2(-8, -5, 12, 10), new Color("476078"));
+		c.DrawRect(new Rect2(-8, -2, 12, 4), producing ? StyleManager.Instance.SignalCyan : new Color("2f4458"));
+		// Right analysis chamber & telemetry core
+		Panel(c, new Rect2(4, -18, 40, 36), new Color("32485c"));
+		Color coreColor = producing ? StyleManager.Instance.SignalCyan : new Color("245768");
+		c.DrawRect(new Rect2(10, -12, 28, 24), StyleManager.Instance.BgCanvas);
+		c.DrawRect(new Rect2(14, -8, 20, 16), coreColor);
+		if (producing) c.DrawRect(new Rect2(18, -4, 12, 8), StyleManager.Instance.InkPrimary);
+		// Status LEDs
+		c.DrawRect(new Rect2(38, -22, 6, 6), StyleManager.Instance.OutlineHard);
+		c.DrawRect(new Rect2(39, -21, 4, 4), producing ? StyleManager.Instance.SignalCyan : StyleManager.Instance.SignalAmber);
 	}
 }

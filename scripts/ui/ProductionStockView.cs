@@ -16,6 +16,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	private readonly TactileTabButton[] _tabs;
 	private readonly List<SlotReadout> _slots = new();
 	private readonly List<ProcessReadout> _processes = new();
+	private readonly List<ResearchReadout> _research = new();
 	private readonly ScrollContainer? _scroll;
 	private readonly VBoxContainer? _runtime;
 	private readonly Label? _inputDelay;
@@ -114,6 +115,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		Clear(_runtime!);
 		_slots.Clear();
 		_processes.Clear();
+		_research.Clear();
 		_shownTravel = double.NaN;
 
 		var row = new HBoxContainer { Name = "CoreRuntime" };
@@ -121,7 +123,20 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		_runtime!.AddChild(row);
 		AddBuffer(row, core, input: true);
 		AddProcesses(row, core);
-		AddBuffer(row, core, input: false);
+		if (_outputColumns != 0) AddBuffer(row, core, input: false);
+		foreach (var (id, stage) in core.Stages)
+		{
+			if (stage.Definition.Kind != BuildingKind.ResearchLab) continue;
+			var title = _building.Definition.IsBox ? $"阶段 {id} · 科研进度" : "科研进度";
+			var column = new VBoxContainer();
+			_runtime.AddChild(column);
+			column.AddChild(Caption(title, StyleManager.Instance.SignalCyan));
+			var bar = new ProgressBar { ShowPercentage = true, CustomMinimumSize = new Vector2(76, 8) };
+			column.AddChild(bar);
+			var gain = Caption("");
+			column.AddChild(gain);
+			_research.Add(new(stage, bar, gain));
+		}
 		_scroll!.ScrollVertical = 0;
 		Refresh();
 		RefreshDelays(core);
@@ -159,6 +174,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			{
 				var slot = ItemInfo.Create();
 				slot.CustomMinimumSize = new Vector2(BufferSlotSize, BufferSlotSize);
+				slot.SetAcceptedItems((input ? stage.Definition.InputBufferSlots : stage.Definition.OutputBufferSlots)[i].AcceptedItemIds);
 				grid.AddChild(slot);
 				string title = $"{(input ? "输入槽" : "输出槽")} {i + 1}";
 				if (_building.Definition.IsBox) title = $"阶段 {id} · {stage.Definition.Name}\n{title}";
@@ -191,7 +207,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 				column.AddChild(entry);
 				var top = new HBoxContainer();
 				entry.AddChild(top);
-				var recipe = RecipeLine(option.Recipe);
+				var recipe = RecipeLine(option.Recipe, stage.Definition.Kind);
 				recipe.SizeFlagsHorizontal = SizeFlags.ExpandFill;
 				top.AddChild(recipe);
 				var status = Caption("", style.SignalCyan);
@@ -215,16 +231,17 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		foreach (var core in cores)
 			foreach (var (_, stage) in core.Stages)
 				foreach (var option in stage.Recipes)
-					if (seen.Add(option.Recipe.Id)) list.AddChild(RecipeLine(option.Recipe));
+					if (seen.Add(option.Recipe.Id)) list.AddChild(RecipeLine(option.Recipe, stage.Definition.Kind));
 	}
 
-	private static HBoxContainer RecipeLine(Recipe recipe)
+	private static HBoxContainer RecipeLine(Recipe recipe, BuildingKind kind)
 	{
 		var row = new HBoxContainer { Name = "Recipe" };
 		row.AddThemeConstantOverride("separation", 4);
 		AddResources(row, recipe.Inputs);
 		row.AddChild(Caption(">>>", StyleManager.Instance.SignalCyan));
-		AddResources(row, recipe.Outputs);
+		if (kind == BuildingKind.ResearchLab) row.AddChild(Caption("科研进度", StyleManager.Instance.SignalAmber));
+		else AddResources(row, recipe.Outputs);
 		return row;
 	}
 
@@ -332,6 +349,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		if (_emptyProcesses == null) return;
 		bool active = false;
 		foreach (var process in _processes) active |= process.Refresh();
+		foreach (var research in _research) research.Refresh();
 		_emptyProcesses.Visible = !active;
 	}
 
@@ -344,12 +362,26 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			var slot = input ? stage.GetInputSlot(index) : stage.GetOutputSlot(index);
 			if (_shown == slot) return;
 			_shown = slot;
-			control.SetItem(slot.Item?.Id, slot.Count, ghost: slot.Item != null && slot.Count == 0);
-			var admitted = input ? stage.AdmittedInput(index) : stage.AdmittedOutput(index);
-			string text = admitted is { } item ? $"{title} · {item.Name} ×{slot.Count}" : title;
+			control.SetItem(slot.Item?.Id, slot.Count, reserved: slot.Item != null && slot.Count == 0);
+			string text = slot.Item != null ? $"{title} ×{slot.Count}" : title;
 			if (slot.Occupied > 0) text += $"\n{(input ? "加工占用" : "产出预留")} ×{slot.Occupied}";
 			if (slot.Reserved > 0) text += $"\n{(input ? "在途预留" : "发运中")} ×{slot.Reserved}";
-			InfoManager.Instance.Register(control, text);
+			control.SetSlotDetails(text);
+		}
+	}
+
+	private sealed class ResearchReadout(ProcessingStage stage, ProgressBar bar, Label gain)
+	{
+		private int _shownGain = int.MinValue;
+
+		internal void Refresh()
+		{
+			if (bar.Value != stage.ResearchProgress) bar.Value = stage.ResearchProgress;
+			var item = stage.DisplayInput();
+			int expected = item == null ? -1 : ResearchManager.ProgressPercentForValue(ResearchManager.Instance.GetResearchValue(item));
+			if (expected == _shownGain) return;
+			_shownGain = expected;
+			gain.Text = expected < 0 ? "满100% +1科技" : expected == 0 ? "无进度 (+0%)" : $"本次 +{expected}%";
 		}
 	}
 

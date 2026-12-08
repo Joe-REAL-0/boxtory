@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 public partial class LogisticsJunctions : Node
@@ -10,17 +11,19 @@ public partial class LogisticsJunctions : Node
     {
         try
         {
+            ResearchManager.Instance.ImportUnlocks(new[] { ResearchManager.Smelting, ResearchManager.AdvancedSmelting, ResearchManager.AutoPurchase });
             for (int variant = 0; variant < 3; variant++)
                 for (int rotation = 0; rotation < 4; rotation++) Crossing(variant, rotation);
             BlockedCrossing();
             RoundRobin();
+            BeltMerge();
             SplitterPriority();
             SaturatedPriority();
             ReopenedSplitters();
-            ReplaceActiveBelt(BuildingKind.Crossing);
-            ReplaceActiveBelt(BuildingKind.Splitter);
+            ReplaceActiveBelt(BuildingKind.Crossing, 0);
+            ReplaceActiveBelt(BuildingKind.Splitter, 3);
             ReplaceOnBudget();
-            GD.Print("Logistics: 12 crossing layouts, isolated cancellation/backpressure, splitter rotation, priority/fallback/recovery passed.");
+            GD.Print("Logistics: 12 crossing layouts, belt merge, isolated cancellation/backpressure, splitter rotation, priority/fallback/recovery passed.");
             GetTree().Quit();
         }
         catch (Exception error)
@@ -41,7 +44,37 @@ public partial class LogisticsJunctions : Node
         return world.At(cell)!;
     }
 
-    private static void ReplaceActiveBelt(BuildingKind kind)
+    private static void BeltMerge()
+    {
+        var world = new FactoryWorld();
+        var rear = new Vector2I(0, 2);
+        var side = new Vector2I(2, 1);
+        Place(world, BuildingKind.Source, rear, 0);
+        Place(world, BuildingKind.Belt, rear + Vector2I.Right, 0);
+        Place(world, BuildingKind.CopperSource, side, 1);
+        world.Advance(1.35); // Both upstream outputs have cargo when the merge opens.
+        Place(world, BuildingKind.Belt, Center, 0);
+        Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
+
+        var sales = new List<int>();
+        for (int frame = 0; frame < 1800; frame++)
+        {
+            int before = world.Earned;
+            world.Advance(1.0 / 60.0);
+            if (world.Earned != before) sales.Add(world.Earned - before);
+        }
+        Require(sales.Count == 20, $"Belt merge sold {sales.Count} items instead of 20");
+        for (int i = 0; i < sales.Count; i++)
+            Require(sales[i] == 1 + i % 2, $"Belt merge did not alternate rear wood and side copper at sale {i}");
+
+        Place(world, BuildingKind.Source, rear, 0);
+        Place(world, BuildingKind.Buyer, side, 1); // A buyer without a selected item is idle.
+        int beforeIdle = world.Earned;
+        world.Advance(20.0);
+        Require(world.Earned - beforeIdle == 10, "Idle buyer starved the rear belt");
+    }
+
+    private static void ReplaceActiveBelt(BuildingKind kind, int expectedCost)
     {
         var world = new FactoryWorld();
         var source = Place(world, BuildingKind.Source, Center + Vector2I.Left, 0);
@@ -51,7 +84,7 @@ public partial class LogisticsJunctions : Node
         Require(world.TryGetDelivery(belt, 0, out _, out _) && world.TryGetDelivery(source, 0, out _, out _), "Expected two active belt transfers");
         int balance = world.Money;
         Require(world.CanPlace(kind, Center, 0) && world.TryPlace(kind, Center, 0), "Could not replace active belt");
-        Require(world.Buildings.Count == 3 && world.Money == balance - 3 && !world.HasMovingItems, "Wrong replacement cost or stale shipment");
+        Require(world.Buildings.Count == 3 && world.Money == balance - expectedCost && !world.HasMovingItems, "Wrong replacement cost or stale shipment");
         Require(!world.TryPlace(kind, Center, 0) && !world.TryPlace(kind, source.Cell, 0), "Replaced a non-belt");
         world.Advance(12);
         Require(world.Earned == 9, "Cancelled transfer leaked a reservation or delivered discarded belt cargo");
@@ -60,18 +93,17 @@ public partial class LogisticsJunctions : Node
     private static void ReplaceOnBudget()
     {
         var world = new FactoryWorld();
-        var belt = Place(world, BuildingKind.Belt, Center, 0);
+        Place(world, BuildingKind.Belt, Center, 0);
         Place(world, BuildingKind.FurnaceMkII, Vector2I.Zero, 0);
         Place(world, BuildingKind.Cutter, Vector2I.Right, 0);
         Place(world, BuildingKind.Belt, Vector2I.Down, 0);
         Place(world, BuildingKind.Source, Vector2I.One, 0);
-        world.TryRemove(Vector2I.Down); // ¥2: not enough even with the target belt's refund.
-        Require(!world.CanPlace(BuildingKind.Crossing, Center, 1, 2) && !world.TryPlace(BuildingKind.Crossing, Center, 1, 2) &&
-            world.At(Center) == belt && world.Money == 2, "Unaffordable replacement mutated the belt or balance");
-        world.TryRemove(Vector2I.One); // ¥7, then replace for ¥3, leaving ¥4 for another replacement.
-        Require(world.TryPlace(BuildingKind.Crossing, Center, 1, 2, mirrored: true), "Failed mirrored variant replacement");
+        Require(world.Money == 0 && !world.TryPlace(BuildingKind.Crossing, Center + Vector2I.Right, 0), "Built on empty ground without funds");
+        Require(world.CanPlace(BuildingKind.Crossing, Center, 1, 2) && world.TryPlace(BuildingKind.Crossing, Center, 1, 2, mirrored: true), "Could not upgrade a belt with zero funds");
         var crossing = world.At(Center)!;
-        Require(crossing.Mirrored && crossing.Rotation == 1 && crossing.Definition.Variant == 2 && world.Money == 4, "Replacement changed the selected layout");
+        Require(crossing.Kind == BuildingKind.Crossing && crossing.Mirrored && crossing.Rotation == 1 && crossing.Definition.Variant == 2 && world.Money == 0, "Free upgrade changed the selected layout or balance");
+        Require(world.TryRemove(Vector2I.One) && world.Money == 5, "Demolition did not refund half the source price");
+        Require(world.TryPlace(BuildingKind.Crossing, Center + Vector2I.Right, 0) && world.Money == 0, "New crossing on empty ground should cost ¥5");
     }
 
     private static void Crossing(int variant, int rotation)

@@ -33,6 +33,7 @@ public sealed class BuildingSaveData
 	public double ProcessingElapsedSeconds { get; set; }
 	public double ProcessingDurationSeconds { get; set; }
 	public bool IsProducing { get; set; }
+	public int ResearchProgress { get; set; }
 
 	public List<ItemSaveData> InputBuffer { get; set; } = new();
 	public List<ItemSaveData> OutputBuffer { get; set; } = new();
@@ -91,6 +92,7 @@ public sealed class FactoryWorldSaveData
 	public int Height { get; set; } = FactoryWorld.DefaultHeight;
 	public int Money { get; set; } = FactoryWorld.StartingMoney;
 	public int Earned { get; set; }
+	public int ResearchPoints { get; set; }
 	public double WorldTime { get; set; }
 	public double RemainingToNextTickSeconds { get; set; } = GameManager.DefaultTickDurationSeconds;
 	public List<BuildingSaveData> Buildings { get; set; } = new();
@@ -107,6 +109,8 @@ public sealed class GameSaveDocument
 	public double PlayTimeSeconds { get; set; }
 	public double TickDurationSeconds { get; set; } = GameManager.DefaultTickDurationSeconds;
 	public double TravelDurationSeconds { get; set; } = GameManager.DefaultTravelDurationSeconds;
+	public Dictionary<string, int> ResearchValues { get; set; } = new();
+	public List<string>? UnlockedResearch { get; set; }
 	public FactoryWorldSaveData World { get; set; } = new();
 }
 
@@ -181,21 +185,46 @@ public partial class SaveManager : Node
 		return Path.Combine(SaveDirectoryPath, $"save_slot_{slotIndex}.json");
 	}
 
-	public bool HasSave(int slotIndex)
-	{
-		ValidateSlot(slotIndex);
-		return File.Exists(GetSlotFilePath(slotIndex));
-	}
-
-	/// <summary>Saves the active game session in GameManager into the specified slot (1..3).</summary>
-	public bool SaveCurrentGame(int? slotOverride = null, string? saveNameOverride = null)
+	/// <summary>Writes a fresh world before replacing the active session.</summary>
+	public bool TryStartNewSavedSession(int slotIndex, string saveName)
 	{
 		var gm = GameManager.Instance;
-		if (gm.ActiveWorld == null) return false;
-		int slot = slotOverride ?? gm.CurrentSaveSlot;
-		ValidateSlot(slot);
-		string name = saveNameOverride ?? gm.CurrentSaveName;
-		return SaveWorld(slot, gm.ActiveWorld, name, gm.PlayTimeSeconds, gm.TickDurationSeconds, gm.TravelDurationSeconds);
+		var research = ResearchManager.Instance;
+		var previousValues = research.ExportValues();
+		var previousUnlocks = research.ExportUnlocks();
+		research.Reset();
+		var world = FactoryWorld.CreateForSession(gm);
+		if (!TryWriteWorld(slotIndex, world, saveName, 0.0, gm.TickDurationSeconds, gm.TravelDurationSeconds))
+		{
+			research.ImportValues(previousValues);
+			research.ImportUnlocks(previousUnlocks);
+			return false;
+		}
+
+		gm.AttachSession(slotIndex, saveName, 0.0, world);
+		SlotSaved?.Invoke(slotIndex);
+		return true;
+	}
+
+	/// <summary>Saves the active world under a new identity without restarting the session.</summary>
+	public bool TrySaveCurrentGameAs(int slotIndex, string saveName)
+	{
+		var gm = GameManager.Instance;
+		if (gm.ActiveWorld == null || !TryWriteWorld(slotIndex, gm.ActiveWorld, saveName,
+			gm.PlayTimeSeconds, gm.TickDurationSeconds, gm.TravelDurationSeconds))
+			return false;
+
+		gm.SetSaveIdentity(slotIndex, saveName);
+		SlotSaved?.Invoke(slotIndex);
+		return true;
+	}
+
+	/// <summary>Saves the active game session to its current slot.</summary>
+	public bool SaveCurrentGame()
+	{
+		var gm = GameManager.Instance;
+		return gm.ActiveWorld != null && SaveWorld(gm.CurrentSaveSlot, gm.ActiveWorld, gm.CurrentSaveName,
+			gm.PlayTimeSeconds, gm.TickDurationSeconds, gm.TravelDurationSeconds);
 	}
 
 	/// <summary>Serializes a FactoryWorld and game metadata to JSON in slot 1..3.</summary>
@@ -207,10 +236,21 @@ public partial class SaveManager : Node
 		double? tickDurationSeconds = null,
 		double? travelDurationSeconds = null)
 	{
+		var gm = GameManager.Instance;
+		if (!TryWriteWorld(slotIndex, world, saveName, playTimeSeconds,
+			tickDurationSeconds ?? gm.TickDurationSeconds, travelDurationSeconds ?? gm.TravelDurationSeconds))
+			return false;
+
+		SlotSaved?.Invoke(slotIndex);
+		return true;
+	}
+
+	private bool TryWriteWorld(int slotIndex, FactoryWorld world, string? saveName, double playTimeSeconds,
+		double tickDurationSeconds, double travelDurationSeconds)
+	{
 		ValidateSlot(slotIndex);
 		if (world == null) throw new ArgumentNullException(nameof(world));
 
-		var gm = GameManager.Instance;
 		var doc = new GameSaveDocument
 		{
 			Version = CurrentSaveVersion,
@@ -218,22 +258,44 @@ public partial class SaveManager : Node
 			SaveName = string.IsNullOrWhiteSpace(saveName) ? $"存档 {slotIndex:00}" : saveName.Trim(),
 			SavedAtIso = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss"),
 			PlayTimeSeconds = Math.Max(0.0, playTimeSeconds),
-			TickDurationSeconds = tickDurationSeconds ?? gm.TickDurationSeconds,
-			TravelDurationSeconds = travelDurationSeconds ?? gm.TravelDurationSeconds,
+			TickDurationSeconds = tickDurationSeconds,
+			TravelDurationSeconds = travelDurationSeconds,
+			ResearchValues = ResearchManager.Instance.ExportValues(),
+			UnlockedResearch = ResearchManager.Instance.ExportUnlocks(),
 			World = world.Serialize()
 		};
 
-		string dir = SaveDirectoryPath;
-		Directory.CreateDirectory(dir);
-		string path = GetSlotFilePath(slotIndex);
-		string tempPath = path + ".tmp";
-
-		string json = JsonSerializer.Serialize(doc, JsonOptions);
-		File.WriteAllText(tempPath, json);
-		File.Move(tempPath, path, overwrite: true);
-
-		SlotSaved?.Invoke(slotIndex);
-		return true;
+		string? ownedTempPath = null;
+		try
+		{
+			string path = GetSlotFilePath(slotIndex);
+			Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+			string tempPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+			using (var stream = new FileStream(tempPath, FileMode.CreateNew, System.IO.FileAccess.Write, FileShare.None))
+			{
+				ownedTempPath = tempPath;
+				JsonSerializer.Serialize(stream, doc, JsonOptions);
+			}
+			File.Move(tempPath, path, overwrite: true);
+			ownedTempPath = null;
+			return true;
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+		{
+			GD.PushWarning($"Failed to save slot {slotIndex}: {ex.Message}");
+			return false;
+		}
+		finally
+		{
+			if (ownedTempPath != null)
+			{
+				try { File.Delete(ownedTempPath); }
+				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+				{
+					GD.PushWarning($"Failed to remove temporary save: {ex.Message}");
+				}
+			}
+		}
 	}
 
 	/// <summary>Reads and deserializes a GameSaveDocument from slot 1..3 without mutating GameManager.</summary>
@@ -256,14 +318,16 @@ public partial class SaveManager : Node
 			var doc = ReadSaveDocument(slotIndex);
 			if (doc?.World == null) return false;
 
+			world = FactoryWorld.Deserialize(doc.World);
 			var gm = GameManager.Instance;
 			if (doc.TickDurationSeconds > 0)
 				gm.TickDurationSeconds = doc.TickDurationSeconds;
 			if (doc.TravelDurationSeconds > 0)
 				gm.TravelDurationSeconds = doc.TravelDurationSeconds;
 
-			world = FactoryWorld.Deserialize(doc.World, bindToGameManager: true);
-			gm.AttachLoadedSession(slotIndex, doc.SaveName, doc.PlayTimeSeconds, world);
+			ResearchManager.Instance.ImportValues(doc.ResearchValues);
+			ResearchManager.Instance.ImportUnlocks(doc.UnlockedResearch);
+			gm.AttachSession(slotIndex, doc.SaveName, doc.PlayTimeSeconds, world);
 			return true;
 		}
 		catch (Exception ex)

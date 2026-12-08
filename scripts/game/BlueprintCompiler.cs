@@ -94,7 +94,7 @@ public static class BlueprintCompiler
 				{
 					foreach (var option in machine.Recipes)
 					{
-						var step = AddStep(id, ItemResources(option.Recipe.Inputs), ItemResources(option.Recipe.Outputs));
+						var step = AddStep(id, ItemResources(option.Inputs), ItemResources(option.Outputs));
 						for (int input = 0; input < building.InputPorts.Count; input++) Bind(Inputs, step, input, step.Inputs);
 						for (int output = 0; output < building.OutputPorts.Count; output++) Bind(Outputs, step, output, step.Outputs);
 					}
@@ -158,9 +158,8 @@ public static class BlueprintCompiler
 			}
 		}
 
-		private static string[] ItemResources(IReadOnlyList<ResourceAmount> amounts) => amounts
-			.Where(resource => resource.Amount > 0 && ItemManager.Instance.TryGetInfo(resource.ResourceId, out _))
-			.Select(resource => resource.ResourceId).Distinct(StringComparer.Ordinal).ToArray();
+		private static string[] ItemResources(ProcessOption.Claim[] claims) =>
+			Array.ConvertAll(claims, claim => claim.Item.Id);
 	}
 
 	public static CompileResult Compile(FactoryWorld world, int boxLevel, Func<string, BoxBlueprint?>? blueprintResolver,
@@ -317,10 +316,9 @@ public static class BlueprintCompiler
 
 		foreach (var device in compiled.Devices)
 		{
-			if (string.IsNullOrEmpty(device.Id) || (uint)device.Layout.Kind > (uint)BuildingKind.BoxLv2 ||
+			if (string.IsNullOrEmpty(device.Id) || !Enum.IsDefined(device.Layout.Kind) ||
 				device.Layout.Kind is BuildingKind.BoxLv1 or BuildingKind.BoxLv2 || device.Layout.BlueprintId != null ||
-				device.Layout.Variant != 0 && (device.Layout.Kind != BuildingKind.Crossing ||
-					(uint)device.Layout.Variant >= BuildingCatalog.CrossingVariantCount) ||
+				(uint)device.Layout.Variant >= BuildingCatalog.VariantCount(device.Layout.Kind, freeBuild: true) ||
 				device.Layout.Kind == BuildingKind.Splitter && device.Layout.PriorityOutputPort is int priority &&
 					(uint)priority >= BuildingCatalog.Get(BuildingKind.Splitter).OutputPorts.Count ||
 				!devices.TryAdd(device.Id, device.Layout.Instantiate())) return false;
@@ -501,8 +499,8 @@ public static class BlueprintCompiler
 		string? Follow(string id)
 		{
 			var visited = new HashSet<CoreNode>();
-			var items = graph.Buildings[id].Machine!.Recipes.SelectMany(option => option.Recipe.Outputs)
-				.Select(output => output.ResourceId).ToHashSet(StringComparer.Ordinal);
+			var items = graph.Buildings[id].Machine!.Recipes.SelectMany(option => option.Outputs)
+				.Select(output => output.Item.Id).ToHashSet(StringComparer.Ordinal);
 			int input = -1;
 			var node = GetNode(new(id, 0));
 			while (node.Outputs == 1 && node.Next is { } edge && visited.Add(node))
@@ -565,15 +563,11 @@ public static class BlueprintCompiler
 		void Visit(int port, string item, CompiledEndpoint endpoint)
 		{
 			var building = graph.Buildings[endpoint.DeviceId];
-			if (building.Machine != null)
+			if (building.Machine is { } stage)
 			{
-				if (!admissibleInputs.ContainsKey(new(endpoint, item))) return;
-				for (int i = 0; i < building.Definition.InputSlotIds.Count; i++)
-					if (building.Definition.InputSlotIds[i] == item)
-					{
-						routes.Add(new(port, item, stageCores[endpoint.DeviceId], endpoint.DeviceId, i, new List<CompiledEdge>(path)));
-						break;
-					}
+				int slot = stage.InputSlotFor(item);
+				if (slot >= 0 && admissibleInputs.ContainsKey(new(endpoint, item)))
+					routes.Add(new(port, item, stageCores[endpoint.DeviceId], endpoint.DeviceId, slot, new List<CompiledEdge>(path)));
 				return;
 			}
 			var state = TransitState(building, endpoint);
@@ -608,14 +602,13 @@ public static class BlueprintCompiler
 			if (building.Machine is { } stage)
 			{
 				if (!admissibleOutputs.TryGetValue(new(endpoint, item), out var producers) || !producers.Any(available.Contains)) return;
-				for (int i = 0; i < stage.OutputSlotCount; i++)
-					if (stage.AdmittedOutput(i)?.Id == item)
-					{
-						var edges = new CompiledEdge[path.Count];
-						for (int j = 0; j < edges.Length; j++) edges[j] = path[edges.Length - 1 - j];
-						routes.Add(new(port, item, stageCores[endpoint.DeviceId], endpoint.DeviceId, i, edges));
-						break;
-					}
+				int slot = stage.OutputSlotFor(item);
+				if (slot >= 0)
+				{
+					var edges = new CompiledEdge[path.Count];
+					for (int j = 0; j < edges.Length; j++) edges[j] = path[edges.Length - 1 - j];
+					routes.Add(new(port, item, stageCores[endpoint.DeviceId], endpoint.DeviceId, slot, edges));
+				}
 				return;
 			}
 			var state = TransitState(building, endpoint);
@@ -647,7 +640,7 @@ public static class BlueprintCompiler
 			{
 				var details = new List<string>();
 				if (graph.Inputs.ContainsKey(port)) details.Add(inputs.Any(input => input.Index == i)
-					? "入口未通向可运行的出售站或其他出口" : "入口无可接收物品");
+					? "入口未通向可运行的出售站、研究站或其他出口" : "入口无可接收物品");
 				if (graph.Outputs.ContainsKey(port)) details.Add(outputs.Any(output => output.Index == i)
 					? "出口缺少可达供料或配方原料" : "出口未配置可供货的物品");
 				reason = details.Count != 0 ? string.Join("、", details) : building.Definition.IsBox
@@ -659,8 +652,26 @@ public static class BlueprintCompiler
 	}
 
 	// Exit routes are a derived readout: adding them must not invalidate running box instances.
-	private static string ComputeRevision(CompiledBoxData data) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+	private static string ComputeRevision(CompiledBoxData data, IReadOnlyList<CoreBoundaryRoute>? entryRoutes = null) =>
+		Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+		{
+			data.Version, data.Devices, data.Edges, data.Inputs, data.Outputs, data.Cores, EntryRoutes = entryRoutes ?? data.EntryRoutes,
+		})));
+
+	// Recompiling an unchanged pre-merge layout changes only iron's furnace inlet slot (1 → 0).
+	// Authenticate the previous layout hash before allowing those saved devices and shipments back.
+	internal static bool MatchesPreviousFurnaceRevision(CompiledBoxData data, string revision)
 	{
-		data.Version, data.Devices, data.Edges, data.Inputs, data.Outputs, data.Cores, data.EntryRoutes,
-	})));
+		var furnaces = data.Devices.Where(d => d.Layout.Kind is BuildingKind.Furnace or BuildingKind.FurnaceMkII)
+			.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
+		CoreBoundaryRoute[]? previous = null;
+		for (int i = 0; i < data.EntryRoutes.Count; i++)
+		{
+			var route = data.EntryRoutes[i];
+			if (route.SlotIndex != 0 || route.ResourceId != ItemManager.IronOreId || !furnaces.Contains(route.StageId)) continue;
+			previous ??= data.EntryRoutes.ToArray();
+			previous[i] = route with { SlotIndex = 1 };
+		}
+		return previous != null && ComputeRevision(data, previous) == revision;
+	}
 }
