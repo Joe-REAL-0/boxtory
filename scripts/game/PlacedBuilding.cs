@@ -17,6 +17,8 @@ public sealed class PlacedBuilding
 	internal const int WarehouseBufferSlots = 4;
 	internal const int WarehouseInputCapacity = 50;
 	internal const int WarehouseOutputCapacity = 1;
+	private const int BlockedSlot = -1;
+	private const int NoAdmittedSlot = -2;
 	private readonly BufferSlot[] _inputSlots;
 	private readonly BufferSlot[] _outputSlots;
 	private int _processingSlot;
@@ -196,16 +198,18 @@ public sealed class PlacedBuilding
 	private static int FindSlot(BufferSlot[] slots, ItemDefinition item, int capacity,
 		IReadOnlyList<BufferSlotDefinition>? definitions = null, bool includeReservations = true)
 	{
-		int empty = -1;
+		int empty = BlockedSlot;
+		bool admitted = false;
 		for (int i = 0; i < slots.Length; i++)
 		{
 			if (definitions is { Count: > 0 } && !definitions[i].Accepts(item.Id)) continue;
+			admitted = true;
 			var slot = slots[i];
 			if (slot.Item?.Id == item.Id)
-				return slot.Count + (includeReservations ? slot.Reserved : 0) < capacity ? i : -1;
-			if (slot.Item == null && empty < 0) empty = i;
+				return slot.Count + (includeReservations ? slot.Reserved : 0) < capacity ? i : BlockedSlot;
+			if ((slot.Item == null || (!includeReservations && slot.Count == 0)) && empty < 0) empty = i;
 		}
-		return empty;
+		return admitted ? empty : NoAdmittedSlot;
 	}
 
 	internal void PrepareTransportOutput()
@@ -400,14 +404,14 @@ public sealed class PlacedBuilding
 		{
 			int slot = (_processingSlot + offset) % _inputSlots.Length;
 			if (_inputSlots[slot].Count > 0 && Definition.CanProcess(_inputSlots[slot].Item!) &&
-				(!requireOutputSpace || FindOutputSlot(ProductForInput(slot), MachineOutputCapacity, includeReservations: false) >= 0))
+				(!requireOutputSpace || FindOutputSlot(ProductForInput(slot), MachineOutputCapacity, includeReservations: false) != BlockedSlot))
 				return slot;
 		}
 		return -1;
 	}
 
 	internal bool CanFinishProcessing => ProcessingDurationSeconds > 0 &&
-		FindOutputSlot(ProductForInput(_processingSlot), MachineOutputCapacity) >= 0;
+		FindOutputSlot(ProductForInput(_processingSlot), MachineOutputCapacity) != BlockedSlot;
 
 	private static void DecrementStock(Dictionary<string, int> stock, string id)
 	{
@@ -442,8 +446,9 @@ public sealed class PlacedBuilding
 		if (ProcessingDurationSeconds - ProcessingElapsedSeconds > 1e-9) return false;
 		var product = ProductForInput(_processingSlot);
 		int output = FindOutputSlot(product, MachineOutputCapacity);
-		if (output < 0) return false;
-		_outputSlots[output] = new(product, _outputSlots[output].Count + 1);
+		if (output == BlockedSlot) return false;
+		// No slot admits this product: finish the recipe without buffering it.
+		if (output >= 0) _outputSlots[output] = new(product, _outputSlots[output].Count + 1);
 		ref var input = ref _inputSlots[_processingSlot];
 		input = input.WithCounts(input.Count - 1, input.Reserved);
 		_processingSlot = (_processingSlot + 1) % _inputSlots.Length;
@@ -568,8 +573,8 @@ public sealed class PlacedBuilding
 		if (definition.ProcessingLevel.HasValue)
 		{
 			int activeSlot = RestoreMachineBuffer(data.InputSlots, data.InputBuffer, building._inputSlots,
-				definition.InputBufferSlots, data.ProcessingSlot);
-			RestoreMachineBuffer(data.OutputSlots, data.OutputBuffer, building._outputSlots, definition.OutputBufferSlots);
+				definition.InputBufferSlots, MachineInputCapacity, building.ProcessingDurationSeconds > 0 ? data.ProcessingSlot : -1);
+			RestoreMachineBuffer(data.OutputSlots, data.OutputBuffer, building._outputSlots, definition.OutputBufferSlots, MachineOutputCapacity);
 			building._processingSlot = activeSlot >= 0 ? activeSlot : Math.Clamp(data.ProcessingSlot, 0, Math.Max(0, building._inputSlots.Length - 1));
 			if (activeSlot < 0 || !definition.CanProcess(building._inputSlots[activeSlot].Item!))
 				building.ProcessingElapsedSeconds = building.ProcessingDurationSeconds = 0;
@@ -678,21 +683,23 @@ public sealed class PlacedBuilding
 		return result;
 	}
 
-	// Older machines assigned slots by arrival order. Move each stack to an admitted slot and track the active ingredient.
+	// Slots may have moved or merged. Give the active ingredient first claim on its new slot.
 	private static int RestoreMachineBuffer(BufferSlotSaveData?[]? savedSlots, List<ItemSaveData>? oldBuffer,
-		BufferSlot[] slots, IReadOnlyList<BufferSlotDefinition> definitions, int activeSavedSlot = -1)
+		BufferSlot[] slots, IReadOnlyList<BufferSlotDefinition> definitions, int capacity, int activeSavedSlot = -1)
 	{
 		int activeSlot = -1;
 		int count = savedSlots?.Length ?? oldBuffer?.Count ?? 0;
-		for (int i = 0; i < count; i++)
+		int first = (uint)activeSavedSlot < (uint)count ? activeSavedSlot : 0;
+		for (int offset = 0; offset < count; offset++)
 		{
+			int i = offset == 0 ? first : offset <= first ? offset - 1 : offset;
 			string? id = savedSlots == null ? oldBuffer![i]?.Id : savedSlots[i]?.ItemId;
 			int amount = savedSlots == null ? 1 : savedSlots[i]?.Count ?? 0;
 			// In-flight deliveries restore their own reservations after the buildings are loaded.
 			if (amount <= 0 || id == null || !ItemManager.Instance.TryGetInfo(id, out var item)) continue;
-			int index = FindSlot(slots, item!, int.MaxValue, definitions);
+			int index = FindSlot(slots, item!, capacity, definitions);
 			if (index < 0) continue;
-			slots[index] = new(item, slots[index].Count + amount);
+			slots[index] = new(item, slots[index].Count + Math.Min(amount, capacity - slots[index].Count));
 			if (i == activeSavedSlot) activeSlot = index;
 		}
 		return activeSlot;
