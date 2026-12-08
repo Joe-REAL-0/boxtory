@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 public partial class LogisticsJunctions : Node
@@ -14,13 +15,14 @@ public partial class LogisticsJunctions : Node
                 for (int rotation = 0; rotation < 4; rotation++) Crossing(variant, rotation);
             BlockedCrossing();
             RoundRobin();
+            BeltMerge();
             SplitterPriority();
             SaturatedPriority();
             ReopenedSplitters();
             ReplaceActiveBelt(BuildingKind.Crossing);
             ReplaceActiveBelt(BuildingKind.Splitter);
             ReplaceOnBudget();
-            GD.Print("Logistics: 12 crossing layouts, isolated cancellation/backpressure, splitter rotation, priority/fallback/recovery passed.");
+            GD.Print("Logistics: 12 crossing layouts, belt merge, isolated cancellation/backpressure, splitter rotation, priority/fallback/recovery passed.");
             GetTree().Quit();
         }
         catch (Exception error)
@@ -39,6 +41,36 @@ public partial class LogisticsJunctions : Node
     {
         Require(world.TryPlace(kind, cell, rotation, variant), $"Cannot place {kind} at {cell}");
         return world.At(cell)!;
+    }
+
+    private static void BeltMerge()
+    {
+        var world = new FactoryWorld();
+        var rear = new Vector2I(0, 2);
+        var side = new Vector2I(2, 1);
+        Place(world, BuildingKind.Source, rear, 0);
+        Place(world, BuildingKind.Belt, rear + Vector2I.Right, 0);
+        Place(world, BuildingKind.CopperSource, side, 1);
+        world.Advance(1.35); // Both upstream outputs have cargo when the merge opens.
+        Place(world, BuildingKind.Belt, Center, 0);
+        Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
+
+        var sales = new List<int>();
+        for (int frame = 0; frame < 1800; frame++)
+        {
+            int before = world.Earned;
+            world.Advance(1.0 / 60.0);
+            if (world.Earned != before) sales.Add(world.Earned - before);
+        }
+        Require(sales.Count == 20, $"Belt merge sold {sales.Count} items instead of 20");
+        for (int i = 0; i < sales.Count; i++)
+            Require(sales[i] == 1 + i % 2, $"Belt merge did not alternate rear wood and side copper at sale {i}");
+
+        Place(world, BuildingKind.Source, rear, 0);
+        Place(world, BuildingKind.Buyer, side, 1); // A buyer without a selected item is idle.
+        int beforeIdle = world.Earned;
+        world.Advance(20.0);
+        Require(world.Earned - beforeIdle == 10, "Idle buyer starved the rear belt");
     }
 
     private static void ReplaceActiveBelt(BuildingKind kind)
