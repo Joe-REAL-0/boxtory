@@ -24,6 +24,18 @@ public readonly record struct BuildingPort(Vector2I Cell, Vector2I Facing)
     }
 }
 
+internal sealed class BufferSlotDefinition(params string[] acceptedItemIds)
+{
+    internal IReadOnlyList<string> AcceptedItemIds { get; } = Array.AsReadOnly(acceptedItemIds);
+
+    internal bool Accepts(string itemId)
+    {
+        for (int i = 0; i < AcceptedItemIds.Count; i++)
+            if (AcceptedItemIds[i] == itemId) return true;
+        return false;
+    }
+}
+
 public sealed class BuildingDefinition
 {
     public const int MaxAcceptedLevelGap = 2;
@@ -38,13 +50,14 @@ public sealed class BuildingDefinition
     internal bool AllowsConcurrentInputs { get; }
     public string? SourceItemId { get; }
     public int? ProcessingLevel { get; }
-    internal int RecipeCount => _recipes?.Count ?? 0;
-    private readonly IReadOnlyList<string> _acceptedItemIds;
+    internal IReadOnlyList<BufferSlotDefinition> InputBufferSlots { get; }
+    internal IReadOnlyList<BufferSlotDefinition> OutputBufferSlots { get; }
     private readonly IReadOnlyDictionary<string, string>? _recipes;
 
     internal BuildingDefinition(BuildingKind kind, string name, int price, Vector2I size,
-        BuildingPort[] inputs, BuildingPort[] outputs, IReadOnlyList<string> acceptedItemIds,
+        BuildingPort[] inputs, BuildingPort[] outputs,
         string? sourceItemId = null, int? processingLevel = null, IReadOnlyDictionary<string, string>? recipes = null,
+        BufferSlotDefinition[]? inputBufferSlots = null, BufferSlotDefinition[]? outputBufferSlots = null,
         bool allowsConcurrentInputs = false, int variant = 0)
     {
         Kind = kind;
@@ -55,27 +68,20 @@ public sealed class BuildingDefinition
         InputPorts = Array.AsReadOnly(inputs);
         OutputPorts = Array.AsReadOnly(outputs);
         AllowsConcurrentInputs = allowsConcurrentInputs;
-        _acceptedItemIds = acceptedItemIds;
         SourceItemId = sourceItemId;
         if (processingLevel is < 1 or > ItemDefinition.MaxLevel) throw new ArgumentOutOfRangeException(nameof(processingLevel));
         ProcessingLevel = processingLevel;
         _recipes = recipes;
+        InputBufferSlots = inputBufferSlots == null ? Array.Empty<BufferSlotDefinition>() : Array.AsReadOnly(inputBufferSlots);
+        OutputBufferSlots = outputBufferSlots == null ? Array.Empty<BufferSlotDefinition>() : Array.AsReadOnly(outputBufferSlots);
     }
 
     public Vector2I RotatedSize(int rotation) => (rotation & 1) == 0 ? Size : new(Size.Y, Size.X);
 
     internal string ProductFor(string inputId) => _recipes![inputId];
 
-    public bool Accepts(ItemDefinition item)
-    {
-        if (ProcessingLevel is int level && Math.Abs(item.ProcessingDifficulty - level) > MaxAcceptedLevelGap)
-            return false;
-        if (_recipes != null) return _recipes.ContainsKey(item.Id);
-        for (int i = 0; i < _acceptedItemIds.Count; i++)
-            if (_acceptedItemIds[i] == item.Id)
-                return true;
-        return false;
-    }
+    internal bool CanProcess(ItemDefinition item) => ProcessingLevel is int level &&
+        Math.Abs(item.ProcessingDifficulty - level) <= MaxAcceptedLevelGap && _recipes?.ContainsKey(item.Id) == true;
 }
 
 public static class BuildingCatalog
@@ -93,20 +99,23 @@ public static class BuildingCatalog
         [ItemManager.CopperOreId] = ItemManager.CopperIngotId,
         [ItemManager.IronOreId] = ItemManager.IronIngotId,
     };
+    private static readonly BufferSlotDefinition[] FurnaceInputs = { new(ItemManager.CopperOreId), new(ItemManager.IronOreId) };
+    private static readonly BufferSlotDefinition[] FurnaceOutputs = { new(ItemManager.CopperIngotId), new(ItemManager.IronIngotId) };
 
     private static BuildingDefinition Source(BuildingKind kind, string itemId) =>
         new(kind, ItemManager.Instance.GetInfo(itemId).Name + "资源箱", 10, Vector2I.One,
-            Array.Empty<BuildingPort>(), new[] { Port(Vector2I.Right) }, Array.Empty<string>(), sourceItemId: itemId);
+            Array.Empty<BuildingPort>(), new[] { Port(Vector2I.Right) }, sourceItemId: itemId);
 
-    private static BuildingDefinition Machine(BuildingKind kind, string name, int price, int level, IReadOnlyDictionary<string, string> recipes) =>
+    private static BuildingDefinition Machine(BuildingKind kind, string name, int price, int level, IReadOnlyDictionary<string, string> recipes,
+        BufferSlotDefinition[] inputs, BufferSlotDefinition[] outputs) =>
         new(kind, name, price, Vector2I.One, new[] { Port(Vector2I.Left) }, new[] { Port(Vector2I.Right) },
-            Array.Empty<string>(), processingLevel: level, recipes: recipes);
+            processingLevel: level, recipes: recipes, inputBufferSlots: inputs, outputBufferSlots: outputs);
 
     // Index i on either side belongs to route i, including after rotation.
     private static BuildingDefinition Crossing(int variant, Vector2I secondInput, Vector2I firstOutput, Vector2I secondOutput) =>
         new(BuildingKind.Crossing, "交叉器", BeltPrice, Vector2I.One,
             new[] { Port(Vector2I.Left), Port(secondInput) }, new[] { Port(firstOutput), Port(secondOutput) },
-            ItemManager.Instance.ItemIds, allowsConcurrentInputs: true, variant: variant);
+            allowsConcurrentInputs: true, variant: variant);
 
     private static readonly BuildingDefinition[] Crossings =
     {
@@ -127,21 +136,22 @@ public static class BuildingCatalog
         Source(BuildingKind.Source, ItemManager.WoodId),
         new(BuildingKind.Belt, "传送带", BeltPrice, Vector2I.One,
             new[] { Port(Vector2I.Left), Port(Vector2I.Up), Port(Vector2I.Down) },
-            new[] { Port(Vector2I.Right) }, ItemManager.Instance.ItemIds),
-        Machine(BuildingKind.Cutter, "锯木机", 30, 1, SawmillRecipes),
+            new[] { Port(Vector2I.Right) }),
+        Machine(BuildingKind.Cutter, "锯木机", 30, 1, SawmillRecipes,
+            new BufferSlotDefinition[] { new(ItemManager.WoodId) }, new BufferSlotDefinition[] { new(ItemManager.PlankId) }),
         new(BuildingKind.Market, "出售站", 15, Vector2I.One,
-            new[] { Port(Vector2I.Left) }, Array.Empty<BuildingPort>(), ItemManager.Instance.ItemIds),
+            new[] { Port(Vector2I.Left) }, Array.Empty<BuildingPort>()),
         new(BuildingKind.Warehouse, "仓库", 40, Vector2I.One,
-            WarehousePorts, WarehousePorts, ItemManager.Instance.ItemIds, allowsConcurrentInputs: true),
+            WarehousePorts, WarehousePorts, allowsConcurrentInputs: true),
         new(BuildingKind.Buyer, "采购站", 20, Vector2I.One,
-            Array.Empty<BuildingPort>(), new[] { Port(Vector2I.Right) }, ItemManager.Instance.ItemIds),
+            Array.Empty<BuildingPort>(), new[] { Port(Vector2I.Right) }),
         Source(BuildingKind.CopperSource, ItemManager.CopperOreId),
         Source(BuildingKind.IronSource, ItemManager.IronOreId),
-        Machine(BuildingKind.Furnace, "熔炉", 30, 1, FurnaceRecipes),
-        Machine(BuildingKind.FurnaceMkII, "熔炉 Mk.II", 50, 2, FurnaceRecipes),
+        Machine(BuildingKind.Furnace, "熔炉", 30, 1, FurnaceRecipes, FurnaceInputs, FurnaceOutputs),
+        Machine(BuildingKind.FurnaceMkII, "熔炉 Mk.II", 50, 2, FurnaceRecipes, FurnaceInputs, FurnaceOutputs),
         Crossings[0],
         new(BuildingKind.Splitter, "分流器", BeltPrice, Vector2I.One,
-            new[] { Port(Vector2I.Left) }, new[] { Port(Vector2I.Right), Port(Vector2I.Down), Port(Vector2I.Up) }, ItemManager.Instance.ItemIds),
+            new[] { Port(Vector2I.Left) }, new[] { Port(Vector2I.Right), Port(Vector2I.Down), Port(Vector2I.Up) }),
     };
 
     public static BuildingDefinition Get(BuildingKind kind, int variant = 0) => (kind, variant) switch

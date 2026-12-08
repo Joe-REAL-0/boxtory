@@ -114,7 +114,7 @@ public sealed class PlacedBuilding
 	{
 		_reservedInputs[ReservationSlot(port)] = true;
 		if (_inputSlots.Length == 0) return;
-		ref var slot = ref _inputSlots[FindSlot(_inputSlots, item, InputSlotCapacity)];
+		ref var slot = ref _inputSlots[FindInputSlot(item, InputSlotCapacity)];
 		slot = new(item, slot.Count, slot.Reserved + 1);
 	}
 
@@ -122,7 +122,7 @@ public sealed class PlacedBuilding
 	{
 		_reservedInputs[ReservationSlot(port)] = false;
 		if (_inputSlots.Length == 0) return;
-		ref var slot = ref _inputSlots[FindSlot(_inputSlots, item, int.MaxValue)];
+		ref var slot = ref _inputSlots[FindInputSlot(item, int.MaxValue)];
 		slot = slot.WithCounts(slot.Count + (arrived ? 1 : 0), slot.Reserved - 1);
 	}
 
@@ -139,12 +139,13 @@ public sealed class PlacedBuilding
 		OutputPorts = ResolvePorts(definition.OutputPorts);
 		int slots = definition.AllowsConcurrentInputs ? InputPorts.Count : Math.Min(1, InputPorts.Count);
 		_reservedInputs = slots == 0 ? Array.Empty<bool>() : new bool[slots];
-		int bufferSlots = Kind == BuildingKind.Warehouse ? WarehouseBufferSlots : definition.RecipeCount;
-		_input = new(bufferSlots == 0 ? slots : 0);
-		_inputSlots = bufferSlots == 0 ? Array.Empty<BufferSlot>() : new BufferSlot[bufferSlots];
-		_outputSlots = bufferSlots == 0 ? Array.Empty<BufferSlot>() : new BufferSlot[bufferSlots];
-		InputSlots = bufferSlots == 0 ? _inputSlots : Array.AsReadOnly(_inputSlots);
-		OutputSlots = bufferSlots == 0 ? _outputSlots : Array.AsReadOnly(_outputSlots);
+		int inputSlots = Kind == BuildingKind.Warehouse ? WarehouseBufferSlots : definition.InputBufferSlots.Count;
+		int outputSlots = Kind == BuildingKind.Warehouse ? WarehouseBufferSlots : definition.OutputBufferSlots.Count;
+		_input = new(inputSlots == 0 ? slots : 0);
+		_inputSlots = inputSlots == 0 ? Array.Empty<BufferSlot>() : new BufferSlot[inputSlots];
+		_outputSlots = outputSlots == 0 ? Array.Empty<BufferSlot>() : new BufferSlot[outputSlots];
+		InputSlots = inputSlots == 0 ? _inputSlots : Array.AsReadOnly(_inputSlots);
+		OutputSlots = outputSlots == 0 ? _outputSlots : Array.AsReadOnly(_outputSlots);
 		_outputFilters = Kind == BuildingKind.Warehouse ? new string?[WarehouseBufferSlots] : Array.Empty<string?>();
 		_crossingInputs = Kind == BuildingKind.Crossing ? new ItemDefinition?[InputPorts.Count] : Array.Empty<ItemDefinition?>();
 		_crossingOutputs = Kind == BuildingKind.Crossing ? new ItemDefinition?[OutputPorts.Count] : Array.Empty<ItemDefinition?>();
@@ -185,12 +186,20 @@ public sealed class PlacedBuilding
 
 	private int InputSlotCapacity => Kind == BuildingKind.Warehouse ? WarehouseInputCapacity : MachineInputCapacity;
 
+	private int FindInputSlot(ItemDefinition item, int capacity) =>
+		FindSlot(_inputSlots, item, capacity, Definition.InputBufferSlots);
+
+	private int FindOutputSlot(ItemDefinition item, int capacity, bool includeReservations = true) =>
+		FindSlot(_outputSlots, item, capacity, Definition.OutputBufferSlots, includeReservations);
+
 	// A type owns at most one slot, including while a transfer has reserved the empty stack.
-	private static int FindSlot(BufferSlot[] slots, ItemDefinition item, int capacity, bool includeReservations = true)
+	private static int FindSlot(BufferSlot[] slots, ItemDefinition item, int capacity,
+		IReadOnlyList<BufferSlotDefinition>? definitions = null, bool includeReservations = true)
 	{
 		int empty = -1;
 		for (int i = 0; i < slots.Length; i++)
 		{
+			if (definitions is { Count: > 0 } && !definitions[i].Accepts(item.Id)) continue;
 			var slot = slots[i];
 			if (slot.Item?.Id == item.Id)
 				return slot.Count + (includeReservations ? slot.Reserved : 0) < capacity ? i : -1;
@@ -228,8 +237,10 @@ public sealed class PlacedBuilding
 		}
 	}
 
-	private bool CanAccept(ItemDefinition item) => Definition.Accepts(item) &&
-		(_inputSlots.Length == 0 || FindSlot(_inputSlots, item, InputSlotCapacity) >= 0);
+	internal bool CanAccept(ItemDefinition item) => Definition.ProcessingLevel.HasValue
+		? Definition.CanProcess(item) && FindInputSlot(item, MachineInputCapacity) >= 0
+		: ItemManager.Instance.TryGetInfo(item.Id, out _) &&
+			(_inputSlots.Length == 0 || FindInputSlot(item, InputSlotCapacity) >= 0);
 
 	internal bool TryPurchase(int balance, out int cost)
 	{
@@ -330,7 +341,7 @@ public sealed class PlacedBuilding
 		if (Definition.ProcessingLevel.HasValue)
 		{
 			var item = OutputItem(portIndex, receiver)!;
-			ref var slot = ref _outputSlots[FindSlot(_outputSlots, item, int.MaxValue)];
+			ref var slot = ref _outputSlots[FindOutputSlot(item, int.MaxValue)];
 			slot = slot.WithCounts(slot.Count - 1, slot.Reserved + 1);
 			StartProcessingIfReady();
 			return item;
@@ -357,7 +368,7 @@ public sealed class PlacedBuilding
 
 	private void ReleaseMachineOutput(ItemDefinition item, bool cancelled)
 	{
-		ref var slot = ref _outputSlots[FindSlot(_outputSlots, item, int.MaxValue)];
+		ref var slot = ref _outputSlots[FindOutputSlot(item, int.MaxValue)];
 		slot = slot.WithCounts(slot.Count + (cancelled ? 1 : 0), slot.Reserved - 1);
 		StartProcessingIfReady();
 	}
@@ -388,14 +399,15 @@ public sealed class PlacedBuilding
 		for (int offset = 0; offset < _inputSlots.Length; offset++)
 		{
 			int slot = (_processingSlot + offset) % _inputSlots.Length;
-			if (_inputSlots[slot].Count > 0 && (!requireOutputSpace || FindSlot(_outputSlots, ProductForInput(slot), MachineOutputCapacity, includeReservations: false) >= 0))
+			if (_inputSlots[slot].Count > 0 && Definition.CanProcess(_inputSlots[slot].Item!) &&
+				(!requireOutputSpace || FindOutputSlot(ProductForInput(slot), MachineOutputCapacity, includeReservations: false) >= 0))
 				return slot;
 		}
 		return -1;
 	}
 
 	internal bool CanFinishProcessing => ProcessingDurationSeconds > 0 &&
-		FindSlot(_outputSlots, ProductForInput(_processingSlot), MachineOutputCapacity) >= 0;
+		FindOutputSlot(ProductForInput(_processingSlot), MachineOutputCapacity) >= 0;
 
 	private static void DecrementStock(Dictionary<string, int> stock, string id)
 	{
@@ -429,7 +441,7 @@ public sealed class PlacedBuilding
 		ProcessingElapsedSeconds = Math.Min(ProcessingElapsedSeconds + delta, ProcessingDurationSeconds);
 		if (ProcessingDurationSeconds - ProcessingElapsedSeconds > 1e-9) return false;
 		var product = ProductForInput(_processingSlot);
-		int output = FindSlot(_outputSlots, product, MachineOutputCapacity);
+		int output = FindOutputSlot(product, MachineOutputCapacity);
 		if (output < 0) return false;
 		_outputSlots[output] = new(product, _outputSlots[output].Count + 1);
 		ref var input = ref _inputSlots[_processingSlot];
@@ -553,11 +565,21 @@ public sealed class PlacedBuilding
 			PurchaseItemId = data.PurchaseItemId
 		};
 
-		RestoreBuffer(data.InputSlots, building._inputSlots, building._legacyWarehousePorts ? null : data.InputBuffer, building._input);
-		RestoreBuffer(data.OutputSlots, building._outputSlots, data.OutputBuffer, building._output);
-		building._processingSlot = Math.Clamp(data.ProcessingSlot, 0, Math.Max(0, building._inputSlots.Length - 1));
-		if (building.ProcessingDurationSeconds > 0 && (definition.RecipeCount == 0 || building._inputSlots[building._processingSlot].Count == 0))
+		if (definition.ProcessingLevel.HasValue)
+		{
+			int activeSlot = RestoreMachineBuffer(data.InputSlots, data.InputBuffer, building._inputSlots,
+				definition.InputBufferSlots, data.ProcessingSlot);
+			RestoreMachineBuffer(data.OutputSlots, data.OutputBuffer, building._outputSlots, definition.OutputBufferSlots);
+			building._processingSlot = activeSlot >= 0 ? activeSlot : Math.Clamp(data.ProcessingSlot, 0, Math.Max(0, building._inputSlots.Length - 1));
+			if (activeSlot < 0 || !definition.CanProcess(building._inputSlots[activeSlot].Item!))
+				building.ProcessingElapsedSeconds = building.ProcessingDurationSeconds = 0;
+		}
+		else
+		{
+			RestoreBuffer(data.InputSlots, building._inputSlots, building._legacyWarehousePorts ? null : data.InputBuffer, building._input);
+			RestoreBuffer(data.OutputSlots, building._outputSlots, data.OutputBuffer, building._output);
 			building.ProcessingElapsedSeconds = building.ProcessingDurationSeconds = 0;
+		}
 
 		DeserializeSlotArray(data.BeltInputs, building._beltInputs);
 		DeserializeSlotArray(data.CrossingInputs, building._crossingInputs);
@@ -621,16 +643,19 @@ public sealed class PlacedBuilding
 		return BuildingCatalog.WarehouseDirectionIndex(localPort.InWorld(Cell, Definition.Size, Rotation, Mirrored).Facing);
 	}
 
-	internal void RestoreOutgoingDelivery(int port, ItemDefinition item)
+	internal bool RestoreOutgoingDelivery(int port, ItemDefinition item)
 	{
 		if (Definition.IsTransport || Kind == BuildingKind.Warehouse) _sendingRoutes |= 1 << port;
 		if (Kind == BuildingKind.Warehouse)
 			_warehouseOccupancy![item.Id] = _warehouseOccupancy.GetValueOrDefault(item.Id) + 1;
 		if (Definition.ProcessingLevel.HasValue)
 		{
-			ref var slot = ref _outputSlots[FindSlot(_outputSlots, item, int.MaxValue)];
+			int index = FindOutputSlot(item, MachineOutputCapacity);
+			if (index < 0) return false;
+			ref var slot = ref _outputSlots[index];
 			slot = new(item, slot.Count, slot.Reserved + 1);
 		}
+		return true;
 	}
 
 	internal void FinishRestoring()
@@ -651,6 +676,26 @@ public sealed class PlacedBuilding
 		for (int i = 0; i < slots.Length; i++)
 			if (slots[i].Item is { } item) result[i] = new() { ItemId = item.Id, Count = slots[i].Count };
 		return result;
+	}
+
+	// Older machines assigned slots by arrival order. Move each stack to an admitted slot and track the active ingredient.
+	private static int RestoreMachineBuffer(BufferSlotSaveData?[]? savedSlots, List<ItemSaveData>? oldBuffer,
+		BufferSlot[] slots, IReadOnlyList<BufferSlotDefinition> definitions, int activeSavedSlot = -1)
+	{
+		int activeSlot = -1;
+		int count = savedSlots?.Length ?? oldBuffer?.Count ?? 0;
+		for (int i = 0; i < count; i++)
+		{
+			string? id = savedSlots == null ? oldBuffer![i]?.Id : savedSlots[i]?.ItemId;
+			int amount = savedSlots == null ? 1 : savedSlots[i]?.Count ?? 0;
+			// In-flight deliveries restore their own reservations after the buildings are loaded.
+			if (amount <= 0 || id == null || !ItemManager.Instance.TryGetInfo(id, out var item)) continue;
+			int index = FindSlot(slots, item!, int.MaxValue, definitions);
+			if (index < 0) continue;
+			slots[index] = new(item, slots[index].Count + amount);
+			if (i == activeSavedSlot) activeSlot = index;
+		}
+		return activeSlot;
 	}
 
 	private static void RestoreBuffer(BufferSlotSaveData?[]? savedSlots, BufferSlot[] slots, List<ItemSaveData>? oldBuffer, List<ItemDefinition> buffer)

@@ -487,7 +487,8 @@ public sealed class FactoryWorld
 				int input = receiver.RestorePortIndex(savedDelivery.ReceiverInputPort);
 				var outlet = new Outlet(sender, output);
 				if (world._inFlight.ContainsKey(outlet)) continue;
-				sender.RestoreOutgoingDelivery(output, item);
+				if (receiver.Definition.ProcessingLevel.HasValue && !receiver.CanAccept(item)) continue;
+				if (!sender.RestoreOutgoingDelivery(output, item)) continue;
 				receiver.ReserveInput(input, item);
 				world._inFlight.Add(outlet, (receiver, input, item, world._time + Math.Max(0.0, savedDelivery.RemainingArrivalSeconds)));
 			}

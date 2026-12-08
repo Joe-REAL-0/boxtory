@@ -35,13 +35,17 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		_outputs = AddSlots(flow, "输出缓存", building.OutputSlots.Count);
 		AddChild(_status);
 
-		foreach (string itemId in ItemManager.Instance.ItemIds)
-		{
-			if (!building.Definition.Accepts(ItemManager.Instance.GetInfo(itemId))) continue;
-			_defaultProduct = building.Definition.ProductFor(itemId);
-			break;
-		}
+		_defaultProduct = DefaultProduct(building.Definition);
 		Refresh(building);
+	}
+
+	private static string? DefaultProduct(BuildingDefinition definition)
+	{
+		foreach (var slot in definition.InputBufferSlots)
+			foreach (string id in slot.AcceptedItemIds)
+				if (definition.CanProcess(ItemManager.Instance.GetInfo(id)))
+					return definition.ProductFor(id);
+		return null;
 	}
 
 	private static Label Caption(string text) => StyleManager.Instance.ApplyLabelStyle(new Label
