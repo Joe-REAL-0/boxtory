@@ -69,6 +69,7 @@ public sealed class FactoryWorld
 				GameManager.Instance.SetEconomyState(_money, _earned);
 		}
 	}
+	public int ResearchPoints { get; private set; }
 
 	public FactoryWorld(bool bindToGameManager = false)
 	{
@@ -219,7 +220,11 @@ public sealed class FactoryWorld
 	private bool AdvanceProcessing(double delta)
 	{
 		bool completed = false;
-		foreach (var building in _buildings) completed |= building.AdvanceProcessing(delta);
+		foreach (var building in _buildings)
+		{
+			completed |= building.AdvanceProcessing(delta, out int points);
+			ResearchPoints += points;
+		}
 		return completed;
 	}
 
@@ -411,6 +416,7 @@ public sealed class FactoryWorld
 		{
 			Money = _money,
 			Earned = _earned,
+			ResearchPoints = ResearchPoints,
 			WorldTime = _time,
 			RemainingToNextTickSeconds = Math.Max(0.0, _nextTick - _time),
 			Buildings = _buildings.ConvertAll(b => b.Serialize()),
@@ -441,7 +447,8 @@ public sealed class FactoryWorld
 		var world = new FactoryWorld(bindToGameManager: false)
 		{
 			_money = data.Money,
-			_earned = data.Earned,
+			Earned = data.Earned,
+			ResearchPoints = Math.Max(0, data.ResearchPoints),
 			_time = Math.Max(0.0, data.WorldTime),
 		};
 		world._nextTick = world._time + Math.Max(0.0, data.RemainingToNextTickSeconds);

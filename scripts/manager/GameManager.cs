@@ -210,6 +210,7 @@ public partial class GameManager : Node
 		IsPaused = false;
 		_isInSession = true;
 		SetEconomyState(StartingFunds, 0);
+		ResearchManager.Instance.Reset();
 
 		var world = new FactoryWorld(bindToGameManager: true);
 		ActiveWorld = world;

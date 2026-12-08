@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 
-public enum BuildingKind { Source, Belt, Cutter, Market, Warehouse, Buyer, CopperSource, IronSource, Furnace, FurnaceMkII, Crossing, Splitter }
+public enum BuildingKind { Source, Belt, Cutter, Market, Warehouse, Buyer, CopperSource, IronSource, Furnace, FurnaceMkII, Crossing, Splitter, ResearchLab }
 
 // Facing points out of the building on both input and output ports.
 public readonly record struct BuildingPort(Vector2I Cell, Vector2I Facing)
@@ -38,13 +38,15 @@ public sealed class BuildingDefinition
     internal bool AllowsConcurrentInputs { get; }
     public string? SourceItemId { get; }
     public int? ProcessingLevel { get; }
+    public double BaseProcessingSeconds { get; }
+    public int InputCapacity { get; }
     private readonly IReadOnlyList<string> _acceptedItemIds;
     private readonly IReadOnlyDictionary<string, string>? _recipes;
 
     internal BuildingDefinition(BuildingKind kind, string name, int price, Vector2I size,
         BuildingPort[] inputs, BuildingPort[] outputs, IReadOnlyList<string> acceptedItemIds,
         string? sourceItemId = null, int? processingLevel = null, IReadOnlyDictionary<string, string>? recipes = null,
-        bool allowsConcurrentInputs = false, int variant = 0)
+        bool allowsConcurrentInputs = false, int variant = 0, double baseProcessingSeconds = 2.0, int? inputCapacity = null)
     {
         Kind = kind;
         Variant = variant;
@@ -58,6 +60,8 @@ public sealed class BuildingDefinition
         SourceItemId = sourceItemId;
         if (processingLevel is < 1 or > ItemDefinition.MaxLevel) throw new ArgumentOutOfRangeException(nameof(processingLevel));
         ProcessingLevel = processingLevel;
+        BaseProcessingSeconds = baseProcessingSeconds;
+        InputCapacity = inputCapacity ?? (processingLevel.HasValue ? PlacedBuilding.MachineInputCapacity : allowsConcurrentInputs ? inputs.Length : Math.Min(1, inputs.Length));
         _recipes = recipes;
     }
 
@@ -131,6 +135,9 @@ public static class BuildingCatalog
         Crossings[0],
         new(BuildingKind.Splitter, "分流器", BeltPrice, Vector2I.One,
             new[] { Port(Vector2I.Left) }, new[] { Port(Vector2I.Right), Port(Vector2I.Down), Port(Vector2I.Up) }, ItemManager.Instance.ItemIds),
+        new(BuildingKind.ResearchLab, "研究站", 45, new Vector2I(2, 1),
+            new[] { Port(Vector2I.Left) }, Array.Empty<BuildingPort>(), ItemManager.Instance.ItemIds,
+            processingLevel: 1, baseProcessingSeconds: 10.0, inputCapacity: 1),
     };
 
     public static BuildingDefinition Get(BuildingKind kind, int variant = 0) =>

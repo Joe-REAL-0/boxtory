@@ -27,6 +27,7 @@ public sealed class BuildingSaveData
 	public double ProcessingElapsedSeconds { get; set; }
 	public double ProcessingDurationSeconds { get; set; }
 	public bool IsProducing { get; set; }
+	public int ResearchProgress { get; set; }
 
 	public List<ItemSaveData> InputBuffer { get; set; } = new();
 	public List<ItemSaveData> OutputBuffer { get; set; } = new();
@@ -66,6 +67,7 @@ public sealed class FactoryWorldSaveData
 {
 	public int Money { get; set; } = FactoryWorld.StartingMoney;
 	public int Earned { get; set; }
+	public int ResearchPoints { get; set; }
 	public double WorldTime { get; set; }
 	public double RemainingToNextTickSeconds { get; set; } = GameManager.DefaultTickDurationSeconds;
 	public List<BuildingSaveData> Buildings { get; set; } = new();
@@ -82,6 +84,7 @@ public sealed class GameSaveDocument
 	public double PlayTimeSeconds { get; set; }
 	public double TickDurationSeconds { get; set; } = GameManager.DefaultTickDurationSeconds;
 	public double TravelDurationSeconds { get; set; } = GameManager.DefaultTravelDurationSeconds;
+	public Dictionary<string, int> ResearchValues { get; set; } = new();
 	public FactoryWorldSaveData World { get; set; } = new();
 }
 
@@ -195,6 +198,7 @@ public partial class SaveManager : Node
 			PlayTimeSeconds = Math.Max(0.0, playTimeSeconds),
 			TickDurationSeconds = tickDurationSeconds ?? gm.TickDurationSeconds,
 			TravelDurationSeconds = travelDurationSeconds ?? gm.TravelDurationSeconds,
+			ResearchValues = ResearchManager.Instance.ExportValues(),
 			World = world.Serialize()
 		};
 
@@ -238,6 +242,7 @@ public partial class SaveManager : Node
 				gm.TravelDurationSeconds = doc.TravelDurationSeconds;
 
 			world = FactoryWorld.Deserialize(doc.World, bindToGameManager: true);
+			ResearchManager.Instance.ImportValues(doc.ResearchValues);
 			gm.AttachLoadedSession(slotIndex, doc.SaveName, doc.PlayTimeSeconds, world);
 			return true;
 		}

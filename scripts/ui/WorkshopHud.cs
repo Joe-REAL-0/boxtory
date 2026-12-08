@@ -34,10 +34,11 @@ public partial class WorkshopHud : Control
 		(BuildingKind.Furnace, "将铜矿石或铁矿石冶炼为对应的金属锭"),
 		(BuildingKind.FurnaceMkII, "以更高加工等级冶炼铜矿石或铁矿石"),
 		(BuildingKind.Crossing, "两条独立线路交错输送 · Tab 切换线路 · 可直接替换传送带"),
-		(BuildingKind.Splitter, "单向输入，向三个出口分流 · 可设优先出口 · 可直接替换传送带")
+		(BuildingKind.Splitter, "单向输入，向三个出口分流 · 可设优先出口 · 可直接替换传送带"),
+		(BuildingKind.ResearchLab, "消耗有科研价值的物品积累独立进度，满 100% 产出 1 研究点")
 	};
 
-	private static readonly string[] Categories = { "全部", "物流", "加工", "仓储", "交易", "资源" };
+	private static readonly string[] Categories = { "全部", "物流", "加工", "仓储", "交易", "资源", "科研" };
 	private static readonly string[] RotationNames = { "朝右 →", "朝下 ↓", "朝左 ←", "朝上 ↑" };
 	private static string FacingLabel(int rotation, bool mirrored) => mirrored
 		? $"{RotationNames[(rotation + 2) & 3]} · 镜像" : RotationNames[rotation & 3];
@@ -55,6 +56,8 @@ public partial class WorkshopHud : Control
 	private Label _earnedLabel = null!;
 	private Label _playTimeLabel = null!;
 	private KeycapActionChip _pauseKeyChip = null!;
+	private RecessedSlotContainer _researchWell = null!;
+	private Label _researchLabel = null!;
 	private Label _cursorCoordLabel = null!;
 	private Label _cursorTargetLabel = null!;
 
@@ -100,11 +103,13 @@ public partial class WorkshopHud : Control
 	private PlacedBuilding? _inspected;
 	private double _lastPlayTimeSeconds;
 	private bool _timePaused;
+	private int _researchPoints = -1;
 
 	private Tween? _dockTween;
 	private Tween? _stripTween;
 	private Tween? _inspectorTween;
 	private Tween? _moneyTween;
+	private Tween? _researchTween;
 
 	public Vector2 WorkspaceCenter => Size * 0.5f;
 
@@ -124,7 +129,7 @@ public partial class WorkshopHud : Control
 		BuildContextualInspector();
 		BuildKeybindLegend();
 
-		SetEconomy(FactoryWorld.StartingMoney, 0, animate: false);
+		SetEconomy(FactoryWorld.StartingMoney, 0, 0, animate: false);
 		SetPlayTime(GameManager.Instance.PlayTimeSeconds);
 		SetTimePaused(GameManager.Instance.IsPaused);
 		SetCursorTelemetry(new Vector2I(-1, -1), null, 0);
@@ -199,15 +204,20 @@ public partial class WorkshopHud : Control
 		_moneyTween.TweenCallback(Callable.From(() => { _moneyWell.AlertBorder = null; }));
 	}
 
-	public void SetEconomy(int money, int earned) => SetEconomy(money, earned, animate: true);
+	public void SetEconomy(int money, int earned, int researchPoints = 0) =>
+		SetEconomy(money, earned, researchPoints, animate: true);
 
-	private void SetEconomy(int money, int earned, bool animate)
+	private void SetEconomy(int money, int earned, int researchPoints, bool animate)
 	{
 		int prevMoney = _money;
+		int prevResearch = _researchPoints;
 		_money = money;
+		_researchPoints = researchPoints;
 		_moneyLabel.Text = $"¥{money}";
 		_earnedLabel.Text = $"累计 +¥{earned}";
 		_earnedLabel.AddThemeColorOverride("font_color", earned > 0 ? StyleManager.Instance.SignalCyan : StyleManager.Instance.InkSecondary);
+		_researchLabel.Text = $"科研 {researchPoints}";
+		_researchLabel.AddThemeColorOverride("font_color", researchPoints > 0 ? StyleManager.Instance.SignalCyan : StyleManager.Instance.InkSecondary);
 
 		foreach (var card in _cards)
 		{
@@ -238,6 +248,21 @@ public partial class WorkshopHud : Control
 				_moneyTween.TweenInterval(0.10);
 				_moneyTween.TweenCallback(Callable.From(() => { _moneyWell.AlertBorder = null; }));
 			}
+		}
+
+		if (animate && prevResearch >= 0 && researchPoints > prevResearch)
+		{
+			_researchTween?.Kill();
+			_researchLabel.Modulate = new Color(1.35f, 1.35f, 1.35f, 1f);
+			_researchLabel.AddThemeColorOverride("font_color", StyleManager.Instance.InkPrimary);
+			_researchWell.AlertBorder = StyleManager.Instance.SignalCyan;
+			_researchTween = CreateTween().SetTrans(Tween.TransitionType.Quart).SetEase(Tween.EaseType.Out);
+			_researchTween.TweenProperty(_researchLabel, "modulate", Colors.White, 0.14);
+			_researchTween.TweenCallback(Callable.From(() =>
+			{
+				_researchLabel.AddThemeColorOverride("font_color", StyleManager.Instance.SignalCyan);
+				_researchWell.AlertBorder = null;
+			}));
 		}
 	}
 
@@ -406,6 +431,15 @@ public partial class WorkshopHud : Control
 		_earnedLabel = MakeLabel("累计 +¥0", StyleManager.Instance.MonoFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
 		econRow.AddChild(_earnedLabel);
 
+
+		_researchWell = new RecessedSlotContainer { CustomMinimumSize = new Vector2(74, 28) };
+		var researchMargin = MakeMargin(8, 2, 8, 2);
+		_researchWell.AddChild(researchMargin);
+		_researchLabel = MakeLabel("科研 0", StyleManager.Instance.MonoBoldFont, StyleManager.Instance.SizeLabelControl, StyleManager.Instance.InkSecondary);
+		_researchLabel.HorizontalAlignment = HorizontalAlignment.Center;
+		_researchLabel.VerticalAlignment = VerticalAlignment.Center;
+		researchMargin.AddChild(_researchLabel);
+		econRow.AddChild(_researchWell);
 		row.AddChild(MakeVerticalDivider());
 
 		// 3. Cursor Telemetry Readout
@@ -749,7 +783,7 @@ public partial class WorkshopHud : Control
 			return $"{item.Name}储量 ({building.RemainingStock}/{PlacedBuilding.ResourceBoxCapacity}) · 难度 {item.ProcessingDifficulty}";
 		}
 		if (building.Definition.ProcessingLevel.HasValue)
-			return $"输入缓存 ({building.InputCount}/{PlacedBuilding.MachineInputCapacity})";
+			return $"输入缓存 ({building.InputCount}/{building.Definition.InputCapacity})";
 		return building.Kind switch
 		{
 			BuildingKind.Warehouse => $"库存槽位 ({CountTotalWarehouseItems(building)}/{PlacedBuilding.WarehouseStackLimit * PlacedBuilding.WarehouseTypeLimit})",
@@ -871,6 +905,7 @@ public partial class WorkshopHud : Control
 		BuildingKind.Warehouse => 3,
 		BuildingKind.Market or BuildingKind.Buyer => 4,
 		BuildingKind.Source or BuildingKind.CopperSource or BuildingKind.IronSource => 5,
+		BuildingKind.ResearchLab => 6,
 		_ => 0
 	};
 

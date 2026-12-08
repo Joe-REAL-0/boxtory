@@ -23,7 +23,6 @@ public sealed class PlacedBuilding
 	private readonly Dictionary<string, int>? _nextOutputByItem;
 	private readonly string?[] _outputFilters = new string?[4];
 	internal const int ResourceBoxCapacity = 10;
-	private const double BaseProcessingSeconds = 2.0;
 
 	public BuildingDefinition Definition { get; }
 	public BuildingKind Kind => Definition.Kind;
@@ -35,6 +34,7 @@ public sealed class PlacedBuilding
 	public double ProcessingElapsedSeconds { get; private set; }
 	public double ProcessingDurationSeconds { get; private set; }
 	public bool IsProducing { get; private set; }
+	public int ResearchProgress { get; private set; }
 	public IReadOnlyList<BuildingPort> InputPorts { get; }
 	public IReadOnlyList<BuildingPort> OutputPorts { get; }
 	public IReadOnlyList<ItemDefinition> InputBuffer { get; }
@@ -87,8 +87,7 @@ public sealed class PlacedBuilding
 		if (_reservedInputs[ReservationSlot(port)]) return false;
 		if (Definition.IsTransport) return TransportInputFree(port) && !WaitingToSend(port);
 		if (Kind == BuildingKind.Warehouse) return true; // Capacity depends on the incoming item.
-		int capacity = Definition.ProcessingLevel.HasValue ? MachineInputCapacity : _reservedInputs.Length;
-		return InputCount + _reservedInputCount < capacity;
+		return InputCount + _reservedInputCount < Definition.InputCapacity;
 	}
 
 	// Single-input buildings share a reservation across all candidate ports (e.g. belt merges).
@@ -125,7 +124,7 @@ public sealed class PlacedBuilding
 		OutputPorts = ResolvePorts(definition.OutputPorts);
 		int slots = definition.AllowsConcurrentInputs ? InputPorts.Count : Math.Min(1, InputPorts.Count);
 		_reservedInputs = slots == 0 ? Array.Empty<bool>() : new bool[slots];
-		_input = new(definition.ProcessingLevel.HasValue ? MachineInputCapacity : slots);
+		_input = new(definition.InputCapacity);
 		_crossingInputs = Kind == BuildingKind.Crossing ? new ItemDefinition?[InputPorts.Count] : Array.Empty<ItemDefinition?>();
 		_crossingOutputs = Kind == BuildingKind.Crossing ? new ItemDefinition?[OutputPorts.Count] : Array.Empty<ItemDefinition?>();
 		CrossingInputSlots = Kind == BuildingKind.Crossing ? Array.AsReadOnly(_crossingInputs) : _crossingInputs;
@@ -187,7 +186,9 @@ public sealed class PlacedBuilding
 
 	internal bool CanAccept(ItemDefinition item) => _warehouseOccupancy != null
 		? (_warehouseOccupancy.TryGetValue(item.Id, out int count) ? count < WarehouseStackLimit : _warehouseOccupancy.Count < WarehouseTypeLimit)
-		: Definition.Accepts(item);
+		: Kind == BuildingKind.ResearchLab
+			? Definition.Accepts(item) && ResearchManager.Instance.GetResearchValue(item) > 0
+			: Definition.Accepts(item);
 
 	internal bool TryPurchase(int balance, out int cost)
 	{
@@ -253,18 +254,20 @@ public sealed class PlacedBuilding
 		if (Definition.ProcessingLevel.HasValue) _output.Add(item);
 	}
 
-	internal static double ProcessingDurationFor(int machineLevel, int itemLevel) => (itemLevel - machineLevel) switch
+	private double ProcessingDurationFor(int machineLevel, int itemLevel) => (itemLevel - machineLevel) switch
 	{
-		<= 0 => BaseProcessingSeconds,
-		1 => BaseProcessingSeconds * 1.25,
-		2 => BaseProcessingSeconds * 3.0,
+		<= 0 => Definition.BaseProcessingSeconds,
+		1 => Definition.BaseProcessingSeconds * 1.25,
+		2 => Definition.BaseProcessingSeconds * 3.0,
 		_ => throw new ArgumentOutOfRangeException(nameof(itemLevel)),
 	};
 
 	private void StartProcessingIfReady()
 	{
 		if (Definition.ProcessingLevel is not int level || ProcessingDurationSeconds > 0 || _output.Count != 0 || _input.Count == 0) return;
-		ProcessingDurationSeconds = ProcessingDurationFor(level, _input[0].ProcessingDifficulty);
+		ProcessingDurationSeconds = Kind == BuildingKind.ResearchLab
+			? Definition.BaseProcessingSeconds * (1 << Math.Max(0, _input[0].ProcessingDifficulty - level))
+			: ProcessingDurationFor(level, _input[0].ProcessingDifficulty);
 		IsProducing = true;
 	}
 
@@ -283,16 +286,32 @@ public sealed class PlacedBuilding
 	}
 
 	// The running job stays at the head of the input queue until conversion.
-	internal bool AdvanceProcessing(double delta)
+	internal bool AdvanceProcessing(double delta, out int researchPointsGained)
 	{
+		researchPointsGained = 0;
 		if (ProcessingDurationSeconds == 0) return false;
 		ProcessingElapsedSeconds = Math.Min(ProcessingElapsedSeconds + delta, ProcessingDurationSeconds);
 		// A cancelled shipment may have returned to the output while this job was running.
 		if (ProcessingDurationSeconds - ProcessingElapsedSeconds > 1e-9 || _output.Count != 0) return false;
-		_output.Add(ItemManager.Instance.Create(Definition.ProductFor(_input[0].Id)));
+		var consumed = _input[0];
 		_input.RemoveAt(0);
 		ProcessingElapsedSeconds = ProcessingDurationSeconds = 0;
 		IsProducing = false;
+		if (Kind == BuildingKind.ResearchLab)
+		{
+			int added = ResearchManager.Instance.ConsumeForResearch(consumed.Id);
+			if (added > 0)
+			{
+				ResearchProgress += added;
+				researchPointsGained = ResearchProgress / 100;
+				ResearchProgress %= 100;
+			}
+			StartProcessingIfReady();
+		}
+		else
+		{
+			_output.Add(ItemManager.Instance.Create(Definition.ProductFor(consumed.Id)));
+		}
 		return true;
 	}
 
@@ -370,6 +389,7 @@ public sealed class PlacedBuilding
 			ProcessingElapsedSeconds = ProcessingElapsedSeconds,
 			ProcessingDurationSeconds = ProcessingDurationSeconds,
 			IsProducing = IsProducing,
+			ResearchProgress = ResearchProgress,
 			InputBuffer = _input.ConvertAll(item => item.Serialize()),
 			OutputBuffer = _output.ConvertAll(item => item.Serialize()),
 			BeltInputs = SerializeSlotArray(_beltInputs),
@@ -400,6 +420,7 @@ public sealed class PlacedBuilding
 			ProcessingElapsedSeconds = Math.Max(0.0, data.ProcessingElapsedSeconds),
 			ProcessingDurationSeconds = Math.Max(0.0, data.ProcessingDurationSeconds),
 			IsProducing = data.IsProducing,
+			ResearchProgress = Math.Clamp(data.ResearchProgress, 0, 99),
 			_sendingRoutes = data.SendingRoutes,
 			_priorityOutputPort = data.Kind == BuildingKind.Splitter ? data.PriorityOutputPort : null,
 			NextInputPort = definition.InputPorts.Count > 0 ? Math.Clamp(data.NextInputPort, 0, definition.InputPorts.Count - 1) : 0,

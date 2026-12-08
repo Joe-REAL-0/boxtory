@@ -26,6 +26,7 @@ public partial class Workshop : Node2D
 
 	public int GetMoney() => _world.Money;
 	public int GetEarned() => _world.Earned;
+	public int GetResearchPoints() => _world.ResearchPoints;
 	public int GetBuildingCount() => _world.Buildings.Count;
 	public float GetZoom() => _camera.Zoom.X;
 	public Vector2 GetCameraPosition() => _camera.Position;
@@ -58,6 +59,7 @@ public partial class Workshop : Node2D
 		}
 		else
 		{
+			ResearchManager.Instance.Reset();
 			_world = new FactoryWorld(bindToGameManager: true);
 		}
 		_board.World = _world;
@@ -350,7 +352,7 @@ public partial class Workshop : Node2D
 
 	private void RefreshWorld()
 	{
-		_hud.SetEconomy(_world.Money, _world.Earned);
+		_hud.SetEconomy(_world.Money, _world.Earned, _world.ResearchPoints);
 		RefreshReadout();
 		if (_inspected != null)
 		{
