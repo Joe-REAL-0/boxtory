@@ -4,7 +4,7 @@ using Godot;
 /// <summary>
 /// Tactile Blueprint Main Menu scene providing the complete game entry flow:
 /// - Start Game -> opens SaveSelectPanel (3 JSON save slots)
-/// - Settings -> opens SettingsPanel (tick duration, volume, display, auto-save)
+/// - Settings -> opens SettingsPanel (volume, display, auto-save)
 /// - Exit Game -> quits application cleanly
 /// </summary>
 public sealed partial class MainMenu : Control
@@ -105,6 +105,7 @@ public sealed partial class MainMenu : Control
 		_saveSelectPanel.Closed += () =>
 		{
 			_heroAnchor.Visible = true;
+			startBtn.GrabFocus();
 			RefreshArchiveBanner();
 		};
 		AddChild(_saveSelectPanel);
@@ -113,11 +114,13 @@ public sealed partial class MainMenu : Control
 		_settingsPanel.Closed += () =>
 		{
 			_heroAnchor.Visible = true;
+			settingsBtn.GrabFocus();
 			RefreshArchiveBanner();
 		};
 		AddChild(_settingsPanel);
 
 		RefreshArchiveBanner();
+		startBtn.GrabFocus();
 	}
 
 	public void OpenSaveSelection()

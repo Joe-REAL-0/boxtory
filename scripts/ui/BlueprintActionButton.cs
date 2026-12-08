@@ -46,10 +46,12 @@ public sealed partial class BlueprintActionButton : Button
 	{
 		Flat = true;
 		Text = string.Empty;
-		FocusMode = FocusModeEnum.None;
+		FocusMode = Disabled ? FocusModeEnum.None : FocusModeEnum.All;
 		MouseDefaultCursorShape = Disabled ? CursorShape.Arrow : CursorShape.PointingHand;
 		MouseEntered += QueueRedraw;
 		MouseExited += QueueRedraw;
+		FocusEntered += QueueRedraw;
+		FocusExited += QueueRedraw;
 		ButtonDown += QueueRedraw;
 		ButtonUp += QueueRedraw;
 	}
@@ -57,6 +59,7 @@ public sealed partial class BlueprintActionButton : Button
 	public void SetDisabledState(bool disabled)
 	{
 		Disabled = disabled;
+		FocusMode = disabled ? FocusModeEnum.None : FocusModeEnum.All;
 		MouseDefaultCursorShape = disabled ? CursorShape.Arrow : CursorShape.PointingHand;
 		QueueRedraw();
 	}
@@ -149,5 +152,8 @@ public sealed partial class BlueprintActionButton : Button
 				sm.SizeMicroTag,
 				Disabled ? sm.InkMuted : new Color(textCol, 0.75f));
 		}
+
+		if (HasFocus() && !Disabled)
+			sm.DrawCornerBrackets(this, rect.Grow(-4f), sm.InkPrimary, 7f, 2f);
 	}
 }

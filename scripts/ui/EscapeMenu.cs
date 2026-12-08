@@ -16,6 +16,7 @@ public sealed partial class EscapeMenu : Control
 	private Label _statsInfoLabel = null!;
 	private Label _toastLabel = null!;
 	private Control _mainCardAnchor = null!;
+	private BlueprintActionButton _resumeBtn = null!;
 	private SaveSelectPanel _savePanel = null!;
 	private SettingsPanel _settingsPanel = null!;
 
@@ -86,9 +87,9 @@ public sealed partial class EscapeMenu : Control
 		col.AddChild(new ColorRect { Color = sm.BorderStruct, CustomMinimumSize = new Vector2(0, 1) });
 
 		// Menu buttons
-		var resumeBtn = new BlueprintActionButton("继续游戏", BlueprintActionButton.AccentKind.Primary, new Vector2(0, 40), "ESC");
-		resumeBtn.Pressed += () => ResumeRequested?.Invoke();
-		col.AddChild(resumeBtn);
+		_resumeBtn = new BlueprintActionButton("继续游戏", BlueprintActionButton.AccentKind.Primary, new Vector2(0, 40), "ESC");
+		_resumeBtn.Pressed += () => ResumeRequested?.Invoke();
+		col.AddChild(_resumeBtn);
 
 		var quickSaveBtn = new BlueprintActionButton("快速保存当前进度", BlueprintActionButton.AccentKind.Neutral, new Vector2(0, 38));
 		quickSaveBtn.Pressed += QuickSave;
@@ -118,6 +119,7 @@ public sealed partial class EscapeMenu : Control
 		_savePanel.Closed += () =>
 		{
 			_mainCardAnchor.Visible = true;
+			saveSlotsBtn.GrabFocus();
 			RefreshSummary();
 		};
 		_savePanel.SessionSaved += slot =>
@@ -131,6 +133,7 @@ public sealed partial class EscapeMenu : Control
 		_settingsPanel.Closed += () =>
 		{
 			_mainCardAnchor.Visible = true;
+			settingsBtn.GrabFocus();
 			RefreshSummary();
 		};
 		AddChild(_settingsPanel);
@@ -144,6 +147,7 @@ public sealed partial class EscapeMenu : Control
 		_toastLabel.Text = string.Empty;
 		RefreshSummary();
 		Visible = true;
+		_resumeBtn.GrabFocus();
 	}
 
 	public void CloseMenu()
@@ -188,7 +192,9 @@ public sealed partial class EscapeMenu : Control
 		}
 		else
 		{
-			_toastLabel.Text = "保存失败：未找到活动世界";
+			_toastLabel.Text = GameManager.Instance.ActiveWorld == null
+				? "保存失败：未找到活动世界"
+				: "保存失败：无法写入存档，请检查磁盘空间和权限后重试";
 		}
 	}
 
@@ -206,9 +212,11 @@ public sealed partial class EscapeMenu : Control
 
 	private void ReturnToMainMenu()
 	{
-		if (GameManager.Instance.Settings.AutoSaveOnExit && GameManager.Instance.ActiveWorld != null)
+		var gm = GameManager.Instance;
+		if (gm.Settings.AutoSaveOnExit && gm.ActiveWorld != null && !SaveManager.Instance.SaveCurrentGame())
 		{
-			SaveManager.Instance.SaveCurrentGame();
+			_toastLabel.Text = "自动保存失败：未返回主菜单，请检查磁盘空间和权限后重试";
+			return;
 		}
 		CloseMenu();
 		ReturnToMainMenuRequested?.Invoke();
