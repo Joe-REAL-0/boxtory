@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -345,6 +346,138 @@ public sealed class PlacedBuilding
 			receiver.StartProcessingIfReady();
 		}
 		if (Definition.SourceItemId != null) RemainingStock--;
+	}
+
+	public BuildingSaveData Serialize()
+	{
+		var data = new BuildingSaveData
+		{
+			Kind = Kind,
+			Variant = Definition.Variant,
+			CellX = Cell.X,
+			CellY = Cell.Y,
+			Rotation = Rotation,
+			Mirrored = Mirrored,
+			RemainingStock = RemainingStock,
+			ProcessingElapsedSeconds = ProcessingElapsedSeconds,
+			ProcessingDurationSeconds = ProcessingDurationSeconds,
+			IsProducing = IsProducing,
+			InputBuffer = _input.ConvertAll(item => item.Serialize()),
+			OutputBuffer = _output.ConvertAll(item => item.Serialize()),
+			BeltInputs = SerializeSlotArray(_beltInputs),
+			CrossingInputs = SerializeSlotArray(_crossingInputs),
+			CrossingOutputs = SerializeSlotArray(_crossingOutputs),
+			ReservedInputs = (bool[])_reservedInputs.Clone(),
+			ReservedInputCount = _reservedInputCount,
+			SendingRoutes = _sendingRoutes,
+			PriorityOutputPort = _priorityOutputPort,
+			NextInputPort = NextInputPort,
+			NextSplitterOutputPort = NextSplitterOutputPort,
+			Inventory = new Dictionary<string, int>(_inventory, StringComparer.Ordinal),
+			WarehouseOccupancy = _warehouseOccupancy != null ? new Dictionary<string, int>(_warehouseOccupancy, StringComparer.Ordinal) : null,
+			NextOutputByItem = _nextOutputByItem != null ? new Dictionary<string, int>(_nextOutputByItem, StringComparer.Ordinal) : null,
+			OutputFilters = (string?[])_outputFilters.Clone(),
+			PurchaseItemId = PurchaseItemId
+		};
+		return data;
+	}
+
+	public static PlacedBuilding Deserialize(BuildingSaveData data)
+	{
+		if (data == null) throw new ArgumentNullException(nameof(data));
+		var definition = BuildingCatalog.Get(data.Kind, data.Variant);
+		var building = new PlacedBuilding(definition, new Vector2I(data.CellX, data.CellY), data.Rotation, data.Mirrored)
+		{
+			RemainingStock = Math.Max(0, data.RemainingStock),
+			ProcessingElapsedSeconds = Math.Max(0.0, data.ProcessingElapsedSeconds),
+			ProcessingDurationSeconds = Math.Max(0.0, data.ProcessingDurationSeconds),
+			IsProducing = data.IsProducing,
+			_sendingRoutes = data.SendingRoutes,
+			_priorityOutputPort = data.Kind == BuildingKind.Splitter ? data.PriorityOutputPort : null,
+			NextInputPort = definition.InputPorts.Count > 0 ? Math.Clamp(data.NextInputPort, 0, definition.InputPorts.Count - 1) : 0,
+			NextSplitterOutputPort = definition.OutputPorts.Count > 0 ? Math.Clamp(data.NextSplitterOutputPort, 0, definition.OutputPorts.Count - 1) : 0,
+			PurchaseItemId = data.PurchaseItemId
+		};
+
+		if (data.InputBuffer != null)
+		{
+			foreach (var savedItem in data.InputBuffer)
+				if (ItemDefinition.DeserializeOrNull(savedItem) is ItemDefinition item)
+					building._input.Add(item);
+		}
+
+		if (data.OutputBuffer != null)
+		{
+			foreach (var savedItem in data.OutputBuffer)
+				if (ItemDefinition.DeserializeOrNull(savedItem) is ItemDefinition item)
+					building._output.Add(item);
+		}
+
+		DeserializeSlotArray(data.BeltInputs, building._beltInputs);
+		DeserializeSlotArray(data.CrossingInputs, building._crossingInputs);
+		DeserializeSlotArray(data.CrossingOutputs, building._crossingOutputs);
+
+		if (data.ReservedInputs != null)
+		{
+			int len = Math.Min(data.ReservedInputs.Length, building._reservedInputs.Length);
+			for (int i = 0; i < len; i++)
+				building._reservedInputs[i] = data.ReservedInputs[i];
+		}
+		building._reservedInputCount = Math.Max(0, data.ReservedInputCount);
+
+		if (data.Inventory != null)
+		{
+			foreach (var (id, count) in data.Inventory)
+				if (count > 0 && ItemManager.Instance.TryGetInfo(id, out _))
+					building._inventory[id] = count;
+		}
+
+		if (building._warehouseOccupancy != null)
+		{
+			var sourceOccupancy = data.WarehouseOccupancy ?? data.Inventory;
+			if (sourceOccupancy != null)
+			{
+				foreach (var (id, count) in sourceOccupancy)
+					if (count > 0 && ItemManager.Instance.TryGetInfo(id, out _))
+						building._warehouseOccupancy[id] = count;
+			}
+		}
+
+		if (building._nextOutputByItem != null && data.NextOutputByItem != null)
+		{
+			foreach (var (id, nextPort) in data.NextOutputByItem)
+				if (ItemManager.Instance.TryGetInfo(id, out _))
+					building._nextOutputByItem[id] = Math.Clamp(nextPort, 0, Math.Max(0, building.OutputPorts.Count - 1));
+		}
+
+		if (data.OutputFilters != null)
+		{
+			int len = Math.Min(data.OutputFilters.Length, building._outputFilters.Length);
+			for (int i = 0; i < len; i++)
+			{
+				string? filterId = data.OutputFilters[i];
+				building._outputFilters[i] = filterId != null && ItemManager.Instance.TryGetInfo(filterId, out _) ? filterId : null;
+			}
+		}
+
+		return building;
+	}
+
+	private static ItemSaveData?[] SerializeSlotArray(ItemDefinition?[] slots)
+	{
+		if (slots.Length == 0) return Array.Empty<ItemSaveData?>();
+		var result = new ItemSaveData?[slots.Length];
+		for (int i = 0; i < slots.Length; i++)
+			result[i] = slots[i]?.Serialize();
+		return result;
+	}
+
+	private static void DeserializeSlotArray(ItemSaveData?[]? source, ItemDefinition?[] destination)
+	{
+		if (source == null || destination.Length == 0) return;
+		int len = Math.Min(source.Length, destination.Length);
+		for (int i = 0; i < len; i++)
+			destination[i] = ItemDefinition.DeserializeOrNull(source[i]);
 	}
 
 
