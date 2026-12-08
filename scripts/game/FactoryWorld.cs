@@ -5,11 +5,15 @@ using Godot;
 
 public sealed class FactoryWorld
 {
-	public const int Width = 5;
-	public const int Height = 5;
+	public const int DefaultWidth = 5;
+	public const int DefaultHeight = 5;
 	public const int StartingMoney = 100;
 
-	private readonly PlacedBuilding?[,] _cells = new PlacedBuilding?[Width, Height];
+	public int Width { get; }
+	public int Height { get; }
+	public bool FreeBuild { get; }
+
+	private readonly PlacedBuilding?[,] _cells;
 	private readonly List<PlacedBuilding> _buildings = new();
 	private const double TickSeconds = 0.65;
 	private const double TravelSeconds = 0.45;
@@ -43,7 +47,14 @@ public sealed class FactoryWorld
 	public int Money { get; private set; } = StartingMoney;
 	public int Earned { get; private set; }
 
-	public FactoryWorld() => Buildings = _buildings.AsReadOnly();
+	public FactoryWorld(int width = DefaultWidth, int height = DefaultHeight, bool freeBuild = false)
+	{
+		Width = width;
+		Height = height;
+		FreeBuild = freeBuild;
+		_cells = new PlacedBuilding?[width, height];
+		Buildings = _buildings.AsReadOnly();
+	}
 
 	public PlacedBuilding? At(Vector2I cell) =>
 		cell.X >= 0 && cell.X < Width && cell.Y >= 0 && cell.Y < Height ? _cells[cell.X, cell.Y] : null;
@@ -83,13 +94,13 @@ public sealed class FactoryWorld
 			_cells[cell.X, cell.Y] is { Kind: BuildingKind.Belt } belt)
 		{
 			replaced = belt;
-			return Money >= definition.Price - belt.Definition.Price / 2;
+			return FreeBuild || Money >= definition.Price - belt.Definition.Price / 2;
 		}
 		for (int x = cell.X; x < cell.X + size.X; x++)
 			for (int y = cell.Y; y < cell.Y + size.Y; y++)
 				if (_cells[x, y] != null)
 					return false;
-		return Money >= definition.Price;
+		return FreeBuild || Money >= definition.Price;
 	}
 
 	public bool TryPlace(BuildingKind kind, Vector2I cell, int rotation, int variant = 0, bool mirrored = false)
@@ -101,7 +112,7 @@ public sealed class FactoryWorld
 		if (replaced != null) Remove(replaced);
 		FillFootprint(building, building);
 		_buildings.Add(building);
-		Money -= building.Definition.Price;
+		if (!FreeBuild) Money -= building.Definition.Price;
 		return true;
 	}
 
@@ -127,9 +138,23 @@ public sealed class FactoryWorld
 		}
 		FillFootprint(building, null);
 		_buildings.Remove(building);
-		Money += building.Definition.Price / 2;
+		if (!FreeBuild) Money += building.Definition.Price / 2;
 	}
 
+	public void AssignBoxBlueprint(PlacedBuilding box, BoxBlueprint? blueprint)
+	{
+		if (!box.Definition.IsBox) return;
+		_arrivals.Clear();
+		foreach (var (outlet, delivery) in _inFlight)
+			if (outlet.Sender == box || delivery.Receiver == box) _arrivals.Add(outlet);
+		foreach (var outlet in _arrivals)
+		{
+			_inFlight.Remove(outlet, out var delivery);
+			if (outlet.Sender != box) outlet.Sender.CancelDelivery(outlet.Port, delivery.Item);
+			delivery.Receiver.CancelInput(delivery.Input, delivery.Item);
+		}
+		box.AssignBlueprint(blueprint);
+	}
 	private void FillFootprint(PlacedBuilding footprint, PlacedBuilding? occupant)
 	{
 		var end = footprint.Cell + footprint.Size;
@@ -149,8 +174,9 @@ public sealed class FactoryWorld
 			foreach (var delivery in _inFlight.Values) next = Math.Min(next, delivery.Arrival);
 			foreach (var machine in _buildings)
 			{
-				if (machine.ProcessingDurationSeconds == 0 || machine.OutputBuffer.Count != 0) continue;
-				next = Math.Min(next, _time + (machine.ProcessingDurationSeconds - machine.ProcessingElapsedSeconds));
+				double rem = machine.NextProcessingDeadlineRemaining();
+				if (!double.IsPositiveInfinity(rem))
+					next = Math.Min(next, _time + rem);
 			}
 			bool completed = AdvanceProcessing(next - _time);
 			_time = next;
@@ -240,7 +266,7 @@ public sealed class FactoryWorld
 			var port = receiver.InputPorts[input];
 			var sender = At(port.Cell + port.Facing);
 			if (sender == null) continue;
-			if (!tickDue && !receiver.Definition.IsTransport && !sender.Definition.IsTransport && !sender.Definition.ProcessingLevel.HasValue) continue;
+			if (!tickDue && !receiver.Definition.IsTransport && !sender.Definition.IsTransport && !sender.Definition.ProcessingLevel.HasValue && !sender.Definition.IsBox) continue;
 			int output = sender.FindOutputFor(receiver, input);
 			var outlet = new Outlet(sender, output);
 			if (output < 0 || _inFlight.ContainsKey(outlet)) continue;

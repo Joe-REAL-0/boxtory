@@ -23,8 +23,64 @@ public sealed class PlacedBuilding
 	private readonly string?[] _outputFilters = new string?[4];
 	internal const int ResourceBoxCapacity = 10;
 	private const double BaseProcessingSeconds = 2.0;
+	internal const int BoxPortInputCapacity = 10;
+
+	// Factory Box runtime state (black-box compiled recipe execution)
+	private BoxBlueprint? _blueprint;
+	private List<ItemDefinition>[]? _boxInputs;
+	private ItemDefinition?[]? _boxOutputs;
+	private double[]? _boxRouteElapsed;
+	private double[]? _boxRouteDuration;
+	private int[]? _boxRouteRemaining;
+	private bool[]? _boxRouteActive;
+	private int _pendingBoxSaleIncome;
 
 	public BuildingDefinition Definition { get; }
+	public string? BlueprintId => _blueprint?.Id;
+	public BoxBlueprint? Blueprint => _blueprint;
+	public CompiledBoxData? CompiledBox => _blueprint?.Compiled;
+
+	public void AssignBlueprint(BoxBlueprint? blueprint)
+	{
+		if (!Definition.IsBox) return;
+		if (blueprint != null && blueprint.Level != Definition.BoxLevel)
+			throw new ArgumentException($"Blueprint level {blueprint.Level} does not match box level {Definition.BoxLevel}.");
+		_blueprint = blueprint;
+		if (_boxInputs != null)
+			for (int i = 0; i < _boxInputs.Length; i++) _boxInputs[i].Clear();
+		if (_boxOutputs != null)
+			Array.Clear(_boxOutputs);
+		_pendingBoxSaleIncome = 0;
+		var routes = blueprint?.Compiled.Routes;
+		int count = routes?.Count ?? 0;
+		_boxRouteElapsed = count == 0 ? Array.Empty<double>() : new double[count];
+		_boxRouteDuration = count == 0 ? Array.Empty<double>() : new double[count];
+		_boxRouteRemaining = count == 0 ? Array.Empty<int>() : new int[count];
+		_boxRouteActive = count == 0 ? Array.Empty<bool>() : new bool[count];
+		if (routes != null)
+		{
+			for (int i = 0; i < count; i++)
+				_boxRouteRemaining[i] = routes[i].MaxBatchCount;
+		}
+		IsProducing = false;
+		ProcessingElapsedSeconds = 0;
+		ProcessingDurationSeconds = 0;
+	}
+
+	public bool IsInputPortActive(int portIndex)
+	{
+		if (!Definition.IsBox) return (uint)portIndex < InputPorts.Count;
+		return _blueprint?.Compiled.ActiveInputPorts.Contains(portIndex) == true;
+	}
+
+	public bool IsOutputPortActive(int portIndex)
+	{
+		if (!Definition.IsBox) return (uint)portIndex < OutputPorts.Count;
+		return _blueprint?.Compiled.ActiveOutputPorts.Contains(portIndex) == true;
+	}
+
+	public int BoxInputCountAt(int portIndex) => _boxInputs != null && (uint)portIndex < _boxInputs.Length ? _boxInputs[portIndex].Count : 0;
+	public ItemDefinition? BoxOutputAt(int portIndex) => _boxOutputs != null && (uint)portIndex < _boxOutputs.Length ? _boxOutputs[portIndex] : null;
 	public BuildingKind Kind => Definition.Kind;
 	public Vector2I Cell { get; }
 	public int Rotation { get; }
@@ -64,8 +120,17 @@ public sealed class PlacedBuilding
 	{
 		BuildingKind.Belt => CountOccupied(_beltInputs),
 		BuildingKind.Crossing => CountOccupied(_crossingInputs),
+		BuildingKind.BoxLv1 or BuildingKind.BoxLv2 => CountBoxInputs(),
 		_ => _input.Count,
 	};
+
+	private int CountBoxInputs()
+	{
+		if (_boxInputs == null) return 0;
+		int total = 0;
+		for (int i = 0; i < _boxInputs.Length; i++) total += _boxInputs[i].Count;
+		return total;
+	}
 	internal int NextInputPort { get; private set; }
 	internal int NextSplitterOutputPort { get; private set; }
 	private bool TransportInputFree(int port) => Kind switch
@@ -86,6 +151,8 @@ public sealed class PlacedBuilding
 		if (_reservedInputs[ReservationSlot(port)]) return false;
 		if (Definition.IsTransport) return TransportInputFree(port) && !WaitingToSend(port);
 		if (Kind == BuildingKind.Warehouse) return true; // Capacity depends on the incoming item.
+		if (Definition.IsBox)
+			return IsInputPortActive(port) && _boxInputs != null && _boxInputs[port].Count < BoxPortInputCapacity;
 		int capacity = Definition.ProcessingLevel.HasValue ? MachineInputCapacity : _reservedInputs.Length;
 		return InputCount + _reservedInputCount < capacity;
 	}
@@ -133,6 +200,12 @@ public sealed class PlacedBuilding
 		{
 			_warehouseOccupancy = new(StringComparer.Ordinal);
 			_nextOutputByItem = new(StringComparer.Ordinal);
+		}
+		if (Definition.IsBox)
+		{
+			_boxInputs = new List<ItemDefinition>[InputPorts.Count];
+			for (int i = 0; i < _boxInputs.Length; i++) _boxInputs[i] = new List<ItemDefinition>(BoxPortInputCapacity);
+			_boxOutputs = new ItemDefinition?[OutputPorts.Count];
 		}
 		InputBuffer = _input.AsReadOnly();
 		OutputBuffer = _output.AsReadOnly();
@@ -188,9 +261,20 @@ public sealed class PlacedBuilding
 		? (_warehouseOccupancy.TryGetValue(item.Id, out int count) ? count < WarehouseStackLimit : _warehouseOccupancy.Count < WarehouseTypeLimit)
 		: Definition.Accepts(item);
 
+	internal bool CanAcceptAt(int inputPort, ItemDefinition item)
+	{
+		if (!Definition.IsBox) return CanAccept(item);
+		if (_blueprint == null) return false;
+		var routes = _blueprint.Compiled.Routes;
+		for (int i = 0; i < routes.Count; i++)
+			if (routes[i].InputPortIndex == inputPort && routes[i].InputItemId == item.Id)
+				return true;
+		return false;
+	}
 	internal bool TryPurchase(int balance, out int cost)
 	{
 		cost = 0;
+		if (Definition.IsBox) return TryStartSelfGeneratingBoxRoutes(balance, out cost);
 		if (Kind != BuildingKind.Buyer || _output.Count != 0 || PurchaseItemId == null) return false;
 		var price = ItemManager.Instance.GetInfo(PurchaseItemId).Value;
 		if (balance < price) return false;
@@ -200,10 +284,35 @@ public sealed class PlacedBuilding
 		return true;
 	}
 
+	private bool TryStartSelfGeneratingBoxRoutes(int balance, out int totalCost)
+	{
+		totalCost = 0;
+		if (_blueprint == null || _boxRouteActive == null || _boxRouteDuration == null || _boxRouteElapsed == null || _boxRouteRemaining == null)
+			return false;
+		var routes = _blueprint.Compiled.Routes;
+		bool startedAny = false;
+		for (int i = 0; i < routes.Count; i++)
+		{
+			var r = routes[i];
+			if (r.InputPortIndex >= 0 || _boxRouteActive[i]) continue;
+			if (r.MaxBatchCount > 0 && _boxRouteRemaining[i] <= 0) continue;
+			if (r.OutputPortIndex >= 0 && _boxOutputs![r.OutputPortIndex] != null) continue;
+			if (r.PurchaseCost > 0 && balance - totalCost < r.PurchaseCost) continue;
+			totalCost += r.PurchaseCost;
+			_boxRouteActive[i] = true;
+			_boxRouteElapsed[i] = 0;
+			_boxRouteDuration[i] = Math.Max(0.1, r.DurationSeconds);
+			startedAny = true;
+		}
+		if (startedAny) UpdateBoxProgressSummary();
+		return startedAny;
+	}
+
 	private ItemDefinition? OutputItem(int portIndex)
 	{
 		if (Kind == BuildingKind.Crossing) return _crossingOutputs[portIndex];
 		if (Kind == BuildingKind.Splitter && _sendingRoutes != 0) return null;
+		if (Definition.IsBox) return _boxOutputs != null && (uint)portIndex < _boxOutputs.Length ? _boxOutputs[portIndex] : null;
 		if (Kind != BuildingKind.Warehouse) return _output.Count != 0 ? _output[0] : null;
 		var filter = _outputFilters[portIndex];
 		return filter != null && _inventory.TryGetValue(filter, out int amount) && amount > 0
@@ -221,6 +330,13 @@ public sealed class PlacedBuilding
 			if (Kind == BuildingKind.Crossing) return _crossingOutputs[portIndex]!;
 			if (Kind == BuildingKind.Splitter && portIndex != PriorityOutputPort)
 				NextSplitterOutputPort = (portIndex + 1) % OutputPorts.Count;
+		}
+		if (Definition.IsBox)
+		{
+			var boxItem = _boxOutputs![portIndex]!;
+			_boxOutputs[portIndex] = null;
+			StartBoxInputRoutesIfReady();
+			return boxItem;
 		}
 		if (Kind == BuildingKind.Warehouse)
 		{
@@ -248,6 +364,7 @@ public sealed class PlacedBuilding
 	internal void CancelDelivery(int portIndex, ItemDefinition item)
 	{
 		if (Definition.IsTransport) EndTransportDelivery(portIndex);
+		if (Definition.IsBox) _boxOutputs![portIndex] = item;
 		if (Kind == BuildingKind.Warehouse) _inventory[item.Id] = _inventory.GetValueOrDefault(item.Id) + 1;
 		if (Definition.ProcessingLevel.HasValue) _output.Add(item);
 	}
@@ -276,6 +393,7 @@ public sealed class PlacedBuilding
 	// The running job stays at the head of the input queue until conversion.
 	internal bool AdvanceProcessing(double delta)
 	{
+		if (Definition.IsBox) return AdvanceBoxProcessing(delta);
 		if (ProcessingDurationSeconds == 0) return false;
 		ProcessingElapsedSeconds = Math.Min(ProcessingElapsedSeconds + delta, ProcessingDurationSeconds);
 		// A cancelled shipment may have returned to the output while this job was running.
@@ -287,9 +405,119 @@ public sealed class PlacedBuilding
 		return true;
 	}
 
+	internal double NextProcessingDeadlineRemaining()
+	{
+		if (Definition.IsBox)
+		{
+			if (_blueprint == null || _boxRouteActive == null || _boxRouteDuration == null || _boxRouteElapsed == null)
+				return double.PositiveInfinity;
+			var routes = _blueprint.Compiled.Routes;
+			double min = double.PositiveInfinity;
+			for (int i = 0; i < routes.Count; i++)
+			{
+				if (!_boxRouteActive[i]) continue;
+				if (routes[i].OutputPortIndex >= 0 && _boxOutputs![routes[i].OutputPortIndex] != null) continue;
+				double rem = Math.Max(0, _boxRouteDuration[i] - _boxRouteElapsed[i]);
+				if (rem < min) min = rem;
+			}
+			return min;
+		}
+		if (ProcessingDurationSeconds == 0 || _output.Count != 0) return double.PositiveInfinity;
+		return Math.Max(0, ProcessingDurationSeconds - ProcessingElapsedSeconds);
+	}
+
+	private void StartBoxInputRoutesIfReady()
+	{
+		if (_blueprint == null || _boxInputs == null || _boxRouteActive == null || _boxRouteDuration == null || _boxRouteElapsed == null || _boxRouteRemaining == null)
+			return;
+		var routes = _blueprint.Compiled.Routes;
+		for (int i = 0; i < routes.Count; i++)
+		{
+			var r = routes[i];
+			if (r.InputPortIndex < 0 || _boxRouteActive[i]) continue;
+			if (r.MaxBatchCount > 0 && _boxRouteRemaining[i] <= 0) continue;
+			if (r.OutputPortIndex >= 0 && _boxOutputs![r.OutputPortIndex] != null) continue;
+			var queue = _boxInputs[r.InputPortIndex];
+			int idx = -1;
+			for (int q = 0; q < queue.Count; q++)
+			{
+				if (queue[q].Id == r.InputItemId) { idx = q; break; }
+			}
+			if (idx < 0) continue;
+			queue.RemoveAt(idx);
+			_boxRouteActive[i] = true;
+			_boxRouteElapsed[i] = 0;
+			_boxRouteDuration[i] = Math.Max(0.1, r.DurationSeconds);
+		}
+		UpdateBoxProgressSummary();
+	}
+
+	private bool AdvanceBoxProcessing(double delta)
+	{
+		if (_blueprint == null || _boxRouteActive == null || _boxRouteDuration == null || _boxRouteElapsed == null || _boxRouteRemaining == null)
+			return false;
+		var routes = _blueprint.Compiled.Routes;
+		bool completedAny = false;
+		for (int i = 0; i < routes.Count; i++)
+		{
+			if (!_boxRouteActive[i]) continue;
+			_boxRouteElapsed[i] = Math.Min(_boxRouteElapsed[i] + delta, _boxRouteDuration[i]);
+			if (_boxRouteDuration[i] - _boxRouteElapsed[i] > 1e-9) continue;
+			var r = routes[i];
+			if (r.OutputPortIndex >= 0)
+			{
+				if (_boxOutputs![r.OutputPortIndex] != null) continue;
+				_boxOutputs[r.OutputPortIndex] = ItemManager.Instance.Create(r.OutputItemId!);
+			}
+			else if (r.SaleIncome > 0)
+			{
+				_pendingBoxSaleIncome += r.SaleIncome;
+			}
+			if (r.MaxBatchCount > 0) _boxRouteRemaining[i]--;
+			_boxRouteActive[i] = false;
+			_boxRouteElapsed[i] = 0;
+			_boxRouteDuration[i] = 0;
+			completedAny = true;
+		}
+		if (completedAny) StartBoxInputRoutesIfReady();
+		UpdateBoxProgressSummary();
+		return completedAny;
+	}
+
+	private void UpdateBoxProgressSummary()
+	{
+		if (_boxRouteActive == null || _boxRouteDuration == null || _boxRouteElapsed == null)
+		{
+			IsProducing = false;
+			ProcessingElapsedSeconds = 0;
+			ProcessingDurationSeconds = 0;
+			return;
+		}
+		bool active = false;
+		double bestRatio = -1;
+		double bestElapsed = 0, bestDur = 0;
+		for (int i = 0; i < _boxRouteActive.Length; i++)
+		{
+			if (!_boxRouteActive[i]) continue;
+			active = true;
+			double ratio = _boxRouteDuration[i] > 0 ? _boxRouteElapsed[i] / _boxRouteDuration[i] : 1;
+			if (ratio > bestRatio) { bestRatio = ratio; bestElapsed = _boxRouteElapsed[i]; bestDur = _boxRouteDuration[i]; }
+		}
+		IsProducing = active;
+		ProcessingElapsedSeconds = bestElapsed;
+		ProcessingDurationSeconds = bestDur;
+	}
+
 	// A blocked output retains its item. Return sale income for this tick.
 	internal int Process()
 	{
+		if (Definition.IsBox)
+		{
+			int income = _pendingBoxSaleIncome;
+			_pendingBoxSaleIncome = 0;
+			StartBoxInputRoutesIfReady();
+			return income;
+		}
 		if (Definition.ProcessingLevel.HasValue || Definition.IsTransport) return 0;
 		IsProducing = false;
 		if (Kind == BuildingKind.Warehouse)
@@ -314,13 +542,13 @@ public sealed class PlacedBuilding
 
 	internal int FindOutputFor(PlacedBuilding receiver, int inputPortIndex)
 	{
-		if (!Definition.IsTransport && !receiver.Definition.IsTransport && Kind != BuildingKind.Warehouse && receiver.Kind != BuildingKind.Warehouse && Kind != BuildingKind.Buyer)
+		if (!Definition.IsTransport && !receiver.Definition.IsTransport && Kind != BuildingKind.Warehouse && receiver.Kind != BuildingKind.Warehouse && Kind != BuildingKind.Buyer && !Definition.IsBox && !receiver.Definition.IsBox)
 			return -1;
 		var input = receiver.InputPorts[inputPortIndex];
 		var requiredOutput = input.Opposite;
 		for (int i = 0; i < OutputPorts.Count; i++)
 		{
-			if (OutputPorts[i] == requiredOutput && OutputItem(i) is ItemDefinition item && receiver.CanAccept(item)) return i;
+			if (OutputPorts[i] == requiredOutput && OutputItem(i) is ItemDefinition item && receiver.CanAcceptAt(inputPortIndex, item)) return i;
 		}
 		return -1;
 	}
@@ -330,7 +558,7 @@ public sealed class PlacedBuilding
 		if (Definition.IsTransport) EndTransportDelivery(outputPortIndex);
 		if (Kind == BuildingKind.Warehouse) DecrementStock(_warehouseOccupancy!, item.Id);
 		else if (Kind == BuildingKind.Crossing) _crossingOutputs[outputPortIndex] = null;
-		else if (!Definition.ProcessingLevel.HasValue) _output.Clear();
+		else if (!Definition.ProcessingLevel.HasValue && !Definition.IsBox) _output.Clear();
 		receiver.ReleaseInput(inputPortIndex);
 		if (receiver.Kind == BuildingKind.Belt)
 		{
@@ -339,6 +567,11 @@ public sealed class PlacedBuilding
 		}
 		else if (receiver.Kind == BuildingKind.Crossing)
 			receiver._crossingInputs[inputPortIndex] = item;
+		else if (receiver.Definition.IsBox)
+		{
+			receiver._boxInputs![inputPortIndex].Add(item);
+			receiver.StartBoxInputRoutesIfReady();
+		}
 		else
 		{
 			receiver._input.Add(item);

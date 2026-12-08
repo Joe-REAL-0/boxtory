@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 
-public enum BuildingKind { Source, Belt, Cutter, Market, Warehouse, Buyer, CopperSource, IronSource, Furnace, FurnaceMkII, Crossing, Splitter }
+public enum BuildingKind { Source, Belt, Cutter, Market, Warehouse, Buyer, CopperSource, IronSource, Furnace, FurnaceMkII, Crossing, Splitter, BoxLv1, BoxLv2 }
 
 // Facing points out of the building on both input and output ports.
 public readonly record struct BuildingPort(Vector2I Cell, Vector2I Facing)
@@ -29,6 +29,8 @@ public sealed class BuildingDefinition
     public BuildingKind Kind { get; }
     public int Variant { get; }
     internal bool IsTransport => Kind is BuildingKind.Belt or BuildingKind.Crossing or BuildingKind.Splitter;
+    internal bool IsBox => Kind is BuildingKind.BoxLv1 or BuildingKind.BoxLv2;
+    public int BoxLevel => Kind switch { BuildingKind.BoxLv1 => 1, BuildingKind.BoxLv2 => 2, _ => 0 };
     public string Name { get; }
     public int Price { get; }
     public Vector2I Size { get; }
@@ -63,6 +65,7 @@ public sealed class BuildingDefinition
     public Vector2I RotatedSize(int rotation) => (rotation & 1) == 0 ? Size : new(Size.Y, Size.X);
 
     internal string ProductFor(string inputId) => _recipes![inputId];
+    internal IReadOnlyDictionary<string, string>? Recipes => _recipes;
 
     public bool Accepts(ItemDefinition item)
     {
@@ -128,7 +131,19 @@ public static class BuildingCatalog
         Crossings[0],
         new(BuildingKind.Splitter, "分流器", BeltPrice, Vector2I.One,
             new[] { Port(Vector2I.Left) }, new[] { Port(Vector2I.Right), Port(Vector2I.Down), Port(Vector2I.Up) }, ItemManager.Instance.ItemIds),
+        CreateBox(BuildingKind.BoxLv1, "工厂盒子 Lv.1", 60, 1),
+        CreateBox(BuildingKind.BoxLv2, "工厂盒子 Lv.2", 140, 2),
     };
+
+    /// <summary>
+    /// Factory boxes expose every exterior edge cell as a potential bidirectional port slot.
+    /// Actual active input/output ports are determined by the assigned BoxBlueprint.
+    /// </summary>
+    private static BuildingDefinition CreateBox(BuildingKind kind, string name, int price, int n)
+    {
+        var ports = BoxGeometry.ExteriorPorts(n);
+        return new(kind, name, price, new Vector2I(n, n), ports, ports, ItemManager.Instance.ItemIds, allowsConcurrentInputs: true);
+    }
 
     public static BuildingDefinition Get(BuildingKind kind, int variant = 0) =>
         variant == 0 ? Definitions[(int)kind] : kind == BuildingKind.Crossing && (uint)variant < Crossings.Length

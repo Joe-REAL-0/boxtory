@@ -7,12 +7,22 @@ using Godot;
 /// </summary>
 public partial class FactoryPlot : Node2D
 {
+	public int BoardWidth { get; private set; } = FactoryWorld.DefaultWidth;
+	public int BoardHeight { get; private set; } = FactoryWorld.DefaultHeight;
+
+	public void SetBoardSize(int width, int height)
+	{
+		if (BoardWidth == width && BoardHeight == height) return;
+		BoardWidth = width;
+		BoardHeight = height;
+		QueueRedraw();
+	}
+
 	public override void _Draw()
 	{
 		const int cell = FactoryBoard.CellSize;
-		int width = FactoryWorld.Width * cell;
-		int height = FactoryWorld.Height * cell;
-
+		int width = BoardWidth * cell;
+		int height = BoardHeight * cell;
 		var boardRect = new Rect2(0, 0, width, height);
 		var frame = boardRect.Grow(6);
 
@@ -29,7 +39,7 @@ public partial class FactoryPlot : Node2D
 		var font = StyleManager.Instance.MonoBoldFont;
 		int fontSize = StyleManager.Instance.SizeMicroTag;
 
-		for (int col = 0; col < FactoryWorld.Width; col++)
+		for (int col = 0; col < BoardWidth; col++)
 		{
 			float centerX = col * cell + cell * 0.5f;
 			// Precision tick mark on top bezel
@@ -45,7 +55,7 @@ public partial class FactoryPlot : Node2D
 				StyleManager.Instance.InkMuted);
 		}
 
-		for (int row = 0; row < FactoryWorld.Height; row++)
+		for (int row = 0; row < BoardHeight; row++)
 		{
 			float centerY = row * cell + cell * 0.5f;
 			// Precision tick mark on left bezel

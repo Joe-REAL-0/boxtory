@@ -10,7 +10,8 @@ public partial class Workshop : Node2D
 	private const float MinZoom = 0.55f;
 	private const float MaxZoom = 2.5f;
 	private static readonly Vector2I Outside = new(-1, -1);
-	private readonly FactoryWorld _world = new();
+	private FactoryWorld _world = null!;
+	private FactoryPlot _plot = null!;
 	private FactoryBoard _board = null!;
 	private TileMapLayer _floor = null!;
 	private Marker2D _viewAnchor = null!;
@@ -38,12 +39,15 @@ public partial class Workshop : Node2D
 
 	public override void _Ready()
 	{
+		_world = BlueprintManager.Instance != null ? BlueprintManager.Instance.MainWorld : new FactoryWorld();
+		_plot = GetNode<FactoryPlot>("World");
 		_board = GetNode<FactoryBoard>("World/FactoryBoard");
-		_floor = _board.GetNode<TileMapLayer>("Floor");
 		_viewAnchor = GetNode<Marker2D>("World/ViewAnchor");
 		_camera = GetNode<Camera2D>("World/Camera2D");
 		_hud = GetNode<WorkshopHud>("UI/WorkshopHud");
+		_plot.SetBoardSize(_world.Width, _world.Height);
 		_board.World = _world;
+		_floor = _board.GetNode<TileMapLayer>("Floor");
 		_hud.BuildSelected += Select;
 		_hud.ModeRequested += requested => SetMode(requested switch
 		{
@@ -52,10 +56,25 @@ public partial class Workshop : Node2D
 			_ => Mode.Inspect
 		});
 		_hud.CancelRequested += HandleCancelAction;
+		_hud.WorkbenchRequested += OpenBlueprintWorkbench;
+		_hud.BoxBlueprintSelected += OnBoxBlueprintSelected;
 
 		_camera.Position = _viewAnchor.Position = ClampViewPosition(_board.Position + _board.Size * 0.5f);
 		_camera.ForceUpdateScroll();
 		SetMode(Mode.Inspect);
+		RefreshWorld();
+	}
+
+	private void OpenBlueprintWorkbench()
+	{
+		var scene = GD.Load<PackedScene>("res://scene/blueprint_workbench.tscn");
+		if (scene != null && SceneManager.Instance != null)
+			SceneManager.Instance.SwitchScene(scene);
+	}
+
+	private void OnBoxBlueprintSelected(PlacedBuilding box, BoxBlueprint? blueprint)
+	{
+		_world.AssignBoxBlueprint(box, blueprint);
 		RefreshWorld();
 	}
 
@@ -120,7 +139,7 @@ public partial class Workshop : Node2D
 	{
 		if (!GetViewportRect().HasPoint(pointer) || _hud.BlocksWorld(pointer)) return Outside;
 		var cell = _floor.LocalToMap(_floor.GetGlobalTransformWithCanvas().AffineInverse() * pointer);
-		return (uint)cell.X < FactoryWorld.Width && (uint)cell.Y < FactoryWorld.Height ? cell : Outside;
+		return (uint)cell.X < _world.Width && (uint)cell.Y < _world.Height ? cell : Outside;
 	}
 
 	private void HandleCancelAction()
@@ -215,6 +234,9 @@ public partial class Workshop : Node2D
 				break;
 			case Key.Escape:
 				SetMode(Mode.Inspect);
+				break;
+			case Key.T:
+				OpenBlueprintWorkbench();
 				break;
 			case Key.Key0 when _mode == Mode.Build && !_selected.HasValue:
 				_hud.SelectSlotIndex(9);
