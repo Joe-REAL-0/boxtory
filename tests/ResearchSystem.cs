@@ -208,9 +208,9 @@ public partial class ResearchSystem : Node
 	private async System.Threading.Tasks.Task TestWorkbenchUiIntegration()
 	{
 		var manager = GameManager.Instance;
-		manager.StartNewSession(1);
-		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { ResearchPoints = 3 });
-		manager.AttachLoadedSession(1, "technology tree test", 0, world);
+		ResearchManager.Instance.Reset();
+		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = manager.StartingFunds, ResearchPoints = 3 });
+		manager.AttachSession(1, "technology tree test", 0, world);
 		var main = GD.Load<PackedScene>("res://scene/main.tscn").Instantiate<MainScene>();
 		main.InitialScene = GD.Load<PackedScene>("res://scene/workbench.tscn");
 		var viewport = new SubViewport { Size = new Vector2I(1080, 720) };

@@ -5,8 +5,6 @@ using Godot;
 /// <summary>User-configurable runtime preferences persisted alongside save data.</summary>
 public sealed class GameSettingsData
 {
-	public double TickDurationSeconds { get; set; } = GameManager.DefaultTickDurationSeconds;
-	public double TravelDurationSeconds { get; set; } = GameManager.DefaultTravelDurationSeconds;
 	public double MasterVolume { get; set; } = 0.8;
 	public bool Fullscreen { get; set; }
 	public bool AutoSaveOnExit { get; set; } = true;
@@ -82,8 +80,6 @@ public partial class GameManager : Node
 			if (Math.Abs(_tickDurationSeconds - clamped) < 1e-6) return;
 			_tickDurationSeconds = clamped;
 			_travelDurationSeconds = Math.Round(clamped * (DefaultTravelDurationSeconds / DefaultTickDurationSeconds), 3);
-			Settings.TickDurationSeconds = _tickDurationSeconds;
-			Settings.TravelDurationSeconds = _travelDurationSeconds;
 			TickDurationChanged?.Invoke(_tickDurationSeconds);
 		}
 	}
@@ -96,7 +92,6 @@ public partial class GameManager : Node
 			double clamped = Math.Clamp(value, 0.05, Math.Max(0.05, _tickDurationSeconds));
 			if (Math.Abs(_travelDurationSeconds - clamped) < 1e-6) return;
 			_travelDurationSeconds = clamped;
-			Settings.TravelDurationSeconds = _travelDurationSeconds;
 		}
 	}
 
@@ -202,31 +197,21 @@ public partial class GameManager : Node
 		return hours > 0 ? $"{hours:00}:{minutes:00}:{seconds:00}" : $"{minutes:00}:{seconds:00}";
 	}
 
-	public FactoryWorld StartNewSession(int slotIndex, string? saveName = null)
+	internal void SetSaveIdentity(int slotIndex, string saveName)
 	{
 		_currentSaveSlot = Math.Clamp(slotIndex, 1, SaveManager.MaxSlots);
 		CurrentSaveName = saveName ?? $"存档 {_currentSaveSlot:00}";
-		_playTimeSeconds = 0.0;
-		IsPaused = false;
-		_isInSession = true;
-		SetEconomyState(StartingFunds, 0);
-		ResearchManager.Instance.Reset();
-
-		var world = new FactoryWorld(bindToGameManager: true);
-		ActiveWorld = world;
-		return world;
 	}
 
-	public void AttachLoadedSession(int slotIndex, string saveName, double playTimeSeconds, FactoryWorld world)
+	internal void AttachSession(int slotIndex, string saveName, double playTimeSeconds, FactoryWorld world)
 	{
-		_currentSaveSlot = Math.Clamp(slotIndex, 1, SaveManager.MaxSlots);
-		CurrentSaveName = saveName;
+		ActiveWorld?.BindToGameManager(false);
+		SetSaveIdentity(slotIndex, saveName);
 		_playTimeSeconds = Math.Max(0.0, playTimeSeconds);
 		IsPaused = false;
 		_isInSession = true;
 		ActiveWorld = world;
 		world.BindToGameManager(true);
-		SetEconomyState(world.Money, world.Earned);
 		PlayTimeChanged?.Invoke(_playTimeSeconds);
 	}
 
@@ -253,10 +238,6 @@ public partial class GameManager : Node
 	public void ApplySettings(GameSettingsData updated, bool persist = true)
 	{
 		Settings = updated;
-		TickDurationSeconds = updated.TickDurationSeconds;
-		if (Math.Abs(updated.TravelDurationSeconds - _travelDurationSeconds) > 1e-6 && updated.TravelDurationSeconds > 0)
-			TravelDurationSeconds = updated.TravelDurationSeconds;
-
 		ApplyAudioAndWindowSettings();
 		SettingsChanged?.Invoke();
 

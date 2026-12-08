@@ -18,6 +18,7 @@ public partial class Workshop : Node2D
 	private Camera2D _camera = null!;
 	private WorkshopHud _hud = null!;
 	private EscapeMenu _escapeMenu = null!;
+	private Control? _focusBeforeMenu;
 	private BuildingKind? _selected;
 	private Vector2I _hover = Outside;
 	private int _rotation;
@@ -436,6 +437,8 @@ public partial class Workshop : Node2D
 	public void OpenEscapeMenu()
 	{
 		if (_escapeMenu.Visible) return;
+		_focusBeforeMenu = GetViewport().GuiGetFocusOwner();
+		_hud.FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Disabled;
 		_escapeMenu.OpenMenu();
 		_hud.HidePlacementCost();
 		GameManager.Instance.IsPaused = true;
@@ -445,9 +448,14 @@ public partial class Workshop : Node2D
 	{
 		if (!_escapeMenu.Visible) return;
 		_escapeMenu.CloseMenu();
+		_hud.FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Inherited;
 		GameManager.Instance.IsPaused = _timePaused;
 		_hud.SetTimePaused(_timePaused);
 		RefreshWorld();
+		if (_focusBeforeMenu is { } previous && GodotObject.IsInstanceValid(previous) && previous.IsVisibleInTree() &&
+			previous.GetFocusModeWithOverride() != Control.FocusModeEnum.None)
+			previous.GrabFocus();
+		_focusBeforeMenu = null;
 	}
 
 	public bool IsEscapeMenuOpen() => _escapeMenu.Visible;

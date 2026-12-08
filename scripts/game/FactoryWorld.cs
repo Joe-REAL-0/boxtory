@@ -14,7 +14,7 @@ public sealed class FactoryWorld
 	public const double DefaultTickSeconds = 0.65;
 	public const double DefaultTravelSeconds = 0.45;
 	private double _time;
-	private double _nextTick = DefaultTickSeconds;
+	private double _nextTick;
 	private bool _boundToGameManager;
 	private double CurrentTickSeconds => _boundToGameManager ? GameManager.Instance.TickDurationSeconds : DefaultTickSeconds;
 	private double CurrentTravelSeconds => _boundToGameManager ? GameManager.Instance.TravelDurationSeconds : DefaultTravelSeconds;
@@ -45,7 +45,7 @@ public sealed class FactoryWorld
 		return true;
 	}
 	public IReadOnlyList<PlacedBuilding> Buildings { get; }
-	private int _money = StartingMoney;
+	private int _money;
 	private int _earned;
 	public int Money
 	{
@@ -79,15 +79,17 @@ public sealed class FactoryWorld
 	}
 
 	public FactoryWorld(bool bindToGameManager = false)
+		: this(bindToGameManager ? GameManager.Instance.StartingFunds : StartingMoney,
+			bindToGameManager ? GameManager.Instance.TickDurationSeconds : DefaultTickSeconds)
+	{
+		BindToGameManager(bindToGameManager);
+	}
+
+	internal FactoryWorld(int startingFunds, double firstTickSeconds)
 	{
 		Buildings = _buildings.AsReadOnly();
-		_boundToGameManager = bindToGameManager;
-		if (_boundToGameManager)
-		{
-			_money = GameManager.Instance.StartingFunds;
-			_nextTick = CurrentTickSeconds;
-			GameManager.Instance.SetEconomyState(_money, _earned);
-		}
+		_money = startingFunds;
+		_nextTick = firstTickSeconds;
 	}
 
 	public void BindToGameManager(bool bound)
