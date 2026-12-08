@@ -10,6 +10,7 @@ public partial class Workshop : Node2D
 	private const float MinZoom = 0.55f;
 	private const float MaxZoom = 2.5f;
 	private static readonly Vector2I Outside = new(-1, -1);
+	private static PackedScene? _researchScene;
 	private FactoryWorld _world = null!;
 	private FactoryBoard _board = null!;
 	private TileMapLayer _floor = null!;
@@ -63,6 +64,7 @@ public partial class Workshop : Node2D
 			_world = new FactoryWorld(bindToGameManager: true);
 		}
 		_board.World = _world;
+		_hud.RebuildCategoryCards();
 		_hud.BuildSelected += Select;
 		_hud.ModeRequested += requested => SetMode(requested switch
 		{
@@ -73,7 +75,7 @@ public partial class Workshop : Node2D
 		_hud.CancelRequested += HandleCancelAction;
 		_hud.MenuRequested += OpenEscapeMenu;
 		_hud.PauseToggleRequested += ToggleTimePause;
-		GameManager.Instance.PauseChanged += OnGamePauseChanged;
+		_hud.ResearchRequested += OpenResearchTree;
 
 		_escapeMenu = new EscapeMenu();
 		_escapeMenu.ResumeRequested += CloseEscapeMenu;
@@ -261,6 +263,9 @@ public partial class Workshop : Node2D
 			case Key.B:
 				SetMode(_mode == Mode.Build ? Mode.Inspect : Mode.Build);
 				break;
+			case Key.T:
+				OpenResearchTree();
+				break;
 			case Key.X:
 				SetMode(_mode == Mode.Demolish ? Mode.Inspect : Mode.Demolish);
 				break;
@@ -364,6 +369,8 @@ public partial class Workshop : Node2D
 		_board.Refresh();
 	}
 
+	public override void _EnterTree() => GameManager.Instance.PauseChanged += OnGamePauseChanged;
+
 	public override void _ExitTree()
 	{
 		GameManager.Instance.PauseChanged -= OnGamePauseChanged;
@@ -386,6 +393,28 @@ public partial class Workshop : Node2D
 	}
 
 	public void ToggleTimePause() => SetTimePaused(!_timePaused);
+
+	private void OpenResearchTree()
+	{
+		if (_escapeMenu.Visible || _hud.IsChoosingItem) return;
+		Callable.From(EnterResearchScene).CallDeferred();
+	}
+
+	private void EnterResearchScene()
+	{
+		if (!IsInsideTree() || !SceneManager.Instance.IsCurrentScene(this)) return;
+		var tree = (_researchScene ??= GD.Load<PackedScene>("res://scene/research_tree.tscn")).Instantiate<ResearchTree>();
+		tree.UseWorld(_world);
+		SceneManager.Instance.PushScene(this, tree);
+	}
+
+	internal void ResumeFromResearch()
+	{
+		_camera.ForceUpdateScroll();
+		OnGamePauseChanged(GameManager.Instance.IsPaused);
+		_hud.RebuildCategoryCards();
+		RefreshWorld();
+	}
 
 	public void OpenEscapeMenu()
 	{

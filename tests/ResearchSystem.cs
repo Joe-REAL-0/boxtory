@@ -14,7 +14,7 @@ public partial class ResearchSystem : Node
 			TestProcessingTimeScalingAndIndependentLabs();
 			await TestWorkbenchUiIntegration();
 			await TestResearchSaveRoundTrip();
-			GD.Print("Research system: item values, ResearchManager decay/rejection/residual, 1x2 short-edge intake, 1-slot buffer, 500pt->1% (cap 10%), 10s*(2^(diff-1)) duration, independent labs, save/load persistence, and HUD smoke passed.");
+			GD.Print("Research system: item values, research labs, technology tree input, construction gating and save migration passed.");
 			GetTree().Quit();
 		}
 		catch (Exception error)
@@ -207,29 +207,129 @@ public partial class ResearchSystem : Node
 
 	private async System.Threading.Tasks.Task TestWorkbenchUiIntegration()
 	{
-		var packed = GD.Load<PackedScene>("res://scene/workbench.tscn");
-		var workshop = packed.Instantiate<Workshop>();
-		AddChild(workshop);
-		workshop._Process(0.05);
-		Require(workshop.GetResearchPoints() == 0, "Initial Workshop research points should be 0");
+		var manager = GameManager.Instance;
+		manager.StartNewSession(1);
+		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { ResearchPoints = 3 });
+		manager.AttachLoadedSession(1, "technology tree test", 0, world);
+		var main = GD.Load<PackedScene>("res://scene/main.tscn").Instantiate<MainScene>();
+		main.InitialScene = GD.Load<PackedScene>("res://scene/workbench.tscn");
+		var viewport = new SubViewport { Size = new Vector2I(1080, 720) };
+		AddChild(viewport);
+		viewport.AddChild(main);
+		var host = main.GetNode<Node>("SceneContent");
+		var workshop = (Workshop)host.GetChild(0);
+		try
+		{
+			workshop.SetTimePaused(true);
+			workshop.SetMode(1);
+			var hud = workshop.GetNode<WorkshopHud>("UI/WorkshopHud");
+			var cards = (GridContainer)hud.FindChild("BuildCards", recursive: true, owned: false);
+			var starters = new[] { BuildingKind.Market, BuildingKind.Source, BuildingKind.Cutter, BuildingKind.Belt,
+				BuildingKind.Crossing, BuildingKind.Splitter, BuildingKind.ResearchLab };
+			foreach (var kind in Enum.GetValues<BuildingKind>())
+			{
+				bool available = Array.IndexOf(starters, kind) >= 0;
+				Require(cards.HasNode(kind.ToString()) == available, $"Wrong initial availability of {kind}");
+			}
+			Require(!world.TryPlace(BuildingKind.Furnace, Vector2I.Zero, 0), "Placement bypassed research");
+			var cameraPosition = workshop.GetCameraPosition();
+			var zoom = workshop.GetZoom();
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			var entry = (Button)hud.FindChild("OpenResearchTree", recursive: true, owned: false);
+			Click(viewport, entry);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Require(host.GetChildCount() == 1 && host.GetChild(0) is ResearchTree && !workshop.IsInsideTree(),
+				"HUD entry did not switch to a standalone research scene");
+			var tree = (ResearchTree)host.GetChild(0);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			var map = tree.GetNode<Control>("MapViewport/ResearchMap");
+			var mapZoom = map.Scale;
+			var pointer = tree.GetNode<Control>("MapViewport").GetGlobalRect().GetCenter();
+			void Scroll(MouseButton button) => viewport.PushInput(new InputEventMouseButton
+				{ Position = pointer, ButtonIndex = button, Pressed = true }, inLocalCoords: true);
+			Scroll(MouseButton.WheelUp);
+			Require(map.Scale.X > mapZoom.X, "Mouse wheel did not zoom the research map");
+			Scroll(MouseButton.WheelDown);
+			var unlock = (BlueprintActionButton)tree.FindChild("Unlock", true, false);
+			async System.Threading.Tasks.Task Pick(string id)
+			{
+				Click(viewport, (Button)tree.FindChild(id, true, false));
+				await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+				Require(unlock.IsVisibleInTree(), $"Clicking {id} did not open research details");
+			}
 
-		var hud = workshop.GetNode<WorkshopHud>("UI/WorkshopHud");
-		hud.SetHudMode(HudMode.Build, animate: false);
-		hud.SetSelection(BuildingKind.ResearchLab, 0, 0, false);
-		hud.SetHudMode(HudMode.Inspect, animate: false);
+			await Pick(ResearchManager.AdvancedSmelting);
+			Require(unlock.Disabled, "Missing prerequisite did not disable research");
+			Click(viewport, unlock);
+			Require(world.ResearchPoints == 3, "Blocked research spent points");
+			await Pick(ResearchManager.Smelting);
+			var furnace = (Control)tree.FindChild(nameof(BuildingKind.Furnace), true, false);
+			var tip = main.GetNode<Label>("UI/info_canvas/HoverInfo");
+			viewport.PushInput(new InputEventMouseMotion { Position = furnace.GetGlobalRect().GetCenter() }, inLocalCoords: true);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Require(tip.Visible && tip.Text.Contains(BuildingCatalog.Get(BuildingKind.Furnace).Name), "Building hover did not reach info_canvas");
+			var mapPosition = map.Position;
+			var detailPosition = unlock.GetGlobalRect().Position;
+			Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.D, Pressed = true });
+			try
+			{
+				await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+				await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+				Require(map.Position.X < mapPosition.X && unlock.GetGlobalRect().Position == detailPosition,
+					"WASD must move the map without moving the detail panel");
+			}
+			finally
+			{
+				Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.D, Pressed = false });
+			}
+			Click(viewport, unlock);
+			Require(world.ResearchPoints == 2 && unlock.Disabled, "Smelting did not spend one point and become unlocked");
+			Click(viewport, unlock);
+			Require(world.ResearchPoints == 2, "Repeated unlock charged again");
+			await Pick(ResearchManager.AdvancedSmelting);
+			Click(viewport, unlock);
+			Require(world.ResearchPoints == 0, "Advanced smelting did not become available after smelting");
+			await Pick(ResearchManager.AutoPurchase);
+			Require(unlock.Disabled, "Insufficient balance did not disable research");
+			Click(viewport, unlock);
+			viewport.PushInput(new InputEventKey { Keycode = Key.Escape, Pressed = true }, inLocalCoords: true);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Require(host.GetChild(0) == workshop && workshop.IsTimePaused && workshop.GetCameraPosition() == cameraPosition &&
+				workshop.GetZoom() == zoom, "Returning did not restore the same workshop, camera and pause state");
+			Require(cards.HasNode(nameof(BuildingKind.Furnace)) && cards.HasNode(nameof(BuildingKind.CopperSource)) &&
+				cards.HasNode(nameof(BuildingKind.IronSource)) && cards.HasNode(nameof(BuildingKind.FurnaceMkII)) &&
+				!cards.HasNode(nameof(BuildingKind.Buyer)), "Returned build catalog did not reflect research unlocks");
+			Require(world.TryPlace(BuildingKind.Furnace, Vector2I.Zero, 0), "Unlocked furnace cannot be placed");
 
-		var board = workshop.GetNode<FactoryBoard>("World/FactoryBoard");
-		var world = new FactoryWorld();
-		Place(world, BuildingKind.ResearchLab, new Vector2I(1, 1), 0);
-		var lab = world.At(new Vector2I(1, 1))!;
-		hud.SetInspection(lab, 0);
-		hud.SetEconomy(55, 0, 3);
-		board.QueueRedraw();
-		workshop._Process(0.05);
-		hud.SetInspection(null, 0);
-		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-		workshop.QueueFree();
-		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			workshop.SetTimePaused(false);
+			workshop.Select((int)BuildingKind.Crossing);
+			viewport.PushInput(new InputEventKey { Keycode = Key.T, Pressed = true }, inLocalCoords: true);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Require(host.GetChild(0) is ResearchTree, "T did not open research while placing a building");
+			double playTime = manager.PlayTimeSeconds;
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Require(manager.PlayTimeSeconds == playTime, "The workshop advanced while research was open");
+			var back = (Button)host.GetChild(0).FindChild("BackToWorkshop", true, false);
+			Click(viewport, back);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Require(host.GetChild(0) == workshop && !workshop.IsTimePaused && workshop.GetSelection() == (int)BuildingKind.Crossing,
+				"Returning did not restore running time and the placement selection");
+		}
+		finally
+		{
+			viewport.QueueFree();
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			manager.EndSession();
+		}
+	}
+
+	private static void Click(Viewport viewport, Control control)
+	{
+		Vector2 point = control.GetGlobalRect().GetCenter();
+		viewport.PushInput(new InputEventMouseMotion { Position = point }, inLocalCoords: true);
+		viewport.PushInput(new InputEventMouseButton { Position = point, ButtonIndex = MouseButton.Left, Pressed = true }, inLocalCoords: true);
+		viewport.PushInput(new InputEventMouseButton { Position = point, ButtonIndex = MouseButton.Left }, inLocalCoords: true);
 	}
 
 	private async System.Threading.Tasks.Task TestResearchSaveRoundTrip()

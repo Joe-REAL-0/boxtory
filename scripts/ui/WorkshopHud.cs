@@ -20,23 +20,7 @@ public partial class WorkshopHud : Control
 	public event Action? CancelRequested;
 	public event Action? MenuRequested;
 	public event Action? PauseToggleRequested;
-
-	private static readonly (BuildingKind Kind, string Description)[] Catalog =
-	{
-		(BuildingKind.Source, $"供应木材（{PlacedBuilding.ResourceBoxCapacity} 单位）"),
-		(BuildingKind.Belt, "单格定向输送物品"),
-		(BuildingKind.Cutter, "将木材切割加工为木板"),
-		(BuildingKind.Market, "接收并出售物品换取资金"),
-		(BuildingKind.Warehouse, $"四向输入/输出过滤 · 最多 {PlacedBuilding.WarehouseTypeLimit} 种物品，每种 {PlacedBuilding.WarehouseStackLimit} 个"),
-		(BuildingKind.Buyer, "消耗资金按设定自动采购物品"),
-		(BuildingKind.CopperSource, $"供应铜矿石（{PlacedBuilding.ResourceBoxCapacity} 单位）"),
-		(BuildingKind.IronSource, $"供应铁矿石（{PlacedBuilding.ResourceBoxCapacity} 单位）"),
-		(BuildingKind.Furnace, "将铜矿石或铁矿石冶炼为对应的金属锭"),
-		(BuildingKind.FurnaceMkII, "以更高加工等级冶炼铜矿石或铁矿石"),
-		(BuildingKind.Crossing, "两条独立线路交错输送 · Tab 切换线路 · 可直接替换传送带"),
-		(BuildingKind.Splitter, "单向输入，向三个出口分流 · 可设优先出口 · 可直接替换传送带"),
-		(BuildingKind.ResearchLab, "消耗有科研价值的物品积累独立进度，满 100% 产出 1 研究点")
-	};
+	public event Action? ResearchRequested;
 
 	private static readonly string[] Categories = { "全部", "物流", "加工", "仓储", "交易", "资源", "科研" };
 	private static readonly string[] RotationNames = { "朝右 →", "朝下 ↓", "朝左 ←", "朝上 ↑" };
@@ -134,7 +118,6 @@ public partial class WorkshopHud : Control
 		SetTimePaused(GameManager.Instance.IsPaused);
 		SetCursorTelemetry(new Vector2I(-1, -1), null, 0);
 		SetHudMode(HudMode.Inspect, animate: false);
-		RebuildCategoryCards();
 	}
 
 	// -------------------------------------------------------------------------
@@ -216,7 +199,7 @@ public partial class WorkshopHud : Control
 		_moneyLabel.Text = $"¥{money}";
 		_earnedLabel.Text = $"累计 +¥{earned}";
 		_earnedLabel.AddThemeColorOverride("font_color", earned > 0 ? StyleManager.Instance.SignalCyan : StyleManager.Instance.InkSecondary);
-		_researchLabel.Text = $"科研 {researchPoints}";
+		_researchLabel.Text = $"科技树 · {researchPoints}";
 		_researchLabel.AddThemeColorOverride("font_color", researchPoints > 0 ? StyleManager.Instance.SignalCyan : StyleManager.Instance.InkSecondary);
 
 		foreach (var card in _cards)
@@ -260,7 +243,7 @@ public partial class WorkshopHud : Control
 			_researchTween.TweenProperty(_researchLabel, "modulate", Colors.White, 0.14);
 			_researchTween.TweenCallback(Callable.From(() =>
 			{
-				_researchLabel.AddThemeColorOverride("font_color", StyleManager.Instance.SignalCyan);
+				_researchLabel.AddThemeColorOverride("font_color", _researchPoints > 0 ? StyleManager.Instance.SignalCyan : StyleManager.Instance.InkSecondary);
 				_researchWell.AlertBorder = null;
 			}));
 		}
@@ -435,10 +418,19 @@ public partial class WorkshopHud : Control
 		_researchWell = new RecessedSlotContainer { CustomMinimumSize = new Vector2(74, 28) };
 		var researchMargin = MakeMargin(8, 2, 8, 2);
 		_researchWell.AddChild(researchMargin);
-		_researchLabel = MakeLabel("科研 0", StyleManager.Instance.MonoBoldFont, StyleManager.Instance.SizeLabelControl, StyleManager.Instance.InkSecondary);
+		_researchLabel = MakeLabel("科技树 · 0", StyleManager.Instance.MonoBoldFont, StyleManager.Instance.SizeLabelControl, StyleManager.Instance.InkSecondary);
 		_researchLabel.HorizontalAlignment = HorizontalAlignment.Center;
 		_researchLabel.VerticalAlignment = VerticalAlignment.Center;
 		researchMargin.AddChild(_researchLabel);
+		var researchEntry = new Button
+		{
+			Name = "OpenResearchTree", Flat = true, FocusMode = FocusModeEnum.None,
+			MouseDefaultCursorShape = CursorShape.PointingHand
+		};
+		researchEntry.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+		researchEntry.Pressed += () => ResearchRequested?.Invoke();
+		_researchWell.AddChild(researchEntry);
+		InfoManager.Instance.Register(researchEntry, "科技树 (T)：消耗科研点解锁建筑");
 		econRow.AddChild(_researchWell);
 		row.AddChild(MakeVerticalDivider());
 
@@ -873,10 +865,9 @@ public partial class WorkshopHud : Control
 		if (_category == category) return;
 		_category = category;
 		RebuildCategoryCards();
-		_buildDock.ResetSize();
 	}
 
-	private void RebuildCategoryCards()
+	internal void RebuildCategoryCards()
 	{
 		foreach (var child in _cardGrid.GetChildren())
 		{
@@ -886,16 +877,16 @@ public partial class WorkshopHud : Control
 		_cards.Clear();
 
 		int slot = 1;
-		foreach (var entry in Catalog)
+		foreach (var kind in Enum.GetValues<BuildingKind>())
 		{
-			if (_category == 0 || CategoryFor(entry.Kind) == _category)
-			{
-				AddCard(_cardGrid, entry.Kind, entry.Description, slot++);
-			}
+			var definition = BuildingCatalog.Get(kind);
+			if (!definition.Locked && (_category == 0 || CategoryFor(kind) == _category))
+				AddCard(_cardGrid, definition, slot++);
 		}
 
 		for (int i = 0; i < _categoryButtons.Count; i++)
 			_categoryButtons[i].Active = i == _category;
+		_buildDock.ResetSize();
 	}
 
 	private static int CategoryFor(BuildingKind kind) => kind switch
@@ -909,9 +900,9 @@ public partial class WorkshopHud : Control
 		_ => 0
 	};
 
-	private void AddCard(Control parent, BuildingKind kind, string description, int slotNumber)
+	private void AddCard(Control parent, BuildingDefinition def, int slotNumber)
 	{
-		var def = BuildingCatalog.Get(kind);
+		var kind = def.Kind;
 		var card = new BuildCard
 		{
 			Name = kind.ToString(),
@@ -919,7 +910,7 @@ public partial class WorkshopHud : Control
 			SlotNumber = slotNumber,
 			Affordable = _money >= def.Price
 		};
-		InfoManager.Instance.Register(card, $"{def.Name} ({def.Size.X}×{def.Size.Y}) · ¥{def.Price}\n{description}");
+		InfoManager.Instance.Register(card, def.HoverDescription);
 		card.Pressed += () => BuildSelected?.Invoke(kind);
 		parent.AddChild(card);
 		_cards.Add(card);

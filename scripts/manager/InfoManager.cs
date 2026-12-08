@@ -64,7 +64,7 @@ public partial class InfoManager : Node
 
 	public override void _Process(double delta)
 	{
-		var hovered = GetViewport().GuiGetHoveredControl();
+		var hovered = _canvas!.GetViewport().GuiGetHoveredControl();
 		var id = hovered?.GetInstanceId() ?? 0;
 		if (_refreshText || id != _hoveredId)
 		{
