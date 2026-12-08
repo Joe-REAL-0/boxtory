@@ -404,7 +404,7 @@ public sealed class PlacedBuilding
 			_priorityOutputPort = data.Kind == BuildingKind.Splitter ? data.PriorityOutputPort : null,
 			NextInputPort = definition.InputPorts.Count > 0 ? Math.Clamp(data.NextInputPort, 0, definition.InputPorts.Count - 1) : 0,
 			NextSplitterOutputPort = definition.OutputPorts.Count > 0 ? Math.Clamp(data.NextSplitterOutputPort, 0, definition.OutputPorts.Count - 1) : 0,
-			PurchaseItemId = data.PurchaseItemId
+			PurchaseItemId = data.PurchaseItemId is string purchaseId && ItemManager.Instance.TryGetInfo(purchaseId, out _) ? purchaseId : null
 		};
 
 		if (data.InputBuffer != null)
