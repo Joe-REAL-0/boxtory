@@ -27,6 +27,7 @@ public sealed class BuildingSaveData
 	public double ProcessingElapsedSeconds { get; set; }
 	public double ProcessingDurationSeconds { get; set; }
 	public bool IsProducing { get; set; }
+	public int ResearchProgress { get; set; }
 
 	public List<ItemSaveData> InputBuffer { get; set; } = new();
 	public List<ItemSaveData> OutputBuffer { get; set; } = new();
@@ -66,6 +67,7 @@ public sealed class FactoryWorldSaveData
 {
 	public int Money { get; set; } = FactoryWorld.StartingMoney;
 	public int Earned { get; set; }
+	public int ResearchPoints { get; set; }
 	public double WorldTime { get; set; }
 	public double RemainingToNextTickSeconds { get; set; } = GameManager.DefaultTickDurationSeconds;
 	public List<BuildingSaveData> Buildings { get; set; } = new();
@@ -82,6 +84,8 @@ public sealed class GameSaveDocument
 	public double PlayTimeSeconds { get; set; }
 	public double TickDurationSeconds { get; set; } = GameManager.DefaultTickDurationSeconds;
 	public double TravelDurationSeconds { get; set; } = GameManager.DefaultTravelDurationSeconds;
+	public Dictionary<string, int> ResearchValues { get; set; } = new();
+	public List<string>? UnlockedResearch { get; set; }
 	public FactoryWorldSaveData World { get; set; } = new();
 }
 
@@ -160,9 +164,17 @@ public partial class SaveManager : Node
 	public bool TryStartNewSavedSession(int slotIndex, string saveName)
 	{
 		var gm = GameManager.Instance;
+		var research = ResearchManager.Instance;
+		var previousValues = research.ExportValues();
+		var previousUnlocks = research.ExportUnlocks();
+		research.Reset();
 		var world = new FactoryWorld(gm.StartingFunds, gm.TickDurationSeconds);
 		if (!TryWriteWorld(slotIndex, world, saveName, 0.0, gm.TickDurationSeconds, gm.TravelDurationSeconds))
+		{
+			research.ImportValues(previousValues);
+			research.ImportUnlocks(previousUnlocks);
 			return false;
+		}
 
 		gm.AttachSession(slotIndex, saveName, 0.0, world);
 		SlotSaved?.Invoke(slotIndex);
@@ -223,6 +235,8 @@ public partial class SaveManager : Node
 			PlayTimeSeconds = Math.Max(0.0, playTimeSeconds),
 			TickDurationSeconds = tickDurationSeconds,
 			TravelDurationSeconds = travelDurationSeconds,
+			ResearchValues = ResearchManager.Instance.ExportValues(),
+			UnlockedResearch = ResearchManager.Instance.ExportUnlocks(),
 			World = world.Serialize()
 		};
 
@@ -286,6 +300,8 @@ public partial class SaveManager : Node
 				gm.TravelDurationSeconds = doc.TravelDurationSeconds;
 
 			world = FactoryWorld.Deserialize(doc.World);
+			ResearchManager.Instance.ImportValues(doc.ResearchValues);
+			ResearchManager.Instance.ImportUnlocks(doc.UnlockedResearch);
 			gm.AttachSession(slotIndex, doc.SaveName, doc.PlayTimeSeconds, world);
 			return true;
 		}

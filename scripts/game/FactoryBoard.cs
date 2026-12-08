@@ -427,8 +427,13 @@ public partial class FactoryBoard : Control
 			return;
 		}
 
-		float artSize = kind == BuildingKind.Warehouse ? CellSize * 3 : CellSize;
-		float scale = Mathf.Min(rect.Size.X, rect.Size.Y) / artSize;
+		// Art is authored on a per-building canvas: footprint cells for normal machines, a 2x1
+		// block for the research lab, and a fixed 3x3 block for the warehouse's oversized docks.
+		var unrotatedSize = BuildingCatalog.Get(kind, variant).RotatedSize(rotation);
+		Vector2 artExtent = kind == BuildingKind.Warehouse
+			? new Vector2(CellSize * 3, CellSize * 3)
+			: (Vector2)unrotatedSize * CellSize;
+		float scale = Mathf.Min(rect.Size.X / artExtent.X, rect.Size.Y / artExtent.Y);
 		if (scale <= 0) return;
 
 		canvas.DrawSetTransform(rect.GetCenter(), (rotation & 3) * Mathf.Pi / 2, new Vector2(mirrored ? -scale : scale, scale));
@@ -453,6 +458,7 @@ public partial class FactoryBoard : Control
 			case BuildingKind.IronSource: DrawOreBox(canvas, Iron, IronOreTexture); break;
 			case BuildingKind.Furnace: DrawFurnace(canvas, false, producing); break;
 			case BuildingKind.FurnaceMkII: DrawFurnace(canvas, true, producing); break;
+			case BuildingKind.ResearchLab: DrawResearchLab(canvas, producing); break;
 		}
 		canvas.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
 	}
@@ -602,5 +608,29 @@ public partial class FactoryBoard : Control
 		c.DrawRect(new Rect2(10, -14, 4, 4), StyleManager.Instance.SignalAmber);
 		c.DrawRect(new Rect2(-22, 20, 44, 4), StyleManager.Instance.OutlineHard);
 		c.DrawRect(new Rect2(-16, 20, 32, 2), StyleManager.Instance.SignalAmber);
+	}
+
+	private static void DrawResearchLab(CanvasItem c, bool producing)
+	{
+		// Unrotated size is 2x1 cells (104x52), input port on the left short edge (-52, 0).
+		Panel(c, new Rect2(-52, -26, 104, 52), new Color("2a3b4c"));
+		c.DrawRect(new Rect2(-48, -22, 96, 44), new Color("1b2733"));
+		// Left intake dock & hopper
+		c.DrawRect(new Rect2(-52, -12, 10, 24), StyleManager.Instance.OutlineHard);
+		c.DrawRect(new Rect2(-50, -9, 8, 18), new Color("476078"));
+		Panel(c, new Rect2(-38, -16, 30, 32), new Color("243444"));
+		c.DrawRect(new Rect2(-33, -11, 20, 22), StyleManager.Instance.BgCanvas);
+		// Conduit bridge
+		c.DrawRect(new Rect2(-8, -5, 12, 10), new Color("476078"));
+		c.DrawRect(new Rect2(-8, -2, 12, 4), producing ? StyleManager.Instance.SignalCyan : new Color("2f4458"));
+		// Right analysis chamber & telemetry core
+		Panel(c, new Rect2(4, -18, 40, 36), new Color("32485c"));
+		Color coreColor = producing ? StyleManager.Instance.SignalCyan : new Color("245768");
+		c.DrawRect(new Rect2(10, -12, 28, 24), StyleManager.Instance.BgCanvas);
+		c.DrawRect(new Rect2(14, -8, 20, 16), coreColor);
+		if (producing) c.DrawRect(new Rect2(18, -4, 12, 8), StyleManager.Instance.InkPrimary);
+		// Status LEDs
+		c.DrawRect(new Rect2(38, -22, 6, 6), StyleManager.Instance.OutlineHard);
+		c.DrawRect(new Rect2(39, -21, 4, 4), producing ? StyleManager.Instance.SignalCyan : StyleManager.Instance.SignalAmber);
 	}
 }

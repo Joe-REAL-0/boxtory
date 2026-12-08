@@ -152,6 +152,14 @@ public partial class ChooseItem : CanvasLayer
 		OpenChanged?.Invoke(false);
 	}
 
+	public override void _EnterTree()
+	{
+		// _Ready only runs on the first mount. A suspended workshop reenters with the same picker.
+		if (_anchor == null) return;
+		_anchor.Pressed += Open;
+		_anchor.VisibilityChanged += OnAnchorVisibilityChanged;
+	}
+
 	public override void _ExitTree()
 	{
 		Close(restoreFocus: false);

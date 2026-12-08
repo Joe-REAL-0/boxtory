@@ -7,7 +7,7 @@ using Godot;
 internal sealed partial class ProductionStockView : VBoxContainer
 {
 	private readonly ItemInfo _input = ItemInfo.Create();
-	private readonly ItemInfo _output = ItemInfo.Create();
+	private readonly ItemInfo? _output;
 	private readonly ProgressBar _progress = new() { ShowPercentage = false, CustomMinimumSize = new Vector2(58, 5) };
 	private readonly Label _status = Caption("");
 	private readonly Label _inputCaption = Caption("输入缓存");
@@ -16,8 +16,14 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	private readonly List<(ItemDefinition Item, Label Label, int Count)> _inputs = new();
 	private int _displayedProgress = int.MinValue;
 
+	private readonly bool _isResearchLab;
+	private readonly ProgressBar? _researchProgress;
+	private readonly Label? _researchPercentLabel;
+	private int _displayedResearchProgress = int.MinValue;
+	private int _displayedExpectedGain = int.MinValue;
 	public ProductionStockView(PlacedBuilding building)
 	{
+		_isResearchLab = building.Kind == BuildingKind.ResearchLab;
 		var flow = new HBoxContainer();
 		AddChild(flow);
 		AddSlot(flow, _input, _inputCaption);
@@ -30,10 +36,28 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		_progress.AddThemeStyleboxOverride("background", StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceRecessed, StyleManager.Instance.BorderStruct, 1, 0, 0));
 		_progress.AddThemeStyleboxOverride("fill", StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SignalCyan, StyleManager.Instance.SignalCyan, 0, 0, 0));
 		center.AddChild(_progress);
-		AddSlot(flow, _output, _outputCaption);
+		if (_isResearchLab)
+		{
+			var rpColumn = new VBoxContainer { CustomMinimumSize = new Vector2(82, 0), Alignment = AlignmentMode.Center };
+			rpColumn.AddThemeConstantOverride("separation", 3);
+			flow.AddChild(rpColumn);
+			_researchPercentLabel = StyleManager.Instance.ApplyLabelStyle(new Label { Text = "0%", HorizontalAlignment = HorizontalAlignment.Center },
+				StyleManager.Instance.MonoBoldFont, StyleManager.Instance.SizeTitlePanel, StyleManager.Instance.SignalCyan);
+			rpColumn.AddChild(_researchPercentLabel);
+			_researchProgress = new ProgressBar { ShowPercentage = false, CustomMinimumSize = new Vector2(76, 6) };
+			_researchProgress.AddThemeStyleboxOverride("background", StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceRecessed, StyleManager.Instance.BorderStruct, 1, 0, 0));
+			_researchProgress.AddThemeStyleboxOverride("fill", StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SignalAmber, StyleManager.Instance.SignalAmber, 0, 0, 0));
+			rpColumn.AddChild(_researchProgress);
+			rpColumn.AddChild(_outputCaption);
+			_outputCaption.Text = "研究进度";
+		}
+		else
+		{
+			_output = ItemInfo.Create();
+			AddSlot(flow, _output, _outputCaption);
+		}
 		AddChild(_status);
 		AddChild(_breakdown);
-
 		for (int i = 0; i < ItemManager.Instance.ItemIds.Count; i++)
 		{
 			var item = ItemManager.Instance.GetInfo(ItemManager.Instance.ItemIds[i]);
@@ -82,18 +106,34 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		_input.SetItem(head?.Id, headCount);
 		_inputCaption.Text = head?.Name ?? "输入空闲";
 
-		var output = building.OutputBuffer;
-		if (output.Count != 0)
+		if (_isResearchLab)
 		{
-			_output.SetItem(output[0].Id, output.Count);
-			_outputCaption.Text = "输出缓存";
+			int rp = building.ResearchProgress;
+			int expectedGain = head == null ? -1 : ResearchManager.ProgressPercentForValue(ResearchManager.Instance.GetResearchValue(head.Id));
+			if (_displayedResearchProgress != rp || _displayedExpectedGain != expectedGain)
+			{
+				_displayedResearchProgress = rp;
+				_displayedExpectedGain = expectedGain;
+				_researchProgress!.Value = rp;
+				_researchPercentLabel!.Text = $"{rp}%";
+				_outputCaption.Text = expectedGain < 0 ? "满100% +1科技" : expectedGain == 0 ? "无进度 (+0%)" : $"本次 +{expectedGain}%";
+			}
 		}
 		else
 		{
-			// No job selected yet: preview the first accepted recipe in catalog order.
-			string? recipeInput = head?.Id ?? (_inputs.Count != 0 ? _inputs[0].Item.Id : null);
-			_output.SetItem(recipeInput == null ? null : building.Definition.ProductFor(recipeInput), ghost: true);
-			_outputCaption.Text = "产物预览";
+			var output = building.OutputBuffer;
+			if (output.Count != 0)
+			{
+				_output!.SetItem(output[0].Id, output.Count);
+				_outputCaption.Text = "输出缓存";
+			}
+			else
+			{
+				// No job selected yet: preview the first accepted recipe in catalog order.
+				string? recipeInput = head?.Id ?? (_inputs.Count != 0 ? _inputs[0].Item.Id : null);
+				_output!.SetItem(recipeInput == null ? null : building.Definition.ProductFor(recipeInput), ghost: true);
+				_outputCaption.Text = "产物预览";
+			}
 		}
 		RefreshProgress(building);
 	}
@@ -110,8 +150,8 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		string status = progress switch
 		{
 			-1 => "空闲 · 等待输入",
-			100 => "100% · 已完成，等待输出",
-			_ => $"加工中 {progress}%"
+			100 => _isResearchLab ? "100% · 研究完成" : "100% · 已完成，等待输出",
+			_ => _isResearchLab ? $"研究中 {progress}%" : $"加工中 {progress}%"
 		};
 		_status.Text = $"加工等级 {building.Definition.ProcessingLevel} · {status}";
 		_status.AddThemeColorOverride("font_color", progress < 0 ? StyleManager.Instance.InkMuted : progress == 100 ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan);

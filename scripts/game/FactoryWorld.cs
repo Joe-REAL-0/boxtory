@@ -69,6 +69,14 @@ public sealed class FactoryWorld
 				GameManager.Instance.SetEconomyState(_money, _earned);
 		}
 	}
+	public int ResearchPoints { get; private set; }
+
+	internal bool TrySpendResearchPoints(int cost)
+	{
+		if (ResearchPoints < cost) return false;
+		ResearchPoints -= cost;
+		return true;
+	}
 
 	public FactoryWorld(bool bindToGameManager = false)
 		: this(bindToGameManager ? GameManager.Instance.StartingFunds : StartingMoney,
@@ -131,6 +139,7 @@ public sealed class FactoryWorld
 	private bool CanPlace(BuildingDefinition definition, Vector2I cell, int rotation, out PlacedBuilding? replaced, out int cost)
 	{
 		cost = PlacementCost(definition, cell, out replaced);
+		if (definition.Locked) return false;
 		var size = definition.RotatedSize(rotation);
 		if (cell.X < 0 || cell.Y < 0 ||
 			cell.X > Width - size.X || cell.Y > Height - size.Y)
@@ -227,7 +236,11 @@ public sealed class FactoryWorld
 	private bool AdvanceProcessing(double delta)
 	{
 		bool completed = false;
-		foreach (var building in _buildings) completed |= building.AdvanceProcessing(delta);
+		foreach (var building in _buildings)
+		{
+			completed |= building.AdvanceProcessing(delta, out int points);
+			ResearchPoints += points;
+		}
 		return completed;
 	}
 
@@ -419,6 +432,7 @@ public sealed class FactoryWorld
 		{
 			Money = _money,
 			Earned = _earned,
+			ResearchPoints = ResearchPoints,
 			WorldTime = _time,
 			RemainingToNextTickSeconds = Math.Max(0.0, _nextTick - _time),
 			Buildings = _buildings.ConvertAll(b => b.Serialize()),
@@ -449,7 +463,8 @@ public sealed class FactoryWorld
 		var world = new FactoryWorld(bindToGameManager: false)
 		{
 			_money = data.Money,
-			_earned = data.Earned,
+			Earned = data.Earned,
+			ResearchPoints = Math.Max(0, data.ResearchPoints),
 			_time = Math.Max(0.0, data.WorldTime),
 		};
 		world._nextTick = world._time + Math.Max(0.0, data.RemainingToNextTickSeconds);

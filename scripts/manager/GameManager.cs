@@ -199,8 +199,8 @@ public partial class GameManager : Node
 
 	internal void SetSaveIdentity(int slotIndex, string saveName)
 	{
-		_currentSaveSlot = slotIndex;
-		CurrentSaveName = saveName;
+		_currentSaveSlot = Math.Clamp(slotIndex, 1, SaveManager.MaxSlots);
+		CurrentSaveName = saveName ?? $"存档 {_currentSaveSlot:00}";
 	}
 
 	internal void AttachSession(int slotIndex, string saveName, double playTimeSeconds, FactoryWorld world)

@@ -23,6 +23,9 @@ public partial class SessionPersistence : Node
             var world = gm.ActiveWorld!;
             var fresh = saves.ReadSaveDocument(1)!;
             Require(world.Money == 123 && fresh.World.Money == 123 && fresh.World.RemainingToNextTickSeconds == 1.0, "New save did not use the configured start state");
+			world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 123, ResearchPoints = 1 });
+			gm.AttachSession(1, "Original", 0.0, world);
+			Require(ResearchManager.Instance.TryUnlock(ResearchManager.AutoPurchase, world), "Could not unlock buyer");
             Require(world.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place buyer");
             gm.SetPlayTimeSeconds(17.5);
             gm.IsPaused = true;

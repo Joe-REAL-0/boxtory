@@ -10,6 +10,7 @@ public partial class WarehouseInputs : Node
     {
         try
         {
+            ResearchManager.Instance.ImportUnlocks(new[] { ResearchManager.Smelting, ResearchManager.Warehousing });
             FourBelts();
             LastStackSlot();
             ConcurrentOutputs();
