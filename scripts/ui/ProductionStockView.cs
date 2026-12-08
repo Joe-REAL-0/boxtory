@@ -6,11 +6,8 @@ internal sealed partial class ProductionStockView : VBoxContainer
 {
 	private readonly ItemInfo[] _inputs;
 	private readonly ItemInfo[] _outputs;
-	private readonly ItemInfo _preview = ItemInfo.Create();
-	private readonly VBoxContainer _previewGroup = new();
 	private readonly ProgressBar _progress = new() { ShowPercentage = false, CustomMinimumSize = new Vector2(58, 5) };
 	private readonly Label _status = Caption("");
-	private readonly string? _defaultProduct;
 	private int _displayedProgress = int.MinValue;
 
 	public ProductionStockView(PlacedBuilding building)
@@ -27,25 +24,10 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		_progress.AddThemeStyleboxOverride("background", StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceRecessed, StyleManager.Instance.BorderStruct, 1, 0, 0));
 		_progress.AddThemeStyleboxOverride("fill", StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SignalCyan, StyleManager.Instance.SignalCyan, 0, 0, 0));
 		center.AddChild(_progress);
-		_preview.CustomMinimumSize = new Vector2(32, 32);
-		_previewGroup.AddThemeConstantOverride("separation", 2);
-		_previewGroup.AddChild(_preview);
-		_previewGroup.AddChild(Caption("产物预览"));
-		center.AddChild(_previewGroup);
 		_outputs = AddSlots(flow, "输出缓存", building.OutputSlots.Count);
 		AddChild(_status);
 
-		_defaultProduct = DefaultProduct(building.Definition);
 		Refresh(building);
-	}
-
-	private static string? DefaultProduct(BuildingDefinition definition)
-	{
-		foreach (var slot in definition.InputBufferSlots)
-			foreach (string id in slot.AcceptedItemIds)
-				if (definition.CanProcess(ItemManager.Instance.GetInfo(id)))
-					return definition.ProductFor(id);
-		return null;
 	}
 
 	private static Label Caption(string text) => StyleManager.Instance.ApplyLabelStyle(new Label
@@ -85,11 +67,6 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			var stack = building.OutputSlots[i];
 			_outputs[i].SetItem(stack.Count > 0 ? stack.Item?.Id : null, stack.Count);
 		}
-		var input = building.ProcessingInput;
-		string? nextProduct = input != null ? building.Definition.ProductFor(input.Id)
-			: building.OutputCount == 0 ? _defaultProduct : null;
-		_previewGroup.Visible = nextProduct != null;
-		_preview.SetItem(nextProduct, ghost: true);
 		RefreshProgress(building);
 	}
 

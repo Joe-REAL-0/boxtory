@@ -9,7 +9,6 @@ public partial class ItemInfo : BaseButton
 	private Label? _badge;
 	private string? _itemId;
 	private int _quantity = 1;
-	private bool _ghost;
 
 	public static ItemInfo Create() =>
 		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/item_info.tscn")).Instantiate<ItemInfo>();
@@ -23,26 +22,25 @@ public partial class ItemInfo : BaseButton
 		_badge.AddThemeStyleboxOverride("normal", _badgeStyle ??= StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceKeycap, StyleManager.Instance.BorderStruct, 1, 3, 0));
 	}
 
-	public void SetItem(string? itemId, int quantity = 1, bool ghost = false)
+	public void SetItem(string? itemId, int quantity = 1)
 	{
-		if (_itemId == itemId && _quantity == quantity && _ghost == ghost) return;
+		if (_itemId == itemId && _quantity == quantity) return;
 		_icon ??= GetNode<TextureRect>("Icon");
 		_badge ??= GetNode<Label>("Quantity");
-		if (_itemId != itemId || _ghost != ghost)
+		if (_itemId != itemId)
 		{
 			_icon.Texture = itemId == null ? null : FactoryBoard.GetItemTexture(itemId);
-			_icon.SelfModulate = ghost ? new Color(1f, 1f, 1f, 0.36f) : Colors.White;
 			string description = "";
 			if (itemId != null)
 			{
 				var item = ItemManager.Instance.GetInfo(itemId);
-				description = $"{item.Name}{(ghost ? " · 预览" : "")}\n价值 ¥{item.Value} · 加工难度 {item.ProcessingDifficulty}";
+				description = $"{item.Name}\n价值 ¥{item.Value} · 加工难度 {item.ProcessingDifficulty}";
 			}
 			InfoManager.Instance.Register(this, description);
 		}
-		_badge.Visible = itemId != null && quantity != 1 && !ghost;
+		_badge.Visible = itemId != null && quantity != 1;
 		if (_badge.Visible) _badge.Text = quantity.ToString();
-		(_itemId, _quantity, _ghost) = (itemId, quantity, ghost);
+		(_itemId, _quantity) = (itemId, quantity);
 	}
 
 	public override void _Draw()
