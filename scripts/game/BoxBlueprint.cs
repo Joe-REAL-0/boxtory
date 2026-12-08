@@ -1,5 +1,5 @@
 #nullable enable
-using System;
+using System.Linq;
 using System.Collections.Generic;
 using Godot;
 
@@ -64,34 +64,83 @@ public sealed class BlueprintBuildingData
 	public bool Mirrored { get; set; }
 	public string? PurchaseItemId { get; set; }
 	public string?[]? WarehouseFilters { get; set; }
+	public bool WarehouseFiltersUseWorldDirections { get; set; }
 	public int? PriorityOutputPort { get; set; }
 	public string? BlueprintId { get; set; }
+
+	internal static BlueprintBuildingData Snapshot(PlacedBuilding building) => new()
+	{
+		Kind = building.Kind,
+		X = building.Cell.X,
+		Y = building.Cell.Y,
+		Rotation = building.Rotation,
+		Variant = building.Definition.Variant,
+		Mirrored = building.Mirrored,
+		PurchaseItemId = building.PurchaseItemId,
+		WarehouseFilters = building.Kind == BuildingKind.Warehouse
+			? Enumerable.Range(0, building.OutputPorts.Count).Select(building.GetOutputFilter).ToArray() : null,
+		WarehouseFiltersUseWorldDirections = building.Kind == BuildingKind.Warehouse,
+		PriorityOutputPort = building.Kind == BuildingKind.Splitter ? building.PriorityOutputPort : null,
+		BlueprintId = building.BlueprintId,
+	};
+
+	internal PlacedBuilding Instantiate()
+	{
+		var building = new PlacedBuilding(BuildingCatalog.Get(Kind, Variant), new Vector2I(X, Y), Rotation, Mirrored, insideBox: true);
+		Configure(building);
+		return building;
+	}
+
+	internal void Configure(PlacedBuilding building)
+	{
+		building.PurchaseItemId = PurchaseItemId;
+		if (Kind == BuildingKind.Warehouse && WarehouseFilters != null)
+			for (int port = 0; port < System.Math.Min(building.OutputPorts.Count, WarehouseFilters.Length); port++)
+				building.SetOutputFilter(WarehouseFiltersUseWorldDirections ? port :
+					BuildingCatalog.RestoreWarehouseDirection(port, Rotation, Mirrored), WarehouseFilters[port]);
+		if (Kind == BuildingKind.Splitter) building.PriorityOutputPort = PriorityOutputPort;
+	}
 }
 
-/// <summary>
-/// One compiled static route/recipe extracted from a connected interior production graph.
-/// - InputPortIndex >= 0: consumes InputItemId from that exterior port.
-/// - InputPortIndex == -1: self-generated internally (e.g. Buyer or Resource Source inside the box).
-/// - OutputPortIndex >= 0: emits OutputItemId to that exterior port.
-/// - OutputPortIndex == -1: sold internally by a Market (generates SaleIncome).
-/// </summary>
-public sealed class CompiledBoxRoute
+/// <summary>Maps one exterior port to its native input or output, with the permitted boundary items.</summary>
+public sealed class MachinePortBinding
 {
-	public int InputPortIndex { get; set; } = -1;
-	public string? InputItemId { get; set; }
-	public int OutputPortIndex { get; set; } = -1;
-	public string? OutputItemId { get; set; }
-	public double DurationSeconds { get; set; }
-	public int PurchaseCost { get; set; }
-	public int SaleIncome { get; set; }
-	public int MaxBatchCount { get; set; } // 0 = unlimited; >0 for finite internal resource sources
+	public int PortIndex { get; set; }
+	public CompiledEndpoint Endpoint { get; set; }
+	public List<string> ResourceIds { get; set; } = new();
+}
+
+public sealed record CompiledDevice(string Id, BlueprintBuildingData Layout);
+public readonly record struct CompiledEndpoint(string DeviceId, int Port);
+
+/// <summary>A physical hop. Null means unrestricted; an empty resource list means a blocked box boundary.</summary>
+public sealed record CompiledEdge(CompiledEndpoint From, CompiledEndpoint To, List<string>? ResourceIds = null);
+
+public sealed record CompiledCore(string Id, List<string> StageIds)
+{
+	public bool HasInternalSupply { get; init; }
+}
+
+public sealed record CoreBoundaryRoute(int PortIndex, string ResourceId, string CoreId, string StageId, int SlotIndex, IReadOnlyList<CompiledEdge> Edges)
+{
+	public int TransportUnits => Edges.Count;
+	internal double DelaySeconds(double travelSeconds) => TransportUnits * travelSeconds;
 }
 
 public sealed class CompiledBoxData
 {
+	public const int CurrentVersion = 1;
+	public int Version { get; set; }
+	public string Revision { get; set; } = "";
+	public List<CompiledDevice> Devices { get; set; } = new();
+	public List<CompiledEdge> Edges { get; set; } = new();
+	public List<CompiledCore> Cores { get; set; } = new();
+	public List<CoreBoundaryRoute> EntryRoutes { get; set; } = new();
+	public List<CoreBoundaryRoute> ExitRoutes { get; set; } = new();
 	public List<int> ActiveInputPorts { get; set; } = new();
 	public List<int> ActiveOutputPorts { get; set; } = new();
-	public List<CompiledBoxRoute> Routes { get; set; } = new();
+	public List<MachinePortBinding> Inputs { get; set; } = new();
+	public List<MachinePortBinding> Outputs { get; set; } = new();
 	public int ConnectedBuildingCount { get; set; }
 	public int TotalBuildingCount { get; set; }
 	public string Summary { get; set; } = "";

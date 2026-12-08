@@ -13,6 +13,12 @@ public sealed class ItemSaveData
 	public string Id { get; set; } = string.Empty;
 }
 
+public sealed class BufferSlotSaveData
+{
+	public string ItemId { get; set; } = string.Empty;
+	public int Count { get; set; }
+}
+
 /// <summary>JSON DTO for a placed building and all of its operational buffers/configuration.</summary>
 public sealed class BuildingSaveData
 {
@@ -30,30 +36,35 @@ public sealed class BuildingSaveData
 
 	public List<ItemSaveData> InputBuffer { get; set; } = new();
 	public List<ItemSaveData> OutputBuffer { get; set; } = new();
+	public BufferSlotSaveData?[]? InputSlots { get; set; }
+	public BufferSlotSaveData?[]? OutputSlots { get; set; }
+	public int ProcessingSlot { get; set; }
 	public ItemSaveData?[] BeltInputs { get; set; } = Array.Empty<ItemSaveData?>();
 	public ItemSaveData?[] CrossingInputs { get; set; } = Array.Empty<ItemSaveData?>();
 	public ItemSaveData?[] CrossingOutputs { get; set; } = Array.Empty<ItemSaveData?>();
 
-	public bool[] ReservedInputs { get; set; } = Array.Empty<bool>();
-	public int ReservedInputCount { get; set; }
-	public int SendingRoutes { get; set; }
 	public int? PriorityOutputPort { get; set; }
 	public int NextInputPort { get; set; }
 	public int NextSplitterOutputPort { get; set; }
 
 	public Dictionary<string, int> Inventory { get; set; } = new();
-	public Dictionary<string, int>? WarehouseOccupancy { get; set; }
 	public Dictionary<string, int>? NextOutputByItem { get; set; }
 	public string?[] OutputFilters { get; set; } = Array.Empty<string?>();
 	public string? PurchaseItemId { get; set; }
 	public string? BlueprintId { get; set; }
+	public MachineState? Machine { get; set; }
+	public ProcessingStageSaveData? Processing { get; set; }
+	public BoxInstanceSaveData? Box { get; set; }
 	public List<List<ItemSaveData>>? BoxInputs { get; set; }
 	public ItemSaveData?[]? BoxOutputs { get; set; }
-	public double[]? BoxRouteElapsed { get; set; }
-	public double[]? BoxRouteDuration { get; set; }
-	public int[]? BoxRouteRemaining { get; set; }
-	public bool[]? BoxRouteActive { get; set; }
 	public int PendingBoxSaleIncome { get; set; }
+}
+
+public sealed class BoxInstanceSaveData
+{
+	public int Version { get; set; }
+	public string Revision { get; set; } = "";
+	public Dictionary<string, BuildingSaveData> Devices { get; set; } = new(StringComparer.Ordinal);
 }
 
 /// <summary>JSON DTO for an in-flight item shipment between two buildings.</summary>
@@ -62,11 +73,15 @@ public sealed class InFlightDeliverySaveData
 	public int SenderX { get; set; }
 	public int SenderY { get; set; }
 	public int SenderPort { get; set; }
+	public string? SenderDevice { get; set; }
 	public int ReceiverX { get; set; }
 	public int ReceiverY { get; set; }
 	public int ReceiverInputPort { get; set; }
+	public string? ReceiverDevice { get; set; }
 	public ItemSaveData Item { get; set; } = new();
 	public double RemainingArrivalSeconds { get; set; }
+	public double TravelSeconds { get; set; }
+	public long Sequence { get; set; }
 }
 
 /// <summary>JSON DTO for the factory board simulation world.</summary>
@@ -113,7 +128,7 @@ public sealed record SaveSlotSummary(
 public partial class SaveManager : Node
 {
 	public const int MaxSlots = 3;
-	public const int CurrentSaveVersion = 1;
+	public const int CurrentSaveVersion = 3;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
 	{

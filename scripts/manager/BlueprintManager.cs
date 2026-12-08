@@ -87,9 +87,7 @@ public partial class BlueprintManager : Node
 		if (!_blueprints.ContainsKey(id)) _order.Add(id);
 		_blueprints[id] = bp;
 
-		// Recompile any higher-level blueprints that reference this blueprint, and refresh main world boxes.
 		RecompileDependents(id);
-		RefreshWorldBoxes(GameManager.Instance?.ActiveWorld, id);
 
 		if (!string.IsNullOrEmpty(savePath)) SaveToFile(savePath);
 		BlueprintsChanged?.Invoke();
@@ -101,7 +99,7 @@ public partial class BlueprintManager : Node
 	{
 		if (!_blueprints.Remove(id)) return false;
 		_order.Remove(id);
-		RefreshWorldBoxes(GameManager.Instance.ActiveWorld, id);
+		RecompileDependents(id);
 		if (!string.IsNullOrEmpty(savePath)) SaveToFile(savePath);
 		BlueprintsChanged?.Invoke();
 		return true;
@@ -110,28 +108,7 @@ public partial class BlueprintManager : Node
 	public static List<BlueprintBuildingData> ExportWorldBuildings(FactoryWorld world)
 	{
 		var list = new List<BlueprintBuildingData>(world.Buildings.Count);
-		foreach (var b in world.Buildings)
-		{
-			string?[]? filters = null;
-			if (b.Kind == BuildingKind.Warehouse)
-			{
-				filters = new string?[4];
-				for (int i = 0; i < 4; i++) filters[i] = b.GetOutputFilter(i);
-			}
-			list.Add(new BlueprintBuildingData
-			{
-				Kind = b.Kind,
-				X = b.Cell.X,
-				Y = b.Cell.Y,
-				Rotation = b.Rotation,
-				Variant = b.Definition.Variant,
-				Mirrored = b.Mirrored,
-				PurchaseItemId = b.PurchaseItemId,
-				WarehouseFilters = filters,
-				PriorityOutputPort = b.Kind == BuildingKind.Splitter ? b.PriorityOutputPort : null,
-				BlueprintId = b.BlueprintId
-			});
-		}
+		foreach (var building in world.Buildings) list.Add(BlueprintBuildingData.Snapshot(building));
 		return list;
 	}
 
@@ -145,40 +122,43 @@ public partial class BlueprintManager : Node
 				continue;
 			var placed = world.At(new Vector2I(data.X, data.Y));
 			if (placed == null) continue;
-			placed.PurchaseItemId = data.PurchaseItemId;
-			if (placed.Kind == BuildingKind.Warehouse && data.WarehouseFilters != null)
-			{
-				for (int i = 0; i < Math.Min(4, data.WarehouseFilters.Length); i++)
-					placed.SetOutputFilter(i, data.WarehouseFilters[i]);
-			}
-			if (placed.Kind == BuildingKind.Splitter && data.PriorityOutputPort is int prio)
-				placed.PriorityOutputPort = prio;
+			data.Configure(placed);
 			if (placed.Definition.IsBox && !string.IsNullOrEmpty(data.BlueprintId))
-				placed.AssignBlueprint(Get(data.BlueprintId));
+				world.AssignBoxBlueprint(placed, Get(data.BlueprintId));
 		}
 		return world;
 	}
 
 	private void RecompileDependents(string updatedId)
 	{
-		var visited = new HashSet<string>(StringComparer.Ordinal) { updatedId };
-		var queue = new Queue<string>();
-		queue.Enqueue(updatedId);
-
-		while (queue.TryDequeue(out var changedId))
-		{
+		var affected = new HashSet<string>(StringComparer.Ordinal) { updatedId };
+		var changed = new Queue<string>();
+		changed.Enqueue(updatedId);
+		while (changed.TryDequeue(out var id))
 			foreach (var bp in _blueprints.Values)
-			{
-				if (visited.Contains(bp.Id)) continue;
-				bool uses = bp.Buildings.Any(b => b.BlueprintId == changedId);
-				if (!uses) continue;
-				var w = InstantiateBlueprintWorld(bp);
-				var res = BlueprintCompiler.Compile(w, bp.Level, Get, bp.Id);
-				bp.Compiled = res.Compiled;
-				visited.Add(bp.Id);
-				queue.Enqueue(bp.Id);
-				RefreshWorldBoxes(GameManager.Instance?.ActiveWorld, bp.Id);
-			}
+				if (bp.Buildings.Any(building => building.BlueprintId == id) && affected.Add(bp.Id)) changed.Enqueue(bp.Id);
+
+		RecompileLayouts(affected, updatedId);
+		foreach (string id in affected) RefreshWorldBoxes(GameManager.Instance?.ActiveWorld, id);
+	}
+
+	private void RecompileLayouts(IEnumerable<string> ids, string? alreadyCompiled = null)
+	{
+		var visiting = new HashSet<string>(StringComparer.Ordinal);
+		var compiled = new HashSet<string>(StringComparer.Ordinal);
+		if (alreadyCompiled != null) compiled.Add(alreadyCompiled);
+		foreach (var id in ids) if (Get(id) is { } blueprint) Recompile(blueprint);
+
+		void Recompile(BoxBlueprint blueprint)
+		{
+			if (compiled.Contains(blueprint.Id) || !visiting.Add(blueprint.Id)) return;
+			foreach (var placement in blueprint.Buildings)
+				if (Get(placement.BlueprintId) is { } child) Recompile(child);
+			blueprint.Compiled = blueprint.Level is 1 or 2
+				? BlueprintCompiler.Compile(InstantiateBlueprintWorld(blueprint), blueprint.Level, Get, blueprint.Id).Compiled
+				: new CompiledBoxData();
+			visiting.Remove(blueprint.Id);
+			compiled.Add(blueprint.Id);
 		}
 	}
 
@@ -195,6 +175,7 @@ public partial class BlueprintManager : Node
 
 	public string SerializeToJson()
 	{
+		// Compiled graphs are derived from the layout, not trusted as save input.
 		var list = GetAll().ToList();
 		return JsonSerializer.Serialize(list, JsonOptions);
 	}
@@ -209,9 +190,10 @@ public partial class BlueprintManager : Node
 		foreach (var bp in list)
 		{
 			if (string.IsNullOrEmpty(bp.Id)) continue;
-			_blueprints[bp.Id] = bp;
-			_order.Add(bp.Id);
+			if (_blueprints.TryAdd(bp.Id, bp)) _order.Add(bp.Id);
 		}
+
+		RecompileLayouts(_order);
 	}
 
 	public void SaveToFile(string path = DefaultSavePath)

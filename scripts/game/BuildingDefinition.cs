@@ -41,11 +41,13 @@ public sealed class BuildingDefinition
     public string? SourceItemId { get; }
     public int? ProcessingLevel { get; }
     private readonly IReadOnlyList<string> _acceptedItemIds;
-    private readonly IReadOnlyDictionary<string, string>? _recipes;
+    public IReadOnlyList<Recipe> Recipes { get; }
+    internal IReadOnlyList<string> InputSlotIds { get; }
+    internal IReadOnlyList<string> OutputSlotIds { get; }
 
     internal BuildingDefinition(BuildingKind kind, string name, int price, Vector2I size,
         BuildingPort[] inputs, BuildingPort[] outputs, IReadOnlyList<string> acceptedItemIds,
-        string? sourceItemId = null, int? processingLevel = null, IReadOnlyDictionary<string, string>? recipes = null,
+        string? sourceItemId = null, int? processingLevel = null, IReadOnlyList<Recipe>? recipes = null,
         bool allowsConcurrentInputs = false, int variant = 0)
     {
         Kind = kind;
@@ -60,19 +62,34 @@ public sealed class BuildingDefinition
         SourceItemId = sourceItemId;
         if (processingLevel is < 1 or > ItemDefinition.MaxLevel) throw new ArgumentOutOfRangeException(nameof(processingLevel));
         ProcessingLevel = processingLevel;
-        _recipes = recipes;
+        Recipes = recipes ?? Array.Empty<Recipe>();
+        InputSlotIds = processingLevel.HasValue ? SlotIds(Recipes, outputs: false) : Array.Empty<string>();
+        OutputSlotIds = processingLevel.HasValue ? SlotIds(Recipes, outputs: true) : Array.Empty<string>();
+    }
+
+    private static IReadOnlyList<string> SlotIds(IReadOnlyList<Recipe> recipes, bool outputs)
+    {
+        var ids = new List<string>();
+        foreach (var recipe in recipes)
+            foreach (var resource in outputs ? recipe.Outputs : recipe.Inputs)
+                if (resource.ResourceId != RecipeManager.FundsId && !ids.Contains(resource.ResourceId))
+                    ids.Add(resource.ResourceId);
+        return ids.AsReadOnly();
     }
 
     public Vector2I RotatedSize(int rotation) => (rotation & 1) == 0 ? Size : new(Size.Y, Size.X);
-
-    internal string ProductFor(string inputId) => _recipes![inputId];
-    internal IReadOnlyDictionary<string, string>? Recipes => _recipes;
 
     public bool Accepts(ItemDefinition item)
     {
         if (ProcessingLevel is int level && Math.Abs(item.ProcessingDifficulty - level) > MaxAcceptedLevelGap)
             return false;
-        if (_recipes != null) return _recipes.ContainsKey(item.Id);
+        if (ProcessingLevel.HasValue)
+        {
+            foreach (var recipe in Recipes)
+                foreach (var ingredient in recipe.Inputs)
+                    if (ingredient.ResourceId == item.Id) return true;
+            return false;
+        }
         for (int i = 0; i < _acceptedItemIds.Count; i++)
             if (_acceptedItemIds[i] == item.Id)
                 return true;
@@ -84,19 +101,33 @@ public static class BuildingCatalog
 {
     private const int BeltPrice = 5;
     private static BuildingPort Port(Vector2I facing) => new(Vector2I.Zero, facing);
-    private static readonly BuildingPort[] WarehousePorts = { Port(Vector2I.Left), Port(Vector2I.Up), Port(Vector2I.Right), Port(Vector2I.Down) };
-    private static readonly Dictionary<string, string> SawmillRecipes = new() { [ItemManager.WoodId] = ItemManager.PlankId };
-    private static readonly Dictionary<string, string> FurnaceRecipes = new()
+    private static readonly BuildingPort[] WarehousePorts = { Port(Vector2I.Up), Port(Vector2I.Right), Port(Vector2I.Down), Port(Vector2I.Left) };
+
+    internal static int RestoreWarehouseDirection(int legacyPort, int rotation, bool mirrored)
     {
-        [ItemManager.CopperOreId] = ItemManager.CopperIngotId,
-        [ItemManager.IronOreId] = ItemManager.IronIngotId,
-    };
+        // Legacy filters and shipments used local left, up, right, down before the transform.
+        var local = WarehousePorts[(legacyPort + 3) % WarehousePorts.Length];
+        return local.InWorld(Vector2I.Zero, Vector2I.One, rotation, mirrored).Facing switch
+        {
+            { Y: -1 } => 0, { X: 1 } => 1, { Y: 1 } => 2, _ => 3,
+        };
+    }
+    private static readonly IReadOnlyList<Recipe> SawmillRecipes = Array.AsReadOnly(new[]
+    {
+        RecipeManager.Instance.GetInfo(RecipeManager.SawingId),
+    });
+    private static readonly IReadOnlyList<Recipe> FurnaceRecipes = Array.AsReadOnly(new[]
+    {
+        RecipeManager.Instance.GetInfo(RecipeManager.CopperSmeltingId),
+        RecipeManager.Instance.GetInfo(RecipeManager.IronSmeltingId),
+    });
 
     private static BuildingDefinition Source(BuildingKind kind, string itemId) =>
         new(kind, ItemManager.Instance.GetInfo(itemId).Name + "资源箱", 10, Vector2I.One,
-            Array.Empty<BuildingPort>(), new[] { Port(Vector2I.Right) }, Array.Empty<string>(), sourceItemId: itemId);
+            Array.Empty<BuildingPort>(), new[] { Port(Vector2I.Right) }, Array.Empty<string>(), sourceItemId: itemId,
+            recipes: Array.AsReadOnly(new[] { RecipeManager.Instance.GetInfo(RecipeManager.SourceId(itemId)) }));
 
-    private static BuildingDefinition Machine(BuildingKind kind, string name, int price, int level, IReadOnlyDictionary<string, string> recipes) =>
+    private static BuildingDefinition Machine(BuildingKind kind, string name, int price, int level, IReadOnlyList<Recipe> recipes) =>
         new(kind, name, price, Vector2I.One, new[] { Port(Vector2I.Left) }, new[] { Port(Vector2I.Right) },
             Array.Empty<string>(), processingLevel: level, recipes: recipes);
 
@@ -122,7 +153,9 @@ public static class BuildingCatalog
             new[] { Port(Vector2I.Right) }, ItemManager.Instance.ItemIds),
         Machine(BuildingKind.Cutter, "锯木机", 30, 1, SawmillRecipes),
         new(BuildingKind.Market, "出售站", 15, Vector2I.One,
-            new[] { Port(Vector2I.Left) }, Array.Empty<BuildingPort>(), ItemManager.Instance.ItemIds),
+            new[] { Port(Vector2I.Left) }, Array.Empty<BuildingPort>(), ItemManager.Instance.ItemIds,
+            recipes: Array.AsReadOnly(Array.ConvertAll(System.Linq.Enumerable.ToArray(ItemManager.Instance.ItemIds),
+                id => RecipeManager.Instance.GetInfo(RecipeManager.SaleId(id))))),
         new(BuildingKind.Warehouse, "仓库", 40, Vector2I.One,
             WarehousePorts, WarehousePorts, ItemManager.Instance.ItemIds, allowsConcurrentInputs: true),
         new(BuildingKind.Buyer, "采购站", 20, Vector2I.One,

@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 public sealed class FactoryWorld
@@ -22,32 +23,67 @@ public sealed class FactoryWorld
 	private bool _boundToGameManager;
 	private double CurrentTickSeconds => _boundToGameManager ? GameManager.Instance.TickDurationSeconds : DefaultTickSeconds;
 	private double CurrentTravelSeconds => _boundToGameManager ? GameManager.Instance.TravelDurationSeconds : DefaultTravelSeconds;
+	private readonly record struct Inlet(PlacedBuilding Receiver, int Port);
 	private readonly record struct Outlet(PlacedBuilding Sender, int Port);
-	private readonly Dictionary<Outlet, (PlacedBuilding Receiver, int Input, ItemDefinition Item, double Arrival)> _inFlight = new();
+	private readonly record struct DispatchLink(Outlet Outlet, Inlet Inlet, List<string>? Resources);
+	private readonly record struct Delivery(Inlet Inlet, ItemDefinition Item, double Arrival, double Travel, long Sequence);
+	private readonly Dictionary<Outlet, Delivery> _inFlight = new();
+	private long _deliverySequence;
+	private bool _topologyDirty = true;
+	private bool _releasedProcessingOutput;
+	private readonly List<PlacedBuilding> _devices = new();
+	private readonly List<ProcessingCore> _processingCores = new();
+	private readonly Dictionary<Inlet, DispatchLink> _incoming = new();
+	private readonly Dictionary<Outlet, DispatchLink> _outgoing = new();
+	private readonly Dictionary<PlacedBuilding, (PlacedBuilding Owner, string Id)> _owners = new();
+	private readonly List<string> _loadWarnings = new();
+	public IReadOnlyList<string> LoadWarnings { get; }
 	private readonly List<Outlet> _arrivals = new();
 	private readonly Queue<PlacedBuilding> _openReceivers = new();
-	private readonly Dictionary<Outlet, (PlacedBuilding Receiver, int Input)> _warehouseRequests = new();
-	private readonly Dictionary<Outlet, (PlacedBuilding Receiver, int Input)> _splitterRequests = new();
+	private readonly Dictionary<Outlet, byte> _warehouseRequests = new();
+	private readonly Dictionary<Outlet, byte> _splitterRequests = new();
 	private readonly HashSet<Outlet> _examinedOutlets = new();
 
 	public bool HasMovingItems => _inFlight.Count != 0;
 
 	public bool TryGetDelivery(PlacedBuilding sender, int port, out ItemDefinition item, out Vector2 offset)
 	{
-		if (!_inFlight.TryGetValue(new Outlet(sender, port), out var delivery))
+		if (sender.Definition.IsBox)
+		{
+			if (!TryResolvePort(sender, port, input: false, out var device, out int leafPort, out _))
+			{
+				item = null!;
+				offset = Vector2.Zero;
+				return false;
+			}
+			if (!TryGetDeliveryOn(new Outlet(device, leafPort), out var outgoing) ||
+				(_owners.TryGetValue(outgoing.Inlet.Receiver, out var owner) && owner.Owner == sender))
+			{
+				item = null!;
+				offset = Vector2.Zero;
+				return false;
+			}
+			return Display(outgoing, out item, out offset);
+		}
+		if (!TryGetDeliveryOn(new Outlet(sender, port), out var delivery))
 		{
 			item = null!;
 			offset = Vector2.Zero;
 			return false;
 		}
-		var start = sender.OutputPorts[port].Cell;
-		var end = delivery.Receiver.InputPorts[delivery.Input].Cell;
-		double travel = CurrentTravelSeconds;
-		float progress = travel > 1e-6 ? (float)Math.Clamp(1.0 - (delivery.Arrival - _time) / travel, 0.0, 1.0) : 1f;
-		offset = (Vector2)(start - sender.Cell - sender.Size / 2) + (Vector2)(end - start) * progress;
-		item = delivery.Item;
-		return true;
+		return Display(delivery, out item, out offset);
+
+		bool Display(Delivery shipment, out ItemDefinition cargo, out Vector2 position)
+		{
+			var start = sender.OutputPorts[port];
+			float progress = shipment.Travel > 1e-6 ? (float)Math.Clamp(1.0 - (shipment.Arrival - _time) / shipment.Travel, 0.0, 1.0) : 1f;
+			position = (Vector2)(start.Cell - sender.Cell - sender.Size / 2) + (Vector2)start.Facing * progress;
+			cargo = shipment.Item;
+			return true;
+		}
 	}
+
+	private bool TryGetDeliveryOn(Outlet outlet, out Delivery delivery) => _inFlight.TryGetValue(outlet, out delivery);
 	public IReadOnlyList<PlacedBuilding> Buildings { get; }
 	private int _money = StartingMoney;
 	private int _earned;
@@ -81,6 +117,7 @@ public sealed class FactoryWorld
 		FreeBuild = freeBuild;
 		_cells = new PlacedBuilding?[width, height];
 		Buildings = _buildings.AsReadOnly();
+		LoadWarnings = _loadWarnings.AsReadOnly();
 		_boundToGameManager = bindToGameManager;
 		if (_boundToGameManager)
 		{
@@ -153,6 +190,7 @@ public sealed class FactoryWorld
 		if (replaced != null) Remove(replaced);
 		FillFootprint(building, building);
 		_buildings.Add(building);
+		_topologyDirty = true;
 		if (!FreeBuild) Money -= building.Definition.Price;
 		return true;
 	}
@@ -168,33 +206,111 @@ public sealed class FactoryWorld
 
 	private void Remove(PlacedBuilding building)
 	{
-		_arrivals.Clear();
-		foreach (var (outlet, delivery) in _inFlight)
-			if (outlet.Sender == building || delivery.Receiver == building) _arrivals.Add(outlet);
-		foreach (var outlet in _arrivals)
-		{
-			_inFlight.Remove(outlet, out var delivery);
-			if (outlet.Sender != building) outlet.Sender.CancelDelivery(outlet.Port, delivery.Item);
-			delivery.Receiver.CancelInput(delivery.Input, delivery.Item);
-		}
+		CancelDeliveriesFor(building);
 		FillFootprint(building, null);
 		_buildings.Remove(building);
+		_topologyDirty = true;
 		if (!FreeBuild) Money += building.Definition.Price / 2;
 	}
 
 	public void AssignBoxBlueprint(PlacedBuilding box, BoxBlueprint? blueprint)
 	{
 		if (!box.Definition.IsBox) return;
+		if (blueprint != null && box.Box?.Definition.Revision == blueprint.Compiled.Revision)
+		{
+			box.AssignBlueprint(blueprint);
+			return;
+		}
+		CancelDeliveriesFor(box);
+		box.AssignBlueprint(blueprint);
+		_topologyDirty = true;
+	}
+
+	private void CancelDeliveriesFor(PlacedBuilding building)
+	{
 		_arrivals.Clear();
 		foreach (var (outlet, delivery) in _inFlight)
-			if (outlet.Sender == box || delivery.Receiver == box) _arrivals.Add(outlet);
+			if (BelongsTo(outlet.Sender, building) || BelongsTo(delivery.Inlet.Receiver, building)) _arrivals.Add(outlet);
 		foreach (var outlet in _arrivals)
 		{
 			_inFlight.Remove(outlet, out var delivery);
-			if (outlet.Sender != box) outlet.Sender.CancelDelivery(outlet.Port, delivery.Item);
-			delivery.Receiver.CancelInput(delivery.Input, delivery.Item);
+			if (!BelongsTo(outlet.Sender, building)) outlet.Sender.CancelDelivery(outlet.Port, delivery.Item);
+			delivery.Inlet.Receiver.CancelInput(delivery.Inlet.Port, delivery.Item);
 		}
-		box.AssignBlueprint(blueprint);
+	}
+
+	private bool BelongsTo(PlacedBuilding device, PlacedBuilding building) => device == building ||
+		(_owners.TryGetValue(device, out var owner) && owner.Owner == building);
+
+	private static bool TryResolvePort(PlacedBuilding building, int port, bool input, out PlacedBuilding device,
+		out int leafPort, out List<string>? resources)
+	{
+		device = building;
+		leafPort = port;
+		resources = null;
+		if (!building.Definition.IsBox) return true;
+		if (building.Box is not { } box) return false;
+		foreach (var binding in input ? box.Definition.Inputs : box.Definition.Outputs)
+		{
+			if (binding.PortIndex != port) continue;
+			device = box.Devices[binding.Endpoint.DeviceId];
+			leafPort = binding.Endpoint.Port;
+			resources = binding.ResourceIds;
+			return true;
+		}
+		return false;
+	}
+
+	private void RefreshTopology()
+	{
+		if (!_topologyDirty) return;
+		_topologyDirty = false;
+		_devices.Clear();
+		_processingCores.Clear();
+		_owners.Clear();
+		_incoming.Clear();
+		_outgoing.Clear();
+		foreach (var building in _buildings)
+		{
+			if (!building.Definition.IsBox) _devices.Add(building);
+			foreach (var core in building.ProcessingCores) _processingCores.Add(core);
+			if (building.Box is not { } box) continue;
+			foreach (var (id, device) in box.Devices)
+			{
+				_devices.Add(device);
+				_owners.Add(device, (building, id));
+			}
+			foreach (var edge in box.Definition.Edges)
+				AddLink(new Outlet(box.Devices[edge.From.DeviceId], edge.From.Port),
+					new Inlet(box.Devices[edge.To.DeviceId], edge.To.Port), edge.ResourceIds);
+		}
+		foreach (var building in _buildings)
+		{
+			for (int port = 0; port < building.OutputPorts.Count; port++)
+			{
+				if (!TryResolvePort(building, port, input: false, out var sender, out int output, out var sendItems)) continue;
+				var opposite = building.OutputPorts[port].Opposite;
+				if (At(opposite.Cell) is not { } neighbor || neighbor == building) continue;
+				for (int candidate = 0; candidate < neighbor.InputPorts.Count; candidate++)
+				{
+					if (neighbor.InputPorts[candidate] != opposite ||
+						!TryResolvePort(neighbor, candidate, input: true, out var receiver, out int input, out var receiveItems)) continue;
+					List<string>? resources = IntersectResources(sendItems, receiveItems);
+					if (resources is not { Count: 0 }) AddLink(new Outlet(sender, output), new Inlet(receiver, input), resources);
+					break;
+				}
+			}
+		}
+	}
+
+	private static List<string>? IntersectResources(List<string>? a, List<string>? b) =>
+		a == null ? b : b == null ? a : a.FindAll(b.Contains);
+
+	private void AddLink(Outlet outlet, Inlet inlet, List<string>? resources)
+	{
+		var link = new DispatchLink(outlet, inlet, resources);
+		_outgoing.Add(outlet, link);
+		_incoming.Add(inlet, link);
 	}
 	private void FillFootprint(PlacedBuilding footprint, PlacedBuilding? occupant)
 	{
@@ -207,6 +323,8 @@ public sealed class FactoryWorld
 	// Transport and processing use their own deadlines; supply and trade run on ticks.
 	public bool Advance(double delta)
 	{
+		if (delta <= 0) return false;
+		RefreshTopology();
 		bool changed = false;
 		double end = _time + delta;
 		while (_time < end)
@@ -215,15 +333,12 @@ public sealed class FactoryWorld
 				_nextTick = _time + CurrentTickSeconds;
 			double next = Math.Min(end, _nextTick);
 			foreach (var delivery in _inFlight.Values) next = Math.Min(next, delivery.Arrival);
-			foreach (var machine in _buildings)
-			{
-				double rem = machine.NextProcessingDeadlineRemaining();
-				if (!double.IsPositiveInfinity(rem))
-					next = Math.Min(next, _time + rem);
-			}
+			foreach (var core in _processingCores)
+				next = Math.Min(next, _time + core.DeadlineRemaining());
 			bool completed = AdvanceProcessing(next - _time);
 			_time = next;
 			bool arrived = FinishDeliveries();
+			if (arrived) AdvanceProcessing(0); // An arrival can free a process's shipping slot.
 			bool tickDue = _time >= _nextTick;
 			if (tickDue)
 			{
@@ -232,7 +347,13 @@ public sealed class FactoryWorld
 			}
 			if (tickDue || completed || arrived)
 			{
+				RunMachines();
 				ScheduleDeliveries(tickDue);
+				if (_releasedProcessingOutput)
+				{
+					_releasedProcessingOutput = false;
+					StartMachines();
+				}
 				changed = true;
 			}
 		}
@@ -242,8 +363,26 @@ public sealed class FactoryWorld
 	private bool AdvanceProcessing(double delta)
 	{
 		bool completed = false;
-		foreach (var building in _buildings) completed |= building.AdvanceProcessing(delta);
+		foreach (var core in _processingCores) completed |= core.Advance(delta);
 		return completed;
+	}
+
+	private void RunMachines()
+	{
+		foreach (var core in _processingCores)
+		{
+			int income = core.DrainFunds();
+			Money += income;
+			Earned += income;
+		}
+		StartMachines();
+	}
+
+	private void StartMachines()
+	{
+		int balance = Money;
+		foreach (var core in _processingCores) core.Start(ref balance);
+		Money = balance;
 	}
 
 	private bool FinishDeliveries()
@@ -251,29 +390,34 @@ public sealed class FactoryWorld
 		_arrivals.Clear();
 		foreach (var (outlet, delivery) in _inFlight)
 			if (delivery.Arrival <= _time) _arrivals.Add(outlet);
+		if (_arrivals.Count > 1) _arrivals.Sort(CompareArrivals);
 		foreach (var outlet in _arrivals)
 		{
 			_inFlight.Remove(outlet, out var delivery);
 			var sender = outlet.Sender;
-			sender.DeliverTo(outlet.Port, delivery.Receiver, delivery.Input, delivery.Item);
-			if (sender.Definition.SourceItemId != null && sender.RemainingStock == 0)
+			sender.DeliverTo(outlet.Port, delivery.Inlet.Receiver, delivery.Inlet.Port, delivery.Item);
+			if (sender.Definition.SourceItemId != null && sender.RemainingStock == 0 && !_owners.ContainsKey(sender))
 			{
 				FillFootprint(sender, null);
 				_buildings.Remove(sender);
+				_topologyDirty = true;
 			}
 		}
+		RefreshTopology();
 		return _arrivals.Count != 0;
 	}
 
+	private int CompareArrivals(Outlet a, Outlet b) => _inFlight[a].Sequence.CompareTo(_inFlight[b].Sequence);
+
 	private void Tick()
 	{
-		foreach (var building in _buildings)
+		foreach (var building in _devices)
 		{
 			int sale = building.Process();
 			Money += sale;
 			Earned += sale;
 		}
-		foreach (var building in _buildings)
+		foreach (var building in _devices)
 		{
 			if (building.TryPurchase(Money, out int cost)) Money -= cost;
 		}
@@ -281,7 +425,7 @@ public sealed class FactoryWorld
 
 	private void ScheduleDeliveries(bool tickDue)
 	{
-		foreach (var building in _buildings)
+		foreach (var building in _devices)
 		{
 			if (building.InputPorts.Count == 0) continue;
 			// Promote after the entire arrival batch: a lane may send and receive at the same time.
@@ -298,6 +442,11 @@ public sealed class FactoryWorld
 			if (_splitterRequests.Count != 0) DispatchNextSplitterRequest();
 			else DispatchWarehouseRequests();
 		} while (_openReceivers.Count != 0 || _splitterRequests.Count != 0 || _warehouseRequests.Count != 0);
+
+		// Resolve downstream demand first; idle filtered ports can stage what remains.
+		foreach (var building in _devices)
+			if (building.Kind == BuildingKind.Warehouse)
+				for (int port = 0; port < building.OutputPorts.Count; port++) building.StageWarehouseOutput(port);
 	}
 
 	private void RequestInputs(PlacedBuilding receiver, bool tickDue)
@@ -306,19 +455,17 @@ public sealed class FactoryWorld
 		{
 			int input = (receiver.NextInputPort + offset) % receiver.InputPorts.Count;
 			if (!receiver.CanReceiveAt(input)) continue;
-			var port = receiver.InputPorts[input];
-			var sender = At(port.Cell + port.Facing);
-			if (sender == null) continue;
-			if (!tickDue && !receiver.Definition.IsTransport && !sender.Definition.IsTransport && !sender.Definition.ProcessingLevel.HasValue && !sender.Definition.IsBox) continue;
-			int output = sender.FindOutputFor(receiver, input);
-			var outlet = new Outlet(sender, output);
-			if (output < 0 || _inFlight.ContainsKey(outlet)) continue;
+			if (!_incoming.TryGetValue(new Inlet(receiver, input), out var link)) continue;
+			var outlet = link.Outlet;
+			var sender = outlet.Sender;
+			if (!tickDue && !receiver.Definition.IsTransport && !sender.Definition.IsTransport && !sender.Definition.ProcessingLevel.HasValue) continue;
+			if (DispatchItem(link) is not { } item) continue;
 			if (sender.Kind == BuildingKind.Warehouse)
-				_warehouseRequests[outlet] = (receiver, input);
+				_warehouseRequests[outlet] = 0;
 			else if (sender.Kind == BuildingKind.Splitter)
-				_splitterRequests[outlet] = (receiver, input);
+				_splitterRequests[outlet] = 0;
 			else
-				Dispatch(outlet, receiver, input);
+				Dispatch(link, item);
 			if (!receiver.Definition.AllowsConcurrentInputs) break;
 		}
 	}
@@ -329,18 +476,19 @@ public sealed class FactoryWorld
 		foreach (var outlet in _splitterRequests.Keys)
 		{
 			if (!TryChooseSplitterRequest(outlet.Sender, out var chosen)) continue;
-			var request = _splitterRequests[chosen];
-			Dispatch(chosen, request.Receiver, request.Input);
+			var link = _outgoing[chosen];
+			Dispatch(link, DispatchItem(link)!);
 			for (int port = 0; port < chosen.Sender.OutputPorts.Count; port++)
 			{
-				if (_splitterRequests.Remove(new Outlet(chosen.Sender, port), out var other) && port != chosen.Port)
-					RetryMerge(other.Receiver);
+				var other = new Outlet(chosen.Sender, port);
+				if (_splitterRequests.Remove(other) && port != chosen.Port)
+					RetryMerge(_outgoing[other].Inlet.Receiver);
 			}
 			return;
 		}
 
 		// Reservations on other ports may have used the last space for an item type.
-		foreach (var request in _splitterRequests.Values) RetryMerge(request.Receiver);
+		foreach (var outlet in _splitterRequests.Keys) RetryMerge(_outgoing[outlet].Inlet.Receiver);
 		_splitterRequests.Clear();
 	}
 
@@ -370,31 +518,25 @@ public sealed class FactoryWorld
 	{
 		chosen = default;
 		if (!_examinedOutlets.Add(outlet)) return false; // A closed transport loop has no demand of its own.
-		if (_splitterRequests.TryGetValue(outlet, out var request) && request.Receiver.CanReceiveAt(request.Input) &&
-			outlet.Sender.FindOutputFor(request.Receiver, request.Input) == outlet.Port)
+		if (!_outgoing.TryGetValue(outlet, out var link)) return false;
+		var (next, input) = link.Inlet;
+		if (_splitterRequests.ContainsKey(outlet) && next.CanReceiveAt(input) && DispatchItem(link) != null)
 		{
 			chosen = outlet;
 			return true;
 		}
 
-		var opposite = outlet.Sender.OutputPorts[outlet.Port].Opposite;
-		var next = At(opposite.Cell);
-		if (next == null || !next.Definition.IsTransport) return false;
-		for (int input = 0; input < next.InputPorts.Count; input++)
+		if (!next.Definition.IsTransport) return false;
+		if (next.CanReceiveAt(input) && next.InputPorts.Count > 1 && !next.Definition.AllowsConcurrentInputs)
 		{
-			if (next.InputPorts[input] != opposite) continue;
-			if (next.CanReceiveAt(input) && next.InputPorts.Count > 1 && !next.Definition.AllowsConcurrentInputs)
-			{
-				foreach (var alternative in _splitterRequests)
-					if (alternative.Value.Receiver == next && alternative.Key != outlet)
-						return TryChooseSplitterRequest(alternative.Key.Sender, out chosen);
-			}
-			if (!next.InputWaitsForDispatch(input)) return false;
-			if (next.Kind == BuildingKind.Splitter) return TryChooseSplitterRequest(next, out chosen);
-			int route = next.Kind == BuildingKind.Crossing ? input : 0;
-			return TryChooseOutlet(new Outlet(next, route), out chosen);
+			foreach (var alternative in _splitterRequests.Keys)
+				if (alternative != outlet && _outgoing[alternative].Inlet.Receiver == next)
+					return TryChooseSplitterRequest(alternative.Sender, out chosen);
 		}
-		return false;
+		if (!next.InputWaitsForDispatch(input)) return false;
+		if (next.Kind == BuildingKind.Splitter) return TryChooseSplitterRequest(next, out chosen);
+		int route = next.Kind == BuildingKind.Crossing ? input : 0;
+		return TryChooseOutlet(new Outlet(next, route), out chosen);
 	}
 
 	private void DispatchWarehouseRequests()
@@ -410,21 +552,29 @@ public sealed class FactoryWorld
 			{
 				int port = (start + i) % ports;
 				var outlet = new Outlet(warehouse, port);
-				if (warehouse.GetOutputFilter(port) != id || !_warehouseRequests.Remove(outlet, out var request)) continue;
-				var (receiver, input) = request;
-				if (receiver.CanReceiveAt(input) && warehouse.FindOutputFor(receiver, input) == port)
-					Dispatch(outlet, receiver, input);
+				if (warehouse.GetOutputFilter(port) != id || !_warehouseRequests.Remove(outlet)) continue;
+				var link = _outgoing[outlet];
+				var (receiver, input) = link.Inlet;
+				if (receiver.CanReceiveAt(input) && DispatchItem(link) is { } item)
+					Dispatch(link, item);
 				else if (!receiver.Definition.AllowsConcurrentInputs)
 					_openReceivers.Enqueue(receiver); // A merge can still pull from a different supplier.
 			}
 		}
 	}
 
-	private void Dispatch(Outlet outlet, PlacedBuilding receiver, int input)
+	private ItemDefinition? DispatchItem(DispatchLink link) => _inFlight.ContainsKey(link.Outlet) ? null :
+		link.Outlet.Sender.GetDispatchItem(link.Outlet.Port, link.Inlet.Receiver, link.Inlet.Port, link.Resources);
+
+	private void Dispatch(DispatchLink link, ItemDefinition item)
 	{
-		var item = outlet.Sender.BeginDelivery(outlet.Port);
+		var outlet = link.Outlet;
+		var (receiver, input) = link.Inlet;
+		item = outlet.Sender.BeginDelivery(outlet.Port, item);
+		_releasedProcessingOutput |= outlet.Sender.Machine != null;
 		receiver.ReserveInput(input, item);
-		_inFlight.Add(outlet, (receiver, input, item, _time + CurrentTravelSeconds));
+		double travel = CurrentTravelSeconds;
+		_inFlight.Add(outlet, new Delivery(link.Inlet, item, _time + travel, travel, ++_deliverySequence));
 		if (outlet.Sender.Definition.IsTransport) _openReceivers.Enqueue(outlet.Sender);
 	}
 
@@ -442,23 +592,32 @@ public sealed class FactoryWorld
 			InFlightDeliveries = new List<InFlightDeliverySaveData>(_inFlight.Count)
 		};
 
-		foreach (var (outlet, delivery) in _inFlight)
+		foreach (var (outlet, delivery) in _inFlight.OrderBy(pair => pair.Value.Sequence))
 		{
+			var sender = SavedAddress(outlet.Sender);
+			var receiver = SavedAddress(delivery.Inlet.Receiver);
 			data.InFlightDeliveries.Add(new InFlightDeliverySaveData
 			{
-				SenderX = outlet.Sender.Cell.X,
-				SenderY = outlet.Sender.Cell.Y,
+				SenderX = sender.Cell.X,
+				SenderY = sender.Cell.Y,
+				SenderDevice = sender.Id,
 				SenderPort = outlet.Port,
-				ReceiverX = delivery.Receiver.Cell.X,
-				ReceiverY = delivery.Receiver.Cell.Y,
-				ReceiverInputPort = delivery.Input,
+				ReceiverX = receiver.Cell.X,
+				ReceiverY = receiver.Cell.Y,
+				ReceiverDevice = receiver.Id,
+				ReceiverInputPort = delivery.Inlet.Port,
 				Item = delivery.Item.Serialize(),
-				RemainingArrivalSeconds = Math.Max(0.0, delivery.Arrival - _time)
+				RemainingArrivalSeconds = Math.Max(0.0, delivery.Arrival - _time),
+				TravelSeconds = delivery.Travel,
+				Sequence = delivery.Sequence,
 			});
 		}
 
 		return data;
 	}
+
+	private (Vector2I Cell, string? Id) SavedAddress(PlacedBuilding device) => _owners.TryGetValue(device, out var address)
+		? (address.Owner.Cell, address.Id) : (device.Cell, null);
 
 	public static FactoryWorld Deserialize(FactoryWorldSaveData data, bool bindToGameManager = false, Func<string, BoxBlueprint?>? blueprintResolver = null)
 	{
@@ -473,6 +632,9 @@ public sealed class FactoryWorld
 		};
 		world._nextTick = world._time + Math.Max(0.0, data.RemainingToNextTickSeconds);
 
+		var migratedMachines = new Dictionary<PlacedBuilding, bool>();
+		var resetBoxes = new HashSet<PlacedBuilding>();
+		var legacyBoxes = new HashSet<PlacedBuilding>();
 		if (data.Buildings != null)
 		{
 			foreach (var savedBuilding in data.Buildings)
@@ -483,22 +645,68 @@ public sealed class FactoryWorld
 					continue;
 				world.FillFootprint(building, building);
 				world._buildings.Add(building);
+				if (building.Machine != null && savedBuilding.Processing == null && savedBuilding.Machine == null)
+					migratedMachines.Add(building, savedBuilding.OutputSlots != null);
+				if (!string.IsNullOrEmpty(savedBuilding.BlueprintId) && building.Definition.IsBox)
+				{
+					bool restored = false;
+					if (building.Box is { } box)
+					{
+						try
+						{
+							if (savedBuilding.Box is { } snapshot)
+							{
+								building.RestoreBox(new BoxRuntime(box.Definition, snapshot));
+								restored = true;
+							}
+							else if (BoxRuntime.MigrateLegacy(box.Definition, savedBuilding) is { } migrated)
+							{
+								building.RestoreBox(migrated);
+								legacyBoxes.Add(building);
+								restored = true;
+							}
+						}
+						catch (ArgumentException) { }
+					}
+					if (!restored)
+					{
+						resetBoxes.Add(building);
+						world._loadWarnings.Add($"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图版本或槽位不匹配，运行状态已重置。");
+					}
+				}
 			}
 		}
+		world.RefreshTopology();
 
 		if (data.InFlightDeliveries != null)
 		{
 			foreach (var savedDelivery in data.InFlightDeliveries)
 			{
-				var sender = world.At(new Vector2I(savedDelivery.SenderX, savedDelivery.SenderY));
-				var receiver = world.At(new Vector2I(savedDelivery.ReceiverX, savedDelivery.ReceiverY));
+				var senderAddress = world.At(new Vector2I(savedDelivery.SenderX, savedDelivery.SenderY));
+				var receiverAddress = world.At(new Vector2I(savedDelivery.ReceiverX, savedDelivery.ReceiverY));
 				var item = ItemDefinition.DeserializeOrNull(savedDelivery.Item);
-				if (sender == null || receiver == null || item == null) continue;
-				if ((uint)savedDelivery.SenderPort >= sender.OutputPorts.Count) continue;
-				if ((uint)savedDelivery.ReceiverInputPort >= receiver.InputPorts.Count) continue;
-				var outlet = new Outlet(sender, savedDelivery.SenderPort);
+				if (item == null || !ResolveSavedPort(senderAddress, savedDelivery.SenderDevice, savedDelivery.SenderPort, false,
+					out var sender, out int output)) continue;
+				var outlet = new Outlet(sender, output);
 				if (world._inFlight.ContainsKey(outlet)) continue;
-				world._inFlight.Add(outlet, (receiver, savedDelivery.ReceiverInputPort, item, world._time + Math.Max(0.0, savedDelivery.RemainingArrivalSeconds)));
+				bool migrate = migratedMachines.TryGetValue(sender, out bool nativeSlotSave);
+				if (legacyBoxes.Contains(senderAddress!) && sender.Machine is { } stage && stage.ReservedShipmentCount(item.Id) == 0)
+					migrate = nativeSlotSave = true;
+				if (!sender.RestoreOutgoingDelivery(output, item, migrate, nativeSlotSave)) continue;
+				if (!ResolveSavedPort(receiverAddress, savedDelivery.ReceiverDevice, savedDelivery.ReceiverInputPort, true,
+					out var receiver, out int input) || !world._outgoing.TryGetValue(outlet, out var link) ||
+					link.Inlet != new Inlet(receiver, input) || (link.Resources != null && !link.Resources.Contains(item.Id)) ||
+					!receiver.CanRestoreInput(input, item))
+				{
+					sender.CancelDelivery(output, item);
+					continue;
+				}
+				receiver.ReserveInput(input, item);
+				double remaining = Math.Max(0.0, savedDelivery.RemainingArrivalSeconds);
+				double travel = savedDelivery.TravelSeconds > 0 ? savedDelivery.TravelSeconds : Math.Max(DefaultTravelSeconds, remaining);
+				long sequence = savedDelivery.Sequence > 0 ? savedDelivery.Sequence : world._deliverySequence + 1;
+				world._deliverySequence = Math.Max(world._deliverySequence, sequence);
+				world._inFlight.Add(outlet, new Delivery(link.Inlet, item, world._time + remaining, travel, sequence));
 			}
 		}
 
@@ -506,5 +714,24 @@ public sealed class FactoryWorld
 			world.BindToGameManager(true);
 
 		return world;
+
+		bool ResolveSavedPort(PlacedBuilding? address, string? deviceId, int savedPort, bool input, out PlacedBuilding device, out int port)
+		{
+			device = null!;
+			port = savedPort;
+			if (address == null || resetBoxes.Contains(address)) return false;
+			if (deviceId != null)
+			{
+				if (address.Box is not { } box || !box.Devices.TryGetValue(deviceId, out var leaf)) return false;
+				device = leaf;
+			}
+			else
+			{
+				if ((uint)savedPort >= (input ? address.InputPorts.Count : address.OutputPorts.Count)) return false;
+				if (!TryResolvePort(address, address.RestorePortIndex(savedPort), input, out device, out port, out _)) return false;
+				if (address.Definition.IsBox && !legacyBoxes.Contains(address)) return false;
+			}
+			return (uint)port < (input ? device.InputPorts.Count : device.OutputPorts.Count);
+		}
 	}
 }
