@@ -109,7 +109,13 @@ public static class BuildingCatalog
         Crossing(1, Vector2I.Down, Vector2I.Up, Vector2I.Right),
         Crossing(2, Vector2I.Right, Vector2I.Up, Vector2I.Down),
     };
-    internal static int CrossingVariantCount => Crossings.Length;
+
+    internal static int VariantCount(BuildingKind kind) => kind switch
+    {
+        BuildingKind.Crossing => Crossings.Length,
+        BuildingKind.Furnace => 2,
+        _ => 1
+    };
 
     private static readonly BuildingDefinition[] Definitions =
     {
@@ -133,7 +139,12 @@ public static class BuildingCatalog
             new[] { Port(Vector2I.Left) }, new[] { Port(Vector2I.Right), Port(Vector2I.Down), Port(Vector2I.Up) }, ItemManager.Instance.ItemIds),
     };
 
-    public static BuildingDefinition Get(BuildingKind kind, int variant = 0) =>
-        variant == 0 ? Definitions[(int)kind] : kind == BuildingKind.Crossing && (uint)variant < Crossings.Length
-            ? Crossings[variant] : throw new ArgumentOutOfRangeException(nameof(variant));
+    public static BuildingDefinition Get(BuildingKind kind, int variant = 0) => (kind, variant) switch
+    {
+        (_, 0) => Definitions[(int)kind],
+        // Both furnace tiers keep their existing definitions and saved building IDs.
+        (BuildingKind.Furnace, 1) => Definitions[(int)BuildingKind.FurnaceMkII],
+        (BuildingKind.Crossing, _) when (uint)variant < Crossings.Length => Crossings[variant],
+        _ => throw new ArgumentOutOfRangeException(nameof(variant))
+    };
 }

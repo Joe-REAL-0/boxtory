@@ -391,7 +391,7 @@ public partial class FactoryBoard : Control
 		if (valid)
 		{
 			if (kind == BuildingKind.Belt) DrawBelt(canvas, preview, BeltMask(_hover, _rotation, _mirrored), _rotation, _mirrored);
-			else DrawMachine(canvas, kind, preview, _rotation, variant: _variant, mirrored: _mirrored);
+			else DrawMachine(canvas, definition.Kind, preview, _rotation, variant: definition.Variant, mirrored: _mirrored);
 			canvas.DrawRect(preview, new Color(StyleManager.Instance.BgCanvas, 0.36f));
 			canvas.DrawRect(preview, new Color(StyleManager.Instance.SignalCyan, 0.12f));
 		}
