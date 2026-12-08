@@ -3,8 +3,8 @@ using System;
 using Godot;
 
 /// <summary>
-/// Blueprint Workbench scene: allows designing Lv.1 (3x3 -> 1x1) and Lv.2 (5x5 -> 2x2) factory box layouts,
-/// scanning connected buildings into compiled black-box recipes, and saving/loading blueprints.
+/// Blueprint workspace: allows designing Lv.1 (3x3 -> 1x1) and Lv.2 (5x5 -> 2x2) factory box layouts,
+/// scanning physical port connections into processing cores and logistics routes, and saving/loading blueprints.
 /// </summary>
 public partial class BlueprintWorkbench : Node2D
 {
@@ -21,6 +21,7 @@ public partial class BlueprintWorkbench : Node2D
 	private FactoryBoard _board = null!;
 	private Marker2D _viewAnchor = null!;
 	private Camera2D _camera = null!;
+	private CanvasLayer _ui = null!;
 	private WorkshopHud _hud = null!;
 
 	private int _boxLevel = 1;
@@ -40,13 +41,29 @@ public partial class BlueprintWorkbench : Node2D
 	private TactileTabButton _deleteBtn = null!;
 	private VBoxContainer _savedList = null!;
 
+	internal WorkshopHud Hud => _hud;
+	internal event Action? MenuRequested;
+
+	internal void SetActive(bool active)
+	{
+		Visible = _ui.Visible = _camera.Enabled = active;
+		SetInteractive(active);
+		if (!active) return;
+		_camera.MakeCurrent();
+		_camera.ForceUpdateScroll();
+	}
+
+	internal void SetInteractive(bool interactive) =>
+		ProcessMode = interactive ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
+
 	public override void _Ready()
 	{
 		_plot = GetNode<FactoryPlot>("World");
 		_board = GetNode<FactoryBoard>("World/FactoryBoard");
 		_viewAnchor = GetNode<Marker2D>("World/ViewAnchor");
 		_camera = GetNode<Camera2D>("World/Camera2D");
-		_hud = GetNode<WorkshopHud>("UI/WorkshopHud");
+		_ui = GetNode<CanvasLayer>("UI");
+		_hud = _ui.GetNode<WorkshopHud>("WorkshopHud");
 
 		_hud.FreeBuildMode = true;
 		_hud.BlueprintFilter = bp => bp.Id != _editingBlueprintId;
@@ -67,7 +84,6 @@ public partial class BlueprintWorkbench : Node2D
 
 	private void BuildBlueprintPanel()
 	{
-		var uiLayer = GetNode<CanvasLayer>("UI");
 		_panel = new ChamferPanelContainer
 		{
 			Name = "BlueprintPanel",
@@ -85,7 +101,7 @@ public partial class BlueprintWorkbench : Node2D
 			CustomMinimumSize = new Vector2(256, 0),
 			MouseFilter = Control.MouseFilterEnum.Stop
 		};
-		uiLayer.AddChild(_panel);
+		_ui.AddChild(_panel);
 
 		var margin = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
 		margin.AddThemeConstantOverride("margin_left", 14);
@@ -98,18 +114,7 @@ public partial class BlueprintWorkbench : Node2D
 		col.AddThemeConstantOverride("separation", 8);
 		margin.AddChild(col);
 
-		// Header + Return to main factory
-		var header = new HBoxContainer();
-		header.AddThemeConstantOverride("separation", 6);
-		col.AddChild(header);
-
-		var title = MakeLabel("蓝图工作台", StyleManager.Instance.UiBoldFont, StyleManager.Instance.SizeTitlePanel, StyleManager.Instance.InkPrimary);
-		title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-		header.AddChild(title);
-
-		var backBtn = new TactileTabButton { Name = "BackToFactory", LabelText = "返回工厂", CustomMinimumSize = new Vector2(84, 28) };
-		backBtn.Pressed += ReturnToFactory;
-		header.AddChild(backBtn);
+		col.AddChild(MakeLabel("蓝图工作台", StyleManager.Instance.UiBoldFont, StyleManager.Instance.SizeTitlePanel, StyleManager.Instance.InkPrimary));
 
 		col.AddChild(MakeDivider());
 
@@ -318,13 +323,6 @@ public partial class BlueprintWorkbench : Node2D
 		}
 	}
 
-	private void ReturnToFactory()
-	{
-		var scene = GD.Load<PackedScene>("res://scene/workbench.tscn");
-		if (scene != null && SceneManager.Instance != null)
-			SceneManager.Instance.SwitchScene(scene);
-	}
-
 	private void OnBoxBlueprintSelected(PlacedBuilding box, BoxBlueprint? blueprint)
 	{
 		_world.AssignBoxBlueprint(box, blueprint);
@@ -496,8 +494,11 @@ public partial class BlueprintWorkbench : Node2D
 			case Key.X:
 				SetMode(_mode == Mode.Demolish ? Mode.Inspect : Mode.Demolish);
 				break;
-			case Key.Escape:
+			case Key.Escape when _mode != Mode.Inspect || _inspected != null:
 				SetMode(Mode.Inspect);
+				break;
+			case Key.Escape:
+				MenuRequested?.Invoke();
 				break;
 			case Key.Key0 when _mode == Mode.Build && !_selected.HasValue:
 				_hud.SelectSlotIndex(9);

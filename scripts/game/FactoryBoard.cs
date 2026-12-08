@@ -219,8 +219,8 @@ public partial class FactoryBoard : Control
 					if (building.CrossingInputSlots[lane] is ItemDefinition incoming)
 						DrawItem(_items!, incoming, center + (Vector2)building.InputPorts[lane].Facing * 0.3f);
 			}
-			else if (building.Kind != BuildingKind.Warehouse && building.InputBuffer.Count != 0)
-				DrawItem(_items!, building.InputBuffer[0], center);
+			else if (building.Kind != BuildingKind.Warehouse && !building.Definition.ProcessingLevel.HasValue && building.DisplayInput() is ItemDefinition input)
+				DrawItem(_items!, input, center);
 
 			bool moving = false;
 			for (int port = 0; port < building.OutputPorts.Count; port++)
@@ -234,8 +234,22 @@ public partial class FactoryBoard : Control
 				DrawItem(_items!, shipment, center + offset);
 				moving = true;
 			}
-			if (!moving && building.OutputBuffer.Count != 0)
-				DrawItem(_items!, building.OutputBuffer[0], center);
+			if (!moving && building.Kind != BuildingKind.Warehouse && !building.Definition.ProcessingLevel.HasValue && building.DisplayOutput() is ItemDefinition output)
+				DrawItem(_items!, output, center);
+		}
+	}
+
+	private static void DrawMachineStocks(CanvasItem canvas, PlacedBuilding building, Vector2 center, bool input)
+	{
+		var normal = (Vector2)(input ? building.InputPorts[0].Facing : building.OutputPorts[0].Facing);
+		var across = normal.Orthogonal();
+		var dock = center + normal * 0.2f;
+		int count = input ? building.InputSlotCount : building.OutputSlotCount;
+		for (int i = 0; i < count; i++)
+		{
+			var slot = input ? building.GetInputSlot(i) : building.GetOutputSlot(i);
+			if (slot.Count > 0 && slot.Item is ItemDefinition item)
+				DrawItem(canvas, item, dock + across * ((i - (count - 1) * 0.5f) * 0.35f));
 		}
 	}
 
@@ -345,7 +359,8 @@ public partial class FactoryBoard : Control
 
 	private static void DrawBufferLamp(CanvasItem canvas, PlacedBuilding building, Rect2 rect)
 	{
-		if (building.InputCount == 0 && building.OutputBuffer.Count == 0) return;
+		bool hasOutput = building.Definition.IsBox ? building.HasBufferedOutput : building.OutputCount > 0;
+		if (building.InputCount == 0 && !hasOutput) return;
 		var lampRect = new Rect2(rect.End - new Vector2(10, 10), new Vector2(6, 6));
 		canvas.DrawRect(lampRect, StyleManager.Instance.OutlineHard);
 		canvas.DrawRect(lampRect.Grow(-1), StyleManager.Instance.SignalAmber);
@@ -374,6 +389,12 @@ public partial class FactoryBoard : Control
 						-1,
 						10,
 						StyleManager.Instance.InkPrimary);
+				}
+				if (building.Definition.ProcessingLevel.HasValue)
+				{
+					var center = (Vector2)building.Cell + (Vector2)building.Size * 0.5f;
+					DrawMachineStocks(canvas, building, center, input: true);
+					DrawMachineStocks(canvas, building, center, input: false);
 				}
 				DrawBufferLamp(canvas, building, rect);
 				if (building.Kind == BuildingKind.Warehouse)
