@@ -124,16 +124,16 @@ public partial class MachineBufferSlots : Node
             "Defaults did not exclude the level-ineligible recipe or deduplicate its shared product");
         DeliverIngredient(machine, ItemManager.IronOreId);
         DeliverIngredient(machine, ItemManager.CopperOreId);
-        Require(machine.AdvanceProcessing(2) && machine.OutputSlots[0].Item?.Id == ItemManager.CopperIngotId && machine.InputCount == 1 && !machine.IsProducing,
+        Require(machine.AdvanceProcessing(2, out _) && machine.OutputSlots[0].Item?.Id == ItemManager.CopperIngotId && machine.InputCount == 1 && !machine.IsProducing,
             "The shared product did not use its default output slot or backpressure the next recipe");
         DeliverIngredient(machine, ItemManager.IronOreId);
         var belt = new PlacedBuilding(BuildingCatalog.Get(BuildingKind.Belt), BeltCell, 0, false);
         var outgoing = machine.BeginDelivery(0, belt);
         belt.ReserveInput(0, outgoing);
-        Require(machine.IsProducing && !machine.AdvanceProcessing(2) && machine.InputCount == 2 && machine.OutputCount == 0,
+        Require(machine.IsProducing && !machine.AdvanceProcessing(2, out _) && machine.InputCount == 2 && machine.OutputCount == 0,
             "A completed product did not wait for its in-flight output reservation");
         machine.DeliverTo(0, belt, 0, outgoing);
-        Require(machine.AdvanceProcessing(0) && machine.OutputSlots[0].Item?.Id == ItemManager.CopperIngotId && machine.InputCount == 1,
+        Require(machine.AdvanceProcessing(0, out _) && machine.OutputSlots[0].Item?.Id == ItemManager.CopperIngotId && machine.InputCount == 1,
             "The waiting product did not enter the output slot when the reservation cleared");
     }
 
@@ -141,7 +141,7 @@ public partial class MachineBufferSlots : Node
     {
         var noOutputs = new PlacedBuilding(Machine(2, new() { [ItemManager.CopperOreId] = ItemManager.CopperIngotId }, []), FurnaceCell, 0, false);
         DeliverIngredient(noOutputs, ItemManager.CopperOreId);
-        Require(noOutputs.AdvanceProcessing(2) && noOutputs.InputCount == 0 && noOutputs.OutputCount == 0 && !noOutputs.IsProducing,
+        Require(noOutputs.AdvanceProcessing(2, out _) && noOutputs.InputCount == 0 && noOutputs.OutputCount == 0 && !noOutputs.IsProducing,
             "A machine with no output slots failed to finish and discard the product");
         DiscardProductWithMismatchedSlot();
     }
@@ -156,17 +156,17 @@ public partial class MachineBufferSlots : Node
         var machine = new PlacedBuilding(definition, FurnaceCell, 0, false);
         DeliverIngredient(machine, ItemManager.CopperOreId);
         DeliverIngredient(machine, ItemManager.IronOreId);
-        Require(machine.IsProducing && machine.CanFinishProcessing && !machine.AdvanceProcessing(1) && machine.InputCount == 2,
+        Require(machine.IsProducing && machine.CanFinishProcessing && !machine.AdvanceProcessing(1, out _) && machine.InputCount == 2,
             "An unadmitted product must start processing and take the normal time");
-        Require(machine.AdvanceProcessing(1) && machine.OutputCount == 0 && machine.InputCount == 1 && machine.IsProducing,
+        Require(machine.AdvanceProcessing(1, out _) && machine.OutputCount == 0 && machine.InputCount == 1 && machine.IsProducing,
             "The unadmitted product was not discarded or blocked the next recipe");
-        Require(machine.AdvanceProcessing(2) && machine.OutputSlots[0].Item?.Id == ItemManager.IronIngotId && machine.InputCount == 0,
+        Require(machine.AdvanceProcessing(2, out _) && machine.OutputSlots[0].Item?.Id == ItemManager.IronIngotId && machine.InputCount == 0,
             "The admitted product did not enter its output slot after a discard");
         DeliverIngredient(machine, ItemManager.IronOreId);
-        Require(!machine.AdvanceProcessing(2) && machine.InputCount == 1 && machine.OutputCount == 1,
+        Require(!machine.AdvanceProcessing(2, out _) && machine.InputCount == 1 && machine.OutputCount == 1,
             "A full admissible output slot incorrectly discarded a product");
         DeliverIngredient(machine, ItemManager.CopperOreId);
-        Require(machine.AdvanceProcessing(2) && machine.InputCount == 1 && machine.OutputSlots[0].Item?.Id == ItemManager.IronIngotId,
+        Require(machine.AdvanceProcessing(2, out _) && machine.InputCount == 1 && machine.OutputSlots[0].Item?.Id == ItemManager.IronIngotId,
             "A full slot for another product prevented an unadmitted product from being discarded");
     }
 

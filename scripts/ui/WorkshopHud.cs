@@ -20,26 +20,12 @@ public partial class WorkshopHud : Control
 	public event Action? CancelRequested;
 	public event Action? MenuRequested;
 	public event Action? PauseToggleRequested;
+	public event Action? ResearchRequested;
 
 	private const int CardGap = 14;
 	private const int VisibleCardCount = 7;
 
-	private static readonly (BuildingKind Kind, string Description)[] Catalog =
-	{
-		(BuildingKind.Source, $"供应木材（{PlacedBuilding.ResourceBoxCapacity} 单位）"),
-		(BuildingKind.Belt, "单格定向输送物品"),
-		(BuildingKind.Cutter, "将木材切割加工为木板"),
-		(BuildingKind.Market, "接收并出售物品换取资金"),
-		(BuildingKind.Warehouse, $"四向输入/输出过滤 · 最多 {PlacedBuilding.WarehouseTypeLimit} 种物品，每种 {PlacedBuilding.WarehouseStackLimit} 个"),
-		(BuildingKind.Buyer, "消耗资金按设定自动采购物品"),
-		(BuildingKind.CopperSource, $"供应铜矿石（{PlacedBuilding.ResourceBoxCapacity} 单位）"),
-		(BuildingKind.IronSource, $"供应铁矿石（{PlacedBuilding.ResourceBoxCapacity} 单位）"),
-		(BuildingKind.Furnace, "将铜矿石或铁矿石冶炼为金属锭 · 放置时按 Tab 切换熔炉等级"),
-		(BuildingKind.Crossing, "两条独立线路交错输送 · Tab 切换线路 · 可免费替换传送带"),
-		(BuildingKind.Splitter, "单向输入，向三个出口分流 · 可设优先出口 · 可直接替换传送带")
-	};
-
-	private static readonly string[] Categories = { "全部", "物流", "加工", "仓储", "交易", "资源" };
+	private static readonly string[] Categories = { "全部", "物流", "加工", "仓储", "交易", "资源", "科研" };
 	private static readonly string[] RotationNames = { "朝右 →", "朝下 ↓", "朝左 ←", "朝上 ↑" };
 	private static string FacingLabel(int rotation, bool mirrored) => mirrored
 		? $"{RotationNames[(rotation + 2) & 3]} · 镜像" : RotationNames[rotation & 3];
@@ -57,6 +43,8 @@ public partial class WorkshopHud : Control
 	private Label _earnedLabel = null!;
 	private Label _playTimeLabel = null!;
 	private KeycapActionChip _pauseKeyChip = null!;
+	private RecessedSlotContainer _researchWell = null!;
+	private Label _researchLabel = null!;
 	private Label _cursorCoordLabel = null!;
 	private Label _cursorTargetLabel = null!;
 
@@ -106,11 +94,13 @@ public partial class WorkshopHud : Control
 	private PlacedBuilding? _inspected;
 	private double _lastPlayTimeSeconds;
 	private bool _timePaused;
+	private int _researchPoints = -1;
 
 	private Tween? _dockTween;
 	private Tween? _stripTween;
 	private Tween? _inspectorTween;
 	private Tween? _moneyTween;
+	private Tween? _researchTween;
 
 	public Vector2 WorkspaceCenter => Size * 0.5f;
 
@@ -136,12 +126,11 @@ public partial class WorkshopHud : Control
 		_placementCostLabel.AddThemeStyleboxOverride("normal", style.MakeFlatBox(style.SurfacePanelSolid, style.BorderStruct, 1, 6, 2));
 		AddChild(_placementCostLabel);
 
-		SetEconomy(FactoryWorld.StartingMoney, 0, animate: false);
+		SetEconomy(FactoryWorld.StartingMoney, 0, 0, animate: false);
 		SetPlayTime(GameManager.Instance.PlayTimeSeconds);
 		SetTimePaused(GameManager.Instance.IsPaused);
 		SetCursorTelemetry(new Vector2I(-1, -1), null, 0);
 		SetHudMode(HudMode.Inspect, animate: false);
-		RebuildCategoryCards();
 	}
 
 	// -------------------------------------------------------------------------
@@ -241,15 +230,20 @@ public partial class WorkshopHud : Control
 		_moneyTween.TweenCallback(Callable.From(() => { _moneyWell.AlertBorder = null; }));
 	}
 
-	public void SetEconomy(int money, int earned) => SetEconomy(money, earned, animate: true);
+	public void SetEconomy(int money, int earned, int researchPoints = 0) =>
+		SetEconomy(money, earned, researchPoints, animate: true);
 
-	private void SetEconomy(int money, int earned, bool animate)
+	private void SetEconomy(int money, int earned, int researchPoints, bool animate)
 	{
 		int prevMoney = _money;
+		int prevResearch = _researchPoints;
 		_money = money;
+		_researchPoints = researchPoints;
 		_moneyLabel.Text = $"¥{money}";
 		_earnedLabel.Text = $"累计 +¥{earned}";
 		_earnedLabel.AddThemeColorOverride("font_color", earned > 0 ? StyleManager.Instance.SignalCyan : StyleManager.Instance.InkSecondary);
+		_researchLabel.Text = $"科技树 · {researchPoints}";
+		_researchLabel.AddThemeColorOverride("font_color", researchPoints > 0 ? StyleManager.Instance.SignalCyan : StyleManager.Instance.InkSecondary);
 
 		foreach (var card in _cards)
 		{
@@ -280,6 +274,21 @@ public partial class WorkshopHud : Control
 				_moneyTween.TweenInterval(0.10);
 				_moneyTween.TweenCallback(Callable.From(() => { _moneyWell.AlertBorder = null; }));
 			}
+		}
+
+		if (animate && prevResearch >= 0 && researchPoints > prevResearch)
+		{
+			_researchTween?.Kill();
+			_researchLabel.Modulate = new Color(1.35f, 1.35f, 1.35f, 1f);
+			_researchLabel.AddThemeColorOverride("font_color", StyleManager.Instance.InkPrimary);
+			_researchWell.AlertBorder = StyleManager.Instance.SignalCyan;
+			_researchTween = CreateTween().SetTrans(Tween.TransitionType.Quart).SetEase(Tween.EaseType.Out);
+			_researchTween.TweenProperty(_researchLabel, "modulate", Colors.White, 0.14);
+			_researchTween.TweenCallback(Callable.From(() =>
+			{
+				_researchLabel.AddThemeColorOverride("font_color", _researchPoints > 0 ? StyleManager.Instance.SignalCyan : StyleManager.Instance.InkSecondary);
+				_researchWell.AlertBorder = null;
+			}));
 		}
 	}
 
@@ -447,6 +456,24 @@ public partial class WorkshopHud : Control
 		_earnedLabel = MakeLabel("累计 +¥0", StyleManager.Instance.MonoFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
 		econRow.AddChild(_earnedLabel);
 
+
+		_researchWell = new RecessedSlotContainer { CustomMinimumSize = new Vector2(74, 28) };
+		var researchMargin = MakeMargin(8, 2, 8, 2);
+		_researchWell.AddChild(researchMargin);
+		_researchLabel = MakeLabel("科技树 · 0", StyleManager.Instance.MonoBoldFont, StyleManager.Instance.SizeLabelControl, StyleManager.Instance.InkSecondary);
+		_researchLabel.HorizontalAlignment = HorizontalAlignment.Center;
+		_researchLabel.VerticalAlignment = VerticalAlignment.Center;
+		researchMargin.AddChild(_researchLabel);
+		var researchEntry = new Button
+		{
+			Name = "OpenResearchTree", Flat = true, FocusMode = FocusModeEnum.None,
+			MouseDefaultCursorShape = CursorShape.PointingHand
+		};
+		researchEntry.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+		researchEntry.Pressed += () => ResearchRequested?.Invoke();
+		_researchWell.AddChild(researchEntry);
+		InfoManager.Instance.Register(researchEntry, "科技树 (T)：消耗科研点解锁建筑");
+		econRow.AddChild(_researchWell);
 		row.AddChild(MakeVerticalDivider());
 
 		// 3. Cursor Telemetry Readout
@@ -789,7 +816,12 @@ public partial class WorkshopHud : Control
 			return $"{item.Name}储量 ({building.RemainingStock}/{PlacedBuilding.ResourceBoxCapacity}) · 难度 {item.ProcessingDifficulty}";
 		}
 		if (building.Definition.ProcessingLevel.HasValue)
-			return $"缓存 · 输入 {building.InputCount}/{building.InputSlots.Count * PlacedBuilding.MachineInputCapacity} · 输出 {building.OutputCount}/{building.OutputSlots.Count * PlacedBuilding.MachineOutputCapacity}";
+		{
+			int capacity = building.InputSlots.Count * building.InputSlotCapacity;
+			return building.Kind == BuildingKind.ResearchLab
+				? $"输入缓存 ({building.InputCount}/{capacity})"
+				: $"缓存 · 输入 {building.InputCount}/{capacity} · 输出 {building.OutputCount}/{building.OutputSlots.Count * PlacedBuilding.MachineOutputCapacity}";
+		}
 		return building.Kind switch
 		{
 			BuildingKind.Warehouse => $"库存槽位 ({CountTotalWarehouseItems(building)}/{PlacedBuilding.WarehouseStackLimit * PlacedBuilding.WarehouseTypeLimit})",
@@ -882,7 +914,7 @@ public partial class WorkshopHud : Control
 		_cardScroll.ScrollHorizontal = 0;
 	}
 
-	private void RebuildCategoryCards()
+	internal void RebuildCategoryCards()
 	{
 		foreach (var card in _cards)
 		{
@@ -892,12 +924,12 @@ public partial class WorkshopHud : Control
 		_cards.Clear();
 
 		int slot = 1;
-		foreach (var entry in Catalog)
+		foreach (var kind in Enum.GetValues<BuildingKind>())
 		{
-			if (_category == 0 || CategoryFor(entry.Kind) == _category)
-			{
-				AddCard(entry.Kind, entry.Description, slot++);
-			}
+			if (kind == BuildingKind.FurnaceMkII) continue;
+			var definition = BuildingCatalog.Get(kind);
+			if (!definition.Locked && (_category == 0 || CategoryFor(kind) == _category))
+				AddCard(definition, slot++);
 		}
 
 		for (int i = 0; i < _categoryButtons.Count; i++)
@@ -911,12 +943,13 @@ public partial class WorkshopHud : Control
 		BuildingKind.Warehouse => 3,
 		BuildingKind.Market or BuildingKind.Buyer => 4,
 		BuildingKind.Source or BuildingKind.CopperSource or BuildingKind.IronSource => 5,
+		BuildingKind.ResearchLab => 6,
 		_ => 0
 	};
 
-	private void AddCard(BuildingKind kind, string description, int slotNumber)
+	private void AddCard(BuildingDefinition def, int slotNumber)
 	{
-		var def = BuildingCatalog.Get(kind);
+		var kind = def.Kind;
 		var card = new BuildCard
 		{
 			Name = kind.ToString(),
@@ -924,7 +957,7 @@ public partial class WorkshopHud : Control
 			SlotNumber = slotNumber,
 			Affordable = _money >= def.Price
 		};
-		InfoManager.Instance.Register(card, $"{def.Name} ({def.Size.X}×{def.Size.Y}) · ¥{def.Price}\n{description}");
+		InfoManager.Instance.Register(card, def.HoverDescription);
 		card.Pressed += () => BuildSelected?.Invoke(kind);
 		_cardRow.AddChild(card);
 		_cards.Add(card);

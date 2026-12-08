@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 
-public enum BuildingKind { Source, Belt, Cutter, Market, Warehouse, Buyer, CopperSource, IronSource, Furnace, FurnaceMkII, Crossing, Splitter }
+public enum BuildingKind { Source, Belt, Cutter, Market, Warehouse, Buyer, CopperSource, IronSource, Furnace, FurnaceMkII, Crossing, Splitter, ResearchLab }
 
 // Facing points out of the building on both input and output ports.
 public readonly record struct BuildingPort(Vector2I Cell, Vector2I Facing)
@@ -24,9 +24,11 @@ public readonly record struct BuildingPort(Vector2I Cell, Vector2I Facing)
     }
 }
 
-internal sealed class BufferSlotDefinition(params string[] acceptedItemIds)
+internal sealed class BufferSlotDefinition(IReadOnlyList<string> acceptedItemIds)
 {
-    internal IReadOnlyList<string> AcceptedItemIds { get; } = Array.AsReadOnly(acceptedItemIds);
+    internal BufferSlotDefinition(params string[] acceptedItemIds) : this(Array.AsReadOnly(acceptedItemIds)) { }
+
+    internal IReadOnlyList<string> AcceptedItemIds { get; } = acceptedItemIds;
 
     internal bool Accepts(string itemId)
     {
@@ -44,12 +46,33 @@ public sealed class BuildingDefinition
     internal bool IsTransport => Kind is BuildingKind.Belt or BuildingKind.Crossing or BuildingKind.Splitter;
     public string Name { get; }
     public int Price { get; }
+    public bool Locked => ResearchManager.Instance.IsBuildingLocked(Kind);
+    internal string HoverDescription => $"{Name} ({Size.X}×{Size.Y}) · ¥{Price}\n{Description}";
+
+    private string Description => Kind switch
+    {
+        BuildingKind.Source or BuildingKind.CopperSource or BuildingKind.IronSource =>
+            $"供应{ItemManager.Instance.GetInfo(SourceItemId!).Name}（{PlacedBuilding.ResourceBoxCapacity} 单位）",
+        BuildingKind.Belt => "单格定向输送物品",
+        BuildingKind.Cutter => "将木材切割加工为木板",
+        BuildingKind.Market => "接收并出售物品换取资金",
+        BuildingKind.Warehouse => $"四向输入，可按出口筛选物品 · 最多 {PlacedBuilding.WarehouseTypeLimit} 种物品，每种 {PlacedBuilding.WarehouseStackLimit} 个",
+        BuildingKind.Buyer => "消耗资金按设定自动采购物品",
+        BuildingKind.Furnace => "将铜矿石或铁矿石冶炼为对应的金属锭",
+        BuildingKind.FurnaceMkII => "以更高加工等级冶炼铜矿石或铁矿石",
+        BuildingKind.Crossing => "两条独立线路交错输送 · Tab 切换线路 · 可免费替换传送带",
+        BuildingKind.Splitter => "单向输入，向三个出口分流 · 可设优先出口 · 可直接替换传送带",
+        BuildingKind.ResearchLab => "消耗有科研价值的物品积累独立进度，满 100% 产出 1 研究点",
+        _ => throw new ArgumentOutOfRangeException(nameof(Kind))
+    };
+
     public Vector2I Size { get; }
     public IReadOnlyList<BuildingPort> InputPorts { get; }
     public IReadOnlyList<BuildingPort> OutputPorts { get; }
     internal bool AllowsConcurrentInputs { get; }
     public string? SourceItemId { get; }
     public int? ProcessingLevel { get; }
+    public double BaseProcessingSeconds { get; }
     internal IReadOnlyList<BufferSlotDefinition> InputBufferSlots { get; }
     internal IReadOnlyList<BufferSlotDefinition> OutputBufferSlots { get; }
     private readonly IReadOnlyDictionary<string, string>? _recipes;
@@ -58,7 +81,7 @@ public sealed class BuildingDefinition
         BuildingPort[] inputs, BuildingPort[] outputs,
         string? sourceItemId = null, int? processingLevel = null, IReadOnlyDictionary<string, string>? recipes = null,
         BufferSlotDefinition[]? inputBufferSlots = null, BufferSlotDefinition[]? outputBufferSlots = null,
-        bool allowsConcurrentInputs = false, int variant = 0)
+        bool allowsConcurrentInputs = false, int variant = 0, double baseProcessingSeconds = 2.0)
     {
         Kind = kind;
         Variant = variant;
@@ -71,6 +94,7 @@ public sealed class BuildingDefinition
         SourceItemId = sourceItemId;
         if (processingLevel is < 1 or > ItemDefinition.MaxLevel) throw new ArgumentOutOfRangeException(nameof(processingLevel));
         ProcessingLevel = processingLevel;
+        BaseProcessingSeconds = baseProcessingSeconds;
         _recipes = recipes;
         if (processingLevel is int level && recipes != null && (inputBufferSlots == null || outputBufferSlots == null))
             ApplyDefaultBufferSlots(level, recipes, ref inputBufferSlots, ref outputBufferSlots);
@@ -82,8 +106,8 @@ public sealed class BuildingDefinition
 
     internal string ProductFor(string inputId) => _recipes![inputId];
 
-    internal bool CanProcess(ItemDefinition item) => ProcessingLevel is int level &&
-        MeetsProcessingLevel(item, level) && _recipes?.ContainsKey(item.Id) == true;
+    internal bool CanProcess(ItemDefinition item) => ProcessingLevel is int level && MeetsProcessingLevel(item, level) &&
+        (Kind == BuildingKind.ResearchLab || _recipes?.ContainsKey(item.Id) == true);
 
     private static bool MeetsProcessingLevel(ItemDefinition item, int level) =>
         Math.Abs(item.ProcessingDifficulty - level) <= MaxAcceptedLevelGap;
@@ -151,7 +175,7 @@ public static class BuildingCatalog
     internal static int VariantCount(BuildingKind kind) => kind switch
     {
         BuildingKind.Crossing => Crossings.Length,
-        BuildingKind.Furnace => 2,
+        BuildingKind.Furnace when !Definitions[(int)BuildingKind.FurnaceMkII].Locked => 2,
         _ => 1
     };
 
@@ -175,6 +199,9 @@ public static class BuildingCatalog
         Crossings[0],
         new(BuildingKind.Splitter, "分流器", BeltPrice, Vector2I.One,
             new[] { Port(Vector2I.Left) }, new[] { Port(Vector2I.Right), Port(Vector2I.Down), Port(Vector2I.Up) }),
+        new(BuildingKind.ResearchLab, "研究站", 45, new Vector2I(2, 1),
+            new[] { Port(Vector2I.Left) }, Array.Empty<BuildingPort>(), processingLevel: 1,
+            inputBufferSlots: [new(ItemManager.Instance.ItemIds)], baseProcessingSeconds: 10.0),
     };
 
     public static BuildingDefinition Get(BuildingKind kind, int variant = 0) => (kind, variant) switch

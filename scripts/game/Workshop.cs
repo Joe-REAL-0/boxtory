@@ -10,6 +10,7 @@ public partial class Workshop : Node2D
 	private const float MinZoom = 0.55f;
 	private const float MaxZoom = 2.5f;
 	private static readonly Vector2I Outside = new(-1, -1);
+	private static PackedScene? _researchScene;
 	private FactoryWorld _world = null!;
 	private FactoryBoard _board = null!;
 	private TileMapLayer _floor = null!;
@@ -17,6 +18,7 @@ public partial class Workshop : Node2D
 	private Camera2D _camera = null!;
 	private WorkshopHud _hud = null!;
 	private EscapeMenu _escapeMenu = null!;
+	private Control? _focusBeforeMenu;
 	private BuildingKind? _selected;
 	private Vector2I _hover = Outside;
 	private int _rotation;
@@ -26,6 +28,7 @@ public partial class Workshop : Node2D
 
 	public int GetMoney() => _world.Money;
 	public int GetEarned() => _world.Earned;
+	public int GetResearchPoints() => _world.ResearchPoints;
 	public int GetBuildingCount() => _world.Buildings.Count;
 	public float GetZoom() => _camera.Zoom.X;
 	public Vector2 GetCameraPosition() => _camera.Position;
@@ -58,9 +61,11 @@ public partial class Workshop : Node2D
 		}
 		else
 		{
+			ResearchManager.Instance.Reset();
 			_world = new FactoryWorld(bindToGameManager: true);
 		}
 		_board.World = _world;
+		_hud.RebuildCategoryCards();
 		_hud.BuildSelected += Select;
 		_hud.ModeRequested += requested => SetMode(requested switch
 		{
@@ -71,7 +76,7 @@ public partial class Workshop : Node2D
 		_hud.CancelRequested += HandleCancelAction;
 		_hud.MenuRequested += OpenEscapeMenu;
 		_hud.PauseToggleRequested += ToggleTimePause;
-		GameManager.Instance.PauseChanged += OnGamePauseChanged;
+		_hud.ResearchRequested += OpenResearchTree;
 
 		_escapeMenu = new EscapeMenu();
 		_escapeMenu.ResumeRequested += CloseEscapeMenu;
@@ -264,6 +269,9 @@ public partial class Workshop : Node2D
 			case Key.B:
 				SetMode(_mode == Mode.Build ? Mode.Inspect : Mode.Build);
 				break;
+			case Key.T:
+				OpenResearchTree();
+				break;
 			case Key.X:
 				SetMode(_mode == Mode.Demolish ? Mode.Inspect : Mode.Demolish);
 				break;
@@ -289,6 +297,7 @@ public partial class Workshop : Node2D
 	{
 		if (_mode != Mode.Build) return;
 		var def = BuildingCatalog.Get(kind);
+		if (def.Locked) return;
 		// Junction prices depend on whether the target cell contains a belt.
 		if (kind is not (BuildingKind.Crossing or BuildingKind.Splitter) && _world.Money < def.Price)
 			_hud.PulseInsufficientFunds();
@@ -342,6 +351,7 @@ public partial class Workshop : Node2D
 	private void Place(BuildingKind kind, Vector2I cell)
 	{
 		var def = BuildingCatalog.Get(kind, _board.PlacementVariant);
+		if (def.Locked) return;
 		if (!_world.TryPlace(kind, cell, _rotation, _board.PlacementVariant, _board.PlacementMirrored))
 		{
 			if (_world.Money < _world.PlacementCost(def, cell, out _))
@@ -367,7 +377,7 @@ public partial class Workshop : Node2D
 
 	private void RefreshWorld()
 	{
-		_hud.SetEconomy(_world.Money, _world.Earned);
+		_hud.SetEconomy(_world.Money, _world.Earned, _world.ResearchPoints);
 		RefreshReadout();
 		if (_inspected != null)
 		{
@@ -376,6 +386,8 @@ public partial class Workshop : Node2D
 		}
 		_board.Refresh();
 	}
+
+	public override void _EnterTree() => GameManager.Instance.PauseChanged += OnGamePauseChanged;
 
 	public override void _ExitTree()
 	{
@@ -400,9 +412,33 @@ public partial class Workshop : Node2D
 
 	public void ToggleTimePause() => SetTimePaused(!_timePaused);
 
+	private void OpenResearchTree()
+	{
+		if (_escapeMenu.Visible || _hud.IsChoosingItem) return;
+		Callable.From(EnterResearchScene).CallDeferred();
+	}
+
+	private void EnterResearchScene()
+	{
+		if (!IsInsideTree() || !SceneManager.Instance.IsCurrentScene(this)) return;
+		var tree = (_researchScene ??= GD.Load<PackedScene>("res://scene/research_tree.tscn")).Instantiate<ResearchTree>();
+		tree.UseWorld(_world);
+		SceneManager.Instance.PushScene(this, tree);
+	}
+
+	internal void ResumeFromResearch()
+	{
+		_camera.ForceUpdateScroll();
+		OnGamePauseChanged(GameManager.Instance.IsPaused);
+		_hud.RebuildCategoryCards();
+		RefreshWorld();
+	}
+
 	public void OpenEscapeMenu()
 	{
 		if (_escapeMenu.Visible) return;
+		_focusBeforeMenu = GetViewport().GuiGetFocusOwner();
+		_hud.FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Disabled;
 		_escapeMenu.OpenMenu();
 		_hud.HidePlacementCost();
 		GameManager.Instance.IsPaused = true;
@@ -412,9 +448,14 @@ public partial class Workshop : Node2D
 	{
 		if (!_escapeMenu.Visible) return;
 		_escapeMenu.CloseMenu();
+		_hud.FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Inherited;
 		GameManager.Instance.IsPaused = _timePaused;
 		_hud.SetTimePaused(_timePaused);
 		RefreshWorld();
+		if (_focusBeforeMenu is { } previous && GodotObject.IsInstanceValid(previous) && previous.IsVisibleInTree() &&
+			previous.GetFocusModeWithOverride() != Control.FocusModeEnum.None)
+			previous.GrabFocus();
+		_focusBeforeMenu = null;
 	}
 
 	public bool IsEscapeMenuOpen() => _escapeMenu.Visible;

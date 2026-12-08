@@ -37,7 +37,6 @@ public sealed class PlacedBuilding
 	private readonly string?[] _outputFilters;
 	private bool _legacyWarehousePorts;
 	internal const int ResourceBoxCapacity = 10;
-	private const double BaseProcessingSeconds = 2.0;
 
 	public BuildingDefinition Definition { get; }
 	public BuildingKind Kind => Definition.Kind;
@@ -49,6 +48,7 @@ public sealed class PlacedBuilding
 	public double ProcessingElapsedSeconds { get; private set; }
 	public double ProcessingDurationSeconds { get; private set; }
 	public bool IsProducing { get; private set; }
+	public int ResearchProgress { get; private set; }
 	public IReadOnlyList<BuildingPort> InputPorts { get; }
 	public IReadOnlyList<BuildingPort> OutputPorts { get; }
 	public IReadOnlyList<ItemDefinition> InputBuffer { get; }
@@ -106,6 +106,7 @@ public sealed class PlacedBuilding
 	{
 		if (_reservedInputs[ReservationSlot(port)]) return false;
 		if (Definition.IsTransport) return TransportInputFree(port) && !WaitingToSend(port);
+		if (Kind == BuildingKind.ResearchLab) return _inputSlots[0].Count == 0;
 		return _inputSlots.Length != 0 || _input.Count == 0;
 	}
 
@@ -186,7 +187,12 @@ public sealed class PlacedBuilding
 		return count;
 	}
 
-	private int InputSlotCapacity => Kind == BuildingKind.Warehouse ? WarehouseInputCapacity : MachineInputCapacity;
+	internal int InputSlotCapacity => Kind switch
+	{
+		BuildingKind.Warehouse => WarehouseInputCapacity,
+		BuildingKind.ResearchLab => 1,
+		_ => MachineInputCapacity,
+	};
 
 	private int FindInputSlot(ItemDefinition item, int capacity) =>
 		FindSlot(_inputSlots, item, capacity, Definition.InputBufferSlots);
@@ -241,8 +247,12 @@ public sealed class PlacedBuilding
 		}
 	}
 
+	// Restoring a previously admitted shipment must not recheck the current research value.
+	internal bool CanBufferProcessingInput(ItemDefinition item) =>
+		Definition.CanProcess(item) && FindInputSlot(item, InputSlotCapacity) >= 0;
+
 	internal bool CanAccept(ItemDefinition item) => Definition.ProcessingLevel.HasValue
-		? Definition.CanProcess(item) && FindInputSlot(item, MachineInputCapacity) >= 0
+		? CanBufferProcessingInput(item) && (Kind != BuildingKind.ResearchLab || ResearchManager.Instance.GetResearchValue(item) > 0)
 		: ItemManager.Instance.TryGetInfo(item.Id, out _) &&
 			(_inputSlots.Length == 0 || FindInputSlot(item, InputSlotCapacity) >= 0);
 
@@ -377,11 +387,11 @@ public sealed class PlacedBuilding
 		StartProcessingIfReady();
 	}
 
-	internal static double ProcessingDurationFor(int machineLevel, int itemLevel) => (itemLevel - machineLevel) switch
+	private double ProcessingDurationFor(int machineLevel, int itemLevel) => (itemLevel - machineLevel) switch
 	{
-		<= 0 => BaseProcessingSeconds,
-		1 => BaseProcessingSeconds * 1.25,
-		2 => BaseProcessingSeconds * 3.0,
+		<= 0 => Definition.BaseProcessingSeconds,
+		1 => Definition.BaseProcessingSeconds * 1.25,
+		2 => Definition.BaseProcessingSeconds * 3.0,
 		_ => throw new ArgumentOutOfRangeException(nameof(itemLevel)),
 	};
 
@@ -391,11 +401,17 @@ public sealed class PlacedBuilding
 		int slot = FindProcessingInputSlot(requireOutputSpace: true);
 		if (slot < 0) return;
 		_processingSlot = slot;
-		ProcessingDurationSeconds = ProcessingDurationFor(level, _inputSlots[slot].Item!.ProcessingDifficulty);
+		int itemLevel = _inputSlots[slot].Item!.ProcessingDifficulty;
+		ProcessingDurationSeconds = Kind == BuildingKind.ResearchLab
+			? Definition.BaseProcessingSeconds * (1 << Math.Max(0, itemLevel - level))
+			: ProcessingDurationFor(level, itemLevel);
 		IsProducing = true;
 	}
 
 	private ItemDefinition ProductForInput(int slot) => ItemManager.Instance.GetInfo(Definition.ProductFor(_inputSlots[slot].Item!.Id));
+
+	private bool HasProcessingOutputSpace(int inputSlot, bool includeReservations) => Kind == BuildingKind.ResearchLab ||
+		FindOutputSlot(ProductForInput(inputSlot), MachineOutputCapacity, includeReservations) != BlockedSlot;
 
 	private int FindProcessingInputSlot(bool requireOutputSpace)
 	{
@@ -404,14 +420,14 @@ public sealed class PlacedBuilding
 		{
 			int slot = (_processingSlot + offset) % _inputSlots.Length;
 			if (_inputSlots[slot].Count > 0 && Definition.CanProcess(_inputSlots[slot].Item!) &&
-				(!requireOutputSpace || FindOutputSlot(ProductForInput(slot), MachineOutputCapacity, includeReservations: false) != BlockedSlot))
+				(!requireOutputSpace || HasProcessingOutputSpace(slot, includeReservations: false)))
 				return slot;
 		}
 		return -1;
 	}
 
 	internal bool CanFinishProcessing => ProcessingDurationSeconds > 0 &&
-		FindOutputSlot(ProductForInput(_processingSlot), MachineOutputCapacity) != BlockedSlot;
+		HasProcessingOutputSpace(_processingSlot, includeReservations: true);
 
 	private static void DecrementStock(Dictionary<string, int> stock, string id)
 	{
@@ -439,17 +455,27 @@ public sealed class PlacedBuilding
 	}
 
 	// Keep the current ingredient in its slot until conversion commits.
-	internal bool AdvanceProcessing(double delta)
+	internal bool AdvanceProcessing(double delta, out int researchPointsGained)
 	{
+		researchPointsGained = 0;
 		if (ProcessingDurationSeconds == 0) return false;
 		ProcessingElapsedSeconds = Math.Min(ProcessingElapsedSeconds + delta, ProcessingDurationSeconds);
 		if (ProcessingDurationSeconds - ProcessingElapsedSeconds > 1e-9) return false;
-		var product = ProductForInput(_processingSlot);
-		int output = FindOutputSlot(product, MachineOutputCapacity);
-		if (output == BlockedSlot) return false;
-		// No slot admits this product: finish the recipe without buffering it.
-		if (output >= 0) _outputSlots[output] = new(product, _outputSlots[output].Count + 1);
 		ref var input = ref _inputSlots[_processingSlot];
+		if (Kind == BuildingKind.ResearchLab)
+		{
+			ResearchProgress += ResearchManager.Instance.ConsumeForResearch(input.Item!.Id);
+			researchPointsGained = ResearchProgress / 100;
+			ResearchProgress %= 100;
+		}
+		else
+		{
+			var product = ProductForInput(_processingSlot);
+			int output = FindOutputSlot(product, MachineOutputCapacity);
+			if (output == BlockedSlot) return false;
+			// No slot admits this product: finish the recipe without buffering it.
+			if (output >= 0) _outputSlots[output] = new(product, _outputSlots[output].Count + 1);
+		}
 		input = input.WithCounts(input.Count - 1, input.Reserved);
 		_processingSlot = (_processingSlot + 1) % _inputSlots.Length;
 		ProcessingElapsedSeconds = ProcessingDurationSeconds = 0;
@@ -534,6 +560,7 @@ public sealed class PlacedBuilding
 			ProcessingElapsedSeconds = ProcessingElapsedSeconds,
 			ProcessingDurationSeconds = ProcessingDurationSeconds,
 			IsProducing = IsProducing,
+			ResearchProgress = ResearchProgress,
 			InputBuffer = _input.ConvertAll(item => item.Serialize()),
 			OutputBuffer = _output.ConvertAll(item => item.Serialize()),
 			BeltInputs = SerializeSlotArray(_beltInputs),
@@ -564,16 +591,17 @@ public sealed class PlacedBuilding
 			ProcessingDurationSeconds = Math.Max(0.0, data.ProcessingDurationSeconds),
 			IsProducing = data.IsProducing,
 			_legacyWarehousePorts = data.Kind == BuildingKind.Warehouse && data.OutputSlots == null,
+			ResearchProgress = Math.Clamp(data.ResearchProgress, 0, 99),
 			_priorityOutputPort = data.Kind == BuildingKind.Splitter ? data.PriorityOutputPort : null,
 			NextInputPort = definition.InputPorts.Count > 0 ? Math.Clamp(data.NextInputPort, 0, definition.InputPorts.Count - 1) : 0,
 			NextSplitterOutputPort = definition.OutputPorts.Count > 0 ? Math.Clamp(data.NextSplitterOutputPort, 0, definition.OutputPorts.Count - 1) : 0,
-			PurchaseItemId = data.PurchaseItemId
+			PurchaseItemId = data.PurchaseItemId is string purchaseId && ItemManager.Instance.TryGetInfo(purchaseId, out _) ? purchaseId : null
 		};
 
 		if (definition.ProcessingLevel.HasValue)
 		{
 			int activeSlot = RestoreMachineBuffer(data.InputSlots, data.InputBuffer, building._inputSlots,
-				definition.InputBufferSlots, MachineInputCapacity, building.ProcessingDurationSeconds > 0 ? data.ProcessingSlot : -1);
+				definition.InputBufferSlots, building.InputSlotCapacity, building.ProcessingDurationSeconds > 0 ? data.ProcessingSlot : -1);
 			RestoreMachineBuffer(data.OutputSlots, data.OutputBuffer, building._outputSlots, definition.OutputBufferSlots, MachineOutputCapacity);
 			building._processingSlot = activeSlot >= 0 ? activeSlot : Math.Clamp(data.ProcessingSlot, 0, Math.Max(0, building._inputSlots.Length - 1));
 			if (activeSlot < 0 || !definition.CanProcess(building._inputSlots[activeSlot].Item!))

@@ -25,6 +25,7 @@ public sealed partial class SaveSelectPanel : Control
 
 	private sealed class SlotCardWidgets
 	{
+		public SaveSlotSummary Summary = null!;
 		public ChamferPanelContainer Card = null!;
 		public Label SlotCodeLabel = null!;
 		public Label StatusBadgeLabel = null!;
@@ -245,6 +246,7 @@ public sealed partial class SaveSelectPanel : Control
 		_pendingConfirmDeleteSlot = 0;
 		RefreshSlots();
 		Visible = true;
+		_cards[0].NameEdit.GrabFocus();
 	}
 
 	public void Close()
@@ -254,7 +256,7 @@ public sealed partial class SaveSelectPanel : Control
 		Closed?.Invoke();
 	}
 
-	public void RefreshSlots()
+	private void RefreshSlots()
 	{
 		var sm = StyleManager.Instance;
 		var gm = GameManager.Instance;
@@ -276,6 +278,7 @@ public sealed partial class SaveSelectPanel : Control
 			int slot = i + 1;
 			var summary = summaries[i];
 			var card = _cards[i];
+			card.Summary = summary;
 			bool isActiveSlot = gm.IsInSession && gm.CurrentSaveSlot == slot;
 
 			card.Card.AccentSpine = summary.Exists
@@ -312,37 +315,37 @@ public sealed partial class SaveSelectPanel : Control
 				card.BuildingsValueLabel.Text = "0 座";
 			}
 
+		}
+		RefreshActions();
+	}
+
+	private void RefreshActions()
+	{
+		foreach (var card in _cards)
+		{
+			var summary = card.Summary;
+			int slot = summary.SlotIndex;
+			bool isActiveSlot = GameManager.Instance.IsInSession && GameManager.Instance.CurrentSaveSlot == slot;
+			bool confirmOverwrite = _pendingConfirmOverwriteSlot == slot;
+			bool confirmDelete = _pendingConfirmDeleteSlot == slot;
 			if (_mode == PanelMode.StartOrLoad)
 			{
-				if (summary.Exists)
-				{
-					card.PrimaryBtn.LabelText = "读取存档";
-					card.PrimaryBtn.Accent = BlueprintActionButton.AccentKind.Primary;
-					card.SecondaryBtn.Visible = true;
-					card.SecondaryBtn.LabelText = _pendingConfirmOverwriteSlot == slot ? "确认重开?" : "覆盖新开";
-					card.DeleteBtn.Visible = true;
-					card.DeleteBtn.LabelText = _pendingConfirmDeleteSlot == slot ? "确认?" : "删除";
-				}
-				else
-				{
-					card.PrimaryBtn.LabelText = "新建游戏";
-					card.PrimaryBtn.Accent = BlueprintActionButton.AccentKind.Primary;
-					card.SecondaryBtn.Visible = false;
-					card.DeleteBtn.Visible = summary.IsCorrupted;
-					card.DeleteBtn.LabelText = "清理";
-				}
+				card.PrimaryBtn.LabelText = summary.Exists ? "读取存档" : "新建游戏";
+				card.PrimaryBtn.Accent = BlueprintActionButton.AccentKind.Primary;
+				card.SecondaryBtn.Visible = summary.Exists;
+				card.SecondaryBtn.LabelText = confirmOverwrite ? "确认重开?" : "覆盖新开";
+				card.DeleteBtn.Visible = summary.Exists || summary.IsCorrupted;
+				card.DeleteBtn.LabelText = confirmDelete ? "确认?" : (summary.IsCorrupted ? "清理" : "删除");
 			}
 			else
 			{
 				card.PrimaryBtn.LabelText = summary.Exists
-					? (_pendingConfirmOverwriteSlot == slot && !isActiveSlot ? "确认覆盖保存?" : (isActiveSlot ? "覆盖当前存档" : "保存到此槽位"))
-					: "保存到空槽位";
-				card.PrimaryBtn.Accent = isActiveSlot || !summary.Exists
-					? BlueprintActionButton.AccentKind.Primary
-					: BlueprintActionButton.AccentKind.Amber;
+					? (isActiveSlot ? "覆盖当前存档" : (confirmOverwrite ? "确认覆盖保存?" : "保存到此槽位"))
+					: "保存到此槽位";
+				card.PrimaryBtn.Accent = isActiveSlot || !summary.Exists ? BlueprintActionButton.AccentKind.Primary : BlueprintActionButton.AccentKind.Amber;
 				card.SecondaryBtn.Visible = false;
 				card.DeleteBtn.Visible = summary.Exists && !isActiveSlot;
-				card.DeleteBtn.LabelText = _pendingConfirmDeleteSlot == slot ? "确认?" : "删除";
+				card.DeleteBtn.LabelText = confirmDelete ? "确认?" : "删除";
 			}
 		}
 	}
@@ -352,7 +355,7 @@ public sealed partial class SaveSelectPanel : Control
 		_pendingConfirmDeleteSlot = 0;
 		var card = _cards[slotIndex - 1];
 		string chosenName = string.IsNullOrWhiteSpace(card.NameEdit.Text) ? $"存档 {slotIndex:00}" : card.NameEdit.Text.Trim();
-		bool exists = SaveManager.Instance.HasSave(slotIndex);
+		bool exists = card.Summary.Exists;
 
 		if (_mode == PanelMode.StartOrLoad)
 		{
@@ -376,11 +379,7 @@ public sealed partial class SaveSelectPanel : Control
 			}
 			else
 			{
-				var world = GameManager.Instance.StartNewSession(slotIndex, chosenName);
-				SaveManager.Instance.SaveWorld(slotIndex, world, chosenName, 0.0);
-				_feedbackLabel.Text = $"已在槽位 {slotIndex} 创建新存档 ({chosenName})";
-				SessionLaunched?.Invoke(slotIndex);
-				GameManager.Instance.LaunchSessionInWorkshop();
+				StartSavedSession(slotIndex, chosenName);
 			}
 		}
 		else
@@ -390,23 +389,20 @@ public sealed partial class SaveSelectPanel : Control
 			{
 				_pendingConfirmOverwriteSlot = slotIndex;
 				_feedbackLabel.Text = $"槽位 {slotIndex} 已有其他存档，再次点击以确认覆盖保存";
-				RefreshSlots();
+				RefreshActions();
 				return;
 			}
 
 			_pendingConfirmOverwriteSlot = 0;
-			if (GameManager.Instance.ActiveWorld != null)
+			if (!SaveManager.Instance.TrySaveCurrentGameAs(slotIndex, chosenName))
 			{
-				GameManager.Instance.AttachLoadedSession(
-					slotIndex,
-					chosenName,
-					GameManager.Instance.PlayTimeSeconds,
-					GameManager.Instance.ActiveWorld);
-				SaveManager.Instance.SaveCurrentGame(slotIndex, chosenName);
-				_feedbackLabel.Text = $"已保存至槽位 {slotIndex} ({chosenName})";
-				RefreshSlots();
-				SessionSaved?.Invoke(slotIndex);
+				_feedbackLabel.Text = $"保存到槽位 {slotIndex} 失败，当前存档未更改";
+				RefreshActions();
+				return;
 			}
+			_feedbackLabel.Text = $"已保存至槽位 {slotIndex} ({chosenName})";
+			RefreshSlots();
+			SessionSaved?.Invoke(slotIndex);
 		}
 	}
 
@@ -419,7 +415,7 @@ public sealed partial class SaveSelectPanel : Control
 		{
 			_pendingConfirmOverwriteSlot = slotIndex;
 			_feedbackLabel.Text = $"再次点击“确认重开?”将覆盖槽位 {slotIndex} 并开始新游戏";
-			RefreshSlots();
+			RefreshActions();
 			return;
 		}
 
@@ -428,8 +424,18 @@ public sealed partial class SaveSelectPanel : Control
 			? $"存档 {slotIndex:00}"
 			: _cards[slotIndex - 1].NameEdit.Text.Trim();
 
-		var world = GameManager.Instance.StartNewSession(slotIndex, chosenName);
-		SaveManager.Instance.SaveWorld(slotIndex, world, chosenName, 0.0);
+		StartSavedSession(slotIndex, chosenName);
+	}
+
+	private void StartSavedSession(int slotIndex, string chosenName)
+	{
+		if (!SaveManager.Instance.TryStartNewSavedSession(slotIndex, chosenName))
+		{
+			_feedbackLabel.Text = $"无法在槽位 {slotIndex} 创建存档，请检查磁盘空间和写入权限";
+			RefreshActions();
+			return;
+		}
+		_feedbackLabel.Text = $"已在槽位 {slotIndex} 创建新存档 ({chosenName})";
 		SessionLaunched?.Invoke(slotIndex);
 		GameManager.Instance.LaunchSessionInWorkshop();
 	}
@@ -441,7 +447,7 @@ public sealed partial class SaveSelectPanel : Control
 		{
 			_pendingConfirmDeleteSlot = slotIndex;
 			_feedbackLabel.Text = $"再次点击“确认?”将永久删除槽位 {slotIndex} 的 JSON 存档";
-			RefreshSlots();
+			RefreshActions();
 			return;
 		}
 
@@ -449,6 +455,8 @@ public sealed partial class SaveSelectPanel : Control
 		SaveManager.Instance.DeleteSave(slotIndex);
 		_feedbackLabel.Text = $"已删除槽位 {slotIndex} 存档";
 		RefreshSlots();
+		if (GetViewport().GuiGetFocusOwner() == null)
+			_cards[slotIndex - 1].NameEdit.GrabFocus();
 	}
 
 	public override void _UnhandledInput(InputEvent @event)

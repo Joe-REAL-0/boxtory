@@ -2,11 +2,13 @@
 using System;
 using System.Collections.Generic;
 
-public sealed record ItemDefinition(string Id, string Name, int Value, int ProcessingDifficulty)
+public sealed record ItemDefinition(string Id, string Name, int Value, int ProcessingDifficulty, int ResearchValue)
 {
 	public const int MaxLevel = 10;
 	public int ProcessingDifficulty { get; } = ProcessingDifficulty is >= 1 and <= MaxLevel
 		? ProcessingDifficulty : throw new ArgumentOutOfRangeException(nameof(ProcessingDifficulty));
+	public int ResearchValue { get; } = ResearchValue >= 0
+		? ResearchValue : throw new ArgumentOutOfRangeException(nameof(ResearchValue));
 
 	public ItemSaveData Serialize() => new() { Id = Id };
 
@@ -34,9 +36,9 @@ public sealed class ItemManager
 	private ItemManager()
 	{
 		ItemDefinition[] prototypes = {
-			new(WoodId, "木材", 1, 1), new(PlankId, "木板", 2, 1),
-			new(CopperOreId, "铜矿石", 2, 2), new(IronOreId, "铁矿石", 2, 2),
-			new(CopperIngotId, "铜锭", 4, 2), new(IronIngotId, "铁锭", 4, 2)
+            new(WoodId, "木材", 1, 1, 520), new(PlankId, "木板", 2, 1, 1050),
+            new(CopperOreId, "铜矿石", 2, 2, 1050), new(IronOreId, "铁矿石", 2, 2, 1050),
+            new(CopperIngotId, "铜锭", 4, 2, 2550), new(IronIngotId, "铁锭", 4, 2, 2550)
 		};
 		foreach (var item in prototypes) _prototypes.Add(item.Id, item);
 		ItemIds = Array.AsReadOnly(Array.ConvertAll(prototypes, item => item.Id));

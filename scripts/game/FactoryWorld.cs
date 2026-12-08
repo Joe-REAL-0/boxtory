@@ -14,7 +14,7 @@ public sealed class FactoryWorld
 	public const double DefaultTickSeconds = 0.65;
 	public const double DefaultTravelSeconds = 0.45;
 	private double _time;
-	private double _nextTick = DefaultTickSeconds;
+	private double _nextTick;
 	private bool _boundToGameManager;
 	private double CurrentTickSeconds => _boundToGameManager ? GameManager.Instance.TickDurationSeconds : DefaultTickSeconds;
 	private double CurrentTravelSeconds => _boundToGameManager ? GameManager.Instance.TravelDurationSeconds : DefaultTravelSeconds;
@@ -45,7 +45,7 @@ public sealed class FactoryWorld
 		return true;
 	}
 	public IReadOnlyList<PlacedBuilding> Buildings { get; }
-	private int _money = StartingMoney;
+	private int _money;
 	private int _earned;
 	public int Money
 	{
@@ -69,17 +69,27 @@ public sealed class FactoryWorld
 				GameManager.Instance.SetEconomyState(_money, _earned);
 		}
 	}
+	public int ResearchPoints { get; private set; }
+
+	internal bool TrySpendResearchPoints(int cost)
+	{
+		if (ResearchPoints < cost) return false;
+		ResearchPoints -= cost;
+		return true;
+	}
 
 	public FactoryWorld(bool bindToGameManager = false)
+		: this(bindToGameManager ? GameManager.Instance.StartingFunds : StartingMoney,
+			bindToGameManager ? GameManager.Instance.TickDurationSeconds : DefaultTickSeconds)
+	{
+		BindToGameManager(bindToGameManager);
+	}
+
+	internal FactoryWorld(int startingFunds, double firstTickSeconds)
 	{
 		Buildings = _buildings.AsReadOnly();
-		_boundToGameManager = bindToGameManager;
-		if (_boundToGameManager)
-		{
-			_money = GameManager.Instance.StartingFunds;
-			_nextTick = CurrentTickSeconds;
-			GameManager.Instance.SetEconomyState(_money, _earned);
-		}
+		_money = startingFunds;
+		_nextTick = firstTickSeconds;
 	}
 
 	public void BindToGameManager(bool bound)
@@ -129,6 +139,7 @@ public sealed class FactoryWorld
 	private bool CanPlace(BuildingDefinition definition, Vector2I cell, int rotation, out PlacedBuilding? replaced, out int cost)
 	{
 		cost = PlacementCost(definition, cell, out replaced);
+		if (definition.Locked) return false;
 		var size = definition.RotatedSize(rotation);
 		if (cell.X < 0 || cell.Y < 0 ||
 			cell.X > Width - size.X || cell.Y > Height - size.Y)
@@ -225,7 +236,11 @@ public sealed class FactoryWorld
 	private bool AdvanceProcessing(double delta)
 	{
 		bool completed = false;
-		foreach (var building in _buildings) completed |= building.AdvanceProcessing(delta);
+		foreach (var building in _buildings)
+		{
+			completed |= building.AdvanceProcessing(delta, out int points);
+			ResearchPoints += points;
+		}
 		return completed;
 	}
 
@@ -425,6 +440,7 @@ public sealed class FactoryWorld
 		{
 			Money = _money,
 			Earned = _earned,
+			ResearchPoints = ResearchPoints,
 			WorldTime = _time,
 			RemainingToNextTickSeconds = Math.Max(0.0, _nextTick - _time),
 			Buildings = _buildings.ConvertAll(b => b.Serialize()),
@@ -455,7 +471,8 @@ public sealed class FactoryWorld
 		var world = new FactoryWorld(bindToGameManager: false)
 		{
 			_money = data.Money,
-			_earned = data.Earned,
+			Earned = data.Earned,
+			ResearchPoints = Math.Max(0, data.ResearchPoints),
 			_time = Math.Max(0.0, data.WorldTime),
 		};
 		world._nextTick = world._time + Math.Max(0.0, data.RemainingToNextTickSeconds);
@@ -487,7 +504,7 @@ public sealed class FactoryWorld
 				int input = receiver.RestorePortIndex(savedDelivery.ReceiverInputPort);
 				var outlet = new Outlet(sender, output);
 				if (world._inFlight.ContainsKey(outlet)) continue;
-				if (receiver.Definition.ProcessingLevel.HasValue && !receiver.CanAccept(item)) continue;
+				if (receiver.Definition.ProcessingLevel.HasValue && !receiver.CanBufferProcessingInput(item)) continue;
 				if (!sender.RestoreOutgoingDelivery(output, item)) continue;
 				receiver.ReserveInput(input, item);
 				world._inFlight.Add(outlet, (receiver, input, item, world._time + Math.Max(0.0, savedDelivery.RemainingArrivalSeconds)));
