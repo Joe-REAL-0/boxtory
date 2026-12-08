@@ -32,6 +32,7 @@ public sealed class BuildingDefinition
     internal bool IsTransport => Kind is BuildingKind.Belt or BuildingKind.Crossing or BuildingKind.Splitter;
     public string Name { get; }
     public int Price { get; }
+    public bool Locked => ResearchManager.Instance.IsBuildingLocked(Kind);
     public Vector2I Size { get; }
     public IReadOnlyList<BuildingPort> InputPorts { get; }
     public IReadOnlyList<BuildingPort> OutputPorts { get; }

@@ -85,6 +85,7 @@ public sealed class GameSaveDocument
 	public double TickDurationSeconds { get; set; } = GameManager.DefaultTickDurationSeconds;
 	public double TravelDurationSeconds { get; set; } = GameManager.DefaultTravelDurationSeconds;
 	public Dictionary<string, int> ResearchValues { get; set; } = new();
+	public List<string>? UnlockedResearch { get; set; }
 	public FactoryWorldSaveData World { get; set; } = new();
 }
 
@@ -199,6 +200,7 @@ public partial class SaveManager : Node
 			TickDurationSeconds = tickDurationSeconds ?? gm.TickDurationSeconds,
 			TravelDurationSeconds = travelDurationSeconds ?? gm.TravelDurationSeconds,
 			ResearchValues = ResearchManager.Instance.ExportValues(),
+			UnlockedResearch = ResearchManager.Instance.ExportUnlocks(),
 			World = world.Serialize()
 		};
 
@@ -243,6 +245,7 @@ public partial class SaveManager : Node
 
 			world = FactoryWorld.Deserialize(doc.World, bindToGameManager: true);
 			ResearchManager.Instance.ImportValues(doc.ResearchValues);
+			ResearchManager.Instance.ImportUnlocks(doc.UnlockedResearch);
 			gm.AttachLoadedSession(slotIndex, doc.SaveName, doc.PlayTimeSeconds, world);
 			return true;
 		}

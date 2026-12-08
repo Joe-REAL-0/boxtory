@@ -71,6 +71,13 @@ public sealed class FactoryWorld
 	}
 	public int ResearchPoints { get; private set; }
 
+	internal bool TrySpendResearchPoints(int cost)
+	{
+		if (ResearchPoints < cost) return false;
+		ResearchPoints -= cost;
+		return true;
+	}
+
 	public FactoryWorld(bool bindToGameManager = false)
 	{
 		Buildings = _buildings.AsReadOnly();
@@ -120,6 +127,7 @@ public sealed class FactoryWorld
 	private bool CanPlace(BuildingDefinition definition, Vector2I cell, int rotation, out PlacedBuilding? replaced)
 	{
 		replaced = null;
+		if (definition.Locked) return false;
 		var size = definition.RotatedSize(rotation);
 		if (cell.X < 0 || cell.Y < 0 ||
 			cell.X > Width - size.X || cell.Y > Height - size.Y)

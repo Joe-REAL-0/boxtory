@@ -11,6 +11,7 @@ public partial class LogisticsJunctions : Node
     {
         try
         {
+            ResearchManager.Instance.ImportUnlocks(new[] { ResearchManager.Smelting, ResearchManager.AdvancedSmelting, ResearchManager.AutoPurchase });
             for (int variant = 0; variant < 3; variant++)
                 for (int rotation = 0; rotation < 4; rotation++) Crossing(variant, rotation);
             BlockedCrossing();

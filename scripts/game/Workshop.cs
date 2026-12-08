@@ -286,6 +286,7 @@ public partial class Workshop : Node2D
 	{
 		if (_mode != Mode.Build) return;
 		var def = BuildingCatalog.Get(kind);
+		if (def.Locked) return;
 		// Junction affordability depends on the belt refund at the chosen cell.
 		if (kind is not (BuildingKind.Crossing or BuildingKind.Splitter) && _world.Money < def.Price)
 			_hud.PulseInsufficientFunds();
@@ -328,6 +329,7 @@ public partial class Workshop : Node2D
 	private void Place(BuildingKind kind, Vector2I cell)
 	{
 		var def = BuildingCatalog.Get(kind);
+		if (def.Locked) return;
 		if (!_world.TryPlace(kind, cell, _rotation, _board.PlacementVariant, _board.PlacementMirrored))
 		{
 			if (_world.Money < def.Price)

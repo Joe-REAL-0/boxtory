@@ -167,6 +167,7 @@ public partial class ResearchSystem : Node
 
 		var world = new FactoryWorld();
 		// Earn money first so we can place two ResearchLabs in the same FactoryWorld
+		ResearchManager.Instance.ImportUnlocks(new[] { ResearchManager.Smelting });
 		Place(world, BuildingKind.CopperSource, new Vector2I(0, 4), 0);
 		Place(world, BuildingKind.Belt, new Vector2I(1, 4), 0);
 		Place(world, BuildingKind.Furnace, new Vector2I(2, 4), 0);
@@ -253,8 +254,10 @@ public partial class ResearchSystem : Node
 			$"Expected 1 point and 9% lab progress before saving, got {world.ResearchPoints} points and {lab.ResearchProgress}%");
 		Require(ResearchManager.Instance.GetResearchValue(ItemManager.WoodId) == 4988,
 			$"Expected wood value 4988 after 12 studies, got {ResearchManager.Instance.GetResearchValue(ItemManager.WoodId)}");
+		Require(ResearchManager.Instance.TryUnlock(ResearchManager.Smelting, world), "A point earned from the lab could not unlock smelting");
+		Place(world, BuildingKind.CopperSource, new Vector2I(0, 1), 0);
 
-		string directory = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://"), "research_save_test");
+		string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"boxtory-research-{Guid.NewGuid():N}");
 		var saveManager = SaveManager.Instance;
 		string previousDirectory = saveManager.SaveDirectoryPath;
 		try
@@ -269,7 +272,8 @@ public partial class ResearchSystem : Node
 				"Reset must restore prototype research value");
 
 			Require(saveManager.TryLoadGame(1, out var loaded) && loaded != null, "TryLoadGame failed");
-			Require(loaded!.ResearchPoints == 1, $"Expected 1 restored research point, got {loaded.ResearchPoints}");
+			Require(loaded!.ResearchPoints == 0 && !BuildingCatalog.Get(BuildingKind.Furnace).Locked,
+				"Save did not restore the unlock and spent balance together");
 			var loadedLab = loaded.At(new Vector2I(2, 0));
 			Require(loadedLab?.Kind == BuildingKind.ResearchLab, "Research lab missing after load");
 			Require(loadedLab!.ResearchProgress == 9, $"Expected restored lab progress 9%, got {loadedLab.ResearchProgress}%");
@@ -279,12 +283,21 @@ public partial class ResearchSystem : Node
 			// The workbench must adopt the loaded session without re-rolling the research table.
 			var workshop = GD.Load<PackedScene>("res://scene/workbench.tscn").Instantiate<Workshop>();
 			AddChild(workshop);
-			Require(workshop.GetResearchPoints() == 1, $"Workbench should show 1 loaded research point, got {workshop.GetResearchPoints()}");
+			Require(workshop.GetResearchPoints() == 0 && !BuildingCatalog.Get(BuildingKind.Furnace).Locked,
+				"Entering the workshop did not retain the restored research state");
 			Require(ResearchManager.Instance.GetResearchValue(ItemManager.WoodId) == 4988,
 				$"Workbench must not reset research values on load, got {ResearchManager.Instance.GetResearchValue(ItemManager.WoodId)}");
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			workshop.QueueFree();
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+			string path = saveManager.GetSlotFilePath(1);
+			var legacy = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(path))!.AsObject();
+			legacy.Remove("unlockedResearch");
+			System.IO.File.WriteAllText(path, legacy.ToJsonString());
+			Require(saveManager.TryLoadGame(1, out var legacyWorld) && legacyWorld?.At(new Vector2I(0, 1))?.Kind == BuildingKind.CopperSource &&
+				BuildingCatalog.Get(BuildingKind.CopperSource).Locked && !BuildingCatalog.Get(BuildingKind.Source).Locked,
+				"An older save did not retain placed buildings with the default technology tree");
 		}
 		finally
 		{
