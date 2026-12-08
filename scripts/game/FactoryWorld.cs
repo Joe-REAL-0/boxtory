@@ -212,7 +212,7 @@ public sealed class FactoryWorld
 			foreach (var delivery in _inFlight.Values) next = Math.Min(next, delivery.Arrival);
 			foreach (var machine in _buildings)
 			{
-				if (machine.ProcessingDurationSeconds == 0 || machine.OutputBuffer.Count != 0) continue;
+				if (!machine.CanFinishProcessing) continue;
 				next = Math.Min(next, _time + (machine.ProcessingDurationSeconds - machine.ProcessingElapsedSeconds));
 			}
 			bool completed = AdvanceProcessing(next - _time);
@@ -296,6 +296,11 @@ public sealed class FactoryWorld
 			if (_splitterRequests.Count != 0) DispatchNextSplitterRequest();
 			else DispatchWarehouseRequests();
 		} while (_openReceivers.Count != 0 || _splitterRequests.Count != 0 || _warehouseRequests.Count != 0);
+
+		// Idle ports can still buffer a filtered item. Demand gets first pick of scarce stock.
+		foreach (var building in _buildings)
+			if (building.Kind == BuildingKind.Warehouse)
+				for (int port = 0; port < building.OutputPorts.Count; port++) building.StageWarehouseOutput(port);
 	}
 
 	private void RequestInputs(PlacedBuilding receiver, bool tickDue)
@@ -411,7 +416,10 @@ public sealed class FactoryWorld
 				if (warehouse.GetOutputFilter(port) != id || !_warehouseRequests.Remove(outlet, out var request)) continue;
 				var (receiver, input) = request;
 				if (receiver.CanReceiveAt(input) && warehouse.FindOutputFor(receiver, input) == port)
+				{
+					warehouse.StageRequestedWarehouseOutput(port, id);
 					Dispatch(outlet, receiver, input);
+				}
 				else if (!receiver.Definition.AllowsConcurrentInputs)
 					_openReceivers.Enqueue(receiver); // A merge can still pull from a different supplier.
 			}
@@ -420,7 +428,7 @@ public sealed class FactoryWorld
 
 	private void Dispatch(Outlet outlet, PlacedBuilding receiver, int input)
 	{
-		var item = outlet.Sender.BeginDelivery(outlet.Port);
+		var item = outlet.Sender.BeginDelivery(outlet.Port, receiver);
 		receiver.ReserveInput(input, item);
 		_inFlight.Add(outlet, (receiver, input, item, _time + CurrentTravelSeconds));
 		if (outlet.Sender.Definition.IsTransport) _openReceivers.Enqueue(outlet.Sender);
@@ -492,11 +500,18 @@ public sealed class FactoryWorld
 				if (sender == null || receiver == null || item == null) continue;
 				if ((uint)savedDelivery.SenderPort >= sender.OutputPorts.Count) continue;
 				if ((uint)savedDelivery.ReceiverInputPort >= receiver.InputPorts.Count) continue;
-				var outlet = new Outlet(sender, savedDelivery.SenderPort);
+				int output = sender.RestorePortIndex(savedDelivery.SenderPort);
+				int input = receiver.RestorePortIndex(savedDelivery.ReceiverInputPort);
+				var outlet = new Outlet(sender, output);
 				if (world._inFlight.ContainsKey(outlet)) continue;
-				world._inFlight.Add(outlet, (receiver, savedDelivery.ReceiverInputPort, item, world._time + Math.Max(0.0, savedDelivery.RemainingArrivalSeconds)));
+				if (receiver.Definition.ProcessingLevel.HasValue && !receiver.CanBufferProcessingInput(item)) continue;
+				if (!sender.RestoreOutgoingDelivery(output, item)) continue;
+				receiver.ReserveInput(input, item);
+				world._inFlight.Add(outlet, (receiver, input, item, world._time + Math.Max(0.0, savedDelivery.RemainingArrivalSeconds)));
 			}
 		}
+
+		foreach (var building in world._buildings) building.FinishRestoring();
 
 		if (bindToGameManager)
 			world.BindToGameManager(true);

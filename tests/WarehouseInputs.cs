@@ -12,8 +12,9 @@ public partial class WarehouseInputs : Node
         {
             ResearchManager.Instance.ImportUnlocks(new[] { ResearchManager.Smelting, ResearchManager.Warehousing });
             FourBelts();
-            LastStackSlot();
-            ConcurrentOutputs();
+            SharedOverflow();
+            for (int rotation = 0; rotation < 4; rotation++)
+                for (int mirror = 0; mirror < 2; mirror++) ConcurrentOutputs(rotation, mirror != 0);
             ScarceOutputs();
             GetTree().Quit();
         }
@@ -52,38 +53,53 @@ public partial class WarehouseInputs : Node
         GD.Print("Four concurrent belts; after iron cancellation: wood=2, copper=1.");
     }
 
-    private static void LastStackSlot()
+    private static void SharedOverflow()
     {
-        var world = new FactoryWorld();
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 160 });
         Place(world, BuildingKind.Warehouse, Center, 0);
-        for (int i = 0; i < Inward.Length; i++) Place(world, BuildingKind.Source, Center - Inward[i], i);
-        world.Advance(7.81); // Four exhausted boxes: 40 wood.
-        Place(world, BuildingKind.Source, Center - Inward[0], 0);
-        world.Advance(1.11); // One uncontested arrival leaves an odd number of free slots.
-        Place(world, BuildingKind.Source, Center - Inward[1], 1);
-        world.Advance(10);
-        var left = world.At(Center - Inward[0])!;
-        var top = world.At(Center - Inward[1])!;
-        var stored = world.At(Center)!.Inventory[ItemManager.WoodId];
-        if (stored != 50 || left.RemainingStock + top.RemainingStock != 10 || world.HasMovingItems)
-            throw new Exception("Contending inputs exceeded capacity or lost upstream stock");
-        GD.Print($"Stack limit: stored={stored}, retained upstream={left.RemainingStock + top.RemainingStock}.");
+        var warehouse = world.At(Center)!;
+        for (int batch = 0; batch < 3; batch++)
+        {
+            for (int i = 0; i < Inward.Length; i++) Place(world, BuildingKind.Source, Center - Inward[i], i);
+            world.Advance(8);
+        }
+        int retained = 0;
+        foreach (var direction in Inward) retained += world.At(Center - direction)!.RemainingStock;
+        if (warehouse.Inventory[ItemManager.WoodId] != 50 || warehouse.InputCount != 50 || retained != 20 || world.HasMovingItems)
+            throw new Exception("Shared wood overflow failed to hold 50 buffered items and backpressure the sources");
+        int occupied = 0;
+        foreach (var slot in warehouse.InputSlots)
+            if (slot.Item?.Id == ItemManager.WoodId && slot.Count == 50) occupied++;
+        if (occupied != 1) throw new Exception("Wood overflow did not share one input stack");
     }
 
-    private static void ConcurrentOutputs()
+    private static void ConcurrentOutputs(int rotation, bool mirrored)
     {
         var world = new FactoryWorld();
-        Place(world, BuildingKind.Warehouse, Center, 1);
+        if (!world.TryPlace(BuildingKind.Warehouse, Center, rotation, mirrored: mirrored))
+            throw new Exception("Could not place warehouse");
         Place(world, BuildingKind.Source, Center + Vector2I.Left, 0);
         world.Advance(7.81);
         var warehouse = world.At(Center)!;
+        Vector2I[] directions = { Vector2I.Up, Vector2I.Right, Vector2I.Down, Vector2I.Left };
         for (int port = 0; port < 4; port++)
         {
-            var direction = warehouse.OutputPorts[port].Facing;
-            Place(world, BuildingKind.Belt, Center + direction, Array.IndexOf(Inward, direction));
+            if (warehouse.OutputPorts[port].Facing != directions[port])
+                throw new Exception($"Warehouse port {port} changed world direction");
             warehouse.SetOutputFilter(port, ItemManager.WoodId);
         }
-        world.Advance(0.85);
+        world.Advance(0.65);
+        for (int port = 0; port < 4; port++)
+            if (warehouse.OutputSlots[port].Item?.Id != ItemManager.WoodId || warehouse.OutputSlots[port].Count != 1)
+                throw new Exception($"Disconnected port {port} did not stage wood");
+        warehouse.SetOutputFilter(1, ItemManager.CopperOreId);
+        if (warehouse.OutputSlots[1].Count != 0 || warehouse.Inventory[ItemManager.WoodId] != 7)
+            throw new Exception("Changing a filter did not return the staged item");
+        warehouse.SetOutputFilter(1, ItemManager.WoodId);
+        world.Advance(0.65);
+        for (int port = 0; port < 4; port++)
+            Place(world, BuildingKind.Belt, Center + directions[port], Array.IndexOf(Inward, directions[port]));
+        world.Advance(0.65);
         for (int port = 0; port < 4; port++)
         {
             if (!world.TryGetDelivery(warehouse, port, out var item, out var offset) || item.Id != ItemManager.WoodId ||
@@ -92,19 +108,22 @@ public partial class WarehouseInputs : Node
         }
         warehouse.SetOutputFilter(1, ItemManager.CopperOreId);
         world.TryRemove(Center + warehouse.OutputPorts[1].Facing);
+        world.TryRemove(Center + warehouse.OutputPorts[2].Facing);
         world.Advance(3);
-        if (warehouse.Inventory[ItemManager.WoodId] != 7) throw new Exception("Cancelled wood was not returned");
+        warehouse.Inventory.TryGetValue(ItemManager.WoodId, out int retained);
+        if (retained + warehouse.OutputCount != 8 || warehouse.OutputSlots[2].Item?.Id != ItemManager.WoodId)
+            throw new Exception("Cancelled wood was not retained");
         for (int port = 0; port < 4; port++)
-            if (port != 1 && world.At(Center + warehouse.OutputPorts[port].Facing)!.OutputBuffer[0].Id != ItemManager.WoodId)
+            if (port != 1 && port != 2 && world.At(Center + warehouse.OutputPorts[port].Facing)!.OutputBuffer[0].Id != ItemManager.WoodId)
                 throw new Exception("A sibling shipment failed to arrive");
-        GD.Print("Four simultaneous wood outputs; one cancelled, three delivered, seven retained.");
+        GD.Print($"Four simultaneous outputs retained cancelled wood, rotation {rotation}, mirrored {mirrored}.");
     }
 
     private static void ScarceOutputs()
     {
         var world = new FactoryWorld();
         Place(world, BuildingKind.Warehouse, Center, 0);
-        Place(world, BuildingKind.Source, Center + Vector2I.Down, 3);
+        Place(world, BuildingKind.Source, Center + Vector2I.Left, 0);
         var warehouse = world.At(Center)!;
         // Reverse placement order so receiver iteration cannot accidentally satisfy round robin.
         for (int port = 2; port >= 0; port--)

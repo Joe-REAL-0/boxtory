@@ -142,11 +142,14 @@ public partial class ResearchSystem : Node
 		var belt = Place(world, BuildingKind.Belt, new Vector2I(1, 0), 0);
 		var lab = Place(world, BuildingKind.ResearchLab, new Vector2I(2, 0), 0);
 
-		world.Advance(1.60); // First wood is now inside lab buffer, studying (elapsed ~0.05s / 10s).
-		Require(lab.InputCount == 1 && lab.IsProducing, "First wood should be inside lab");
-
-		// Global decay drops wood's ResearchValue to 0 while this residual wood is inside `lab`!
+		world.Advance(1.20);
+		Require(world.TryGetDelivery(belt, 0, out _, out _), "Wood should be en route to the lab");
 		ResearchManager.Instance.SetResearchValue(ItemManager.WoodId, 0);
+		world = FactoryWorld.Deserialize(world.Serialize());
+		belt = world.At(new Vector2I(1, 0))!;
+		lab = world.At(new Vector2I(2, 0))!;
+		world.Advance(0.40);
+		Require(lab.InputCount == 1 && lab.IsProducing, "Reload discarded a lab shipment accepted before its research value fell to zero");
 
 		// Residual worthless item inside lab MUST continue being studied to completion, producing 0% progress,
 		// and once finished, the lab MUST reject further 0-value wood waiting on `belt`!

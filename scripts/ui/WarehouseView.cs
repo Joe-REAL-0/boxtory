@@ -5,8 +5,13 @@ using Godot;
 internal sealed partial class WarehouseView : VBoxContainer
 {
 	private readonly ItemInfo[] _stock = new ItemInfo[PlacedBuilding.WarehouseTypeLimit];
-	private readonly ItemInfo[] _ports = new ItemInfo[4];
-	private readonly Label[] _inputLabels = new Label[4];
+	private readonly ItemInfo[] _inputs;
+	private readonly ItemInfo[] _outputs;
+	private readonly string?[] _outputAdmissions = new string?[PlacedBuilding.WarehouseBufferSlots];
+	private readonly ItemInfo[] _ports = new ItemInfo[PlacedBuilding.WarehouseBufferSlots];
+	private readonly Label[] _inputLabels = new Label[PlacedBuilding.WarehouseBufferSlots];
+	private readonly Label _inputHeading = Caption("");
+	private readonly Label _outputHeading = Caption("");
 
 	public WarehouseView(PlacedBuilding warehouse, Func<int, ItemInfo> createSelector)
 	{
@@ -19,7 +24,12 @@ internal sealed partial class WarehouseView : VBoxContainer
 			inventory.AddChild(slot);
 		}
 
-		AddChild(StyleManager.Instance.ApplyLabelStyle(new Label { Text = "端口配置 · 点击选择输出物品" }, StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary));
+		AddChild(_inputHeading);
+		_inputs = AddBuffers(warehouse.InputSlots.Count);
+		AddChild(_outputHeading);
+		_outputs = AddBuffers(warehouse.OutputSlots.Count, i => WorkshopHud.PortSide(warehouse.OutputPorts[i].Facing));
+
+		AddChild(Caption("输出筛选 · 点击选择物品"));
 		var diagram = new GridContainer { Name = "WarehousePorts", Columns = 3, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
 		diagram.AddThemeConstantOverride("h_separation", 6);
 		diagram.AddThemeConstantOverride("v_separation", 6);
@@ -56,6 +66,34 @@ internal sealed partial class WarehouseView : VBoxContainer
 		}
 	}
 
+	private static Label Caption(string text) => StyleManager.Instance.ApplyLabelStyle(new Label
+	{
+		Text = text, MouseFilter = MouseFilterEnum.Ignore
+	}, StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+
+	private ItemInfo[] AddBuffers(int count, Func<int, string>? direction = null)
+	{
+		var row = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+		AddChild(row);
+		var slots = new ItemInfo[count];
+		for (int i = 0; i < slots.Length; i++)
+		{
+			var column = new VBoxContainer();
+			column.AddThemeConstantOverride("separation", 2);
+			row.AddChild(column);
+			var slot = slots[i] = ItemInfo.Create();
+			slot.CustomMinimumSize = new Vector2(44, 44);
+			column.AddChild(slot);
+			if (direction != null)
+			{
+				var caption = Caption(direction(i));
+				caption.HorizontalAlignment = HorizontalAlignment.Center;
+				column.AddChild(caption);
+			}
+		}
+		return slots;
+	}
+
 	public void Refresh(PlacedBuilding warehouse, int inputMask)
 	{
 		int used = 0;
@@ -64,17 +102,35 @@ internal sealed partial class WarehouseView : VBoxContainer
 			if (warehouse.Inventory.TryGetValue(ids[i], out int count)) _stock[used++].SetItem(ids[i], count);
 		for (; used < _stock.Length; used++) _stock[used].SetItem(null);
 
+		_inputHeading.Text = $"输入缓存 ({warehouse.InputCount}/{_inputs.Length * PlacedBuilding.WarehouseInputCapacity})";
+		for (int i = 0; i < _inputs.Length; i++)
+		{
+			var stack = warehouse.InputSlots[i];
+			_inputs[i].SetItem(stack.Count > 0 ? stack.Item?.Id : null, stack.Count);
+		}
+		_outputHeading.Text = $"输出缓存 ({warehouse.OutputCount}/{_outputs.Length * PlacedBuilding.WarehouseOutputCapacity})";
+		for (int i = 0; i < _outputs.Length; i++)
+		{
+			var stack = warehouse.OutputSlots[i];
+			_outputs[i].SetItem(stack.Count > 0 ? stack.Item?.Id : null, stack.Count);
+			string? filter = warehouse.GetOutputFilter(i);
+			if (_outputAdmissions[i] == filter) continue;
+			_outputAdmissions[i] = filter;
+			_outputs[i].SetAcceptedItems(filter == null ? null : new[] { filter });
+		}
+
 		for (int i = 0; i < _ports.Length; i++)
 		{
 			var slot = _ports[i];
 			bool incoming = (inputMask & (1 << i)) != 0;
+			if (!incoming) slot.SetItem(warehouse.GetOutputFilter(i));
 			if (slot.Disabled == incoming) continue;
 			slot.Disabled = _inputLabels[i].Visible = incoming;
 			slot.FocusMode = incoming ? FocusModeEnum.None : FocusModeEnum.All;
 			slot.MouseDefaultCursorShape = incoming ? CursorShape.Forbidden : CursorShape.PointingHand;
-			slot.SetItem(incoming ? null : warehouse.GetOutputFilter(i));
 			if (incoming)
 			{
+				slot.SetItem(null);
 				slot.GetNode<ChooseItem>("ChooseItem").Close(restoreFocus: false);
 				InfoManager.Instance.Register(slot, "输入端口 · 不可配置输出物品");
 			}

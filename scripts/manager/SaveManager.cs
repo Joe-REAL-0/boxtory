@@ -13,6 +13,12 @@ public sealed class ItemSaveData
 	public string Id { get; set; } = string.Empty;
 }
 
+public sealed class BufferSlotSaveData
+{
+	public string ItemId { get; set; } = string.Empty;
+	public int Count { get; set; }
+}
+
 /// <summary>JSON DTO for a placed building and all of its operational buffers/configuration.</summary>
 public sealed class BuildingSaveData
 {
@@ -31,19 +37,18 @@ public sealed class BuildingSaveData
 
 	public List<ItemSaveData> InputBuffer { get; set; } = new();
 	public List<ItemSaveData> OutputBuffer { get; set; } = new();
+	public BufferSlotSaveData?[]? InputSlots { get; set; }
+	public BufferSlotSaveData?[]? OutputSlots { get; set; }
+	public int ProcessingSlot { get; set; }
 	public ItemSaveData?[] BeltInputs { get; set; } = Array.Empty<ItemSaveData?>();
 	public ItemSaveData?[] CrossingInputs { get; set; } = Array.Empty<ItemSaveData?>();
 	public ItemSaveData?[] CrossingOutputs { get; set; } = Array.Empty<ItemSaveData?>();
 
-	public bool[] ReservedInputs { get; set; } = Array.Empty<bool>();
-	public int ReservedInputCount { get; set; }
-	public int SendingRoutes { get; set; }
 	public int? PriorityOutputPort { get; set; }
 	public int NextInputPort { get; set; }
 	public int NextSplitterOutputPort { get; set; }
 
 	public Dictionary<string, int> Inventory { get; set; } = new();
-	public Dictionary<string, int>? WarehouseOccupancy { get; set; }
 	public Dictionary<string, int>? NextOutputByItem { get; set; }
 	public string?[] OutputFilters { get; set; } = Array.Empty<string?>();
 	public string? PurchaseItemId { get; set; }
@@ -107,7 +112,7 @@ public sealed record SaveSlotSummary(
 public partial class SaveManager : Node
 {
 	public const int MaxSlots = 3;
-	public const int CurrentSaveVersion = 1;
+	public const int CurrentSaveVersion = 2;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
 	{

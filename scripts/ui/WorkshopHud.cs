@@ -662,6 +662,7 @@ public partial class WorkshopHud : Control
 			OffsetRight = -16f,
 			OffsetTop = 66f,
 			OffsetBottom = 66f,
+			GrowHorizontal = GrowDirection.Begin,
 			GrowVertical = GrowDirection.End,
 			MouseFilter = MouseFilterEnum.Ignore
 		};
@@ -815,7 +816,12 @@ public partial class WorkshopHud : Control
 			return $"{item.Name}储量 ({building.RemainingStock}/{PlacedBuilding.ResourceBoxCapacity}) · 难度 {item.ProcessingDifficulty}";
 		}
 		if (building.Definition.ProcessingLevel.HasValue)
-			return $"输入缓存 ({building.InputCount}/{building.Definition.InputCapacity})";
+		{
+			int capacity = building.InputSlots.Count * building.InputSlotCapacity;
+			return building.Kind == BuildingKind.ResearchLab
+				? $"输入缓存 ({building.InputCount}/{capacity})"
+				: $"缓存 · 输入 {building.InputCount}/{capacity} · 输出 {building.OutputCount}/{building.OutputSlots.Count * PlacedBuilding.MachineOutputCapacity}";
+		}
 		return building.Kind switch
 		{
 			BuildingKind.Warehouse => $"库存槽位 ({CountTotalWarehouseItems(building)}/{PlacedBuilding.WarehouseStackLimit * PlacedBuilding.WarehouseTypeLimit})",
@@ -836,10 +842,10 @@ public partial class WorkshopHud : Control
 		{
 			if (b.ProcessingDurationSeconds > 0)
 				return b.ProcessingElapsedSeconds >= b.ProcessingDurationSeconds ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan;
-			return b.OutputBuffer.Count > 0 ? StyleManager.Instance.SignalAmber : StyleManager.Instance.InkMuted;
+			return b.OutputCount > 0 || b.InputCount > 0 ? StyleManager.Instance.SignalAmber : StyleManager.Instance.InkMuted;
 		}
 		if (b.IsProducing) return StyleManager.Instance.SignalCyan;
-		if (b.OutputBuffer.Count > 0) return StyleManager.Instance.SignalAmber; // Output buffered / waiting downstream
+		if (b.OutputCount > 0 || (b.Kind == BuildingKind.Warehouse && b.InputCount > 0)) return StyleManager.Instance.SignalAmber;
 		if (b.Kind == BuildingKind.Crossing)
 			for (int lane = 0; lane < b.CrossingOutputSlots.Count; lane++)
 				if (b.CrossingOutputSlots[lane] != null || b.CrossingInputSlots[lane] != null) return StyleManager.Instance.SignalAmber;

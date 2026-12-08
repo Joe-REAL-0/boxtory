@@ -123,7 +123,7 @@ public partial class LogisticsJunctions : Node
                 world.TryGetDelivery(cross, 1, out var b, out _) && b.Id == ItemManager.CopperOreId,
             $"Wrong dispatch at crossing variant {variant}, rotation {rotation}");
         world.Advance(0.45);
-        Require(cutter.InputBuffer[0].Id == ItemManager.WoodId && furnace.InputBuffer[0].Id == ItemManager.CopperOreId,
+        Require(cutter.InputSlots[0].Item?.Id == ItemManager.WoodId && furnace.InputSlots[0].Item?.Id == ItemManager.CopperOreId,
             "Crossing swapped machine inputs");
     }
 
@@ -224,7 +224,7 @@ public partial class LogisticsJunctions : Node
         world.TryRemove(blocked.Cell);
         preferred = Place(world, BuildingKind.Cutter, preferred.Cell, 1);
         world.Advance(5);
-        Require(preferred.InputCount + preferred.OutputBuffer.Count == 3 && world.Earned == 4,
-            $"Preference did not recover: input={preferred.InputCount}, output={preferred.OutputBuffer.Count}, sold={world.Earned}");
+        Require(preferred.InputCount + preferred.OutputCount == 3 && world.Earned == 4,
+            $"Preference did not recover: input={preferred.InputCount}, output={preferred.OutputCount}, sold={world.Earned}");
     }
 }
