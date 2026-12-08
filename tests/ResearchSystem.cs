@@ -223,7 +223,7 @@ public partial class ResearchSystem : Node
 			workshop.SetTimePaused(true);
 			workshop.SetMode(1);
 			var hud = workshop.GetNode<WorkshopHud>("UI/WorkshopHud");
-			var cards = (GridContainer)hud.FindChild("BuildCards", recursive: true, owned: false);
+			var cards = (HBoxContainer)hud.FindChild("BuildCards", recursive: true, owned: false);
 			var starters = new[] { BuildingKind.Market, BuildingKind.Source, BuildingKind.Cutter, BuildingKind.Belt,
 				BuildingKind.Crossing, BuildingKind.Splitter, BuildingKind.ResearchLab };
 			foreach (var kind in Enum.GetValues<BuildingKind>())
@@ -287,6 +287,9 @@ public partial class ResearchSystem : Node
 			Require(world.ResearchPoints == 2 && unlock.Disabled, "Smelting did not spend one point and become unlocked");
 			Click(viewport, unlock);
 			Require(world.ResearchPoints == 2, "Repeated unlock charged again");
+			Require(BuildingCatalog.VariantCount(BuildingKind.Furnace) == 1 &&
+				!world.TryPlace(BuildingKind.Furnace, Vector2I.Zero, 0, variant: 1),
+				"Basic smelting made the advanced furnace selectable or buildable");
 			await Pick(ResearchManager.AdvancedSmelting);
 			Click(viewport, unlock);
 			Require(world.ResearchPoints == 0, "Advanced smelting did not become available after smelting");
@@ -298,9 +301,14 @@ public partial class ResearchSystem : Node
 			Require(host.GetChild(0) == workshop && workshop.IsTimePaused && workshop.GetCameraPosition() == cameraPosition &&
 				workshop.GetZoom() == zoom, "Returning did not restore the same workshop, camera and pause state");
 			Require(cards.HasNode(nameof(BuildingKind.Furnace)) && cards.HasNode(nameof(BuildingKind.CopperSource)) &&
-				cards.HasNode(nameof(BuildingKind.IronSource)) && cards.HasNode(nameof(BuildingKind.FurnaceMkII)) &&
+				cards.HasNode(nameof(BuildingKind.IronSource)) && !cards.HasNode(nameof(BuildingKind.FurnaceMkII)) &&
 				!cards.HasNode(nameof(BuildingKind.Buyer)), "Returned build catalog did not reflect research unlocks");
 			Require(world.TryPlace(BuildingKind.Furnace, Vector2I.Zero, 0), "Unlocked furnace cannot be placed");
+			workshop.Select((int)BuildingKind.Furnace);
+			viewport.PushInput(new InputEventKey { Keycode = Key.Tab, Pressed = true }, inLocalCoords: true);
+			workshop.Place((int)BuildingKind.Furnace, Vector2I.Right);
+			Require(world.At(Vector2I.Right)?.Kind == BuildingKind.FurnaceMkII,
+				"Tab did not select the newly unlocked advanced furnace");
 
 			workshop.SetTimePaused(false);
 			workshop.Select((int)BuildingKind.Crossing);

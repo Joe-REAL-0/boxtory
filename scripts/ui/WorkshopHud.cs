@@ -8,7 +8,7 @@ public enum HudMode { Inspect, Build, Demolish }
 /// <summary>
 /// Floating Modular HUD implementing the Tactile Blueprint design language:
 /// A. Top Telemetry Pod (center-top, auto-hugging width, 42px height: Mode Pill | Economy Readout | Cursor Readout)
-/// B. Floating Build Dock (center-bottom, auto-hugging width: top Category Strip + bottom 92x110 BuildCards)
+/// B. Build Dock (single horizontal card strip above an independent bottom-edge category bar)
 /// C. Placement Strip (center-bottom compact 36px tactical bar when a building is selected for placement)
 /// D. Contextual Inspector (top-right, 264px width, auto-shrinking height, visual item slots with searchable pickers)
 /// E. Keybind Legend (bottom-right clickable tactile micro-keycaps)
@@ -21,6 +21,9 @@ public partial class WorkshopHud : Control
 	public event Action? MenuRequested;
 	public event Action? PauseToggleRequested;
 	public event Action? ResearchRequested;
+
+	private const int CardGap = 14;
+	private const int VisibleCardCount = 7;
 
 	private static readonly string[] Categories = { "全部", "物流", "加工", "仓储", "交易", "资源", "科研" };
 	private static readonly string[] RotationNames = { "朝右 →", "朝下 ↓", "朝左 ←", "朝上 ↑" };
@@ -46,9 +49,11 @@ public partial class WorkshopHud : Control
 	private Label _cursorTargetLabel = null!;
 
 	// Module B: Floating Build Dock
-	private HBoxContainer _buildDockAnchor = null!;
-	private ChamferPanelContainer _buildDock = null!;
-	private GridContainer _cardGrid = null!;
+	private VBoxContainer _buildDockAnchor = null!;
+	private ChamferPanelContainer _cardPanel = null!;
+	private ChamferPanelContainer _categoryPanel = null!;
+	private ScrollContainer _cardScroll = null!;
+	private HBoxContainer _cardRow = null!;
 
 	// Module C: Placement Strip
 	private HBoxContainer _placementStripAnchor = null!;
@@ -56,6 +61,8 @@ public partial class WorkshopHud : Control
 	private MachineThumbControl _placementIcon = null!;
 	private Label _placementTitleLabel = null!;
 	private KeycapActionChip _variantChip = null!;
+	private Label _placementCostLabel = null!;
+	private (int Cost, bool Affordable) _displayedPrice = (-1, false);
 
 	// Module D: Contextual Inspector
 	private HBoxContainer _inspectorAnchor = null!;
@@ -112,6 +119,12 @@ public partial class WorkshopHud : Control
 		BuildPlacementStrip();
 		BuildContextualInspector();
 		BuildKeybindLegend();
+		var style = StyleManager.Instance;
+		_placementCostLabel = MakeLabel("", style.UiFont, style.SizeBodyMeta, style.SignalAmber);
+		_placementCostLabel.Name = "PlacementCost";
+		_placementCostLabel.Visible = false;
+		_placementCostLabel.AddThemeStyleboxOverride("normal", style.MakeFlatBox(style.SurfacePanelSolid, style.BorderStruct, 1, 6, 2));
+		AddChild(_placementCostLabel);
 
 		SetEconomy(FactoryWorld.StartingMoney, 0, 0, animate: false);
 		SetPlayTime(GameManager.Instance.PlayTimeSeconds);
@@ -157,11 +170,18 @@ public partial class WorkshopHud : Control
 		if (kind is BuildingKind k)
 		{
 			var def = BuildingCatalog.Get(k, variant);
-			var rotSize = def.RotatedSize(_rotationSteps);
-			_placementIcon.Configure(k, _rotationSteps, variant, mirrored);
-			_variantChip.Visible = k == BuildingKind.Crossing;
-			_placementTitleLabel.Text = $"{def.Name} ({rotSize.X}×{rotSize.Y}) · {FacingLabel(_rotationSteps, mirrored)}";
-			if (k == BuildingKind.Crossing) _placementTitleLabel.Text += $" · 线路 {variant + 1}/3";
+			int variantCount = BuildingCatalog.VariantCount(k);
+			_placementIcon.Configure(def.Kind, _rotationSteps, def.Variant, mirrored);
+			_variantChip.Visible = variantCount > 1;
+			_variantChip.ActionText = k == BuildingKind.Furnace ? "换级" : "换线";
+			var size = def.RotatedSize(_rotationSteps);
+			string facing = FacingLabel(_rotationSteps, mirrored);
+			_placementTitleLabel.Text = k switch
+			{
+				BuildingKind.Furnace => $"{def.Name} · {def.ProcessingLevel} 级 · ¥{def.Price} · {facing}",
+				BuildingKind.Crossing => $"{def.Name} ({size.X}×{size.Y}) · {facing} · 线路 {variant + 1}/{variantCount}",
+				_ => $"{def.Name} ({size.X}×{size.Y}) · {facing}"
+			};
 		}
 
 		UpdateBottomModules(animate: changed);
@@ -173,6 +193,29 @@ public partial class WorkshopHud : Control
 		if ((uint)zeroBasedIndex < (uint)_cards.Count)
 			BuildSelected?.Invoke(_cards[zeroBasedIndex].Kind);
 	}
+
+	internal void SetPlacementCost(int cost)
+	{
+		bool affordable = _money >= cost;
+		if (_displayedPrice == (cost, affordable)) return;
+		_displayedPrice = (cost, affordable);
+		_placementCostLabel.Text = affordable ? $"¥{cost}" : $"¥{cost} · 资金不足";
+		_placementCostLabel.AddThemeColorOverride("font_color", affordable ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCoral);
+		_placementCostLabel.ResetSize();
+	}
+
+	internal void ShowPlacementCostAt(Vector2 viewportPointer)
+	{
+		var pointer = GetGlobalTransformWithCanvas().AffineInverse() * viewportPointer;
+		var size = _placementCostLabel.Size;
+		var position = pointer + new Vector2(14, -size.Y - 10);
+		if (position.X + size.X > Size.X) position.X = pointer.X - size.X - 14;
+		if (position.Y < 0) position.Y = pointer.Y + 10;
+		_placementCostLabel.Position = position.Round().Clamp(Vector2.Zero, (Size - size).Max(Vector2.Zero));
+		_placementCostLabel.Visible = true;
+	}
+
+	internal void HidePlacementCost() => _placementCostLabel.Visible = false;
 
 	public void PulseInsufficientFunds()
 	{
@@ -318,7 +361,7 @@ public partial class WorkshopHud : Control
 		{
 			if (building == null)
 			{
-				HideAnchorFast(_inspectorAnchor, _inspector, ref _inspectorTween);
+				HideAnchorFast(_inspectorAnchor, ref _inspectorTween);
 				return;
 			}
 			UpdateInspectionReadouts(building);
@@ -331,12 +374,11 @@ public partial class WorkshopHud : Control
 
 		if (building == null)
 		{
-			HideAnchorFast(_inspectorAnchor, _inspector, ref _inspectorTween);
+			HideAnchorFast(_inspectorAnchor, ref _inspectorTween);
 			return;
 		}
 
 		RebuildInspectorContent(building);
-		_inspector.Visible = true;
 		_inspector.ResetSize();
 
 		if (!wasVisible)
@@ -347,7 +389,7 @@ public partial class WorkshopHud : Control
 		IsVisibleInTree() &&
 		ContainsPoint(this, viewportPosition) &&
 		(IsChoosingItem || ContainsPoint(_telemetryPod, viewportPosition) ||
-		 (_buildDockAnchor.Visible && ContainsPoint(_buildDock, viewportPosition)) ||
+		 ContainsPoint(_cardPanel, viewportPosition) || ContainsPoint(_categoryPanel, viewportPosition) ||
 		 (_placementStripAnchor.Visible && ContainsPoint(_placementStrip, viewportPosition)) ||
 		 (_inspectorAnchor.Visible && ContainsPoint(_inspector, viewportPosition)) ||
 		 ContainsPoint(_keybindLegend, viewportPosition));
@@ -466,44 +508,58 @@ public partial class WorkshopHud : Control
 
 	private void BuildFloatingDock()
 	{
-		_buildDockAnchor = new HBoxContainer
+		_buildDockAnchor = new VBoxContainer
 		{
 			Name = "FloatingBuildDockAnchor",
-			Alignment = BoxContainer.AlignmentMode.Center,
+			Alignment = BoxContainer.AlignmentMode.End,
 			Visible = false,
-			AnchorLeft = 0f,
 			AnchorRight = 1f,
-			AnchorTop = 1f,
 			AnchorBottom = 1f,
-			OffsetTop = -16f,
-			OffsetBottom = -16f,
-			GrowVertical = GrowDirection.Begin,
+			OffsetLeft = 16f,
+			OffsetRight = -16f,
 			MouseFilter = MouseFilterEnum.Ignore
 		};
+		_buildDockAnchor.AddThemeConstantOverride("separation", 8);
 		AddChild(_buildDockAnchor);
 
-		_buildDock = new ChamferPanelContainer
+		_cardPanel = new ChamferPanelContainer
 		{
-			Name = "FloatingBuildDock",
-			Cut = 8f,
-			AllCorners = false,
+			Name = "BuildCardStrip",
 			SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
-			SizeFlagsVertical = SizeFlags.ShrinkEnd,
 			MouseFilter = MouseFilterEnum.Stop
 		};
-		_buildDockAnchor.AddChild(_buildDock);
+		_buildDockAnchor.AddChild(_cardPanel);
+		var cardMargin = MakeMargin(12, 8, 12, 8);
+		_cardPanel.AddChild(cardMargin);
+		_cardScroll = new ScrollContainer
+		{
+			Name = "CardScroll",
+			HorizontalScrollMode = ScrollContainer.ScrollMode.MaximizeFirst,
+			CustomMaximumSize = new Vector2(VisibleCardCount * BuildCard.CardWidth + (VisibleCardCount - 1) * CardGap, -1),
+			VerticalScrollMode = ScrollContainer.ScrollMode.Disabled
+		};
+		cardMargin.AddChild(_cardScroll);
+		_cardRow = new HBoxContainer
+		{
+			Name = "BuildCards",
+			Alignment = BoxContainer.AlignmentMode.Center,
+			SizeFlagsHorizontal = SizeFlags.ExpandFill
+		};
+		_cardRow.AddThemeConstantOverride("separation", CardGap);
+		_cardScroll.AddChild(_cardRow);
 
-		var outerMargin = MakeMargin(12, 8, 12, 12);
-		_buildDock.AddChild(outerMargin);
-
-		var dockColumn = new VBoxContainer { Name = "DockContent" };
-		dockColumn.AddThemeConstantOverride("separation", 8);
-		outerMargin.AddChild(dockColumn);
-
-		// Top layer: Category tabs + [RMB] 退出
-		var topBar = new HBoxContainer { CustomMinimumSize = new Vector2(0, 30) };
-		topBar.AddThemeConstantOverride("separation", 6);
-		dockColumn.AddChild(topBar);
+		_categoryPanel = new ChamferPanelContainer
+		{
+			Name = "BuildCategoryBar",
+			SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+			MouseFilter = MouseFilterEnum.Stop
+		};
+		_buildDockAnchor.AddChild(_categoryPanel);
+		var tabMargin = MakeMargin(8, 6, 8, 6);
+		_categoryPanel.AddChild(tabMargin);
+		var tabRow = new HBoxContainer();
+		tabRow.AddThemeConstantOverride("separation", 6);
+		tabMargin.AddChild(tabRow);
 
 		for (int i = 0; i < Categories.Length; i++)
 		{
@@ -514,32 +570,16 @@ public partial class WorkshopHud : Control
 				LabelText = Categories[i]
 			};
 			tab.Pressed += () => SelectCategory(cat);
-			topBar.AddChild(tab);
+			tabRow.AddChild(tab);
 			_categoryButtons.Add(tab);
 		}
 
 		var spacer = new Control { CustomMinimumSize = new Vector2(12, 0), SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore };
-		topBar.AddChild(spacer);
+		tabRow.AddChild(spacer);
 
 		var exitHint = new KeycapActionChip("RMB", "退出", clickable: true);
 		exitHint.Clicked += () => CancelRequested?.Invoke();
-		topBar.AddChild(exitHint);
-
-		// Divider line between tabs and card slots
-		dockColumn.AddChild(MakeHorizontalDivider());
-
-		// Keep the All tab within the workspace without shrinking the cards.
-		var cardRowHolder = new HBoxContainer
-		{
-			Alignment = BoxContainer.AlignmentMode.Center,
-			SizeFlagsHorizontal = SizeFlags.Fill
-		};
-		dockColumn.AddChild(cardRowHolder);
-
-		_cardGrid = new GridContainer { Name = "BuildCards", Columns = 6 };
-		_cardGrid.AddThemeConstantOverride("h_separation", 8);
-		_cardGrid.AddThemeConstantOverride("v_separation", 8);
-		cardRowHolder.AddChild(_cardGrid);
+		tabRow.AddChild(exitHint);
 	}
 
 	// -------------------------------------------------------------------------
@@ -865,34 +905,35 @@ public partial class WorkshopHud : Control
 		if (_category == category) return;
 		_category = category;
 		RebuildCategoryCards();
+		_cardScroll.ScrollHorizontal = 0;
 	}
 
 	internal void RebuildCategoryCards()
 	{
-		foreach (var child in _cardGrid.GetChildren())
+		foreach (var card in _cards)
 		{
-			_cardGrid.RemoveChild(child);
-			child.QueueFree();
+			_cardRow.RemoveChild(card);
+			card.QueueFree();
 		}
 		_cards.Clear();
 
 		int slot = 1;
 		foreach (var kind in Enum.GetValues<BuildingKind>())
 		{
+			if (kind == BuildingKind.FurnaceMkII) continue;
 			var definition = BuildingCatalog.Get(kind);
 			if (!definition.Locked && (_category == 0 || CategoryFor(kind) == _category))
-				AddCard(_cardGrid, definition, slot++);
+				AddCard(definition, slot++);
 		}
 
 		for (int i = 0; i < _categoryButtons.Count; i++)
 			_categoryButtons[i].Active = i == _category;
-		_buildDock.ResetSize();
 	}
 
 	private static int CategoryFor(BuildingKind kind) => kind switch
 	{
 		BuildingKind.Belt or BuildingKind.Crossing or BuildingKind.Splitter => 1,
-		BuildingKind.Cutter or BuildingKind.Furnace or BuildingKind.FurnaceMkII => 2,
+		BuildingKind.Cutter or BuildingKind.Furnace => 2,
 		BuildingKind.Warehouse => 3,
 		BuildingKind.Market or BuildingKind.Buyer => 4,
 		BuildingKind.Source or BuildingKind.CopperSource or BuildingKind.IronSource => 5,
@@ -900,7 +941,7 @@ public partial class WorkshopHud : Control
 		_ => 0
 	};
 
-	private void AddCard(Control parent, BuildingDefinition def, int slotNumber)
+	private void AddCard(BuildingDefinition def, int slotNumber)
 	{
 		var kind = def.Kind;
 		var card = new BuildCard
@@ -912,7 +953,7 @@ public partial class WorkshopHud : Control
 		};
 		InfoManager.Instance.Register(card, def.HoverDescription);
 		card.Pressed += () => BuildSelected?.Invoke(kind);
-		parent.AddChild(card);
+		_cardRow.AddChild(card);
 		_cards.Add(card);
 	}
 
@@ -927,36 +968,35 @@ public partial class WorkshopHud : Control
 
 		if (showDock)
 		{
-			_buildDock.Visible = true;
-			_buildDock.ResetSize();
 			if (!_buildDockAnchor.Visible)
 			{
 				if (animate)
-					AnimateAnchorIn(_buildDockAnchor, ref _dockTween, 0f, -16f, 0f, -16f, new Vector2(0, 8f));
+					AnimateAnchorIn(_buildDockAnchor, ref _dockTween, 16f, 0f, -16f, 0f, new Vector2(0, 8f));
 				else
-					ShowAnchorImmediate(_buildDockAnchor, ref _dockTween, 0f, -16f, 0f, -16f);
+					ShowAnchorImmediate(_buildDockAnchor, ref _dockTween, 16f, 0f, -16f, 0f);
 			}
 		}
 		else
 		{
-			HideAnchorFast(_buildDockAnchor, _buildDock, ref _dockTween);
+			HideAnchorFast(_buildDockAnchor, ref _dockTween);
 		}
 
 		if (showStrip)
 		{
-			_placementStrip.Visible = true;
 			_placementStrip.ResetSize();
 			if (!_placementStripAnchor.Visible)
 			{
+				// Center the strip in the space beside the bottom-right shortcut buttons.
+				float right = _keybindLegend.OffsetRight - _keybindLegend.GetCombinedMinimumSize().X - 8f;
 				if (animate)
-					AnimateAnchorIn(_placementStripAnchor, ref _stripTween, 0f, -16f, 0f, -16f, new Vector2(0, 8f));
+					AnimateAnchorIn(_placementStripAnchor, ref _stripTween, 16f, -16f, right, -16f, new Vector2(0, 8f));
 				else
-					ShowAnchorImmediate(_placementStripAnchor, ref _stripTween, 0f, -16f, 0f, -16f);
+					ShowAnchorImmediate(_placementStripAnchor, ref _stripTween, 16f, -16f, right, -16f);
 			}
 		}
 		else
 		{
-			HideAnchorFast(_placementStripAnchor, _placementStrip, ref _stripTween);
+			HideAnchorFast(_placementStripAnchor, ref _stripTween);
 		}
 	}
 
@@ -1002,12 +1042,11 @@ public partial class WorkshopHud : Control
 		anchor.Visible = true;
 	}
 
-	private static void HideAnchorFast(Control anchor, Control panel, ref Tween? tween)
+	private static void HideAnchorFast(Control anchor, ref Tween? tween)
 	{
 		tween?.Kill();
 		anchor.Visible = false;
 		anchor.Modulate = Colors.White;
-		panel.Visible = false;
 	}
 
 	// -------------------------------------------------------------------------

@@ -46,7 +46,7 @@ public sealed class BuildingDefinition
         BuildingKind.Buyer => "消耗资金按设定自动采购物品",
         BuildingKind.Furnace => "将铜矿石或铁矿石冶炼为对应的金属锭",
         BuildingKind.FurnaceMkII => "以更高加工等级冶炼铜矿石或铁矿石",
-        BuildingKind.Crossing => "两条独立线路交错输送 · Tab 切换线路 · 可直接替换传送带",
+        BuildingKind.Crossing => "两条独立线路交错输送 · Tab 切换线路 · 可免费替换传送带",
         BuildingKind.Splitter => "单向输入，向三个出口分流 · 可设优先出口 · 可直接替换传送带",
         BuildingKind.ResearchLab => "消耗有科研价值的物品积累独立进度，满 100% 产出 1 研究点",
         _ => throw new ArgumentOutOfRangeException(nameof(Kind))
@@ -133,7 +133,13 @@ public static class BuildingCatalog
         Crossing(1, Vector2I.Down, Vector2I.Up, Vector2I.Right),
         Crossing(2, Vector2I.Right, Vector2I.Up, Vector2I.Down),
     };
-    internal static int CrossingVariantCount => Crossings.Length;
+
+    internal static int VariantCount(BuildingKind kind) => kind switch
+    {
+        BuildingKind.Crossing => Crossings.Length,
+        BuildingKind.Furnace when !Definitions[(int)BuildingKind.FurnaceMkII].Locked => 2,
+        _ => 1
+    };
 
     private static readonly BuildingDefinition[] Definitions =
     {
@@ -160,7 +166,12 @@ public static class BuildingCatalog
             processingLevel: 1, baseProcessingSeconds: 10.0, inputCapacity: 1),
     };
 
-    public static BuildingDefinition Get(BuildingKind kind, int variant = 0) =>
-        variant == 0 ? Definitions[(int)kind] : kind == BuildingKind.Crossing && (uint)variant < Crossings.Length
-            ? Crossings[variant] : throw new ArgumentOutOfRangeException(nameof(variant));
+    public static BuildingDefinition Get(BuildingKind kind, int variant = 0) => (kind, variant) switch
+    {
+        (_, 0) => Definitions[(int)kind],
+        // Both furnace tiers keep their existing definitions and saved building IDs.
+        (BuildingKind.Furnace, 1) => Definitions[(int)BuildingKind.FurnaceMkII],
+        (BuildingKind.Crossing, _) when (uint)variant < Crossings.Length => Crossings[variant],
+        _ => throw new ArgumentOutOfRangeException(nameof(variant))
+    };
 }

@@ -122,39 +122,45 @@ public sealed class FactoryWorld
 	}
 
 	public bool CanPlace(BuildingKind kind, Vector2I cell, int rotation, int variant = 0) =>
-		CanPlace(BuildingCatalog.Get(kind, variant), cell, rotation, out _);
+		CanPlace(BuildingCatalog.Get(kind, variant), cell, rotation, out _, out _);
 
-	private bool CanPlace(BuildingDefinition definition, Vector2I cell, int rotation, out PlacedBuilding? replaced)
+	internal int PlacementCost(BuildingDefinition definition, Vector2I cell, out PlacedBuilding? replaced)
 	{
-		replaced = null;
+		replaced = definition.Size == Vector2I.One && definition.Kind is BuildingKind.Crossing or BuildingKind.Splitter &&
+			At(cell) is { Kind: BuildingKind.Belt } belt ? belt : null;
+		if (replaced == null) return definition.Price;
+		return definition.Kind == BuildingKind.Crossing ? 0 : definition.Price - RemovalRefund(replaced);
+	}
+
+	private static int RemovalRefund(PlacedBuilding building) => building.Definition.Price / 2;
+
+	private bool CanPlace(BuildingDefinition definition, Vector2I cell, int rotation, out PlacedBuilding? replaced, out int cost)
+	{
+		cost = PlacementCost(definition, cell, out replaced);
 		if (definition.Locked) return false;
 		var size = definition.RotatedSize(rotation);
 		if (cell.X < 0 || cell.Y < 0 ||
 			cell.X > Width - size.X || cell.Y > Height - size.Y)
 			return false;
-		if (size == Vector2I.One && definition.Kind is BuildingKind.Crossing or BuildingKind.Splitter &&
-			_cells[cell.X, cell.Y] is { Kind: BuildingKind.Belt } belt)
-		{
-			replaced = belt;
-			return Money >= definition.Price - belt.Definition.Price / 2;
-		}
+		if (Money < cost) return false;
+		if (replaced != null) return true;
 		for (int x = cell.X; x < cell.X + size.X; x++)
 			for (int y = cell.Y; y < cell.Y + size.Y; y++)
 				if (_cells[x, y] != null)
 					return false;
-		return Money >= definition.Price;
+		return true;
 	}
 
 	public bool TryPlace(BuildingKind kind, Vector2I cell, int rotation, int variant = 0, bool mirrored = false)
 	{
 		var definition = BuildingCatalog.Get(kind, variant);
-		if (!CanPlace(definition, cell, rotation, out var replaced))
+		if (!CanPlace(definition, cell, rotation, out var replaced, out int cost))
 			return false;
 		var building = new PlacedBuilding(definition, cell, rotation, mirrored);
 		if (replaced != null) Remove(replaced);
 		FillFootprint(building, building);
 		_buildings.Add(building);
-		Money -= building.Definition.Price;
+		Money -= cost;
 		return true;
 	}
 
@@ -164,6 +170,7 @@ public sealed class FactoryWorld
 		if (building == null)
 			return false;
 		Remove(building);
+		Money += RemovalRefund(building);
 		return true;
 	}
 
@@ -180,7 +187,6 @@ public sealed class FactoryWorld
 		}
 		FillFootprint(building, null);
 		_buildings.Remove(building);
-		Money += building.Definition.Price / 2;
 	}
 
 	private void FillFootprint(PlacedBuilding footprint, PlacedBuilding? occupant)
