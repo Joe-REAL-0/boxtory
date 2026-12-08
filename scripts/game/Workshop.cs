@@ -107,7 +107,11 @@ public partial class Workshop : Node2D
 			_camera.Position = start == end && next.DistanceSquaredTo(end) < 0.0001f ? end : next;
 			_camera.ForceUpdateScroll();
 		}
-		UpdateHover(CellAt(GetViewport().GetMousePosition()));
+		var pointer = GetViewport().GetMousePosition();
+		bool overWorld = IsWorldPointer(pointer);
+		UpdateHover(overWorld ? CellAt(pointer) : Outside);
+		if (_selected.HasValue && overWorld) _hud.ShowPlacementCostAt(pointer);
+		else _hud.HidePlacementCost();
 		if (_timePaused || GameManager.Instance.IsPaused) return;
 		if (GameManager.Instance.IsInSession)
 		{
@@ -151,9 +155,10 @@ public partial class Workshop : Node2D
 		_camera.ForceUpdateScroll();
 	}
 
+	private bool IsWorldPointer(Vector2 pointer) => GetViewportRect().HasPoint(pointer) && !_hud.BlocksWorld(pointer);
+
 	private Vector2I CellAt(Vector2 pointer)
 	{
-		if (!GetViewportRect().HasPoint(pointer) || _escapeMenu.Visible || _hud.BlocksWorld(pointer)) return Outside;
 		var cell = _floor.LocalToMap(_floor.GetGlobalTransformWithCanvas().AffineInverse() * pointer);
 		return (uint)cell.X < FactoryWorld.Width && (uint)cell.Y < FactoryWorld.Height ? cell : Outside;
 	}
@@ -177,12 +182,12 @@ public partial class Workshop : Node2D
 			GetViewport().SetInputAsHandled();
 			return;
 		}
-		// Consume Tab before UI focus traversal, but only while placing a crossing.
-		if (_selected == BuildingKind.Crossing && e is InputEventKey { Keycode: Key.Tab } tab)
+		// Handle placement variants before Tab can move UI focus.
+		if (e is InputEventKey { Keycode: Key.Tab } tab && _selected is BuildingKind kind && BuildingCatalog.VariantCount(kind) > 1)
 		{
 			if (tab.Pressed && !tab.Echo)
 			{
-				_board.PlacementVariant = (_board.PlacementVariant + 1) % BuildingCatalog.CrossingVariantCount;
+				_board.PlacementVariant = (_board.PlacementVariant + 1) % BuildingCatalog.VariantCount(kind);
 				RefreshPlacement();
 			}
 			GetViewport().SetInputAsHandled();
@@ -210,7 +215,7 @@ public partial class Workshop : Node2D
 		}
 		if (e is InputEventMouseButton { Pressed: true } button)
 		{
-			if (_hud.BlocksWorld(button.Position)) return;
+			if (!IsWorldPointer(button.Position)) return;
 			if (button.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown)
 			{
 				float steps = button.Factor > 0 ? button.Factor : 1;
@@ -284,7 +289,7 @@ public partial class Workshop : Node2D
 	{
 		if (_mode != Mode.Build) return;
 		var def = BuildingCatalog.Get(kind);
-		// Junction affordability depends on the belt refund at the chosen cell.
+		// Junction prices depend on whether the target cell contains a belt.
 		if (kind is not (BuildingKind.Crossing or BuildingKind.Splitter) && _world.Money < def.Price)
 			_hud.PulseInsufficientFunds();
 		_selected = _board.Selected = kind;
@@ -294,12 +299,23 @@ public partial class Workshop : Node2D
 		RefreshPlacement();
 	}
 
-	private void RefreshPlacement() => _hud.SetSelection(_selected, _rotation, _board.PlacementVariant, _board.PlacementMirrored);
+	private void RefreshPlacement()
+	{
+		_hud.SetSelection(_selected, _rotation, _board.PlacementVariant, _board.PlacementMirrored);
+		RefreshPlacementCost();
+	}
+
+	private void RefreshPlacementCost()
+	{
+		if (_selected is BuildingKind kind)
+			_hud.SetPlacementCost(_world.PlacementCost(BuildingCatalog.Get(kind, _board.PlacementVariant), _hover, out _));
+	}
 
 	private void ClearBuildSelection()
 	{
 		_selected = _board.Selected = null;
 		_hud.SetSelection(null);
+		_hud.HidePlacementCost();
 	}
 
 	private void SetMode(Mode mode)
@@ -325,10 +341,10 @@ public partial class Workshop : Node2D
 
 	private void Place(BuildingKind kind, Vector2I cell)
 	{
-		var def = BuildingCatalog.Get(kind);
+		var def = BuildingCatalog.Get(kind, _board.PlacementVariant);
 		if (!_world.TryPlace(kind, cell, _rotation, _board.PlacementVariant, _board.PlacementMirrored))
 		{
-			if (_world.Money < def.Price)
+			if (_world.Money < _world.PlacementCost(def, cell, out _))
 				_hud.PulseInsufficientFunds();
 			return;
 		}
@@ -346,6 +362,7 @@ public partial class Workshop : Node2D
 	{
 		var building = _world.At(_hover);
 		_hud.SetCursorTelemetry(_hover, building, _world.Buildings.Count);
+		RefreshPlacementCost();
 	}
 
 	private void RefreshWorld()
@@ -387,6 +404,7 @@ public partial class Workshop : Node2D
 	{
 		if (_escapeMenu.Visible) return;
 		_escapeMenu.OpenMenu();
+		_hud.HidePlacementCost();
 		GameManager.Instance.IsPaused = true;
 	}
 
