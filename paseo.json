@@ -1,0 +1,10 @@
+{
+  "metadataGeneration": {
+    "branchName": {
+      "instructions": "分支以feat/或者fix/开头,分支名称要言简意赅,不允许超过4个单词,当对话涉及项目规划时也以feat开头"
+    },
+    "commitMessage": {
+      "instructions": "commit message必须带上分支前缀,并标记所改动的主题,例如一份针对ui的新增功能就要以\"feat(ui):\"为前缀"
+    }
+  }
+}

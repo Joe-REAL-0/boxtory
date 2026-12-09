@@ -36,7 +36,8 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		_tabs = cores.Length > 1 ? new TactileTabButton[cores.Length] : Array.Empty<TactileTabButton>();
 		if (cores.IsEmpty)
 		{
-			AddLine(this, building.Definition.IsBox && building.Box == null ? "未绑定有效蓝图" : "无加工核心");
+			AddLine(this, !building.Definition.IsBox || building.Box != null ? "无加工核心"
+				: building.BlueprintLocked ? "蓝图包含未解锁科技的建筑，解锁后自动运行" : "未绑定有效蓝图");
 			return;
 		}
 
@@ -98,7 +99,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			var button = _tabs[i] = new TactileTabButton { Name = $"Core{i + 1}", LabelText = $"核心 {i + 1}" };
 			button.Pressed += () => SelectCore(index, core);
 			row.AddChild(button);
-			InfoManager.Instance.Register(button, $"加工核心 {i + 1} · {core.Id}");
+			InfoManager.Instance.Register(button, $"加工核心 {i + 1}", $"核心编号：{core.Id}");
 		}
 	}
 
@@ -207,9 +208,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 				column.AddChild(entry);
 				var top = new HBoxContainer();
 				entry.AddChild(top);
-				var recipe = RecipeLine(option.Recipe, stage.Definition.Kind);
-				recipe.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-				top.AddChild(recipe);
+				top.AddChild(RecipeInfo.Create(option.Recipe));
 				var status = Caption("", style.SignalCyan);
 				status.MouseFilter = MouseFilterEnum.Pass;
 				top.AddChild(status);
@@ -231,35 +230,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		foreach (var core in cores)
 			foreach (var (_, stage) in core.Stages)
 				foreach (var option in stage.Recipes)
-					if (seen.Add(option.Recipe.Id)) list.AddChild(RecipeLine(option.Recipe, stage.Definition.Kind));
-	}
-
-	private static HBoxContainer RecipeLine(Recipe recipe, BuildingKind kind)
-	{
-		var row = new HBoxContainer { Name = "Recipe" };
-		row.AddThemeConstantOverride("separation", 4);
-		AddResources(row, recipe.Inputs);
-		row.AddChild(Caption(">>>", StyleManager.Instance.SignalCyan));
-		if (kind == BuildingKind.ResearchLab) row.AddChild(Caption("科研进度", StyleManager.Instance.SignalAmber));
-		else AddResources(row, recipe.Outputs);
-		return row;
-	}
-
-	private static void AddResources(HBoxContainer row, IReadOnlyList<ResourceAmount> resources)
-	{
-		if (resources.Count == 0) row.AddChild(Caption("—"));
-		foreach (var (id, amount) in resources)
-		{
-			if (id == RecipeManager.FundsId)
-			{
-				row.AddChild(Caption($"¥{amount}", StyleManager.Instance.SignalAmber));
-				continue;
-			}
-			var item = ItemInfo.Create();
-			item.CustomMinimumSize = new Vector2(32, 32);
-			item.SetItem(id, amount);
-			row.AddChild(item);
-		}
+					if (seen.Add(option.Recipe.Id)) list.AddChild(RecipeInfo.Create(option.Recipe));
 	}
 
 	private static Label AddDelayLabel(HBoxContainer row, string name)
@@ -301,7 +272,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		}
 
 		double min = double.PositiveInfinity, max = 0;
-		var tooltip = _building.Definition.IsBox ? new StringBuilder("蓝图路线 · 无排队时延") : null;
+		var tooltip = _building.Definition.IsBox ? new StringBuilder() : null;
 		foreach (var route in routes)
 		{
 			double delay = route.DelaySeconds(travel);
@@ -314,11 +285,12 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			string path = route.Edges.Count == 0 ? "直连" : string.Join(" → ", route.Edges.Select(edge =>
 				$"{edge.From.DeviceId}(出{edge.From.Port + 1}) → {edge.To.DeviceId}(入{edge.To.Port + 1})"));
 			string target = input ? $"{port} · {item} → {slot}" : $"{slot} → {port} · {item}";
-			tooltip.Append('\n').Append(target).Append(" · ").Append(Seconds(delay)).Append('\n').Append(path);
+			if (tooltip.Length > 0) tooltip.Append('\n');
+			tooltip.Append(target).Append(" · ").Append(Seconds(delay)).Append('\n').Append(path);
 		}
 		string summary = min == max ? Seconds(min) : $"{FormatTime(min)}–{Seconds(max)}";
 		label.Text = $"{heading} · {summary}";
-		InfoManager.Instance.Register(label, tooltip?.ToString() ?? "");
+		InfoManager.Instance.Register(label, tooltip == null ? "" : $"{heading} · 蓝图路线", tooltip?.ToString() ?? "");
 	}
 
 	private static Label Caption(string text, Color? color = null) => StyleManager.Instance.ApplyLabelStyle(new Label
@@ -405,7 +377,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			{
 				var style = StyleManager.Instance;
 				status.AddThemeColorOverride("font_color", value == 100 ? style.SignalAmber : style.SignalCyan);
-				InfoManager.Instance.Register(status, value == 100 ? $"{detail}\n已完成，等待输出" : detail);
+				InfoManager.Instance.Register(status, "加工进程", value == 100 ? $"{detail}\n已完成，等待输出" : detail);
 			}
 			return true;
 		}

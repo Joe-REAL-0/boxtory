@@ -134,8 +134,8 @@ internal sealed partial class WarehouseView : VBoxContainer
 			if (incoming)
 			{
 				slot.SetItem(null);
-				slot.GetNode<ChooseItem>("ChooseItem").Close(restoreFocus: false);
-				InfoManager.Instance.Register(slot, "输入端口 · 不可配置输出物品");
+				slot.GetNode<SearchDropdown>("SearchDropdown").Close(restoreFocus: false);
+				InfoManager.Instance.Register(slot, "输入端口", "不可配置输出物品");
 			}
 			else if (warehouse.GetOutputFilter(i) == null) InfoManager.Instance.Register(slot, "");
 		}

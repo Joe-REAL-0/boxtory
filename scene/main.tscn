@@ -20,6 +20,18 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="HoverInfo" type="Label" parent="UI/info_canvas"]
+[node name="HoverInfo" type="Control" parent="UI/info_canvas"]
 visible = false
 mouse_filter = 2
+clip_contents = true
+
+[node name="Title" type="Label" parent="UI/info_canvas/HoverInfo"]
+mouse_filter = 2
+autowrap_mode = 3
+
+[node name="Divider" type="ColorRect" parent="UI/info_canvas/HoverInfo"]
+mouse_filter = 2
+
+[node name="Body" type="Label" parent="UI/info_canvas/HoverInfo"]
+mouse_filter = 2
+autowrap_mode = 3

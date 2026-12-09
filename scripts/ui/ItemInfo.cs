@@ -67,8 +67,8 @@ public partial class ItemInfo : BaseButton
 		}
 	}
 
-	private void RegisterTooltip(string text) => InfoManager.Instance.Register(this,
-		_slotDetails.Length == 0 ? text : text.Length == 0 ? _slotDetails : $"{_slotDetails}\n{text}");
+	private void RegisterTooltip(string title, string body) => InfoManager.Instance.Register(this, title,
+		_slotDetails.Length == 0 ? body : body.Length == 0 ? _slotDetails : $"{_slotDetails}\n{body}");
 
 	private void RefreshDisplay()
 	{
@@ -85,12 +85,15 @@ public partial class ItemInfo : BaseButton
 		{
 			itemId = accepted[0];
 			ghost = true;
-			var text = new StringBuilder("准入物品");
+			var text = new StringBuilder();
 			for (int i = 0; i < accepted.Count; i++)
-				text.Append('\n').Append(ItemManager.Instance.GetInfo(accepted[i]).Name);
-			RegisterTooltip(text.ToString());
+			{
+				if (i > 0) text.Append('\n');
+				text.Append(ItemManager.Instance.GetInfo(accepted[i]).Name);
+			}
+			RegisterTooltip("准入物品", text.ToString());
 		}
-		else RegisterTooltip("");
+		else RegisterTooltip(_slotDetails.Length == 0 ? "" : "缓存槽", "");
 		_icon ??= GetNode<TextureRect>("Icon");
 		_icon.Texture = itemId == null ? null : FactoryBoard.GetItemTexture(itemId);
 		_icon.SelfModulate = ghost ? new Color(1f, 1f, 1f, 0.36f) : Colors.White;
@@ -126,7 +129,7 @@ public partial class ItemInfo : BaseButton
 		if (current == _researchValue) return;
 		_researchValue = current;
 		var item = ItemManager.Instance.GetInfo(_itemId);
-		RegisterTooltip($"{item.Name}\n价值 ¥{item.Value} · 科研价值 {current} · 加工难度 {item.ProcessingDifficulty}");
+		RegisterTooltip(item.Name, $"价值 ¥{item.Value} · 科研价值 {current} · 加工难度 {item.ProcessingDifficulty}");
 	}
 
 	public override void _Draw()

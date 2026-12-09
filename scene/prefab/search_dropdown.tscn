@@ -1,8 +1,8 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://scripts/ui/ChooseItem.cs" id="1"]
+[ext_resource type="Script" path="res://scripts/ui/SearchDropdown.cs" id="1"]
 
-[node name="ChooseItem" type="CanvasLayer"]
+[node name="SearchDropdown" type="CanvasLayer"]
 layer = 3
 visible = false
 script = ExtResource("1")
@@ -26,7 +26,6 @@ theme_override_constants/separation = 6
 [node name="Search" type="LineEdit" parent="Backdrop/Dropdown/Content"]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 28)
-placeholder_text = "搜索名称或 ID"
 
 [node name="Scroll" type="ScrollContainer" parent="Backdrop/Dropdown/Content"]
 layout_mode = 2
@@ -34,8 +33,7 @@ horizontal_scroll_mode = 0
 mouse_force_pass_scroll_events = false
 follow_focus = true
 
-[node name="Items" type="GridContainer" parent="Backdrop/Dropdown/Content/Scroll"]
+[node name="Options" type="GridContainer" parent="Backdrop/Dropdown/Content/Scroll"]
 layout_mode = 2
 theme_override_constants/h_separation = 4
 theme_override_constants/v_separation = 4
-columns = 4

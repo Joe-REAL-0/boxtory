@@ -4,7 +4,7 @@ using Godot;
 /// <summary>
 /// Tactile Blueprint Main Menu scene providing the complete game entry flow:
 /// - Start Game -> opens SaveSelectPanel (3 JSON save slots)
-/// - Settings -> opens SettingsPanel (volume, display, auto-save)
+/// - Settings -> opens the shared player preferences panel
 /// - Exit Game -> quits application cleanly
 /// </summary>
 public sealed partial class MainMenu : Control
