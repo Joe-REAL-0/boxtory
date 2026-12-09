@@ -14,24 +14,29 @@ public sealed partial class ResearchTree : Control
 	private const float RowStep = 94;
 	private static readonly Vector2 CardSize = new(200, 76);
 	private readonly Dictionary<string, (ChamferPanelContainer Panel, Label Status)> _cards = new(StringComparer.Ordinal);
-	private FactoryWorld? _world;
+	private bool _fromWorkshop;
 	private ResearchNode? _selected;
+	private int _shownQueueSize;
 	private Control _mapViewport = null!;
+	private GlobalSessionUI _sessionUi = null!;
 	private Control _map = null!;
 	private Vector2 _center;
 	private float _zoom = 1;
-	private Label _balance = null!;
+
 	private ChamferPanelContainer _detail = null!;
 	private Label _detailTitle = null!;
 	private Label _prerequisites = null!;
-	private Label _cost = null!;
+	private Label _requiredData = null!;
 	private GridContainer _buildings = null!;
-	private BlueprintActionButton _unlock = null!;
+	private BlueprintActionButton _enqueue = null!;
 
-	internal void UseWorld(FactoryWorld world) => _world = world;
+	internal void OpenFromWorkshop() => _fromWorkshop = true;
 
 	public override void _Ready()
 	{
+		_sessionUi = SceneManager.Instance.GetSessionUI(this);
+		_sessionUi.WorkspaceRequested += HandleWorkspaceRequested;
+		_sessionUi.SetActiveWorkspace(WorkspaceKind.Research);
 		var style = StyleManager.Instance;
 		var backdrop = new ColorRect { Color = style.BgCanvas, MouseFilter = MouseFilterEnum.Ignore };
 		AddChild(backdrop);
@@ -40,7 +45,7 @@ public sealed partial class ResearchTree : Control
 		_mapViewport = new Control { Name = "MapViewport", ClipContents = true, MouseFilter = MouseFilterEnum.Ignore };
 		AddChild(_mapViewport);
 		_mapViewport.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-		_mapViewport.OffsetTop = 66;
+		_mapViewport.OffsetTop = QueueStripOffset();
 		_mapViewport.OffsetBottom = -38;
 		_mapViewport.Draw += DrawGrid;
 		_map = new Control { Name = "ResearchMap", MouseFilter = MouseFilterEnum.Ignore };
@@ -52,36 +57,23 @@ public sealed partial class ResearchTree : Control
 		_mapViewport.Resized += ApplyCamera;
 		ApplyCamera();
 
-		BuildHeader();
 		BuildDetail();
-		var controls = Caption("WASD 移动视角    ·    滚轮缩放    ·    点击节点查看详情", 13, style.InkSecondary);
+		var controls = Caption("WASD 移动视角    ·    滚轮缩放    ·    单击查看详情    ·    双击加入队列", 13, style.InkSecondary);
 		AddChild(controls);
 		controls.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomLeft);
-		controls.Position += new Vector2(20, -8);
+		controls.Position = new Vector2(20, Size.Y - controls.Size.Y - 8);
 		RefreshMap();
 	}
 
-	private void BuildHeader()
+	public override void _ExitTree()
 	{
-		var style = StyleManager.Instance;
-		var panel = new ChamferPanelContainer { AccentSpine = style.SignalCyan };
-		AddChild(panel);
-		panel.SetAnchorsAndOffsetsPreset(LayoutPreset.TopWide);
-		panel.OffsetLeft = 16;
-		panel.OffsetTop = 12;
-		panel.OffsetRight = -16;
-		var row = new HBoxContainer();
-		row.AddThemeConstantOverride("separation", 18);
-		AddInset(panel, row, 8);
-		var title = Caption("科技树", 23, style.InkPrimary, bold: true);
-		title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-		row.AddChild(title);
-		_balance = Caption("", 16, style.SignalCyan, bold: true);
-		row.AddChild(_balance);
-		if (_world == null) return;
-		var back = new BlueprintActionButton("返回车间", minSize: new Vector2(134, 34), shortcutTag: "ESC") { Name = "BackToWorkshop" };
-		back.Pressed += RequestReturn;
-		row.AddChild(back);
+		if (_sessionUi != null) _sessionUi.WorkspaceRequested -= HandleWorkspaceRequested;
+	}
+
+	private void HandleWorkspaceRequested(WorkspaceKind kind)
+	{
+		if (kind == WorkspaceKind.Research) return;
+		ReturnToWorkshop(kind == WorkspaceKind.Blueprints);
 	}
 
 	private void BuildMap()
@@ -126,7 +118,12 @@ public sealed partial class ResearchTree : Control
 		body.AddChild(status);
 		var button = new Button { Name = node.Id, Flat = true, FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand };
 		card.AddChild(button);
-		button.Pressed += () => Select(node);
+		button.GuiInput += e =>
+		{
+			if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click) return;
+			if (click.DoubleClick) ResearchManager.Instance.TryEnqueue(node.Id);
+			Select(node);
+		};
 		_cards.Add(node.Id, (card, status));
 	}
 
@@ -138,7 +135,7 @@ public sealed partial class ResearchTree : Control
 		_detail.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
 		_detail.OffsetLeft = -DetailWidth - 16;
 		_detail.OffsetRight = -16;
-		_detail.OffsetTop = 78;
+		_detail.OffsetTop = 54;
 		var body = new VBoxContainer();
 		body.AddThemeConstantOverride("separation", 12);
 		AddInset(_detail, body, 14);
@@ -153,23 +150,25 @@ public sealed partial class ResearchTree : Control
 		_prerequisites = Caption("", 14, style.InkSecondary);
 		_prerequisites.AutowrapMode = TextServer.AutowrapMode.WordSmart;
 		body.AddChild(_prerequisites);
-		_cost = Caption("", 14, style.InkSecondary);
-		body.AddChild(_cost);
+		_requiredData = Caption("", 14, style.InkSecondary);
+		_requiredData.Name = "RequiredData";
+		body.AddChild(_requiredData);
 		body.AddChild(Caption("解锁建筑", 14, style.InkPrimary, bold: true));
 		_buildings = new GridContainer { Name = "BuildingIcons", Columns = 3 };
 		_buildings.AddThemeConstantOverride("h_separation", 8);
 		_buildings.AddThemeConstantOverride("v_separation", 8);
 		body.AddChild(_buildings);
-		_unlock = new BlueprintActionButton("", BlueprintActionButton.AccentKind.Primary, new Vector2(0, 36)) { Name = "Unlock" };
-		_unlock.Pressed += Unlock;
-		body.AddChild(_unlock);
+		_enqueue = new BlueprintActionButton("加入研究队列", BlueprintActionButton.AccentKind.Primary, new Vector2(0, 36)) { Name = "Enqueue" };
+		_enqueue.Pressed += Enqueue;
+		body.AddChild(_enqueue);
 	}
 
 	private void Select(ResearchNode? node)
 	{
+		bool changed = node != _selected;
 		_selected = node;
 		_detail.Visible = node != null;
-		if (node != null)
+		if (changed && node != null)
 		{
 			_detailTitle.Text = node.Name;
 			foreach (var child in _buildings.GetChildren())
@@ -196,27 +195,28 @@ public sealed partial class ResearchTree : Control
 		RefreshMap();
 	}
 
-	private void Unlock()
+	private void Enqueue()
 	{
-		if (_selected is ResearchNode node && _world != null && ResearchManager.Instance.TryUnlock(node.Id, _world))
-			RefreshMap();
+		if (_selected is ResearchNode node && ResearchManager.Instance.TryEnqueue(node.Id)) RefreshMap();
 	}
 
 	private void RefreshMap()
 	{
 		var research = ResearchManager.Instance;
 		var style = StyleManager.Instance;
-		int points = _world?.ResearchPoints ?? 0;
-		_balance.Text = $"可用科技点 {points}";
+		_shownQueueSize = research.Queue.Count;
+		_mapViewport.OffsetTop = QueueStripOffset();
 		foreach (var node in ResearchManager.Nodes)
 		{
 			var (panel, status) = _cards[node.Id];
 			bool unlocked = research.IsUnlocked(node);
 			bool ready = research.HasPrerequisites(node);
-			panel.AccentSpine = node == _selected || unlocked ? style.SignalCyan : ready ? style.SignalAmber : null;
+			int position = QueuePosition(node.Id);
+			panel.AccentSpine = node == _selected || unlocked || position > 0 ? style.SignalCyan : ready ? style.SignalAmber : null;
 			panel.QueueRedraw();
-			status.Text = unlocked ? "已解锁" : ready ? $"{node.Cost} 科技点" : "前置未解锁";
-			status.AddThemeColorOverride("font_color", unlocked ? style.SignalCyan : ready ? style.SignalAmber : style.InkSecondary);
+			status.Text = unlocked ? "已解锁" : position == 1 ? $"研究中 · {research.CurrentData}/{node.RequiredData}" :
+				position > 1 ? $"队列第 {position} 项" : ready ? $"可加入 · {node.RequiredData} 数据" : "前置未解锁";
+			status.AddThemeColorOverride("font_color", unlocked || position > 0 ? style.SignalCyan : ready ? style.SignalAmber : style.InkSecondary);
 		}
 		_map.QueueRedraw();
 
@@ -228,15 +228,27 @@ public sealed partial class ResearchTree : Control
 			requirements.Add($"{prerequisite.Name}（{(research.IsUnlocked(prerequisite) ? "已解锁" : "未解锁")}）");
 		}
 		_prerequisites.Text = requirements.Count == 0 ? "前置科技 · 无" : $"前置科技\n{string.Join("\n", requirements)}";
-		_cost.Text = $"研究花费 · {selected.Cost} 科技点";
+		_requiredData.Text = $"所需研究数据 · {selected.RequiredData}";
 		bool done = research.IsUnlocked(selected);
 		bool available = research.HasPrerequisites(selected);
-		_unlock.LabelText = done ? "已解锁" : !available ? "前置未解锁" : points < selected.Cost ? "科技点不足" : "研究";
-		_unlock.SetDisabledState(_world == null || done || !available || points < selected.Cost);
+		int queued = QueuePosition(selected.Id);
+		_enqueue.LabelText = done ? "已解锁" : queued == 1 ? "研究中" : queued > 1 ? $"队列第 {queued} 项" : !available ? "前置未解锁" : "加入研究队列";
+		_enqueue.SetDisabledState(done || queued > 0 || !available);
+
+		int QueuePosition(string id)
+		{
+			for (int i = 0; i < research.Queue.Count; i++) if (research.Queue[i] == id) return i + 1;
+			return 0;
+		}
 	}
+
+	private float QueueStripOffset() => ResearchManager.Instance.Queue.Count > 0
+		? _sessionUi.ResearchQueue.OffsetTop + GlobalResearchQueue.TileHeight + 5f
+		: 54f;
 
 	public override void _Process(double delta)
 	{
+		if (_shownQueueSize != ResearchManager.Instance.Queue.Count) RefreshMap();
 		var direction = new Vector2(
 			(Input.IsPhysicalKeyPressed(Key.D) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.A) ? 1 : 0),
 			(Input.IsPhysicalKeyPressed(Key.S) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.W) ? 1 : 0));
@@ -247,10 +259,15 @@ public sealed partial class ResearchTree : Control
 
 	public override void _Input(InputEvent e)
 	{
-		if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape or Key.Y } && _world != null)
+		if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape or Key.Y } && _fromWorkshop)
 		{
 			GetViewport().SetInputAsHandled();
 			RequestReturn();
+		}
+		else if (!_fromWorkshop && _selected != null && e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape })
+		{
+			Select(null);
+			GetViewport().SetInputAsHandled();
 		}
 		else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel &&
 			_mapViewport.GetGlobalRect().HasPoint(wheel.Position) && (!_detail.Visible || !_detail.GetGlobalRect().HasPoint(wheel.Position)))
@@ -265,10 +282,13 @@ public sealed partial class ResearchTree : Control
 		}
 	}
 
-	private void RequestReturn() => Callable.From(() =>
+	private void RequestReturn() => ReturnToWorkshop(blueprints: null);
+
+	private void ReturnToWorkshop(bool? blueprints) => Callable.From(() =>
 	{
-		if (IsInsideTree() && SceneManager.Instance.PopScene(this) is Workshop workshop)
-			workshop.ResumeFromResearch();
+		if (!IsInsideTree() || SceneManager.Instance.PopScene(this) is not Workshop workshop) return;
+		workshop.ResumeFromResearch();
+		if (blueprints.HasValue) workshop.ShowWorkspace(blueprints.Value);
 	}).CallDeferred();
 
 	private Vector2 CameraOrigin() => (_mapViewport.Size - new Vector2(DetailWidth + 16, 0)) * 0.5f;

@@ -20,8 +20,7 @@ public partial class Workshop : Node2D
 	private WorkshopHud _hud = null!;
 	private CanvasLayer _factoryUi = null!;
 	private BlueprintWorkbench _blueprints = null!;
-	private TactileTabButton _factoryTab = null!;
-	private TactileTabButton _blueprintTab = null!;
+	private GlobalSessionUI _sessionUi = null!;
 	private bool _editingBlueprint;
 	private WorkshopHud ActiveHud => _editingBlueprint ? _blueprints.Hud : _hud;
 	private EscapeMenu _escapeMenu = null!;
@@ -35,7 +34,6 @@ public partial class Workshop : Node2D
 
 	public int GetMoney() => _world.Money;
 	public int GetEarned() => _world.Earned;
-	public int GetResearchPoints() => _world.ResearchPoints;
 	public int GetBuildingCount() => _world.Buildings.Count;
 	public float GetZoom() => _camera.Zoom.X;
 	public Vector2 GetCameraPosition() => _camera.Position;
@@ -94,15 +92,13 @@ public partial class Workshop : Node2D
 		_blueprints.MenuRequested += OpenEscapeMenu;
 		_blueprints.Hud.MenuRequested += OpenEscapeMenu;
 		_blueprints.Hud.PauseToggleRequested += ToggleTimePause;
-		_hud.ResearchRequested += OpenResearchTree;
 
-		var sessionUi = GetNode<CanvasLayer>("SessionUI");
-		BuildWorkspaceTabs(sessionUi);
-		_escapeMenu = new EscapeMenu();
-		_escapeMenu.ResumeRequested += CloseEscapeMenu;
-		_escapeMenu.ReturnToMainMenuRequested += () => GameManager.Instance.OpenMainMenu();
-		sessionUi.AddChild(_escapeMenu);
-
+		_sessionUi = SceneManager.Instance.GetSessionUI(this);
+		_escapeMenu = _sessionUi.Menu;
+		_sessionUi.WorkspaceRequested += HandleWorkspaceRequested;
+		_sessionUi.SetActiveWorkspace(WorkspaceKind.Factory);
+		_hud.WorkspaceTabs = _blueprints.Hud.WorkspaceTabs = _sessionUi.WorkspaceTabs;
+		AttachEscapeMenuHandlers();
 		_camera.Position = _viewAnchor.Position = ClampViewPosition(_board.Position + _board.Size * 0.5f);
 		_camera.MakeCurrent();
 		_camera.ForceUpdateScroll();
@@ -114,36 +110,22 @@ public partial class Workshop : Node2D
 		_hud.ShowLoadWarnings(_world.LoadWarnings);
 	}
 
-	private void BuildWorkspaceTabs(CanvasLayer ui)
+	private void HandleWorkspaceRequested(WorkspaceKind kind)
 	{
-		var tabs = new HBoxContainer
+		if (_escapeMenu.Visible) return;
+		switch (kind)
 		{
-			Name = "WorkspaceTabs",
-			Position = new Vector2(16, 18),
-			MouseFilter = Control.MouseFilterEnum.Stop,
-			MouseForcePassScrollEvents = false
-		};
-		ui.AddChild(tabs);
-		_factoryTab = AddTab("FactoryTab", "工厂车间", false, 88);
-		_blueprintTab = AddTab("BlueprintTab", "蓝图工作台", true, 100);
-		_hud.WorkspaceTabs = _blueprints.Hud.WorkspaceTabs = tabs;
-
-		TactileTabButton AddTab(string name, string label, bool blueprints, float width)
-		{
-			var tab = new TactileTabButton { Name = name, LabelText = label, Active = !blueprints };
-			tab.Pressed += () => ShowWorkspace(blueprints);
-			tabs.AddChild(tab);
-			tab.CustomMinimumSize = new Vector2(width, 30);
-			return tab;
+			case WorkspaceKind.Factory: ShowWorkspace(blueprints: false); break;
+			case WorkspaceKind.Blueprints: ShowWorkspace(blueprints: true); break;
+			case WorkspaceKind.Research: OpenResearchTree(); break;
 		}
 	}
 
-	private void ShowWorkspace(bool blueprints)
+	internal void ShowWorkspace(bool blueprints)
 	{
 		if (_editingBlueprint == blueprints || _escapeMenu.Visible) return;
 		_editingBlueprint = blueprints;
-		_factoryTab.Active = !blueprints;
-		_blueprintTab.Active = blueprints;
+		_sessionUi.SetActiveWorkspace(blueprints ? WorkspaceKind.Blueprints : WorkspaceKind.Factory);
 		_plot.Visible = _factoryUi.Visible = _camera.Enabled = !blueprints;
 		_blueprints.SetActive(blueprints);
 
@@ -173,7 +155,11 @@ public partial class Workshop : Node2D
 			ActiveHud.SetPlayTime(GameManager.Instance.PlayTimeSeconds);
 		}
 		bool changed = _world.Advance(delta);
-		if (_editingBlueprint) return;
+		if (_editingBlueprint)
+		{
+			if (changed) _blueprints.Hud.RefreshProcessingProgress();
+			return;
+		}
 		if (changed) RefreshWorld();
 		else
 		{
@@ -463,7 +449,7 @@ public partial class Workshop : Node2D
 
 	private void RefreshWorld()
 	{
-		_hud.SetEconomy(_world.Money, _world.Earned, _world.ResearchPoints);
+		_hud.SetEconomy(_world.Money);
 		RefreshReadout();
 		if (_inspected != null)
 		{
@@ -478,13 +464,36 @@ public partial class Workshop : Node2D
 		_hud = GetNode<WorkshopHud>("UI/WorkshopHud");
 		GameManager.Instance.PauseChanged += OnGamePauseChanged;
 		BlueprintManager.Instance.BlueprintsChanged += _hud.InvalidateBoxBlueprintOptions;
+		if (_sessionUi != null)
+		{
+			// Returning from the research tree: the suspended scene re-binds the global tabs.
+			_sessionUi.WorkspaceRequested += HandleWorkspaceRequested;
+			_sessionUi.SetActiveWorkspace(_editingBlueprint ? WorkspaceKind.Blueprints : WorkspaceKind.Factory);
+		}
+		if (_escapeMenu != null) AttachEscapeMenuHandlers();
 	}
 
 	public override void _ExitTree()
 	{
+		if (_sessionUi != null) _sessionUi.WorkspaceRequested -= HandleWorkspaceRequested;
+		if (_escapeMenu != null) DetachEscapeMenuHandlers();
 		GameManager.Instance.PauseChanged -= OnGamePauseChanged;
 		BlueprintManager.Instance.BlueprintsChanged -= _hud.InvalidateBoxBlueprintOptions;
 	}
+
+	private void AttachEscapeMenuHandlers()
+	{
+		_escapeMenu.ResumeRequested += CloseEscapeMenu;
+		_escapeMenu.ReturnToMainMenuRequested += OnReturnToMainMenuRequested;
+	}
+
+	private void DetachEscapeMenuHandlers()
+	{
+		_escapeMenu.ResumeRequested -= CloseEscapeMenu;
+		_escapeMenu.ReturnToMainMenuRequested -= OnReturnToMainMenuRequested;
+	}
+
+	private void OnReturnToMainMenuRequested() => GameManager.Instance.OpenMainMenu();
 
 	private void OnGamePauseChanged(bool paused)
 	{
@@ -514,7 +523,7 @@ public partial class Workshop : Node2D
 	{
 		if (!IsInsideTree() || !SceneManager.Instance.IsCurrentScene(this)) return;
 		var tree = (_researchScene ??= GD.Load<PackedScene>("res://scene/research_tree.tscn")).Instantiate<ResearchTree>();
-		tree.UseWorld(_world);
+		tree.OpenFromWorkshop();
 		SceneManager.Instance.PushScene(this, tree);
 	}
 
@@ -533,7 +542,6 @@ public partial class Workshop : Node2D
 		_focusBeforeMenu = GetViewport().GuiGetFocusOwner();
 		if (_editingBlueprint) _blueprints.SetInteractive(false);
 		ActiveHud.FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Disabled;
-		_factoryTab.GetParent<Control>().FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Disabled;
 		_escapeMenu.OpenMenu();
 		_hud.HidePlacementCost();
 		GameManager.Instance.IsPaused = true;
@@ -544,7 +552,6 @@ public partial class Workshop : Node2D
 		if (!_escapeMenu.Visible) return;
 		_escapeMenu.CloseMenu();
 		ActiveHud.FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Inherited;
-		_factoryTab.GetParent<Control>().FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Inherited;
 		if (_editingBlueprint) _blueprints.SetInteractive(true);
 		GameManager.Instance.IsPaused = _timePaused;
 		ActiveHud.SetTimePaused(_timePaused);

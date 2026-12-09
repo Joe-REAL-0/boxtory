@@ -75,7 +75,7 @@ public partial class MachineBufferSlots : Node
     private static void SharedFurnaceSlots(BuildingKind kind)
     {
         var definition = BuildingCatalog.Get(kind);
-        var stack = new ProcessingStage(definition, definition.ProcessingLevel!.Value);
+        var stack = new ProcessingStage(definition);
         stack.ReserveInput(ItemManager.CopperOreId);
         Require(stack.Accept(ItemManager.CopperOreId, 9) && !stack.CanAccept(ItemManager.IronOreId) &&
             !stack.CanAccept(ItemManager.CopperOreId), $"{kind} did not count incoming copper against its ten-item shared input");
@@ -174,64 +174,67 @@ public partial class MachineBufferSlots : Node
             RecipeManager.PurchaseId(ItemManager.CopperIngotId)]);
         Require(!stage.CanAccept(ItemManager.WoodId) && stage.InputSlotCount == 1 && stage.OutputSlotCount == 1,
             "Defaults did not exclude the level-ineligible recipe or deduplicate its shared product");
-        int funds = 0, points = 0;
+        int funds = 0;
         Require(stage.Accept(ItemManager.CopperOreId, 2), "The machine refused copper ore");
         stage.Start(ref funds);
-        Require(stage.Advance(2, ref points) && stage.GetOutputSlot(0).Count == 1 && stage.InputCount == 1,
+        double duration = RecipeManager.Instance.GetInfo(RecipeManager.CopperSmeltingId).DurationSeconds;
+        Require(!stage.Advance(duration - 0.01),
+            "A level-four furnace did not use the declared smelting duration");
+        Require(stage.Advance(0.01) && stage.GetOutputSlot(0).Count == 1 && stage.InputCount == 1,
             "The shared product did not enter its default output slot");
         stage.Start(ref funds);
         Require(!stage.IsProducing, "The next recipe started with a full output buffer");
         stage.TakeOutput(ItemManager.CopperIngotId);
         stage.Start(ref funds);
-        Require(stage.IsProducing && !stage.Advance(2, ref points) && stage.InputCount == 1 && stage.OutputCount == 0,
+        Require(stage.IsProducing && !stage.Advance(duration) && stage.InputCount == 1 && stage.OutputCount == 0,
             "A completed product did not wait for its in-flight output reservation");
         Require(!stage.IsProducing && stage.FirstActive is { } waiting && waiting.Elapsed == waiting.Duration,
             "A finished job blocked by an output reservation must not signal ongoing production");
         stage.Restore(stage.Serialize());
         Require(!stage.IsProducing && stage.FirstActive != null, "Restoring a blocked product incorrectly signaled production");
         stage.CompleteOutput(ItemManager.CopperIngotId);
-        Require(stage.Advance(0, ref points) && stage.GetOutputSlot(0).Item?.Id == ItemManager.CopperIngotId && stage.InputCount == 0,
+        Require(stage.Advance(0) && stage.GetOutputSlot(0).Item?.Id == ItemManager.CopperIngotId && stage.InputCount == 0,
             "The waiting product did not enter the output slot when the reservation cleared");
     }
 
     private static void DiscardUnadmittedProducts()
     {
-        int funds = 0, points = 0;
+        int funds = 0;
         var noOutputs = Stage(2, [RecipeManager.CopperSmeltingId], []);
         Require(noOutputs.Accept(ItemManager.CopperOreId), "The machine refused copper ore");
         noOutputs.Start(ref funds);
-        Require(noOutputs.Advance(2, ref points) && noOutputs.InputCount == 0 && noOutputs.OutputCount == 0 && !noOutputs.IsProducing,
+        Require(noOutputs.Advance(2) && noOutputs.InputCount == 0 && noOutputs.OutputCount == 0 && !noOutputs.IsProducing,
             "A machine with no output slots failed to finish and discard the product");
         DiscardProductWithMismatchedSlot();
     }
 
     private static void DiscardProductWithMismatchedSlot()
     {
-        int funds = 0, points = 0;
+        int funds = 0;
         var stage = Stage(2, [RecipeManager.CopperSmeltingId, RecipeManager.IronSmeltingId], [new(ItemManager.IronIngotId)]);
         Require(stage.Accept(ItemManager.CopperOreId), "The machine refused copper ore");
         stage.Start(ref funds);
-        Require(stage.IsProducing && !stage.Advance(1, ref points) && stage.InputCount == 1,
+        Require(stage.IsProducing && !stage.Advance(1) && stage.InputCount == 1,
             "An unadmitted product must start processing and take the normal time");
-        Require(stage.Advance(1, ref points) && stage.OutputCount == 0 && stage.InputCount == 0,
+        Require(stage.Advance(1) && stage.OutputCount == 0 && stage.InputCount == 0,
             "The unadmitted product was not discarded");
         Require(stage.Accept(ItemManager.IronOreId, 2), "The machine refused iron ore");
         stage.Start(ref funds);
-        Require(stage.Advance(2, ref points) && stage.GetOutputSlot(0).Item?.Id == ItemManager.IronIngotId && stage.InputCount == 1,
+        Require(stage.Advance(2) && stage.GetOutputSlot(0).Item?.Id == ItemManager.IronIngotId && stage.InputCount == 1,
             "The admitted product did not enter its output slot after a discard");
         stage.Start(ref funds);
-        Require(!stage.Advance(2, ref points) && stage.InputCount == 1 && stage.OutputCount == 1,
+        Require(!stage.Advance(2) && stage.InputCount == 1 && stage.OutputCount == 1,
             "A full admissible output slot incorrectly discarded a product");
         Require(stage.Accept(ItemManager.CopperOreId), "The machine refused copper behind a blocked iron product");
         stage.Start(ref funds);
-        Require(stage.Advance(2, ref points) && stage.InputCount == 1 && stage.GetOutputSlot(0).Item?.Id == ItemManager.IronIngotId,
+        Require(stage.Advance(2) && stage.InputCount == 1 && stage.GetOutputSlot(0).Item?.Id == ItemManager.IronIngotId,
             "A full slot for another product prevented an unadmitted product from being discarded");
     }
 
     private static ProcessingStage Stage(int level, string[] recipeIds, BufferSlotDefinition[]? outputs = null) =>
         new(new BuildingDefinition(BuildingKind.Furnace, "Test furnace", 0, Vector2I.One,
             [new(Vector2I.Zero, Vector2I.Left)], [new(Vector2I.Zero, Vector2I.Right)], processingLevel: level,
-            recipes: Array.ConvertAll(recipeIds, RecipeManager.Instance.GetInfo), outputBufferSlots: outputs), level);
+            recipes: Array.ConvertAll(recipeIds, RecipeManager.Instance.GetInfo), outputBufferSlots: outputs));
 
     private static void Require(bool condition, string message)
     {

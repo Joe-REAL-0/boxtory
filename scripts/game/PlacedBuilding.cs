@@ -95,7 +95,6 @@ public sealed class PlacedBuilding
 	public int RemainingStock { get; private set; }
 	public double ProcessingElapsedSeconds => _machine?.FirstActive?.Elapsed ?? 0;
 	public double ProcessingDurationSeconds => _machine?.FirstActive?.Duration ?? 0;
-	public int ResearchProgress => _machine?.ResearchProgress ?? 0;
 	private bool _isProducing;
 	public bool IsProducing
 	{
@@ -283,9 +282,9 @@ public sealed class PlacedBuilding
 			_warehouseOccupancy = new(StringComparer.Ordinal);
 			_nextOutputByItem = new(StringComparer.Ordinal);
 		}
-		if (definition.ProcessingLevel is int level)
+		if (definition.ProcessingLevel.HasValue)
 		{
-			_machine = new ProcessingStage(definition, level);
+			_machine = new ProcessingStage(definition);
 			if (!insideBox) _nativeCores = [ProcessingCore.Native(_machine, InputPorts.Count, OutputPorts.Count)];
 		}
 		InputBuffer = _input.AsReadOnly();
@@ -455,14 +454,6 @@ public sealed class PlacedBuilding
 		}
 	}
 
-	internal static double ProcessingDurationFor(int machineLevel, int itemLevel, double baseSeconds = 2.0) => (itemLevel - machineLevel) switch
-	{
-		<= 0 => baseSeconds,
-		1 => baseSeconds * 1.25,
-		2 => baseSeconds * 3.0,
-		_ => throw new ArgumentOutOfRangeException(nameof(itemLevel)),
-	};
-
 	private static void DecrementStock(Dictionary<string, int> stock, string id)
 	{
 		int count = stock[id] - 1;
@@ -575,7 +566,6 @@ public sealed class PlacedBuilding
 			Rotation = Rotation,
 			Mirrored = Mirrored,
 			RemainingStock = RemainingStock,
-			ResearchProgress = ResearchProgress,
 			IsProducing = _isProducing,
 			InputBuffer = _input.ConvertAll(item => item.Serialize()),
 			OutputBuffer = _output.ConvertAll(item => item.Serialize()),
@@ -621,7 +611,6 @@ public sealed class PlacedBuilding
 			if (data.Processing is { } state) machine.Restore(state);
 			else if (data.Machine is { } legacy) machine.RestoreLegacy(legacy);
 			else machine.Restore(MigrateMachineBuffers(data, machine), legacyBuffers: true);
-			if (data.Kind == BuildingKind.ResearchLab) machine.ResearchProgress = Math.Clamp(data.ResearchProgress, 0, 99);
 		}
 		else if (!definition.IsBox)
 		{
@@ -740,7 +729,7 @@ public sealed class PlacedBuilding
 			{
 				if (ingredient.ResourceId != activeItem) continue;
 				state.Jobs.Add(new() { RecipeId = option.Recipe.Id,
-					ElapsedSeconds = Math.Clamp(data.ProcessingElapsedSeconds, 0, option.Duration) });
+					ElapsedSeconds = Math.Max(0, data.ProcessingElapsedSeconds) });
 				return state;
 			}
 		}
@@ -787,7 +776,7 @@ public sealed class PlacedBuilding
 	}
 
 	internal bool CanRestoreInput(int port, ItemDefinition item) =>
-		_reservedInputs[ReservationSlot(port)] == null && (_machine?.CanBufferInput(item.Id) ?? CanAcceptAt(port, item));
+		_reservedInputs[ReservationSlot(port)] == null && CanAcceptAt(port, item);
 
 	internal void FinishRestoring()
 	{

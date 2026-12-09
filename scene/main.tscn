@@ -2,12 +2,15 @@
 
 [ext_resource type="Script" path="res://scripts/game/MainScene.cs" id="1"]
 [ext_resource type="PackedScene" path="res://scene/main_menu.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://scene/global_ui.tscn" id="3"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1")
 InitialScene = ExtResource("2")
 
 [node name="SceneContent" type="Node" parent="."]
+
+[node name="GlobalUI" parent="." instance=ExtResource("3")]
 
 [node name="UI" type="CanvasLayer" parent="."]
 layer = 100

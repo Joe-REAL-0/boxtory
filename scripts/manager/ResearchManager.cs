@@ -2,18 +2,15 @@
 using System;
 using System.Collections.Generic;
 
-public sealed record ResearchNode(string Id, string Name, int Cost,
+public sealed record ResearchNode(string Id, string Name, int RequiredData,
 	IReadOnlyList<BuildingKind> Buildings, IReadOnlyList<string> Prerequisites)
 {
-	public bool IsStartingTechnology => Cost == 0;
+	public bool IsStartingTechnology => RequiredData == 0;
 }
 
-/// <summary>Owns the active session's item research values and technology unlocks.</summary>
+/// <summary>Session-wide research values, unlocks and FIFO. Only the head can hold applied data.</summary>
 public sealed class ResearchManager
 {
-	public const int ValuePerProgressPercent = 500;
-	public const int MaxProgressPercentPerItem = 10;
-
 	public const string BasicTrade = "basic_trade", BasicResources = "basic_resources", BasicProcessing = "basic_processing";
 	public const string BasicLogistics = "basic_logistics", BasicResearch = "basic_research";
 	public const string AutoPurchase = "auto_purchase", Smelting = "smelting", Warehousing = "warehousing", AdvancedSmelting = "advanced_smelting";
@@ -25,14 +22,14 @@ public sealed class ResearchManager
 		Node(BasicProcessing, "基础加工", 0, new[] { BuildingKind.Cutter }),
 		Node(BasicLogistics, "基础物流", 0, new[] { BuildingKind.Belt, BuildingKind.Crossing, BuildingKind.Splitter }),
 		Node(BasicResearch, "基础研究", 0, new[] { BuildingKind.ResearchLab }),
-		Node(AutoPurchase, "自动购入", 1, new[] { BuildingKind.Buyer }, BasicTrade),
-		Node(Smelting, "熔炼", 1, new[] { BuildingKind.CopperSource, BuildingKind.IronSource, BuildingKind.Furnace }, BasicResources, BasicProcessing),
-		Node(Warehousing, "仓储", 1, new[] { BuildingKind.Warehouse }, BasicLogistics),
-		Node(AdvancedSmelting, "进阶熔炼", 2, new[] { BuildingKind.FurnaceMkII }, Smelting),
+		Node(AutoPurchase, "自动购入", 5_000, new[] { BuildingKind.Buyer }, BasicTrade),
+		Node(Smelting, "熔炼", 5_000, new[] { BuildingKind.CopperSource, BuildingKind.IronSource, BuildingKind.Furnace }, BasicResources, BasicProcessing),
+		Node(Warehousing, "仓储", 5_000, new[] { BuildingKind.Warehouse }, BasicLogistics),
+		Node(AdvancedSmelting, "进阶熔炼", 10_000, new[] { BuildingKind.FurnaceMkII }, Smelting),
 	});
 
-	private static ResearchNode Node(string id, string name, int cost, BuildingKind[] buildings, params string[] prerequisites) =>
-		new(id, name, cost, Array.AsReadOnly(buildings), Array.AsReadOnly(prerequisites));
+	private static ResearchNode Node(string id, string name, int data, BuildingKind[] buildings, params string[] prerequisites) =>
+		new(id, name, data, Array.AsReadOnly(buildings), Array.AsReadOnly(prerequisites));
 
 	private static readonly Dictionary<string, ResearchNode> NodesById = new(StringComparer.Ordinal);
 	private static readonly Dictionary<BuildingKind, ResearchNode> NodeByBuilding = new();
@@ -51,10 +48,16 @@ public sealed class ResearchManager
 	public static ResearchManager Instance { get; }
 	private readonly Dictionary<string, int> _researchValues = new(StringComparer.Ordinal);
 	private readonly HashSet<string> _unlocked = new(StringComparer.Ordinal);
+	private readonly List<string> _queue = new();
+	public IReadOnlyList<string> Queue { get; }
+	public ResearchNode? CurrentProject => _queue.Count == 0 ? null : GetNode(_queue[0]);
+	public int CurrentData { get; private set; }
+	public int UnlockCount => _unlocked.Count;
 	public IReadOnlyDictionary<string, int> ResearchValues { get; }
 
 	private ResearchManager()
 	{
+		Queue = _queue.AsReadOnly();
 		ResearchValues = new System.Collections.ObjectModel.ReadOnlyDictionary<string, int>(_researchValues);
 		Reset();
 	}
@@ -62,6 +65,8 @@ public sealed class ResearchManager
 	public void Reset()
 	{
 		_unlocked.Clear();
+		_queue.Clear();
+		CurrentData = 0;
 		ResetItemValues();
 	}
 
@@ -108,13 +113,41 @@ public sealed class ResearchManager
 		return true;
 	}
 
-	public bool TryUnlock(string id, FactoryWorld world)
+	public bool TryEnqueue(string id)
 	{
-		if (!NodesById.TryGetValue(id, out var node) || IsUnlocked(node) || !HasPrerequisites(node) ||
-			!world.TrySpendResearchPoints(node.Cost)) return false;
-		_unlocked.Add(id);
-		world.RefreshLockedBoxes();
+		if (id == null || !NodesById.TryGetValue(id, out var node) || IsUnlocked(node) ||
+			!HasPrerequisites(node) || _queue.Contains(id)) return false;
+		_queue.Add(id);
 		return true;
+	}
+
+	// A delivery can finish several queued projects, but cannot fund a future project.
+	internal void ApplyData(int amount)
+	{
+		bool unlocked = false;
+		while (amount > 0 && CurrentProject is { } project)
+		{
+			int applied = Math.Min(amount, project.RequiredData - CurrentData);
+			CurrentData += applied;
+			if (CurrentData < project.RequiredData) break;
+			amount -= applied;
+			_unlocked.Add(project.Id);
+			unlocked = true;
+			_queue.RemoveAt(0);
+			CurrentData = 0;
+		}
+		if (unlocked) GameManager.Instance.ActiveWorld?.RefreshLockedBoxes();
+	}
+
+	internal void ImportQueue(IReadOnlyList<string>? ids, int data)
+	{
+		_queue.Clear();
+		CurrentData = 0;
+		if (ids == null || ids.Count == 0) return;
+		foreach (var id in ids) TryEnqueue(id);
+		// Never transfer a missing or invalid saved head's progress to a different project.
+		if (CurrentProject is { } head && head.Id == ids[0])
+			CurrentData = Math.Clamp(data, 0, head.RequiredData - 1);
 	}
 
 	internal List<string> ExportUnlocks() => new(_unlocked);
@@ -138,14 +171,14 @@ public sealed class ResearchManager
 	public void SetResearchValue(string itemId, int value)
 	{
 		if (!_researchValues.ContainsKey(itemId)) throw new KeyNotFoundException($"Unknown item '{itemId}'.");
-		if (value < 0) throw new ArgumentOutOfRangeException(nameof(value));
+		if (value < 1) throw new ArgumentOutOfRangeException(nameof(value));
 		_researchValues[itemId] = value;
 	}
 
 	public int AdjustResearchValue(string itemId, int delta)
 	{
 		int current = GetResearchValue(itemId);
-		int next = Math.Max(0, current + delta);
+		int next = (int)Math.Clamp((long)current + delta, 1, int.MaxValue);
 		_researchValues[itemId] = next;
 		return next;
 	}
@@ -160,18 +193,6 @@ public sealed class ResearchManager
 		if (values == null) return;
 		foreach (var (id, value) in values)
 			if (_researchValues.ContainsKey(id) && value >= 0)
-				_researchValues[id] = value;
+				_researchValues[id] = Math.Max(1, value);
 	}
-
-	/// <summary>Consumes one research study of the item: computes progress % from current value (1% per 500, max 10%), then decrements global value by 1.</summary>
-	public int ConsumeForResearch(string itemId)
-	{
-		int value = GetResearchValue(itemId);
-		int progress = ProgressPercentForValue(value);
-		if (value > 0) _researchValues[itemId] = value - 1;
-		return progress;
-	}
-
-	public static int ProgressPercentForValue(int researchValue) =>
-		researchValue <= 0 ? 0 : Math.Min(MaxProgressPercentPerItem, researchValue / ValuePerProgressPercent);
 }

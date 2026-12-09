@@ -17,6 +17,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	private readonly List<SlotReadout> _slots = new();
 	private readonly List<ProcessReadout> _processes = new();
 	private readonly List<ResearchReadout> _research = new();
+	private readonly List<RecipeInfo> _studyCatalog = new();
 	private readonly ScrollContainer? _scroll;
 	private readonly VBoxContainer? _runtime;
 	private readonly Label? _inputDelay;
@@ -128,13 +129,14 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		foreach (var (id, stage) in core.Stages)
 		{
 			if (stage.Definition.Kind != BuildingKind.ResearchLab) continue;
-			var title = _building.Definition.IsBox ? $"阶段 {id} · 科研进度" : "科研进度";
+			var title = _building.Definition.IsBox ? $"阶段 {id} · 当前研究项目" : "当前研究项目";
 			var column = new VBoxContainer();
 			_runtime.AddChild(column);
 			column.AddChild(Caption(title, StyleManager.Instance.SignalCyan));
-			var bar = new ProgressBar { ShowPercentage = true, CustomMinimumSize = new Vector2(76, 8) };
+			var bar = new ProgressBar { ShowPercentage = false, CustomMinimumSize = new Vector2(76, 8) };
 			column.AddChild(bar);
 			var gain = Caption("");
+			gain.Name = "ResearchProject";
 			column.AddChild(gain);
 			_research.Add(new(stage, bar, gain));
 		}
@@ -208,7 +210,10 @@ internal sealed partial class ProductionStockView : VBoxContainer
 				column.AddChild(entry);
 				var top = new HBoxContainer();
 				entry.AddChild(top);
-				top.AddChild(RecipeInfo.Create(option.Recipe));
+				var recipe = RecipeInfo.Create(option.Recipe);
+				recipe.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+				top.AddChild(recipe);
+				var study = option.Recipe.StudyItemId != null ? recipe : null;
 				var status = Caption("", style.SignalCyan);
 				status.MouseFilter = MouseFilterEnum.Pass;
 				top.AddChild(status);
@@ -217,11 +222,11 @@ internal sealed partial class ProductionStockView : VBoxContainer
 				bar.AddThemeStyleboxOverride("fill", fill);
 				entry.AddChild(bar);
 				string detail = _building.Definition.IsBox ? $"阶段 {id} · {stage.Definition.Name}" : $"加工等级 {stage.Definition.ProcessingLevel}";
-				_processes.Add(new(option, entry, bar, status, $"{detail}\n耗时 {Seconds(option.Duration)}"));
+				_processes.Add(new(option, entry, bar, status, detail, study));
 			}
 	}
 
-	private static void AddRecipeCatalog(VBoxContainer content, ReadOnlySpan<ProcessingCore> cores)
+	private void AddRecipeCatalog(VBoxContainer content, ReadOnlySpan<ProcessingCore> cores)
 	{
 		var list = new VBoxContainer { Name = "ProductionRecipes" };
 		content.AddChild(list);
@@ -230,7 +235,12 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		foreach (var core in cores)
 			foreach (var (_, stage) in core.Stages)
 				foreach (var option in stage.Recipes)
-					if (seen.Add(option.Recipe.Id)) list.AddChild(RecipeInfo.Create(option.Recipe));
+					if (seen.Add(option.Recipe.Id))
+					{
+						var recipe = RecipeInfo.Create(option.Recipe);
+						list.AddChild(recipe);
+						if (option.Recipe.StudyItemId != null) _studyCatalog.Add(recipe);
+					}
 	}
 
 	private static Label AddDelayLabel(HBoxContainer row, string name)
@@ -319,6 +329,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	internal void RefreshProgress()
 	{
 		if (_emptyProcesses == null) return;
+		foreach (var study in _studyCatalog) study.RefreshStudy();
 		bool active = false;
 		foreach (var process in _processes) active |= process.Refresh();
 		foreach (var research in _research) research.Refresh();
@@ -344,40 +355,58 @@ internal sealed partial class ProductionStockView : VBoxContainer
 
 	private sealed class ResearchReadout(ProcessingStage stage, ProgressBar bar, Label gain)
 	{
-		private int _shownGain = int.MinValue;
+		private ResearchNode? _head;
+		private int _data = -1, _gain = -1;
 
 		internal void Refresh()
 		{
-			if (bar.Value != stage.ResearchProgress) bar.Value = stage.ResearchProgress;
+			var research = ResearchManager.Instance;
+			var head = research.CurrentProject;
 			var item = stage.DisplayInput();
-			int expected = item == null ? -1 : ResearchManager.ProgressPercentForValue(ResearchManager.Instance.GetResearchValue(item));
-			if (expected == _shownGain) return;
-			_shownGain = expected;
-			gain.Text = expected < 0 ? "满100% +1科技" : expected == 0 ? "无进度 (+0%)" : $"本次 +{expected}%";
+			int expected = item == null ? 0 : research.GetResearchValue(item.Id);
+			if (_head == head && _data == research.CurrentData && _gain == expected) return;
+			_head = head;
+			_data = research.CurrentData;
+			_gain = expected;
+			bar.MaxValue = head?.RequiredData ?? 1;
+			bar.Value = _data;
+			gain.Text = head == null ? "研究队列为空 · 等待项目" : $"{head.Name} · {_data}/{head.RequiredData} 数据";
+			if (expected > 0 && head != null) gain.Text += $" · 预计 +{expected}";
 		}
 	}
 
-	private sealed class ProcessReadout(ProcessOption option, Control entry, ProgressBar bar, Label status, string detail)
+
+	private sealed class ProcessReadout(ProcessOption option, Control entry, ProgressBar bar, Label status, string detail, RecipeInfo? study)
 	{
 		private int _shown = -1;
+		private double _shownDuration = -1;
+		private bool _shownPaused;
 
 		internal bool Refresh()
 		{
 			int value = !option.Active ? -1 : option.Elapsed >= option.Duration ? 100 :
 				Math.Clamp((int)(100 * option.Elapsed / option.Duration), 0, 99);
-			if (_shown == value) return option.Active;
+			if (option.Active) study?.RefreshStudy(option.Duration);
+			double duration = option.Active ? option.Duration : -1;
+			bool durationChanged = duration != _shownDuration;
+			bool paused = option.Active && study != null && ResearchManager.Instance.CurrentProject == null;
+			bool pauseChanged = paused != _shownPaused;
+			if (_shown == value && !durationChanged && !pauseChanged) return option.Active;
+			_shownPaused = paused;
+			_shownDuration = duration;
 			int previous = _shown;
 			_shown = value;
 			entry.Visible = option.Active;
 			if (!option.Active) return false;
 
 			bar.Value = value;
-			status.Text = $"{value}%";
-			if (previous < 0 || (previous == 100) != (value == 100))
+			status.Text = paused ? $"暂停 · {value}%" : $"{value}%";
+			if (durationChanged || pauseChanged || previous < 0 || (previous == 100) != (value == 100))
 			{
 				var style = StyleManager.Instance;
-				status.AddThemeColorOverride("font_color", value == 100 ? style.SignalAmber : style.SignalCyan);
-				InfoManager.Instance.Register(status, "加工进程", value == 100 ? $"{detail}\n已完成，等待输出" : detail);
+				status.AddThemeColorOverride("font_color", paused || value == 100 ? style.SignalAmber : style.SignalCyan);
+				string timing = $"{detail}\n耗时 {Seconds(duration)}";
+				InfoManager.Instance.Register(status, "加工进程", paused ? $"{timing}\n队列为空，暂停研究" : value == 100 ? $"{timing}\n已完成，等待输出" : timing);
 			}
 			return true;
 		}

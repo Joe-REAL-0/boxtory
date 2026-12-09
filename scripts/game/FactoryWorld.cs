@@ -31,6 +31,7 @@ public sealed class FactoryWorld
 	private long _deliverySequence;
 	private bool _topologyDirty = true;
 	private bool _releasedProcessingOutput;
+	private bool _hadResearchProject;
 	private readonly List<PlacedBuilding> _devices = new();
 	private readonly List<ProcessingCore> _processingCores = new();
 	private readonly Dictionary<Inlet, DispatchLink> _incoming = new();
@@ -108,14 +109,6 @@ public sealed class FactoryWorld
 			if (_boundToGameManager)
 				GameManager.Instance.SetEconomyState(_money, _earned);
 		}
-	}
-	public int ResearchPoints { get; private set; }
-
-	internal bool TrySpendResearchPoints(int cost)
-	{
-		if (ResearchPoints < cost) return false;
-		ResearchPoints -= cost;
-		return true;
 	}
 
 	public FactoryWorld(int width = DefaultWidth, int height = DefaultHeight, bool freeBuild = false, bool bindToGameManager = false)
@@ -352,7 +345,15 @@ public sealed class FactoryWorld
 	{
 		if (delta <= 0) return false;
 		RefreshTopology();
-		bool changed = false;
+		// Opening the queue is a machine event: a buffered study needn't wait for the supply tick.
+		bool changed = !_hadResearchProject && ResearchManager.Instance.Queue.Count != 0;
+		if (changed)
+		{
+			int balance = Money;
+			foreach (var device in _devices)
+				if (device.Kind == BuildingKind.ResearchLab) device.Machine!.Start(ref balance);
+			Money = balance;
+		}
 		double end = _time + delta;
 		while (_time < end)
 		{
@@ -384,15 +385,22 @@ public sealed class FactoryWorld
 				changed = true;
 			}
 		}
+		_hadResearchProject = ResearchManager.Instance.Queue.Count != 0;
 		return changed;
 	}
 
 	private bool AdvanceProcessing(double delta, ref bool activityChanged)
 	{
 		bool completed = false;
-		int points = ResearchPoints;
-		foreach (var core in _processingCores) completed |= core.Advance(delta, ref points, ref activityChanged);
-		ResearchPoints = points;
+		var research = ResearchManager.Instance;
+		int unlockCount = research.UnlockCount;
+		bool researchWasQueued = research.Queue.Count != 0;
+		foreach (var core in _processingCores) completed |= core.Advance(delta, researchWasQueued, ref activityChanged);
+		if (research.UnlockCount != unlockCount)
+		{
+			RefreshLockedBoxes();
+			RefreshTopology();
+		}
 		return completed;
 	}
 
@@ -615,7 +623,6 @@ public sealed class FactoryWorld
 			Height = Height,
 			Money = _money,
 			Earned = _earned,
-			ResearchPoints = ResearchPoints,
 			WorldTime = _time,
 			RemainingToNextTickSeconds = Math.Max(0.0, _nextTick - _time),
 			Buildings = _buildings.ConvertAll(b => b.Serialize()),
@@ -658,7 +665,6 @@ public sealed class FactoryWorld
 		{
 			_money = data.Money,
 			Earned = data.Earned,
-			ResearchPoints = Math.Max(0, data.ResearchPoints),
 			_time = Math.Max(0.0, data.WorldTime),
 		};
 		world._nextTick = world._time + Math.Max(0.0, data.RemainingToNextTickSeconds);

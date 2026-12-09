@@ -33,7 +33,6 @@ public sealed class BuildingSaveData
 	public double ProcessingElapsedSeconds { get; set; }
 	public double ProcessingDurationSeconds { get; set; }
 	public bool IsProducing { get; set; }
-	public int ResearchProgress { get; set; }
 
 	public List<ItemSaveData> InputBuffer { get; set; } = new();
 	public List<ItemSaveData> OutputBuffer { get; set; } = new();
@@ -92,7 +91,6 @@ public sealed class FactoryWorldSaveData
 	public int Height { get; set; } = FactoryWorld.DefaultHeight;
 	public int Money { get; set; } = FactoryWorld.StartingMoney;
 	public int Earned { get; set; }
-	public int ResearchPoints { get; set; }
 	public double WorldTime { get; set; }
 	public double RemainingToNextTickSeconds { get; set; } = GameManager.DefaultTickDurationSeconds;
 	public List<BuildingSaveData> Buildings { get; set; } = new();
@@ -111,6 +109,8 @@ public sealed class GameSaveDocument
 	public double TravelDurationSeconds { get; set; } = GameManager.DefaultTravelDurationSeconds;
 	public Dictionary<string, int> ResearchValues { get; set; } = new();
 	public List<string>? UnlockedResearch { get; set; }
+	public List<string>? ResearchQueue { get; set; }
+	public int CurrentResearchData { get; set; }
 	public FactoryWorldSaveData World { get; set; } = new();
 }
 
@@ -132,7 +132,7 @@ public sealed record SaveSlotSummary(
 public partial class SaveManager : Node
 {
 	public const int MaxSlots = 3;
-	public const int CurrentSaveVersion = 3;
+	public const int CurrentSaveVersion = 4;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
 	{
@@ -185,19 +185,34 @@ public partial class SaveManager : Node
 		return Path.Combine(SaveDirectoryPath, $"save_slot_{slotIndex}.json");
 	}
 
+	// Loading an in-flight study needs the incoming research values before its world is built.
+	// Keep the previous session intact if reconstruction or a new-slot write fails.
+	private readonly record struct ResearchState(Dictionary<string, int> Values, List<string>? Unlocks,
+		List<string>? Queue, int CurrentData)
+	{
+		internal static ResearchState Capture(ResearchManager research) =>
+			new(research.ExportValues(), research.ExportUnlocks(), new(research.Queue), research.CurrentData);
+
+		internal void Restore(ResearchManager research)
+		{
+			research.ImportValues(Values);
+			research.ImportUnlocks(Unlocks);
+			research.ImportQueue(Queue, CurrentData);
+		}
+	}
+
 	/// <summary>Writes a fresh world before replacing the active session.</summary>
 	public bool TryStartNewSavedSession(int slotIndex, string saveName)
 	{
 		var gm = GameManager.Instance;
 		var research = ResearchManager.Instance;
-		var previousValues = research.ExportValues();
-		var previousUnlocks = research.ExportUnlocks();
+		ValidateSlot(slotIndex);
+		var previous = ResearchState.Capture(research);
 		research.Reset();
 		var world = FactoryWorld.CreateForSession(gm);
 		if (!TryWriteWorld(slotIndex, world, saveName, 0.0, gm.TickDurationSeconds, gm.TravelDurationSeconds))
 		{
-			research.ImportValues(previousValues);
-			research.ImportUnlocks(previousUnlocks);
+			previous.Restore(research);
 			return false;
 		}
 
@@ -251,6 +266,7 @@ public partial class SaveManager : Node
 		ValidateSlot(slotIndex);
 		if (world == null) throw new ArgumentNullException(nameof(world));
 
+		var research = ResearchState.Capture(ResearchManager.Instance);
 		var doc = new GameSaveDocument
 		{
 			Version = CurrentSaveVersion,
@@ -260,8 +276,10 @@ public partial class SaveManager : Node
 			PlayTimeSeconds = Math.Max(0.0, playTimeSeconds),
 			TickDurationSeconds = tickDurationSeconds,
 			TravelDurationSeconds = travelDurationSeconds,
-			ResearchValues = ResearchManager.Instance.ExportValues(),
-			UnlockedResearch = ResearchManager.Instance.ExportUnlocks(),
+			ResearchValues = research.Values,
+			UnlockedResearch = research.Unlocks,
+			ResearchQueue = research.Queue,
+			CurrentResearchData = research.CurrentData,
 			World = world.Serialize()
 		};
 
@@ -313,16 +331,15 @@ public partial class SaveManager : Node
 	{
 		ValidateSlot(slotIndex);
 		world = null;
-		var research = ResearchManager.Instance;
-		var previousValues = research.ExportValues();
-		var previousUnlocks = research.ExportUnlocks();
+		ResearchState? previous = null;
 		try
 		{
 			var doc = ReadSaveDocument(slotIndex);
 			if (doc?.World == null) return false;
 
-			research.ImportValues(doc.ResearchValues);
-			research.ImportUnlocks(doc.UnlockedResearch);
+			var research = ResearchManager.Instance;
+			previous = ResearchState.Capture(research);
+			new ResearchState(doc.ResearchValues, doc.UnlockedResearch, doc.ResearchQueue, doc.CurrentResearchData).Restore(research);
 			world = FactoryWorld.Deserialize(doc.World);
 			var gm = GameManager.Instance;
 			if (doc.TickDurationSeconds > 0)
@@ -335,9 +352,8 @@ public partial class SaveManager : Node
 		}
 		catch (Exception ex)
 		{
+			previous?.Restore(ResearchManager.Instance);
 			GD.PushError($"Failed to load save slot {slotIndex}: {ex}");
-			research.ImportValues(previousValues);
-			research.ImportUnlocks(previousUnlocks);
 			world = null;
 			return false;
 		}

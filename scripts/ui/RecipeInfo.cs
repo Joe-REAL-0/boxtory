@@ -1,5 +1,5 @@
 #nullable enable
-using System;
+using System.Globalization;
 using System.Collections.Generic;
 using Godot;
 
@@ -11,6 +11,9 @@ public partial class RecipeInfo : PanelContainer
 	private HBoxContainer _inputs = null!;
 	private HBoxContainer _outputs = null!;
 	private Label? _arrow;
+	private Label? _studyOutput;
+	private int _studyAmount = -1;
+	private double _studyDuration = -1;
 
 	public static RecipeInfo Create(Recipe recipe)
 	{
@@ -41,10 +44,25 @@ public partial class RecipeInfo : PanelContainer
 	{
 		_arrow!.Show();
 		ShowResources(_inputs, recipe.Inputs);
-		ShowResources(_outputs, recipe.Outputs, study: recipe.Id.StartsWith("study:", StringComparison.Ordinal));
+		_studyOutput = null;
+		_studyAmount = -1;
+		_studyDuration = -1;
+		ShowResources(_outputs, recipe.Outputs);
+		RefreshStudy();
 	}
 
-	private static void ShowResources(HBoxContainer side, IReadOnlyList<ResourceAmount> resources, bool study = false)
+	internal void RefreshStudy(double? duration = null)
+	{
+		if (_studyOutput == null || _recipe?.StudyItemId == null) return;
+		int amount = _recipe.Outputs[0].Amount;
+		double seconds = duration ?? _recipe.DurationSeconds;
+		if (_studyAmount == amount && _studyDuration == seconds) return;
+		_studyAmount = amount;
+		_studyDuration = seconds;
+		_studyOutput.Text = $"{amount} 研究数据 · {seconds.ToString("0.###", CultureInfo.InvariantCulture)} s";
+	}
+
+	private void ShowResources(HBoxContainer side, IReadOnlyList<ResourceAmount> resources)
 	{
 		for (int i = side.GetChildCount() - 1; i >= 0; i--)
 		{
@@ -55,7 +73,7 @@ public partial class RecipeInfo : PanelContainer
 		var style = StyleManager.Instance;
 		if (resources.Count == 0)
 		{
-			AddLabel(side, study ? "科研进度" : "—", study ? style.SignalAmber : style.InkSecondary);
+			AddLabel(side, "—", style.InkSecondary);
 			return;
 		}
 		for (int i = 0; i < resources.Count; i++)
@@ -66,6 +84,11 @@ public partial class RecipeInfo : PanelContainer
 				var funds = AddLabel(side, $"¥{amount}", style.SignalAmber);
 				funds.MouseFilter = MouseFilterEnum.Pass;
 				InfoManager.Instance.Register(funds, "资金", $"全局资源 · ¥{amount}，不占用物品缓存槽。");
+				continue;
+			}
+			if (id == RecipeManager.ResearchDataId)
+			{
+				_studyOutput = AddLabel(side, "", style.SignalAmber);
 				continue;
 			}
 			var item = ItemInfo.Create();

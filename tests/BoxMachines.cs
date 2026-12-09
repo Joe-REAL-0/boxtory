@@ -26,6 +26,7 @@ public partial class BoxMachines : Node
             SharedFurnace(BuildingKind.Furnace);
             SharedFurnace(BuildingKind.FurnaceMkII);
             ParallelProduction();
+            BoxedResearch();
             GD.Print("Box machines: boundary timing, expanded-line parity, split routes and backpressure, nested saves, trade, and independent cores passed.");
             GetTree().Quit();
         }
@@ -520,6 +521,40 @@ public partial class BoxMachines : Node
         world.Advance(8);
         Require(belt.DisplayOutput()?.Id == ItemManager.CopperIngotId && furnace.InputCount == 0 &&
             furnace.DisplayOutput()?.Id == ItemManager.IronIngotId, $"Boxed {kind} did not resume the iron recipe");
+    }
+
+    private static void BoxedResearch()
+    {
+        var research = ResearchManager.Instance;
+        research.Reset();
+        research.SetResearchValue(ItemManager.WoodId, 100);
+        var layout = new FactoryWorld(3, 3, freeBuild: true);
+        Place(layout, BuildingKind.ResearchLab, 0, 1);
+        var blueprint = Compile(layout, "boxed-lab");
+        Require(blueprint.Compiled.EntryRoutes.Any(r => r.PortIndex == 0 && r.ResourceId == ItemManager.WoodId) &&
+            blueprint.Compiled.ActiveOutputPorts.Count == 0 && blueprint.Compiled.ExitRoutes.Count == 0,
+            "Compiled study must expose its item inlet but no data outlet");
+        var world = new FactoryWorld(3, 3, freeBuild: true);
+        Place(world, BuildingKind.Source, 0, 1);
+        var box = Place(world, BuildingKind.BoxLv1, 1, 1);
+        world.AssignBoxBlueprint(box, blueprint);
+        var lab = box.Box!.Devices["0,1"];
+        world.Advance(3);
+        Require(!lab.IsProducing && lab.InputCount == 1 && research.GetResearchValue(ItemManager.WoodId) == 100,
+            "Boxed study did not respect an empty global queue");
+        Require(research.TryEnqueue(ResearchManager.Smelting), "Could not queue boxed research");
+        for (int i = 0; i < 100 && !lab.IsProducing; i++) world.Advance(0.01);
+        Require(lab.IsProducing && Math.Abs(lab.ProcessingDurationSeconds - 1) < 1e-6, "Boxed lab failed to start buffered study");
+        world.Advance(0.25);
+        double elapsed = lab.ProcessingElapsedSeconds;
+        research.SetResearchValue(ItemManager.WoodId, 36);
+        world = FactoryWorld.Deserialize(world.Serialize(), blueprintResolver: id => id == blueprint.Id ? blueprint : null);
+        lab = world.At(box.Cell)!.Box!.Devices["0,1"];
+        Require(world.LoadWarnings.Count == 0 && lab.IsProducing && Math.Abs(lab.ProcessingDurationSeconds - 1) < 1e-6 &&
+            Math.Abs(lab.ProcessingElapsedSeconds - elapsed) < 1e-6, "Boxed study was reset or retimed on reload");
+        world.Advance(1 - elapsed + 0.001);
+        Require(research.CurrentData == 36 && research.GetResearchValue(ItemManager.WoodId) == 35 && lab.OutputCount == 0,
+            "Boxed study did not settle globally with the completion-time value");
     }
 
     private static void ParallelProduction()
