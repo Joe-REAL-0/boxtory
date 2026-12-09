@@ -37,6 +37,9 @@ public partial class StyleManager : Node
 	public Color SignalAmberBacking { get; } = new("382B12");
 	public Color SignalCoral { get; } = new("FF5D52");
 	public Color SignalCoralBacking { get; } = new("3A171A");
+	private static readonly Color ProductionGreen = new("63DC71");
+	private static readonly Color ProductionOrange = new("F59440");
+	internal Color ProductionLightColor(bool producing) => producing ? ProductionGreen : ProductionOrange;
 
 	public Color InkPrimary { get; } = new("ECF2F8");
 	public Color InkSecondary { get; } = new("8FA3B8");

@@ -57,6 +57,7 @@ public partial class BoxMachines : Node
             var stage = outer.Box!.Devices[route.StageId];
             double arrival = FactoryWorld.DefaultTickSeconds + (1 + hops) * FactoryWorld.DefaultTravelSeconds;
             world.Advance(arrival - 0.00001);
+            Require(!outer.IsProducing, "Internal transport before the first job must not signal production");
             Require(!stage.IsProducing && stage.InputCount == 0, $"{hops} hops arrived before their deadline");
             world.Advance(0.00002);
             Require(stage.IsProducing && stage.InputCount == 1 && stage.ProcessingElapsedSeconds < 0.00002,
@@ -132,7 +133,7 @@ public partial class BoxMachines : Node
         var packed = new FactoryWorld(3, 3, freeBuild: true);
         var expandedBuyer = Place(expanded, BuildingKind.Buyer, 0, 1);
         var packedBuyer = Place(packed, BuildingKind.Buyer, 0, 1);
-        expandedBuyer.PurchaseItemId = packedBuyer.PurchaseItemId = ItemManager.WoodId;
+        expandedBuyer.PurchaseRecipe = packedBuyer.PurchaseRecipe = RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId));
         var saw = Place(expanded, BuildingKind.Cutter, 1, 1);
         Place(expanded, BuildingKind.Belt, 2, 1);
         var outlet = Place(expanded, BuildingKind.Belt, 3, 1);
@@ -182,7 +183,7 @@ public partial class BoxMachines : Node
         var blueprint = Compile(layout, "split-to-saw-or-export");
 
         var world = new FactoryWorld(5, 5, freeBuild: true);
-        Place(world, BuildingKind.Buyer, 1, 2).PurchaseItemId = ItemManager.WoodId;
+        Place(world, BuildingKind.Buyer, 1, 2).PurchaseRecipe = RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId));
         var box = Place(world, BuildingKind.BoxLv1, 2, 2);
         world.AssignBoxBlueprint(box, blueprint);
         var saw = box.Box!.Devices["1,2"];
@@ -228,6 +229,7 @@ public partial class BoxMachines : Node
         Place(world, BuildingKind.Source, 1, 2);
         var box = Place(world, BuildingKind.BoxLv1, 2, 2);
         world.AssignBoxBlueprint(box, blueprint);
+        Require(!new GameSettingsData().ShowsProductionLight(box), "A box containing only logistics must not show a production light");
         Place(world, BuildingKind.Market, 2, 1, rotation: 3);
         world.Advance(12);
         Require(world.Earned == 0 && !world.HasMovingItems, "Wood escaped through the crossing's unrelated output");
@@ -252,6 +254,7 @@ public partial class BoxMachines : Node
 
     private static void NestedRoundTrip()
     {
+        ResearchManager.Instance.ImportUnlocks(new[] { ResearchManager.AutoPurchase });
         var childLayout = new FactoryWorld(3, 3, freeBuild: true);
         var splitter = Place(childLayout, BuildingKind.Splitter, 1, 1);
         Place(childLayout, BuildingKind.Belt, 0, 1);
@@ -261,7 +264,7 @@ public partial class BoxMachines : Node
         var child = Compile(childLayout, "nested-child");
 
         var layout = new FactoryWorld(5, 5, freeBuild: true);
-        Place(layout, BuildingKind.Buyer, 0, 1).PurchaseItemId = ItemManager.WoodId;
+        Place(layout, BuildingKind.Buyer, 0, 1).PurchaseRecipe = RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId));
         layout.AssignBoxBlueprint(Place(layout, BuildingKind.BoxLv1, 1, 1), child);
         Place(layout, BuildingKind.Belt, 2, 1);
         Place(layout, BuildingKind.Belt, 3, 1);
@@ -401,12 +404,13 @@ public partial class BoxMachines : Node
 
     private static void TradesAndRoundTrip()
     {
+        ResearchManager.Instance.ImportUnlocks(new[] { ResearchManager.AutoPurchase });
         var isolated = new FactoryWorld(3, 3, freeBuild: true);
         Place(isolated, BuildingKind.Market, 1, 1);
         Require(!BlueprintCompiler.Compile(isolated, 1, _ => null).Ok, "An enclosed machine was accepted without any boundary port");
 
         var purchaseLayout = new FactoryWorld(3, 3, freeBuild: true);
-        Place(purchaseLayout, BuildingKind.Buyer, 2, 1).PurchaseItemId = ItemManager.WoodId;
+        Place(purchaseLayout, BuildingKind.Buyer, 2, 1).PurchaseRecipe = RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId));
         var saleLayout = new FactoryWorld(3, 3, freeBuild: true);
         Place(saleLayout, BuildingKind.Market, 0, 1);
         var buyer = Compile(purchaseLayout, "buyer");
@@ -466,6 +470,7 @@ public partial class BoxMachines : Node
 
     private static void SharedFurnace(BuildingKind kind)
     {
+        ResearchManager.Instance.ImportUnlocks(new[] { ResearchManager.Smelting, ResearchManager.AdvancedSmelting });
         var layout = new FactoryWorld(3, 3, freeBuild: true);
         Place(layout, BuildingKind.Belt, 0, 1);
         Place(layout, BuildingKind.Belt, 1, 1);
@@ -568,14 +573,18 @@ public partial class BoxMachines : Node
 
         var blueprint = Compile(layout, "parallel", level: 2);
         var world = new FactoryWorld(5, 5, freeBuild: true);
-        Place(world, BuildingKind.Buyer, 0, 2).PurchaseItemId = ItemManager.WoodId;
+        Place(world, BuildingKind.Buyer, 0, 2).PurchaseRecipe = RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId));
         var packed = Place(world, BuildingKind.BoxLv2, 1, 1);
         world.AssignBoxBlueprint(packed, blueprint);
         Place(world, BuildingKind.Market, 3, 1);
         Require(blueprint.Compiled.Cores.Count == 2, "Parallel saws were merged into one core");
         var first = packed.Box!.Devices["3,1"];
         var second = packed.Box.Devices["3,3"];
-        world.Advance(25);
+        Require(new GameSettingsData().ShowsProductionLight(packed) && !packed.IsProducing, "An idle multicore box should show an idle production light");
+        double elapsed = 0;
+        while (!second.IsProducing && elapsed < 10) { world.Advance(0.05); elapsed += 0.05; }
+        Require(!first.IsProducing && second.IsProducing && packed.IsProducing, "The box must signal production even when only its second core runs");
+        world.Advance(25 - elapsed);
         Require(second.GetInputSlot(0).Count == PlacedBuilding.MachineInputCapacity && !world.HasMovingItems &&
             first.InputCount == 0 && first.OutputCount == 0 && world.Earned == 0,
             "A full wood slot consumed capacity or leaked cargo into the disconnected sibling slot");

@@ -8,6 +8,9 @@ public sealed class GameSettingsData
 	public double MasterVolume { get; set; } = 0.8;
 	public bool Fullscreen { get; set; }
 	public bool AutoSaveOnExit { get; set; } = true;
+	public bool ShowProductionLights { get; set; } = true;
+
+	internal bool ShowsProductionLight(PlacedBuilding building) => ShowProductionLights && !building.ProcessingCores.IsEmpty;
 }
 
 /// <summary>

@@ -70,8 +70,8 @@ public partial class WorkshopHud : Control
 	private Label _inspectTitle = null!;
 	private Label _inspectFacingBadge = null!;
 	private StatusDotControl _inspectStatusDot = null!;
-	private ChooseItem? _openItemPicker;
-	public bool IsChoosingItem => _openItemPicker != null;
+	private SearchDropdown? _openPicker;
+	public bool IsPickerOpen => _openPicker != null;
 	private InspectorStockView? _stockView;
 	private ProductionStockView? _productionView;
 	private WarehouseView? _warehouseView;
@@ -122,6 +122,9 @@ public partial class WorkshopHud : Control
 	private Tween? _moneyTween;
 
 	public Vector2 WorkspaceCenter => Size * 0.5f;
+
+	public override void _EnterTree() => GameManager.Instance.SettingsChanged += RefreshProductionLight;
+	public override void _ExitTree() => GameManager.Instance.SettingsChanged -= RefreshProductionLight;
 
 	public override void _Ready()
 	{
@@ -360,7 +363,7 @@ public partial class WorkshopHud : Control
 			return;
 		}
 
-		_openItemPicker?.Close(restoreFocus: false);
+		_openPicker?.Close(restoreFocus: false);
 		bool wasVisible = _inspectorAnchor.Visible;
 		_inspected = building;
 
@@ -380,7 +383,7 @@ public partial class WorkshopHud : Control
 	public bool BlocksWorld(Vector2 viewportPosition) =>
 		IsVisibleInTree() &&
 		ContainsPoint(this, viewportPosition) &&
-		(IsChoosingItem || ContainsPoint(_telemetryPod, viewportPosition) ||
+		(IsPickerOpen || ContainsPoint(_telemetryPod, viewportPosition) ||
 		 (WorkspaceTabs != null && ContainsPoint(WorkspaceTabs, viewportPosition)) ||
 		 ContainsPoint(_cardPanel, viewportPosition) || ContainsPoint(_categoryPanel, viewportPosition) ||
 		 (_placementStripAnchor.Visible && ContainsPoint(_placementStrip, viewportPosition)) ||
@@ -666,7 +669,7 @@ public partial class WorkshopHud : Control
 	{
 		_inspectTitle.Text = building.Definition.Name;
 		_inspectFacingBadge.Text = FacingLabel(building.Rotation, building.Mirrored);
-		_inspectStatusDot.StatusColor = EvaluateBuildingStatusColor(building);
+		RefreshProductionLight();
 
 		foreach (var node in _inspectorDynamic)
 		{
@@ -711,12 +714,11 @@ public partial class WorkshopHud : Control
 			_inspectorContent.AddChild(div);
 			_inspectorDynamic.Add(div);
 
-			var buyerHeading = MakeLabel("自动采购品种", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+			var buyerHeading = MakeLabel("自动采购配方", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
 			_inspectorContent.AddChild(buyerHeading);
 			_inspectorDynamic.Add(buyerHeading);
 
-			var option = CreateItemSelector("BuyerPurchaseItem", building.PurchaseItemId,
-				building, id => building.PurchaseItemId = id);
+			var option = CreatePurchaseSelector(building);
 			_inspectorContent.AddChild(option);
 			_inspectorDynamic.Add(option);
 		}
@@ -805,16 +807,19 @@ public partial class WorkshopHud : Control
 		}
 		else
 		{
-			foreach (var candidate in available)
+		foreach (var candidate in available)
+		{
+			string missing = _freeBuildMode ? "" : ResearchManager.Instance.MissingBlueprintResearch(candidate);
+			var btn = new TactileTabButton
 			{
-				var btn = new TactileTabButton
-				{
-					Name = "Bp_" + candidate.Id,
-					LabelText = candidate.Name,
-					Active = building.Blueprint == candidate,
-					CustomMinimumSize = new Vector2(236, 28)
-				};
-				InfoManager.Instance.Register(btn, $"{candidate.Name} (Lv.{candidate.Level})\n{candidate.Compiled.Summary}");
+				Name = "Bp_" + candidate.Id,
+				LabelText = candidate.Name,
+				Active = building.Blueprint == candidate,
+				CustomMinimumSize = new Vector2(236, 28),
+				Disabled = missing.Length != 0
+			};
+			InfoManager.Instance.Register(btn, $"{candidate.Name} (Lv.{candidate.Level})", missing.Length != 0
+				? $"包含未解锁科技的建筑，需先解锁：{missing}" : candidate.Compiled.Summary);
 				btn.Pressed += () =>
 				{
 					if (building.Blueprint != candidate) BoxBlueprintSelected?.Invoke(building, candidate);
@@ -866,7 +871,7 @@ public partial class WorkshopHud : Control
 			_inspector.ResetSize();
 			return;
 		}
-		_inspectStatusDot.StatusColor = EvaluateBuildingStatusColor(building);
+		RefreshProductionLight();
 		if (_inspectorDynamic.Count > 0 && _inspectorDynamic[0] is Label stockHeader)
 			stockHeader.Text = StockHeading(building);
 		_productionView?.Refresh();
@@ -904,23 +909,12 @@ public partial class WorkshopHud : Control
 		_productionView?.RefreshProgress();
 	}
 
-	private static Color EvaluateBuildingStatusColor(PlacedBuilding b)
+	private void RefreshProductionLight()
 	{
-		if (b.Definition.ProcessingLevel.HasValue || b.Definition.IsBox)
-		{
-			if (b.IsProducing) return StyleManager.Instance.SignalCyan;
-			return b.HasBufferedOutput || b.InputCount > 0 ? StyleManager.Instance.SignalAmber : StyleManager.Instance.InkMuted;
-		}
-		if (b.IsProducing) return StyleManager.Instance.SignalCyan;
-		if (b.HasBufferedOutput) return StyleManager.Instance.SignalAmber; // Output buffered / waiting downstream
-		if (b.Kind == BuildingKind.Warehouse && (b.InputCount > 0 || b.OutputCount > 0)) return StyleManager.Instance.SignalAmber;
-		if (b.Kind == BuildingKind.Crossing)
-			for (int lane = 0; lane < b.CrossingOutputSlots.Count; lane++)
-				if (b.CrossingOutputSlots[lane] != null || b.CrossingInputSlots[lane] != null) return StyleManager.Instance.SignalAmber;
-		if (b.Kind == BuildingKind.Warehouse && b.Inventory.Count > 0) return StyleManager.Instance.SignalCyan;
-		if (b.Kind == BuildingKind.Buyer && b.PurchaseItemId != null) return StyleManager.Instance.SignalCyan;
-		if (b.InputCount > 0) return StyleManager.Instance.SignalAmber;
-		return StyleManager.Instance.InkMuted;
+		if (_inspected is not { } building) return;
+		bool visible = GameManager.Instance.Settings.ShowsProductionLight(building);
+		_inspectStatusDot.Visible = visible;
+		if (visible) _inspectStatusDot.StatusColor = StyleManager.Instance.ProductionLightColor(building.IsProducing);
 	}
 
 	private static int CountTotalWarehouseItems(PlacedBuilding b)
@@ -984,7 +978,7 @@ public partial class WorkshopHud : Control
 
 		_pauseKeyChip = new KeycapActionChip("SPACE", "暂停", clickable: true);
 		_pauseKeyChip.Clicked += () => PauseToggleRequested?.Invoke();
-		InfoManager.Instance.Register(_pauseKeyChip, "空格 (Space)：暂停 / 继续游戏时间");
+		InfoManager.Instance.Register(_pauseKeyChip, "空格 (Space)", "暂停 / 继续游戏时间");
 		telemetryRow.AddChild(_pauseKeyChip);
 
 		// Keybind legend row along the bottom edge.
@@ -1070,7 +1064,7 @@ public partial class WorkshopHud : Control
 			SlotNumber = slotNumber,
 			Affordable = _freeBuildMode || _money >= def.Price
 		};
-		InfoManager.Instance.Register(card, def.HoverDescription);
+		InfoManager.Instance.Register(card, def.Name, def.HoverDescription);
 		card.Pressed += () => BuildSelected?.Invoke(kind);
 		_cardRow.AddChild(card);
 		_cards.Add(card);
@@ -1177,16 +1171,67 @@ public partial class WorkshopHud : Control
 		var slot = ItemInfo.Create();
 		slot.Name = name;
 		slot.SetItem(selectedId);
-		var picker = ChooseItem.Create();
-		picker.OpenChanged += open => _openItemPicker = open ? picker : null;
-		picker.ItemChosen += id =>
+		var picker = SearchDropdown.Create(menu =>
+		{
+			AddItem(null);
+			foreach (var id in ItemManager.Instance.ItemIds) AddItem(id);
+
+			void AddItem(string? id)
+			{
+				var choice = ItemInfo.Create();
+				choice.Name = id ?? "Clear";
+				choice.SetItem(id);
+				menu.AddOption(choice, () =>
+				{
+					if (_inspected != building) return;
+					setFilter(id);
+					slot.SetItem(id);
+					UpdateInspectionReadouts(building);
+				}, id == null ? null : ItemManager.Instance.GetInfo(id).Name, id);
+			}
+		}, 4, "搜索物品名称或 ID");
+		MountPicker(slot, picker);
+		return slot;
+	}
+
+	private BlueprintActionButton CreatePurchaseSelector(PlacedBuilding building)
+	{
+		static string Caption(Recipe? recipe) => recipe == null ? "选择采购配方" :
+			$"¥{recipe.Inputs[0].Amount} >>> {ItemManager.Instance.GetInfo(recipe.Outputs[0].ResourceId).Name}";
+		var anchor = new BlueprintActionButton(Caption(building.PurchaseRecipe), shortcutTag: "▾") { Name = "BuyerPurchaseRecipe" };
+		void Select(Recipe? recipe)
 		{
 			if (_inspected != building) return;
-			setFilter(id);
+			building.PurchaseRecipe = recipe;
+			anchor.LabelText = Caption(recipe);
 			UpdateInspectionReadouts(building);
-		};
-		slot.AddChild(picker);
-		return slot;
+		}
+		var picker = SearchDropdown.Create(menu =>
+		{
+			menu.AddOption(new BlueprintActionButton("停用采购", minSize: new Vector2(192, 32)) { Name = "Clear" }, () => Select(null));
+			foreach (var recipe in RecipeManager.Instance.PurchaseRecipes)
+			{
+				var product = ItemManager.Instance.GetInfo(recipe.Outputs[0].ResourceId);
+				var row = new Button { Name = product.Id, CustomMinimumSize = new Vector2(192, 42) };
+				var flow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = MouseFilterEnum.Ignore };
+				row.AddChild(flow);
+				flow.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+				var strip = RecipeInfo.Create(recipe);
+				strip.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+				strip.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+				flow.AddChild(strip);
+				flow.AddChild(MakeLabel(product.Name, StyleManager.Instance.UiFont, StyleManager.Instance.SizeLabelControl, StyleManager.Instance.InkPrimary));
+				menu.AddOption(row, () => Select(recipe), product.Name, recipe.Id);
+			}
+		}, 1, "搜索品名、物品或配方 ID");
+		MountPicker(anchor, picker);
+		return anchor;
+	}
+
+	private void MountPicker(BaseButton anchor, SearchDropdown picker)
+	{
+		picker.OpenChanged += open => _openPicker = open ? picker : null;
+		anchor.AddChild(picker);
 	}
 
 	private static bool ContainsPoint(Control control, Vector2 point) =>
@@ -1375,7 +1420,7 @@ internal sealed partial class TactileTabButton : Button
 	{
 		Flat = true;
 		FocusMode = FocusModeEnum.None;
-		MouseDefaultCursorShape = CursorShape.PointingHand;
+		MouseDefaultCursorShape = Disabled ? CursorShape.Arrow : CursorShape.PointingHand;
 		CustomMinimumSize = new Vector2(58, 30);
 		MouseEntered += QueueRedraw;
 		MouseExited += QueueRedraw;
@@ -1388,28 +1433,32 @@ internal sealed partial class TactileTabButton : Button
 		bool hovered = IsHovered();
 		bool pressed = IsPressed();
 		var rect = new Rect2(Vector2.Zero, Size);
+		var style = StyleManager.Instance;
 
-		var fill = _active ? StyleManager.Instance.SurfaceActive : (hovered ? StyleManager.Instance.SurfaceHover : StyleManager.Instance.SurfaceKeycap);
-		var border = _active ? StyleManager.Instance.SignalCyan : (hovered ? StyleManager.Instance.BevelLight : StyleManager.Instance.BorderStruct);
-		var topBevel = _active ? StyleManager.Instance.SignalCyan.Darkened(0.35f) : StyleManager.Instance.BevelLight;
+		var fill = Disabled ? style.SurfaceRecessed
+			: _active ? style.SurfaceActive : (hovered ? style.SurfaceHover : style.SurfaceKeycap);
+		var border = Disabled ? style.BorderStruct.Darkened(0.25f)
+			: _active ? style.SignalCyan : (hovered ? style.BevelLight : style.BorderStruct);
+		var topBevel = Disabled ? style.BevelDark : _active ? style.SignalCyan.Darkened(0.35f) : style.BevelLight;
 
-		StyleManager.Instance.DrawKeycap(this, rect, fill, border, topBevel, StyleManager.Instance.BevelDark, topRightCut: 4f, pressed: pressed);
+		style.DrawKeycap(this, rect, fill, border, topBevel, style.BevelDark, topRightCut: 4f, pressed: pressed);
 
-		if (_active)
+		if (_active && !Disabled)
 		{
 			float barY = rect.End.Y - (pressed ? 2f : 3f);
-			DrawRect(new Rect2(3f, barY, Size.X - 6f, 2f), StyleManager.Instance.SignalCyan);
+			DrawRect(new Rect2(3f, barY, Size.X - 6f, 2f), style.SignalCyan);
 		}
 
 		float textY = 20f + (pressed ? 2f : 0f);
 		DrawString(
-			_active ? StyleManager.Instance.UiBoldFont : StyleManager.Instance.UiFont,
+			_active && !Disabled ? style.UiBoldFont : style.UiFont,
 			new Vector2(0, textY),
 			LabelText,
 			HorizontalAlignment.Center,
 			Size.X,
-			StyleManager.Instance.SizeLabelControl,
-			_active ? StyleManager.Instance.InkPrimary : (hovered ? StyleManager.Instance.InkPrimary : StyleManager.Instance.InkSecondary));
+			style.SizeLabelControl,
+			Disabled ? style.InkMuted
+				: _active ? style.InkPrimary : (hovered ? style.InkPrimary : style.InkSecondary));
 	}
 }
 

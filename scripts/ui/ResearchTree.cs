@@ -183,7 +183,8 @@ public sealed partial class ResearchTree : Control
 					Name = kind.ToString(), CustomMinimumSize = new Vector2(64, 64), MouseFilter = MouseFilterEnum.Stop
 				};
 				icon.Configure(kind, 0);
-				InfoManager.Instance.Register(icon, BuildingCatalog.Get(kind).HoverDescription);
+				var definition = BuildingCatalog.Get(kind);
+				InfoManager.Instance.Register(icon, definition.Name, definition.HoverDescription);
 				_buildings.AddChild(icon);
 			}
 			_detail.ResetSize();

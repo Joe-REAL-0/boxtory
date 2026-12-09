@@ -4,7 +4,7 @@ using Godot;
 
 /// <summary>
 /// Tactile Blueprint modal settings overlay reusable in both MainMenu and Workshop EscapeMenu.
-/// Configures master volume, fullscreen, and auto-save on exit via GameManager.
+/// Configures player preferences via GameManager.
 /// </summary>
 public sealed partial class SettingsPanel : Control
 {
@@ -14,10 +14,12 @@ public sealed partial class SettingsPanel : Control
 	private Label _volumeValueLabel = null!;
 	private BlueprintActionButton _fullscreenToggleBtn = null!;
 	private BlueprintActionButton _autoSaveToggleBtn = null!;
+	private BlueprintActionButton _productionLightsToggleBtn = null!;
 	private Label _statusFeedbackLabel = null!;
 
 	private bool _draftFullscreen;
 	private bool _draftAutoSave;
+	private bool _draftProductionLights;
 
 	public override void _Ready()
 	{
@@ -129,6 +131,14 @@ public sealed partial class SettingsPanel : Control
 		};
 		toggleGrid.AddChild(_autoSaveToggleBtn);
 
+		_productionLightsToggleBtn = new BlueprintActionButton("生产指示灯", BlueprintActionButton.AccentKind.Neutral, new Vector2(0, 36));
+		_productionLightsToggleBtn.Pressed += () =>
+		{
+			_draftProductionLights = !_draftProductionLights;
+			RefreshToggleLabels();
+		};
+		rootCol.AddChild(_productionLightsToggleBtn);
+
 		_statusFeedbackLabel = sm.ApplyLabelStyle(
 			new Label { Text = "", HorizontalAlignment = HorizontalAlignment.Right },
 			sm.MonoFont, sm.SizeMicroTag, sm.SignalCyan);
@@ -167,11 +177,16 @@ public sealed partial class SettingsPanel : Control
 
 	public void SyncFromGameManager()
 	{
-		var gm = GameManager.Instance;
-		_volumeSlider.Value = gm.Settings.MasterVolume;
-		_volumeValueLabel.Text = $"{Mathf.RoundToInt((float)gm.Settings.MasterVolume * 100f)}%";
-		_draftFullscreen = gm.Settings.Fullscreen;
-		_draftAutoSave = gm.Settings.AutoSaveOnExit;
+		SetDraft(GameManager.Instance.Settings);
+	}
+
+	private void SetDraft(GameSettingsData settings)
+	{
+		_volumeSlider.Value = settings.MasterVolume;
+		_volumeValueLabel.Text = $"{Mathf.RoundToInt((float)settings.MasterVolume * 100f)}%";
+		_draftFullscreen = settings.Fullscreen;
+		_draftAutoSave = settings.AutoSaveOnExit;
+		_draftProductionLights = settings.ShowProductionLights;
 		RefreshToggleLabels();
 	}
 
@@ -182,14 +197,14 @@ public sealed partial class SettingsPanel : Control
 
 		_autoSaveToggleBtn.LabelText = _draftAutoSave ? "退出自动保存: 开启" : "退出自动保存: 关闭";
 		_autoSaveToggleBtn.Accent = _draftAutoSave ? BlueprintActionButton.AccentKind.Primary : BlueprintActionButton.AccentKind.Neutral;
+
+		_productionLightsToggleBtn.LabelText = _draftProductionLights ? "生产指示灯: 开启" : "生产指示灯: 关闭";
+		_productionLightsToggleBtn.Accent = _draftProductionLights ? BlueprintActionButton.AccentKind.Primary : BlueprintActionButton.AccentKind.Neutral;
 	}
 
 	private void ResetDefaults()
 	{
-		_volumeSlider.Value = 0.8;
-		_draftFullscreen = false;
-		_draftAutoSave = true;
-		RefreshToggleLabels();
+		SetDraft(new GameSettingsData());
 		_statusFeedbackLabel.Text = "已恢复默认参数（点击“保存并应用”生效）";
 	}
 
@@ -199,7 +214,8 @@ public sealed partial class SettingsPanel : Control
 		{
 			MasterVolume = Math.Round(_volumeSlider.Value, 2),
 			Fullscreen = _draftFullscreen,
-			AutoSaveOnExit = _draftAutoSave
+			AutoSaveOnExit = _draftAutoSave,
+			ShowProductionLights = _draftProductionLights
 		};
 		GameManager.Instance.ApplySettings(data, persist: true);
 		_statusFeedbackLabel.Text = "已应用设置";

@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/RecipeInfo.cs" id="1"]
+
+[node name="RecipeInfo" type="PanelContainer"]
+size_flags_horizontal = 3
+mouse_filter = 2
+script = ExtResource("1")
+
+[node name="Flow" type="HBoxContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Inputs" type="HBoxContainer" parent="Flow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Arrow" type="Label" parent="Flow"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+text = ">>>"
+vertical_alignment = 1
+
+[node name="Outputs" type="HBoxContainer" parent="Flow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4

@@ -1,52 +1,58 @@
 #nullable enable
 using Godot;
 
-/// <summary>Shows registered hover text on the main scene's input-transparent overlay.</summary>
+/// <summary>Shows titled hover information on the main scene's input-transparent overlay.</summary>
 public partial class InfoManager : Node
 {
 	public static InfoManager Instance { get; private set; } = null!;
-	private static readonly StringName TextKey = new("_boxtory_hover_text");
-	private const int PaddingX = 8;
+	private static readonly StringName TitleKey = new("_boxtory_hover_title");
+	private static readonly StringName BodyKey = new("_boxtory_hover_body");
+	private const int PaddingX = 10;
+	private const int PaddingY = 6;
+	private const int DividerGap = 5;
 	private const float MaxWidth = 360;
 	private Control? _canvas;
-	private Label _tip = null!;
+	private Control _tip = null!;
+	private Label _title = null!;
+	private Label _body = null!;
+	private ColorRect _divider = null!;
 	private ulong _hoveredId;
 	private bool _refreshText;
-	private string _text = string.Empty;
 
 	public override void _EnterTree() => Instance = this;
 	public override void _Ready() => SetProcess(false);
 
 	public override void _ExitTree() => Instance = null!;
 
-	public void Register(Control target, string text)
+	public void Register(Control target, string title, string body = "")
 	{
-		// Store registrations on their controls, not in a registry that outlives them.
-		// This also works before AddChild and survives reparenting.
-		if (string.IsNullOrEmpty(text))
+		// Keep registrations on the control so they survive reparenting and work before AddChild.
+		if (title.Length == 0)
 		{
-			if (!target.HasMeta(TextKey)) return;
-			target.RemoveMeta(TextKey);
+			if (!target.HasMeta(TitleKey)) return;
+			target.RemoveMeta(TitleKey);
+			target.RemoveMeta(BodyKey);
 		}
-		else target.SetMeta(TextKey, text);
+		else
+		{
+			target.SetMeta(TitleKey, title);
+			target.SetMeta(BodyKey, body);
+		}
 		_refreshText = true;
 	}
 
 	internal void AttachCanvas(Control canvas)
 	{
 		_canvas = canvas;
-		_tip = canvas.GetNode<Label>("HoverInfo");
-		StyleManager.Instance.ApplyLabelStyle(_tip, StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkPrimary);
-		var panel = new StyleBoxFlat
-		{
-			BgColor = StyleManager.Instance.SurfacePanelSolid,
-			BorderColor = StyleManager.Instance.BorderStruct,
-			ContentMarginLeft = PaddingX, ContentMarginRight = PaddingX,
-			ContentMarginTop = 5, ContentMarginBottom = 5
-		};
-		panel.SetBorderWidthAll(1);
-		_tip.AddThemeStyleboxOverride("normal", panel);
-		_tip.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+		_tip = canvas.GetNode<Control>("HoverInfo");
+		_title = _tip.GetNode<Label>("Title");
+		_body = _tip.GetNode<Label>("Body");
+		_divider = _tip.GetNode<ColorRect>("Divider");
+		var style = StyleManager.Instance;
+		style.ApplyLabelStyle(_title, style.UiBoldFont, style.SizeLabelControl, style.InkPrimary);
+		style.ApplyLabelStyle(_body, style.UiFont, style.SizeBodyMeta, style.InkSecondary);
+		_divider.Color = style.BorderStruct;
+		_tip.Draw += DrawPanel;
 		canvas.Resized += FitText;
 		_refreshText = true;
 		SetProcess(true);
@@ -55,10 +61,14 @@ public partial class InfoManager : Node
 	internal void DetachCanvas()
 	{
 		SetProcess(false);
-		if (_canvas != null) _canvas.Resized -= FitText;
+		if (_canvas == null) return;
+		_canvas.Resized -= FitText;
+		_tip.Draw -= DrawPanel;
 		_canvas = null;
 		_tip = null!;
-		_text = string.Empty;
+		_title = null!;
+		_body = null!;
+		_divider = null!;
 		_hoveredId = 0;
 	}
 
@@ -70,17 +80,19 @@ public partial class InfoManager : Node
 		{
 			_hoveredId = id;
 			_refreshText = false;
-			string text = string.Empty;
+			string title = "", body = "";
 			for (var target = hovered; target != null; target = target.GetParent() as Control)
 			{
-				if (!target.HasMeta(TextKey)) continue;
-				text = target.GetMeta(TextKey).AsString();
+				if (!target.HasMeta(TitleKey)) continue;
+				title = target.GetMeta(TitleKey).AsString();
+				body = target.GetMeta(BodyKey).AsString();
 				break;
 			}
-			if (text != _text)
+			if (title != _title.Text || body != _body.Text)
 			{
-				_text = _tip.Text = text;
-				_tip.Visible = text.Length != 0;
+				_title.Text = title;
+				_body.Text = body;
+				_tip.Visible = title.Length != 0;
 				FitText();
 			}
 		}
@@ -97,12 +109,39 @@ public partial class InfoManager : Node
 
 	private void FitText()
 	{
-		if (_text.Length == 0) return;
+		if (!_tip.Visible) return;
 		var bounds = _canvas!.Size;
-		float natural = StyleManager.Instance.UiFont.GetMultilineStringSize(_text, fontSize: StyleManager.Instance.SizeBodyMeta).X + 2 * PaddingX;
-		float width = Mathf.Min(Mathf.Ceil(natural), Mathf.Min(MaxWidth, bounds.X));
-		_tip.CustomMaximumSize = new Vector2(width, bounds.Y);
-		_tip.Size = new Vector2(width, bounds.Y);
-		_tip.Size = new Vector2(width, Mathf.Min(_tip.GetMinimumSize().Y, bounds.Y));
+		var style = StyleManager.Instance;
+		float titleWidth = style.UiBoldFont.GetMultilineStringSize(_title.Text, fontSize: style.SizeLabelControl).X;
+		float bodyWidth = style.UiFont.GetMultilineStringSize(_body.Text, fontSize: style.SizeBodyMeta).X;
+		float width = Mathf.Min(Mathf.Ceil(Mathf.Max(titleWidth, bodyWidth)) + 2 * PaddingX, Mathf.Min(MaxWidth, bounds.X));
+		float contentWidth = Mathf.Max(1, width - 2 * PaddingX);
+		float titleEnd = PlaceLabel(_title, contentWidth, PaddingY);
+		float end = titleEnd;
+		_divider.Visible = _body.Visible = _body.Text.Length != 0;
+		if (_body.Visible)
+		{
+			_divider.Position = new Vector2(PaddingX, titleEnd + DividerGap);
+			_divider.Size = new Vector2(contentWidth, 1);
+			end = PlaceLabel(_body, contentWidth, titleEnd + 2 * DividerGap + 1);
+		}
+		_tip.Size = new Vector2(width, Mathf.Min(end + PaddingY, bounds.Y));
+		_tip.QueueRedraw();
+	}
+
+	private static float PlaceLabel(Label label, float width, float top)
+	{
+		label.Position = new Vector2(PaddingX, top);
+		// Wrapped height depends on the new width, not the previous hover's width.
+		label.Size = new Vector2(width, label.Size.Y);
+		label.Size = new Vector2(width, label.GetMinimumSize().Y);
+		return top + label.Size.Y;
+	}
+
+	private void DrawPanel()
+	{
+		var style = StyleManager.Instance;
+		style.DrawChamferPanel(_tip, new Rect2(Vector2.One, _tip.Size - Vector2.One * 2), 6f,
+			style.SurfacePanelSolid, style.BorderStruct, allCorners: true);
 	}
 }

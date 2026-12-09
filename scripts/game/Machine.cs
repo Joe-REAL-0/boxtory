@@ -98,10 +98,15 @@ internal sealed class ProcessingCore
 		return remaining;
 	}
 
-	internal bool Advance(double delta, bool researchWasQueued)
+	internal bool Advance(double delta, bool researchWasQueued, ref bool activityChanged)
 	{
 		bool completed = false;
-		foreach (var (_, stage) in Stages) completed |= stage.Advance(delta, researchWasQueued);
+		foreach (var (_, stage) in Stages)
+		{
+			bool wasProducing = stage.IsProducing;
+			completed |= stage.Advance(delta, researchWasQueued);
+			activityChanged |= wasProducing != stage.IsProducing;
+		}
 		return completed;
 	}
 
@@ -160,6 +165,7 @@ internal sealed class ProcessingStage
 	private readonly Slot[] _outputs;
 	private readonly ProcessOption[] _recipes;
 	private int _activeJobs;
+	private int _runningJobs; // Excludes finished jobs whose outputs cannot settle yet.
 	private int _jobFunds;
 	private int _pendingFunds;
 
@@ -172,7 +178,7 @@ internal sealed class ProcessingStage
 	private int InputStackLimit => Definition.Kind == BuildingKind.ResearchLab ? 1 : PlacedBuilding.MachineInputCapacity;
 	internal int InputCapacity => InputSlotCount * InputStackLimit;
 	internal int OutputCapacity => OutputSlotCount * PlacedBuilding.MachineOutputCapacity;
-	internal bool IsProducing => _activeJobs != 0 &&
+	internal bool IsProducing => _runningJobs != 0 &&
 		(Definition.Kind != BuildingKind.ResearchLab || ResearchManager.Instance.Queue.Count != 0);
 	internal ProcessOption? FirstActive
 	{
@@ -405,6 +411,7 @@ internal sealed class ProcessingStage
 		option.Duration = duration;
 		option.Elapsed = elapsed;
 		_activeJobs++;
+		if (elapsed < option.Duration) _runningJobs++;
 	}
 
 	// An in-flight item frees the processing buffer but not the final output slot.
@@ -425,10 +432,12 @@ internal sealed class ProcessingStage
 		foreach (var option in _recipes)
 		{
 			if (!option.Active || (option.Recipe.StudyItemId != null && !researchWasQueued)) continue;
+			bool wasRunning = option.Elapsed < option.Duration;
 			option.Elapsed = Math.Min(option.Elapsed + delta, option.Duration);
 			// Converting absolute deadlines to a delta may round the final increment.
 			if (option.Duration - option.Elapsed > Math.Min(1e-9, option.Duration * 1e-9)) continue;
 			option.Elapsed = option.Duration;
+			if (wasRunning) _runningJobs--;
 			if (!OutputCanSettle(option)) continue;
 			if (option.Recipe.StudyItemId is string studyItem)
 			{
@@ -513,7 +522,7 @@ internal sealed class ProcessingStage
 			FindRecipe(first.RecipeId) is { Inputs.Length: > 0 } active ? active.Inputs[0].Item.Id : null;
 		InputCount = RestoreSlots(state.Inputs, _inputs, InputStackLimit, output: false, activeIngredient, legacyBuffers);
 		OutputCount = RestoreSlots(state.Outputs, _outputs, PlacedBuilding.MachineOutputCapacity, output: true, null, legacyBuffers);
-		_activeJobs = _jobFunds = 0;
+		_activeJobs = _runningJobs = _jobFunds = 0;
 		_pendingFunds = state.PendingFunds;
 		foreach (var option in _recipes)
 		{

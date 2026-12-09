@@ -2,30 +2,37 @@
 using System;
 using Godot;
 
-/// <summary>A modal item grid mounted directly on the ItemInfo that holds the selection.</summary>
-public partial class ChooseItem : CanvasLayer
+/// <summary>A searchable modal anchored to a button; the owner supplies options on first open.</summary>
+public partial class SearchDropdown : CanvasLayer
 {
 	private static PackedScene? _prefab;
-	private ItemInfo _anchor = null!;
+	private BaseButton _anchor = null!;
 	private PanelContainer _panel = null!;
 	private LineEdit _search = null!;
 	private ScrollContainer _scroll = null!;
 	private GridContainer _grid = null!;
 
-	public event Action<string?>? ItemChosen;
+	private readonly System.Collections.Generic.List<(BaseButton Button, string Name, string Id)> _searchable = new();
+	private Action<SearchDropdown> _populate = null!;
 	public event Action<bool>? OpenChanged;
 
-	public static ChooseItem Create() =>
-		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/choose_item.tscn")).Instantiate<ChooseItem>();
+	internal static SearchDropdown Create(Action<SearchDropdown> populate, int columns, string hint)
+	{
+		var picker = (_prefab ??= GD.Load<PackedScene>("res://scene/prefab/search_dropdown.tscn")).Instantiate<SearchDropdown>();
+		picker._populate = populate;
+		picker.GetNode<GridContainer>("Backdrop/Dropdown/Content/Scroll/Options").Columns = columns;
+		picker.GetNode<LineEdit>("Backdrop/Dropdown/Content/Search").PlaceholderText = hint;
+		return picker;
+	}
 
 	public override void _Ready()
 	{
-		_anchor = GetParent<ItemInfo>();
+		_anchor = GetParent<BaseButton>();
 		var backdrop = GetNode<Control>("Backdrop");
 		_panel = backdrop.GetNode<PanelContainer>("Dropdown");
 		_search = _panel.GetNode<LineEdit>("Content/Search");
 		_scroll = _panel.GetNode<ScrollContainer>("Content/Scroll");
-		_grid = _scroll.GetNode<GridContainer>("Items");
+		_grid = _scroll.GetNode<GridContainer>("Options");
 		_anchor.FocusMode = Control.FocusModeEnum.All;
 		_anchor.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
 		_anchor.Pressed += Open;
@@ -48,8 +55,7 @@ public partial class ChooseItem : CanvasLayer
 			_search.AddThemeColorOverride("font_placeholder_color", StyleManager.Instance.InkSecondary);
 			_search.AddThemeStyleboxOverride("normal", StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceRecessed, StyleManager.Instance.BorderStruct, 1, 6, 2));
 			_search.AddThemeStyleboxOverride("focus", StyleManager.Instance.MakeFlatBox(Colors.Transparent, StyleManager.Instance.SignalCyan, 1, 6, 2));
-			AddOption(null);
-			foreach (string id in ItemManager.Instance.ItemIds) AddOption(id);
+			_populate(this);
 		}
 
 		_search.Clear();
@@ -64,34 +70,25 @@ public partial class ChooseItem : CanvasLayer
 		OpenChanged?.Invoke(true);
 	}
 
-	private void AddOption(string? id)
+	internal void AddOption(BaseButton button, Action choose, string? name = null, string? id = null)
 	{
-		var slot = ItemInfo.Create();
-		slot.Name = id ?? "Clear";
-		slot.FocusMode = Control.FocusModeEnum.All;
-		slot.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
-		_grid.AddChild(slot);
-		slot.SetItem(id);
-		slot.Pressed += () =>
+		button.FocusMode = Control.FocusModeEnum.All;
+		button.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
+		_grid.AddChild(button);
+		if (name != null && id != null) _searchable.Add((button, name, id));
+		button.Pressed += () =>
 		{
-			_anchor.SetItem(id);
 			Close(restoreFocus: true);
-			ItemChosen?.Invoke(id);
+			choose();
 		};
 	}
 
 	private void Filter(string query)
 	{
 		query = query.Trim();
-		// Slot zero is deliberately empty and always visible, even with no matches.
-		var ids = ItemManager.Instance.ItemIds;
-		for (int i = 0; i < ids.Count; i++)
-		{
-			string id = ids[i];
-			_grid.GetChild<ItemInfo>(i + 1).Visible = query.Length == 0 ||
-				id.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-				ItemManager.Instance.GetInfo(id).Name.Contains(query, StringComparison.OrdinalIgnoreCase);
-		}
+		// The clear/disable action is never filtered out.
+		foreach (var (button, name, id) in _searchable)
+			button.Visible = name.Contains(query, StringComparison.OrdinalIgnoreCase) || id.Contains(query, StringComparison.OrdinalIgnoreCase);
 		_scroll.ScrollVertical = 0;
 		PositionDropdown();
 	}

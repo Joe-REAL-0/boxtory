@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text.Json;
 using Godot;
 
 public partial class SessionPersistence : Node
@@ -15,7 +16,18 @@ public partial class SessionPersistence : Node
             var gm = GameManager.Instance;
             gm.TickDurationSeconds = 1.0;
             gm.TravelDurationSeconds = 0.20;
-            gm.ApplySettings(new GameSettingsData { MasterVolume = 0.40 }, persist: false);
+            var defaults = JsonSerializer.Deserialize<GameSettingsData>("{}", SaveManager.JsonOptions)!;
+            Require(defaults.ShowProductionLights, "Legacy settings without a light preference should enable it");
+            gm.ApplySettings(new GameSettingsData { MasterVolume = 0.40, ShowProductionLights = false }, persist: false);
+            var preferences = JsonSerializer.Deserialize<GameSettingsData>(JsonSerializer.Serialize(gm.Settings, SaveManager.JsonOptions), SaveManager.JsonOptions)!;
+            Require(!preferences.ShowProductionLights, "The disabled light preference did not round-trip");
+            foreach (var kind in Enum.GetValues<BuildingKind>())
+            {
+                var building = new PlacedBuilding(BuildingCatalog.Get(kind), Vector2I.Zero, 0, false);
+                bool production = kind is BuildingKind.Cutter or BuildingKind.Furnace or BuildingKind.FurnaceMkII or BuildingKind.ResearchLab;
+                Require(defaults.ShowsProductionLight(building) == production && !preferences.ShowsProductionLight(building),
+                    $"Incorrect light eligibility for {kind} without a blueprint");
+            }
             Require(gm.TickDurationSeconds == 1.0 && gm.TravelDurationSeconds == 0.20, "Applying player preferences changed the simulation timing");
 
             gm.StartingFunds = 123;
@@ -53,7 +65,7 @@ public partial class SessionPersistence : Node
             buyer.PurchaseItemId = "unknown-item";
             var restored = FactoryWorld.Deserialize(committed.World);
             restored.Advance(1.01);
-            Require(restored.Money == world.Money && restored.At(Vector2I.Zero)!.PurchaseItemId == null, "Unknown item charged the buyer");
+            Require(restored.Money == world.Money && restored.At(Vector2I.Zero)!.PurchaseRecipe == null, "Unknown item charged the buyer");
             buyer.PurchaseItemId = ItemManager.PlankId;
             restored = FactoryWorld.Deserialize(committed.World);
             restored.Advance(1.01);

@@ -181,11 +181,11 @@
 ### 6.4 模块 D：右侧自适应设备检查器（Contextual Inspector）
 - **位置与尺寸**：右上悬浮 `top = 66px, right = 16px`，最小宽度 `264px`。缓存网格较宽时向左扩展，高度随库存、缓存和可配置端口数量变化。
 - **内部结构**：
-  1. **页眉**：左侧 `3px SignalCyan` 脊线 + 设备名（`15px Bold`）+ 右侧朝向徽章（`朝右 →`）与工作状态圆点灯（运转中亮 `SignalCyan`，待机亮 `InkMuted`，堵塞亮 `SignalAmber`）。
+  1. **页眉**：左侧 `3px SignalCyan` 脊线 + 设备名（`15px Bold`）+ 右侧朝向徽章（`朝右 →`）。仅有加工核心的设备显示状态灯，与棋盘右下角的灯同步：任一核心正在加工时为绿色 `#63DC71`，否则为橙色 `#F59440`。设置中可同时关闭两处指示灯。
   2. **加工详情**：多核心设备在页眉下方显示可点击的核心标签，单核心设备不显示标签。当前核心页顶部显示输入和输出延迟；多条路线时显示最短至最长的无排队时延，悬停可查看蓝图方位、物品、对应槽和具体路线。无外部路线时不显示 `0 s`。下方滚动区从左到右显示所选核心的输入缓存、活动进程、输出缓存。缓存统一使用 `scene/prefab/item_info.tscn`，每行最多 4 格，保留各阶段的所有空槽；悬停槽位可查看所属阶段、加工占用和在途预留。每个活动进程左上显示配方图标、右上显示实时百分比、下方显示进度条。三栏下方列出整台设备可执行的配方，按「原料图标 >>> 产物图标」展示，不显示物品名称。
   3. **仓库与采购选择器**：仓库顶部固定显示 5 列 × 2 行 `item_info`，一格一种库存，空格保留；下方分别显示四个输入槽和四个输出槽。棋盘上的仓库不叠绘库存图标或数量。输出槽 0–3 与四向筛选器固定对应棋盘的上、右、下、左，旋转或镜像后方向保持固定。
 
-     相邻出口正对仓库的方向显示“输入”，不能打开选择器；若相邻建筑也是仓库，仅在其对接端口已设置输出物品时判为输入。判断不依赖此刻是否有货。其他方向点击展开 `choose_item.tscn`，选择空格关闭该方向的输出。采购站使用同一选择器，选空停用采购。
+     相邻出口正对仓库的方向显示“输入”，不能打开选择器；若相邻建筑也是仓库，仅在其对接端口已设置输出物品时判为输入。判断不依赖此刻是否有货。其他方向点击展开物品网格，选择空格关闭该方向的输出。采购站展开单列配方列表，每行显示「¥金额 >>> 产物图标」和品名；选择「停用采购」仅停止新的采购。
 
      四个端口可同时收货，共用 4 个输入槽。每槽容纳一种物品，含在途预留共 50 件。到货先进入输入槽，再移入最多 10 种、每种 50 件的主库存；主库存无法接纳的物品留在输入槽。该品种无法再预留输入槽容量时才阻塞上游。输出筛选仅决定发货品种，途中拆除一路输送带只取消这一路的入库。
 
@@ -241,8 +241,9 @@
 
 ### 7.2 复用物品格、选择器与悬停信息
 - `ItemInfo.Create()` 实例化物品格，`SetItem(itemId, quantity)` 更新显示。空格有准入列表时，每秒切换一个半透明物品图标，只有一项时常显；悬停列出全部准入物品，不随图标切换。无准入项的空格不显示图标或提示。有库存时优先显示实际物品与详情；虚影不显示库存数量。
-- `ChooseItem.Create()` 挂在可选的 `ItemInfo` 上。点击后在格子下方展开搜索框与图标网格；按物品名或 ID 搜索。第 0 格始终为空按钮，即使搜索无结果也能清空选择。按 Esc 或点击面板外取消，不改动当前选择。
-- 游戏从 `scene/main.tscn` 启动，`SceneManager.Instance.SwitchScene(PackedScene)` 替换主场景内容，不替换 `UI/info_canvas`。悬停控件通过 `InfoManager.Instance.Register(control, text)` 登记或更新文字；传空字符串取消登记。信息层绘制在下拉框上方，不拦截指针。
+- `RecipeInfo.Create(recipe)` 实例化 `scene/prefab/recipe_info.tscn`；`SetRecipe(recipe)` 可替换配方。条内按配方顺序显示「原料 >>> 产物」，两侧物品复用 `ItemInfo` 的图标、数量和悬停详情。全局资金 `funds` 在任一侧均用 `¥` 金额表示，悬停可查看说明，不占仓储或物流槽位。
+- 仓库和采购站共用 `scene/prefab/search_dropdown.tscn`。打开后搜索框获得焦点：仓库按物品名称或 ID 筛选，采购站还支持完整配方 ID（如 `purchase:wood`）。无匹配时仍可清空仓库选择或停用采购。按 Esc 或点击面板外取消，不改动当前选择。
+- 游戏从 `scene/main.tscn` 启动，`SceneManager.Instance.SwitchScene(PackedScene)` 替换主场景内容，不替换 `UI/info_canvas`。用 `InfoManager.Instance.Register(control, title, body)` 登记或更新提示，传空标题取消登记。提示框四角为 `6px` 直线切角，粗体标题与可换行正文之间有 `1px` 分割线。信息层绘制在下拉框上方，不拦截指针。
 
 ### 7.3 棋盘世界与 UI 的视觉呼应（World-HUD Cohesion）
 为了让屏幕 HUD 与中间的 `FactoryBoard` 像同一套系统产出的作品：
@@ -277,7 +278,7 @@ HUD 由 C# 控件和可独立实例化的物品 UI 场景组成，共用以下�
 1. **全局样式管理器 `scripts/manager/StyleManager.cs`**
    - `StyleManager` 在场景加载前由 Godot 自动挂载到 `/root/StyleManager`。C# UI 组件通过 `StyleManager.Instance` 获取只读颜色、共享字体和标准字号（例如 `StyleManager.Instance.UiFont`），无需自行创建管理器。
    - 提供通用切角面板绘制辅助方法 `DrawChamferPanel(CanvasItem canvas, Rect2 rect, float cut, Color fill, Color border, Color? topBevel, Color? bottomShadow)`（利用 `DrawColoredPolygon` 绘制 6/8 边形切角底面，`DrawPolyline` 绘制像素对齐硬描边），供自定义面板、`BuildCard` 与状态胶囊共用。
-   - `ItemInfo`、`ChooseItem` 和进度条复用同一套硬边框样式与语义色。
+   - `ItemInfo`、`SearchDropdown` 和进度条复用同一套硬边框样式与语义色。
 2. **容器自适应该造（消除写死宽高）**
    - 使用 Godot `PanelContainer` + `MarginContainer` 包裹顶部遥测舱、底部分类栏与检查器。建筑选框随可用宽度伸缩，由 `ScrollContainer` 管理卡片溢出。
 3. **分步迭代顺序**

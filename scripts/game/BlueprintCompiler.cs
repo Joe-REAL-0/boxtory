@@ -99,8 +99,7 @@ public static class BlueprintCompiler
 						for (int output = 0; output < building.OutputPorts.Count; output++) Bind(Outputs, step, output, step.Outputs);
 					}
 				}
-				else if ((building.Definition.SourceItemId ?? (building.Kind == BuildingKind.Buyer ? building.PurchaseItemId : null)) is string supply
-					&& ItemManager.Instance.TryGetInfo(supply, out _))
+				else if ((building.Definition.SourceItemId ?? building.PurchaseRecipe?.Outputs[0].ResourceId) is string supply)
 				{
 					var step = AddStep(id, Array.Empty<string>(), new[] { supply }, isSupply: true);
 					Bind(Outputs, step, 0, step.Outputs);

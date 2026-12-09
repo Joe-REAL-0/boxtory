@@ -74,8 +74,9 @@ internal sealed partial class InspectorStockView : VBoxContainer
 		{
 			empty = "未选择采购品";
 			var output = building.OutputBuffer;
-			string? id = output.Count != 0 ? output[0].Id : building.PurchaseItemId;
-			if (id != null) ShowItem(id, output.Count, $"单价 ¥{ItemManager.Instance.GetInfo(id).Value}");
+			if (output.Count != 0) ShowItem(output[0].Id, output.Count, "出口待发");
+			else if (building.PurchaseRecipe is { } recipe)
+				ShowItem(recipe.Outputs[0].ResourceId, 0, $"单价 ¥{recipe.Inputs[0].Amount}");
 		}
 		else if (building.Kind == BuildingKind.Belt)
 		{

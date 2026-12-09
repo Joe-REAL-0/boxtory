@@ -95,7 +95,19 @@ public sealed class RecipeManager
 
 	private readonly Dictionary<string, Recipe> _recipes = Recipe.BuildCatalog();
 
-	private RecipeManager() { }
+	public System.Collections.ObjectModel.ReadOnlyCollection<Recipe> PurchaseRecipes { get; }
+
+	private RecipeManager()
+	{
+		var ids = ItemManager.Instance.ItemIds;
+		var purchases = new Recipe[ids.Count];
+		for (int i = 0; i < ids.Count; i++) purchases[i] = GetInfo(PurchaseId(ids[i]));
+		PurchaseRecipes = Array.AsReadOnly(purchases);
+	}
+
+	// Saves and blueprints identify the one purchase recipe per product by its item ID.
+	internal Recipe? FindPurchaseForItem(string? itemId) =>
+		itemId != null && _recipes.TryGetValue(PurchaseId(itemId), out var recipe) ? recipe : null;
 
 	public static string PurchaseId(string itemId) => "purchase:" + itemId;
 	public static string SaleId(string itemId) => "sale:" + itemId;

@@ -82,6 +82,30 @@ public sealed class ResearchManager
 	internal bool IsBuildingLocked(BuildingKind kind) =>
 		kind is not (BuildingKind.BoxLv1 or BuildingKind.BoxLv2) && !IsUnlocked(NodeByBuilding[kind]);
 
+	internal bool IsBlueprintLocked(BoxBlueprint blueprint)
+	{
+		foreach (var device in blueprint.Compiled.Devices)
+			if (IsBuildingLocked(BuildingCatalog.Get(device.Layout.Kind, device.Layout.Variant).Kind)) return true;
+		return false;
+	}
+
+	internal string MissingBlueprintResearch(BoxBlueprint blueprint)
+	{
+		var names = new List<string>();
+		foreach (var node in Nodes)
+		{
+			if (IsUnlocked(node)) continue;
+			foreach (var device in blueprint.Compiled.Devices)
+			{
+				if (!NodeByBuilding.TryGetValue(BuildingCatalog.Get(device.Layout.Kind, device.Layout.Variant).Kind, out var required) ||
+					required != node) continue;
+				names.Add(node.Name);
+				break;
+			}
+		}
+		return string.Join("、", names);
+	}
+
 	public bool HasPrerequisites(ResearchNode node)
 	{
 		foreach (string prerequisite in node.Prerequisites)
@@ -100,16 +124,19 @@ public sealed class ResearchManager
 	// A delivery can finish several queued projects, but cannot fund a future project.
 	internal void ApplyData(int amount)
 	{
+		bool unlocked = false;
 		while (amount > 0 && CurrentProject is { } project)
 		{
 			int applied = Math.Min(amount, project.RequiredData - CurrentData);
 			CurrentData += applied;
-			if (CurrentData < project.RequiredData) return;
+			if (CurrentData < project.RequiredData) break;
 			amount -= applied;
 			_unlocked.Add(project.Id);
+			unlocked = true;
 			_queue.RemoveAt(0);
 			CurrentData = 0;
 		}
+		if (unlocked) GameManager.Instance.ActiveWorld?.RefreshLockedBoxes();
 	}
 
 	internal void ImportQueue(IReadOnlyList<string>? ids, int data)

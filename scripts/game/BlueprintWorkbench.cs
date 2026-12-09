@@ -318,7 +318,7 @@ public partial class BlueprintWorkbench : Node2D
 				CustomMinimumSize = new Vector2(0, 28),
 				SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
 			};
-			InfoManager.Instance.Register(btn, $"{item.Name} (Lv.{item.Level})\n{item.Compiled.Summary}");
+			InfoManager.Instance.Register(btn, $"{item.Name} (Lv.{item.Level})", item.Compiled.Summary);
 			btn.Pressed += () => LoadBlueprint(item);
 			_savedList.AddChild(btn);
 		}
@@ -334,7 +334,7 @@ public partial class BlueprintWorkbench : Node2D
 	public override void _Process(double delta)
 	{
 		bool typing = _nameInput.HasFocus();
-		var direction = (_hud.IsChoosingItem || typing) ? Vector2.Zero : new Vector2(
+		var direction = (_hud.IsPickerOpen || typing) ? Vector2.Zero : new Vector2(
 			(Input.IsPhysicalKeyPressed(Key.D) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.A) ? 1 : 0),
 			(Input.IsPhysicalKeyPressed(Key.S) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.W) ? 1 : 0));
 		var start = _viewAnchor.Position;
@@ -404,7 +404,7 @@ public partial class BlueprintWorkbench : Node2D
 
 	public override void _Input(InputEvent e)
 	{
-		if (_hud.IsChoosingItem) return;
+		if (_hud.IsPickerOpen) return;
 		if (_nameInput.HasFocus())
 		{
 			if (e is InputEventKey { Pressed: true, Keycode: Key.Escape })
@@ -433,7 +433,7 @@ public partial class BlueprintWorkbench : Node2D
 
 	public override void _UnhandledInput(InputEvent e)
 	{
-		if (_hud.IsChoosingItem)
+		if (_hud.IsPickerOpen)
 		{
 			GetViewport().SetInputAsHandled();
 			return;

@@ -48,7 +48,7 @@ public sealed class BuildingDefinition
     public string Name { get; }
     public int Price { get; }
     public bool Locked => ResearchManager.Instance.IsBuildingLocked(Kind);
-    internal string HoverDescription => $"{Name} ({Size.X}×{Size.Y}) · ¥{Price}\n{Description}";
+    internal string HoverDescription => $"{Size.X}×{Size.Y} · ¥{Price}\n{Description}";
 
     private string Description => Kind switch
     {

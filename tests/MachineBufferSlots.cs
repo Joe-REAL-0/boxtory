@@ -188,6 +188,10 @@ public partial class MachineBufferSlots : Node
         stage.Start(ref funds);
         Require(stage.IsProducing && !stage.Advance(duration) && stage.InputCount == 1 && stage.OutputCount == 0,
             "A completed product did not wait for its in-flight output reservation");
+        Require(!stage.IsProducing && stage.FirstActive is { } waiting && waiting.Elapsed == waiting.Duration,
+            "A finished job blocked by an output reservation must not signal ongoing production");
+        stage.Restore(stage.Serialize());
+        Require(!stage.IsProducing && stage.FirstActive != null, "Restoring a blocked product incorrectly signaled production");
         stage.CompleteOutput(ItemManager.CopperIngotId);
         Require(stage.Advance(0) && stage.GetOutputSlot(0).Item?.Id == ItemManager.CopperIngotId && stage.InputCount == 0,
             "The waiting product did not enter the output slot when the reservation cleared");
