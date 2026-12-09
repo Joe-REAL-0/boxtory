@@ -23,9 +23,12 @@ public partial class SessionPersistence : Node
             var world = gm.ActiveWorld!;
             var fresh = saves.ReadSaveDocument(1)!;
             Require(world.Money == 123 && fresh.World.Money == 123 && fresh.World.RemainingToNextTickSeconds == 1.0, "New save did not use the configured start state");
-			world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 123, ResearchPoints = 1 });
-			gm.AttachSession(1, "Original", 0.0, world);
-			Require(ResearchManager.Instance.TryUnlock(ResearchManager.AutoPurchase, world), "Could not unlock buyer");
+            var research = ResearchManager.Instance;
+            Require(research.TryEnqueue(ResearchManager.AutoPurchase), "Could not queue buyer research");
+            research.ApplyData(5000);
+            Require(research.TryEnqueue(ResearchManager.Smelting) && research.TryEnqueue(ResearchManager.Warehousing), "Could not queue rollback fixture");
+            research.ApplyData(123);
+            research.SetResearchValue(ItemManager.WoodId, 91);
             Require(world.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place buyer");
             gm.SetPlayTimeSeconds(17.5);
             gm.IsPaused = true;
@@ -37,6 +40,9 @@ public partial class SessionPersistence : Node
             Require(!saves.TrySaveCurrentGameAs(2, "Failed save-as"), "Failed write reported save-as success");
             Require(!saves.TryStartNewSavedSession(2, "Failed restart"), "Failed write reported new session success");
             Require(gm.CurrentSaveSlot == 1 && gm.CurrentSaveName == "Original" && gm.ActiveWorld == world && gm.Funds == world.Money && gm.PlayTimeSeconds == 17.5 && gm.IsPaused, "Write failure changed the active session");
+            Require(!BuildingCatalog.Get(BuildingKind.Buyer).Locked && research.CurrentProject?.Id == ResearchManager.Smelting &&
+                research.Queue.Count == 2 && research.Queue[1] == ResearchManager.Warehousing && research.CurrentData == 123 &&
+                research.GetResearchValue(ItemManager.WoodId) == 91, "Failed restart lost the active session's research state");
             Require(File.ReadAllBytes(saves.GetSlotFilePath(1)).AsSpan().SequenceEqual(oldBytes), "Write failure changed the original slot");
             Directory.Delete(blockedTarget);
             Require(saves.TrySaveCurrentGameAs(2, "Renamed") && gm.IsPaused && gm.ActiveWorld == world, "Retry did not preserve paused world");

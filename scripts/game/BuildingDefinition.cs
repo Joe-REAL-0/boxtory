@@ -63,7 +63,7 @@ public sealed class BuildingDefinition
         BuildingKind.FurnaceMkII => "以更高加工等级冶炼铜矿石或铁矿石",
         BuildingKind.Crossing => "两条独立线路交错输送 · Tab 切换线路 · 可免费替换传送带",
         BuildingKind.Splitter => "单向输入，向三个出口分流 · 可设优先出口 · 可直接替换传送带",
-        BuildingKind.ResearchLab => "消耗有科研价值的物品积累独立进度，满 100% 产出 1 研究点",
+        BuildingKind.ResearchLab => "消耗物品生成科研数据，直接投入队首研究项目；队列为空时暂停",
         BuildingKind.BoxLv1 or BuildingKind.BoxLv2 => $"部署 Lv.{BoxLevel} 蓝图，按蓝图端口收发物品",
         _ => throw new ArgumentOutOfRangeException(nameof(Kind))
     };
@@ -112,7 +112,8 @@ public sealed class BuildingDefinition
             foreach (var input in recipe.Inputs)
                 if (input.ResourceId != RecipeManager.FundsId && Math.Abs(ItemManager.Instance.GetInfo(input.ResourceId).ProcessingDifficulty - level) > MaxAcceptedLevelGap)
                     eligible = false;
-            if (!eligible) continue;
+            // Study outputs are data, not transportable items; no output slots are needed.
+            if (!eligible || (outputs && recipe.StudyItemId != null)) continue;
             foreach (var resource in outputs ? recipe.Outputs : recipe.Inputs)
                 if (resource.ResourceId != RecipeManager.FundsId && ids.Add(resource.ResourceId))
                     slots.Add(new(resource.ResourceId));

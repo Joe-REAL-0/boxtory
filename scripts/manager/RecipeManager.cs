@@ -9,7 +9,28 @@ public sealed class Recipe
 	public string Id { get; }
 	public IReadOnlyList<ResourceAmount> Inputs { get; }
 	public IReadOnlyList<ResourceAmount> Outputs { get; }
-	public double DurationSeconds { get; }
+	private readonly double _fixedDuration;
+	internal string? StudyItemId { get; }
+	public double DurationSeconds => StudyItemId is string id
+		? 0.1 * Math.Sqrt(ResearchManager.Instance.GetResearchValue(id)) : _fixedDuration;
+
+	private sealed class StudyOutput(string itemId) : IReadOnlyList<ResourceAmount>
+	{
+		public int Count => 1;
+		public ResourceAmount this[int index] => index == 0
+			? new(RecipeManager.ResearchDataId, ResearchManager.Instance.GetResearchValue(itemId))
+			: throw new ArgumentOutOfRangeException(nameof(index));
+		public IEnumerator<ResourceAmount> GetEnumerator() { yield return this[0]; }
+		System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+	}
+
+	private Recipe(string studyItemId)
+	{
+		Id = RecipeManager.StudyId(studyItemId);
+		StudyItemId = studyItemId;
+		Inputs = Array.AsReadOnly(new[] { new ResourceAmount(studyItemId, 1) });
+		Outputs = new StudyOutput(studyItemId);
+	}
 
 	private Recipe(string id, ResourceAmount[] inputs, ResourceAmount[] outputs, double durationSeconds)
 	{
@@ -20,7 +41,7 @@ public sealed class Recipe
 		Id = id;
 		Inputs = Array.AsReadOnly(inputs);
 		Outputs = Array.AsReadOnly(outputs);
-		DurationSeconds = durationSeconds;
+		_fixedDuration = durationSeconds;
 	}
 
 	private static void ValidateAmounts(ResourceAmount[] quantities)
@@ -52,7 +73,8 @@ public sealed class Recipe
 			Add(RecipeManager.PurchaseId(itemId), [price], [item], transferSeconds);
 			Add(RecipeManager.SaleId(itemId), [item], [price], transferSeconds);
 			Add(RecipeManager.SourceId(itemId), [], [item], transferSeconds);
-			Add(RecipeManager.StudyId(itemId), [item], [], 10.0);
+			var study = new Recipe(itemId);
+			recipes.Add(study.Id, study);
 		}
 		return recipes;
 
@@ -64,6 +86,7 @@ public sealed class Recipe
 public sealed class RecipeManager
 {
 	public const string FundsId = "funds";
+	public const string ResearchDataId = "research_data";
 	public const string SawingId = "sawing";
 	public const string IronSmeltingId = "iron_smelting";
 	public const string CopperSmeltingId = "copper_smelting";

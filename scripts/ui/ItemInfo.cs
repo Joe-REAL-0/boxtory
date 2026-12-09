@@ -126,7 +126,7 @@ public partial class ItemInfo : BaseButton
 		if (current == _researchValue) return;
 		_researchValue = current;
 		var item = ItemManager.Instance.GetInfo(_itemId);
-		RegisterTooltip($"{item.Name}\n价值 ¥{item.Value} · 科研价值 {current} · 加工难度 {item.ProcessingDifficulty}");
+		RegisterTooltip($"{item.Name}\n价值 ¥{item.Value} · 加工难度 {item.ProcessingDifficulty}\n当前科研价值 {current}：每件预计产出 {current} 研究数据");
 	}
 
 	public override void _Draw()
