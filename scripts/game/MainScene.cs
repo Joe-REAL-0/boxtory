@@ -8,7 +8,7 @@ public partial class MainScene : Node
 	public override void _Ready()
 	{
 		InfoManager.Instance.AttachCanvas(GetNode<Control>("UI/info_canvas"));
-		SceneManager.Instance.AttachHost(GetNode<Node>("SceneContent"));
+		SceneManager.Instance.AttachHost(GetNode<Node>("SceneContent"), GetNode<GlobalSessionUI>("GlobalUI"));
 		SceneManager.Instance.SwitchScene(InitialScene);
 	}
 

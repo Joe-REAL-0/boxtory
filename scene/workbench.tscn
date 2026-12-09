@@ -33,6 +33,3 @@ mouse_filter = 2
 script = ExtResource("3")
 
 [node name="BlueprintWorkbench" parent="." instance=ExtResource("5")]
-
-[node name="SessionUI" type="CanvasLayer" parent="."]
-layer = 2

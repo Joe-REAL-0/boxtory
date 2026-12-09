@@ -7,7 +7,7 @@ public sealed record ItemDefinition(string Id, string Name, int Value, int Proce
 	public const int MaxLevel = 10;
 	public int ProcessingDifficulty { get; } = ProcessingDifficulty is >= 1 and <= MaxLevel
 		? ProcessingDifficulty : throw new ArgumentOutOfRangeException(nameof(ProcessingDifficulty));
-	public int ResearchValue { get; } = ResearchValue >= 0
+	public int ResearchValue { get; } = ResearchValue >= 1
 		? ResearchValue : throw new ArgumentOutOfRangeException(nameof(ResearchValue));
 
 	public ItemSaveData Serialize() => new() { Id = Id };

@@ -7,11 +7,11 @@ public enum HudMode { Inspect, Build, Demolish }
 
 /// <summary>
 /// Floating Modular HUD implementing the Tactile Blueprint design language:
-/// A. Top Telemetry Pod (center-top, auto-hugging width, 42px height: Mode Pill | Economy Readout | Cursor Readout)
+/// A. Top Telemetry Pod (center-top below the global workspace tabs, 42px height: Mode Pill | Economy Readout)
 /// B. Build Dock (single horizontal card strip above an independent bottom-edge category bar)
 /// C. Placement Strip (center-bottom compact 36px tactical bar when a building is selected for placement)
 /// D. Contextual Inspector (top-right, at least 264px wide, expands for processing readouts)
-/// E. Keybind Legend (bottom-right clickable tactile micro-keycaps)
+/// E. Bottom-Right Telemetry & Keybind Legend (cursor readout, play time and pause keycap above the tactile micro-keycaps)
 /// </summary>
 public partial class WorkshopHud : Control
 {
@@ -22,7 +22,6 @@ public partial class WorkshopHud : Control
 	public event Action<PlacedBuilding, BoxBlueprint?>? BoxBlueprintSelected;
 	public event Action? MenuRequested;
 	public event Action? PauseToggleRequested;
-	public event Action? ResearchRequested;
 
 	private const int CardGap = 14;
 	private const int VisibleCardCount = 7;
@@ -43,11 +42,8 @@ public partial class WorkshopHud : Control
 	private ModeBadgeControl _modeBadge = null!;
 	private RecessedSlotContainer _moneyWell = null!;
 	private Label _moneyLabel = null!;
-	private Label _earnedLabel = null!;
 	private Label _playTimeLabel = null!;
 	private KeycapActionChip _pauseKeyChip = null!;
-	private RecessedSlotContainer _researchWell = null!;
-	private Label _researchLabel = null!;
 	private Label _cursorCoordLabel = null!;
 	private Label _cursorTargetLabel = null!;
 
@@ -81,7 +77,9 @@ public partial class WorkshopHud : Control
 	private WarehouseView? _warehouseView;
 	private int _warehouseInputMask;
 
-	// Module E: Keybind Legend
+	// Module E: Bottom-Right Telemetry & Keybind Legend
+	private VBoxContainer _bottomRightAnchor = null!;
+	private ChamferPanelContainer _telemetryPanel = null!;
 	private HBoxContainer _keybindLegend = null!;
 	private KeycapActionChip _buildKeyChip = null!;
 	private KeycapActionChip _demolishKeyChip = null!;
@@ -105,7 +103,7 @@ public partial class WorkshopHud : Control
 	public Func<BoxBlueprint, bool>? BlueprintFilter { get; set; }
 	private double _lastPlayTimeSeconds;
 	private bool _timePaused;
-	private int _researchPoints = -1;
+	private int _catalogUnlockCount;
 
 	public bool FreeBuildMode
 	{
@@ -122,7 +120,6 @@ public partial class WorkshopHud : Control
 	private Tween? _stripTween;
 	private Tween? _inspectorTween;
 	private Tween? _moneyTween;
-	private Tween? _researchTween;
 
 	public Vector2 WorkspaceCenter => Size * 0.5f;
 
@@ -148,7 +145,7 @@ public partial class WorkshopHud : Control
 		_placementCostLabel.AddThemeStyleboxOverride("normal", style.MakeFlatBox(style.SurfacePanelSolid, style.BorderStruct, 1, 6, 2));
 		AddChild(_placementCostLabel);
 
-		SetEconomy(FactoryWorld.StartingMoney, 0, 0, animate: false);
+		SetEconomy(FactoryWorld.StartingMoney, animate: false);
 		SetPlayTime(GameManager.Instance.PlayTimeSeconds);
 		SetTimePaused(GameManager.Instance.IsPaused);
 		SetCursorTelemetry(new Vector2I(-1, -1), null, 0);
@@ -252,20 +249,14 @@ public partial class WorkshopHud : Control
 		_moneyTween.TweenCallback(Callable.From(() => { _moneyWell.AlertBorder = null; }));
 	}
 
-	public void SetEconomy(int money, int earned, int researchPoints = 0) =>
-		SetEconomy(money, earned, researchPoints, animate: true);
+	public void SetEconomy(int money) => SetEconomy(money, animate: true);
 
-	private void SetEconomy(int money, int earned, int researchPoints, bool animate)
+	private void SetEconomy(int money, bool animate)
 	{
 		int prevMoney = _money;
-		int prevResearch = _researchPoints;
 		_money = money;
-		_researchPoints = researchPoints;
 		_moneyLabel.Text = $"¥{money}";
-		_earnedLabel.Text = $"累计 +¥{earned}";
-		_earnedLabel.AddThemeColorOverride("font_color", earned > 0 ? StyleManager.Instance.SignalCyan : StyleManager.Instance.InkSecondary);
-		_researchLabel.Text = $"科技树 · {researchPoints}";
-		_researchLabel.AddThemeColorOverride("font_color", researchPoints > 0 ? StyleManager.Instance.SignalCyan : StyleManager.Instance.InkSecondary);
+		if (!_freeBuildMode && _catalogUnlockCount != ResearchManager.Instance.UnlockCount) RebuildCategoryCards();
 
 		foreach (var card in _cards)
 			card.Affordable = _freeBuildMode || money >= BuildingCatalog.Get(card.Kind).Price;
@@ -294,22 +285,8 @@ public partial class WorkshopHud : Control
 				_moneyTween.TweenCallback(Callable.From(() => { _moneyWell.AlertBorder = null; }));
 			}
 		}
-
-		if (animate && prevResearch >= 0 && researchPoints > prevResearch)
-		{
-			_researchTween?.Kill();
-			_researchLabel.Modulate = new Color(1.35f, 1.35f, 1.35f, 1f);
-			_researchLabel.AddThemeColorOverride("font_color", StyleManager.Instance.InkPrimary);
-			_researchWell.AlertBorder = StyleManager.Instance.SignalCyan;
-			_researchTween = CreateTween().SetTrans(Tween.TransitionType.Quart).SetEase(Tween.EaseType.Out);
-			_researchTween.TweenProperty(_researchLabel, "modulate", Colors.White, 0.14);
-			_researchTween.TweenCallback(Callable.From(() =>
-			{
-				_researchLabel.AddThemeColorOverride("font_color", _researchPoints > 0 ? StyleManager.Instance.SignalCyan : StyleManager.Instance.InkSecondary);
-				_researchWell.AlertBorder = null;
-			}));
-		}
 	}
+
 
 	public void SetCursorTelemetry(Vector2I cell, PlacedBuilding? building, int totalBuildings)
 	{
@@ -355,12 +332,6 @@ public partial class WorkshopHud : Control
 		_playTimeLabel.AddThemeColorOverride(
 			"font_color",
 			_timePaused ? StyleManager.Instance.SignalAmber : StyleManager.Instance.InkSecondary);
-	}
-
-	public void SetReadout(string readout)
-	{
-		_cursorCoordLabel.Visible = false;
-		_cursorTargetLabel.Text = readout;
 	}
 
 	public void SetStatus(string hint)
@@ -414,7 +385,7 @@ public partial class WorkshopHud : Control
 		 ContainsPoint(_cardPanel, viewportPosition) || ContainsPoint(_categoryPanel, viewportPosition) ||
 		 (_placementStripAnchor.Visible && ContainsPoint(_placementStrip, viewportPosition)) ||
 		 (_inspectorAnchor.Visible && ContainsPoint(_inspector, viewportPosition)) ||
-		 ContainsPoint(_keybindLegend, viewportPosition));
+		 ContainsPoint(_bottomRightAnchor, viewportPosition));
 
 	// -------------------------------------------------------------------------
 	// Module A: Top Telemetry Pod
@@ -430,8 +401,8 @@ public partial class WorkshopHud : Control
 			AnchorRight = 1f,
 			AnchorTop = 0f,
 			AnchorBottom = 0f,
-			OffsetTop = 12f,
-			OffsetBottom = 54f,
+			OffsetTop = 54f,
+			OffsetBottom = 96f,
 			GrowVertical = GrowDirection.End,
 			MouseFilter = MouseFilterEnum.Ignore
 		};
@@ -460,9 +431,11 @@ public partial class WorkshopHud : Control
 		_modeBadge = new ModeBadgeControl();
 		row.AddChild(_modeBadge);
 
-		row.AddChild(MakeVerticalDivider());
+		// 2. Core Economy Readout (the pause menu keeps the full ledger)
+		_econDivider = MakeVerticalDivider();
+		_econDivider.Visible = !_freeBuildMode;
+		row.AddChild(_econDivider);
 
-		// 2. Core Economy Readout
 		var econRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, Visible = !_freeBuildMode };
 		econRow.AddThemeConstantOverride("separation", 8);
 		row.AddChild(econRow);
@@ -475,55 +448,6 @@ public partial class WorkshopHud : Control
 		_moneyLabel.HorizontalAlignment = HorizontalAlignment.Center;
 		moneyMargin.AddChild(_moneyLabel);
 		econRow.AddChild(_moneyWell);
-
-		_earnedLabel = MakeLabel("累计 +¥0", StyleManager.Instance.MonoFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
-		econRow.AddChild(_earnedLabel);
-
-
-		_researchWell = new RecessedSlotContainer { CustomMinimumSize = new Vector2(74, 28) };
-		var researchMargin = MakeMargin(8, 2, 8, 2);
-		_researchWell.AddChild(researchMargin);
-		_researchLabel = MakeLabel("科技树 · 0", StyleManager.Instance.MonoBoldFont, StyleManager.Instance.SizeLabelControl, StyleManager.Instance.InkSecondary);
-		_researchLabel.HorizontalAlignment = HorizontalAlignment.Center;
-		_researchLabel.VerticalAlignment = VerticalAlignment.Center;
-		researchMargin.AddChild(_researchLabel);
-		var researchEntry = new Button
-		{
-			Name = "OpenResearchTree", Flat = true, FocusMode = FocusModeEnum.None,
-			MouseDefaultCursorShape = CursorShape.PointingHand
-		};
-		researchEntry.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-		researchEntry.Pressed += () => ResearchRequested?.Invoke();
-		_researchWell.AddChild(researchEntry);
-		InfoManager.Instance.Register(researchEntry, "科技树 (Y)：消耗科研点解锁建筑");
-		econRow.AddChild(_researchWell);
-		_econDivider = MakeVerticalDivider();
-		_econDivider.Visible = !_freeBuildMode;
-		row.AddChild(_econDivider);
-		// 3. Cursor Telemetry Readout
-		var cursorRow = new HBoxContainer
-		{
-			CustomMinimumSize = new Vector2(114, 0),
-			Alignment = BoxContainer.AlignmentMode.Begin
-		};
-		cursorRow.AddThemeConstantOverride("separation", 4);
-		row.AddChild(cursorRow);
-
-		_cursorCoordLabel = MakeLabel("A01", StyleManager.Instance.MonoBoldFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.SignalCyan);
-		cursorRow.AddChild(_cursorCoordLabel);
-
-		_cursorTargetLabel = MakeLabel("设备 0", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
-		cursorRow.AddChild(_cursorTargetLabel);
-
-		row.AddChild(MakeVerticalDivider());
-
-		_playTimeLabel = MakeLabel("⏱ 00:00", StyleManager.Instance.MonoFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
-		row.AddChild(_playTimeLabel);
-
-		_pauseKeyChip = new KeycapActionChip("SPACE", "暂停", clickable: true);
-		_pauseKeyChip.Clicked += () => PauseToggleRequested?.Invoke();
-		InfoManager.Instance.Register(_pauseKeyChip, "空格 (Space)：暂停 / 继续游戏时间");
-		row.AddChild(_pauseKeyChip);
 	}
 
 	// -------------------------------------------------------------------------
@@ -1007,14 +931,14 @@ public partial class WorkshopHud : Control
 	}
 
 	// -------------------------------------------------------------------------
-	// Module E: Bottom-Right Keybind Legend
+	// Module E: Bottom-Right Telemetry & Keybind Legend
 	// -------------------------------------------------------------------------
 
 	private void BuildKeybindLegend()
 	{
-		_keybindLegend = new HBoxContainer
+		_bottomRightAnchor = new VBoxContainer
 		{
-			Name = "KeybindLegend",
+			Name = "BottomRightAnchor",
 			Alignment = BoxContainer.AlignmentMode.End,
 			AnchorLeft = 1f,
 			AnchorRight = 1f,
@@ -1024,10 +948,54 @@ public partial class WorkshopHud : Control
 			OffsetBottom = -16f,
 			GrowHorizontal = GrowDirection.Begin,
 			GrowVertical = GrowDirection.Begin,
+			MouseFilter = MouseFilterEnum.Ignore
+		};
+		_bottomRightAnchor.AddThemeConstantOverride("separation", 8);
+		AddChild(_bottomRightAnchor);
+
+		// Session telemetry strip: hover readout + play time + pause keycap.
+		_telemetryPanel = new ChamferPanelContainer
+		{
+			Name = "SessionTelemetry",
+			Cut = 8f,
+			AllCorners = true,
+			CustomMinimumSize = new Vector2(0, 36),
+			SizeFlagsHorizontal = SizeFlags.ShrinkEnd,
+			MouseFilter = MouseFilterEnum.Stop
+		};
+		_bottomRightAnchor.AddChild(_telemetryPanel);
+		var telemetryMargin = MakeMargin(12, 4, 12, 4);
+		_telemetryPanel.AddChild(telemetryMargin);
+		var telemetryRow = new HBoxContainer();
+		telemetryRow.AddThemeConstantOverride("separation", 8);
+		telemetryMargin.AddChild(telemetryRow);
+
+		_cursorCoordLabel = MakeLabel("A01", StyleManager.Instance.MonoBoldFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.SignalCyan);
+		telemetryRow.AddChild(_cursorCoordLabel);
+
+		_cursorTargetLabel = MakeLabel("设备 0", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+		_cursorTargetLabel.CustomMinimumSize = new Vector2(92, 0);
+		telemetryRow.AddChild(_cursorTargetLabel);
+
+		telemetryRow.AddChild(MakeVerticalDivider());
+
+		_playTimeLabel = MakeLabel("⏱ 00:00", StyleManager.Instance.MonoFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+		telemetryRow.AddChild(_playTimeLabel);
+
+		_pauseKeyChip = new KeycapActionChip("SPACE", "暂停", clickable: true);
+		_pauseKeyChip.Clicked += () => PauseToggleRequested?.Invoke();
+		InfoManager.Instance.Register(_pauseKeyChip, "空格 (Space)：暂停 / 继续游戏时间");
+		telemetryRow.AddChild(_pauseKeyChip);
+
+		// Keybind legend row along the bottom edge.
+		_keybindLegend = new HBoxContainer
+		{
+			Name = "KeybindLegend",
+			Alignment = BoxContainer.AlignmentMode.End,
 			MouseFilter = MouseFilterEnum.Stop
 		};
 		_keybindLegend.AddThemeConstantOverride("separation", 8);
-		AddChild(_keybindLegend);
+		_bottomRightAnchor.AddChild(_keybindLegend);
 		_buildKeyChip = new KeycapActionChip("B", "建造", clickable: true);
 		_buildKeyChip.Clicked += () => ModeRequested?.Invoke(_mode == HudMode.Build ? HudMode.Inspect : HudMode.Build);
 		_keybindLegend.AddChild(_buildKeyChip);
@@ -1059,6 +1027,7 @@ public partial class WorkshopHud : Control
 
 	internal void RebuildCategoryCards()
 	{
+		_catalogUnlockCount = ResearchManager.Instance.UnlockCount;
 		foreach (var card in _cards)
 		{
 			_cardRow.RemoveChild(card);
@@ -1136,8 +1105,8 @@ public partial class WorkshopHud : Control
 			_placementStrip.ResetSize();
 			if (!_placementStripAnchor.Visible)
 			{
-				// Center the strip in the space beside the bottom-right shortcut buttons.
-				float right = _keybindLegend.OffsetRight - _keybindLegend.GetCombinedMinimumSize().X - 8f;
+				// Center the strip in the space left of the bottom-right shortcut buttons.
+				float right = -16f - _keybindLegend.GetCombinedMinimumSize().X - 8f;
 				if (animate)
 					AnimateAnchorIn(_placementStripAnchor, ref _stripTween, 16f, -16f, right, -16f, new Vector2(0, 8f));
 				else
