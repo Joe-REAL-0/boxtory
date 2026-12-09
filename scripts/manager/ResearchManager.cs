@@ -77,6 +77,30 @@ public sealed class ResearchManager
 	internal bool IsBuildingLocked(BuildingKind kind) =>
 		kind is not (BuildingKind.BoxLv1 or BuildingKind.BoxLv2) && !IsUnlocked(NodeByBuilding[kind]);
 
+	internal bool IsBlueprintLocked(BoxBlueprint blueprint)
+	{
+		foreach (var device in blueprint.Compiled.Devices)
+			if (IsBuildingLocked(BuildingCatalog.Get(device.Layout.Kind, device.Layout.Variant).Kind)) return true;
+		return false;
+	}
+
+	internal string MissingBlueprintResearch(BoxBlueprint blueprint)
+	{
+		var names = new List<string>();
+		foreach (var node in Nodes)
+		{
+			if (IsUnlocked(node)) continue;
+			foreach (var device in blueprint.Compiled.Devices)
+			{
+				if (!NodeByBuilding.TryGetValue(BuildingCatalog.Get(device.Layout.Kind, device.Layout.Variant).Kind, out var required) ||
+					required != node) continue;
+				names.Add(node.Name);
+				break;
+			}
+		}
+		return string.Join("、", names);
+	}
+
 	public bool HasPrerequisites(ResearchNode node)
 	{
 		foreach (string prerequisite in node.Prerequisites)
@@ -89,6 +113,7 @@ public sealed class ResearchManager
 		if (!NodesById.TryGetValue(id, out var node) || IsUnlocked(node) || !HasPrerequisites(node) ||
 			!world.TrySpendResearchPoints(node.Cost)) return false;
 		_unlocked.Add(id);
+		world.RefreshLockedBoxes();
 		return true;
 	}
 

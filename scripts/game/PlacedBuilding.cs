@@ -47,14 +47,16 @@ public sealed class PlacedBuilding
 	internal ProcessingStage? Machine => _machine;
 	internal ReadOnlySpan<ProcessingCore> ProcessingCores => _box?.Cores ?? _nativeCores;
 	internal BoxRuntime? Box => _box;
-	internal bool HasBufferedOutput => OutputCount != 0;
 
-	public void AssignBlueprint(BoxBlueprint? blueprint)
+	internal bool BlueprintLocked { get; private set; }
+
+	public void AssignBlueprint(BoxBlueprint? blueprint, bool researchLocked = false)
 	{
 		if (!Definition.IsBox) return;
 		if (blueprint != null && blueprint.Level != Definition.BoxLevel)
 			throw new ArgumentException($"Blueprint level {blueprint.Level} does not match box level {Definition.BoxLevel}.");
-		if (blueprint?.Compiled is not { Version: CompiledBoxData.CurrentVersion } compiled ||
+		BlueprintLocked = blueprint != null && researchLocked;
+		if (BlueprintLocked || blueprint?.Compiled is not { Version: CompiledBoxData.CurrentVersion } compiled ||
 			!HasValidPorts(compiled.ActiveInputPorts, InputPorts.Count, compiled.ActiveOutputPorts, OutputPorts.Count))
 			_box = null;
 		else if (_box?.Definition.Revision != compiled.Revision)
@@ -100,8 +102,9 @@ public sealed class PlacedBuilding
 		get
 		{
 			if (_box is not { } box) return _machine?.IsProducing ?? _isProducing;
-			foreach (var device in box.Devices.Values)
-				if (device.IsProducing) return true;
+			foreach (var core in box.Cores)
+				foreach (var (_, stage) in core.Stages)
+					if (stage.IsProducing) return true;
 			return false;
 		}
 	}
@@ -123,7 +126,17 @@ public sealed class PlacedBuilding
 		}
 	}
 	public IReadOnlyDictionary<string, int> Inventory { get; }
-	public string? PurchaseItemId { get; set; }
+	private Recipe? _purchaseRecipe;
+	public Recipe? PurchaseRecipe
+	{
+		get => _purchaseRecipe;
+		set
+		{
+			if (value != null && (Kind != BuildingKind.Buyer || !RecipeManager.Instance.PurchaseRecipes.Contains(value)))
+				throw new ArgumentException("A buyer can only select a purchase recipe.", nameof(value));
+			_purchaseRecipe = value;
+		}
+	}
 	public string? GetOutputFilter(int portIndex) => _outputFilters[portIndex];
 	public void SetOutputFilter(int portIndex, string? itemId)
 	{
@@ -342,9 +355,7 @@ public sealed class PlacedBuilding
 	internal bool TryPurchase(int balance, out int cost)
 	{
 		cost = 0;
-		if (Kind != BuildingKind.Buyer || _output.Count != 0 || PurchaseItemId == null ||
-			!ItemManager.Instance.TryGetInfo(PurchaseItemId, out _)) return false;
-		var recipe = RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(PurchaseItemId));
+		if (PurchaseRecipe is not { } recipe || _output.Count != 0) return false;
 		int price = recipe.Inputs[0].Amount;
 		if (balance < price) return false;
 		_output.Add(ItemManager.Instance.Create(recipe.Outputs[0].ResourceId));
@@ -579,7 +590,7 @@ public sealed class PlacedBuilding
 			Inventory = new Dictionary<string, int>(_inventory, StringComparer.Ordinal),
 			NextOutputByItem = _nextOutputByItem != null ? new Dictionary<string, int>(_nextOutputByItem, StringComparer.Ordinal) : null,
 			OutputFilters = (string?[])_outputFilters.Clone(),
-			PurchaseItemId = PurchaseItemId,
+			PurchaseItemId = PurchaseRecipe?.Outputs[0].ResourceId,
 			BlueprintId = _blueprint?.Id,
 			Processing = _machine?.Serialize(),
 			Box = _box?.Serialize(),
@@ -602,7 +613,7 @@ public sealed class PlacedBuilding
 			_priorityOutputPort = data.Kind == BuildingKind.Splitter ? data.PriorityOutputPort : null,
 			NextInputPort = definition.InputPorts.Count > 0 ? Math.Clamp(data.NextInputPort, 0, definition.InputPorts.Count - 1) : 0,
 			NextSplitterOutputPort = definition.OutputPorts.Count > 0 ? Math.Clamp(data.NextSplitterOutputPort, 0, definition.OutputPorts.Count - 1) : 0,
-			PurchaseItemId = data.PurchaseItemId is string purchaseId && ItemManager.Instance.TryGetInfo(purchaseId, out _) ? purchaseId : null
+			PurchaseRecipe = definition.Kind == BuildingKind.Buyer ? RecipeManager.Instance.FindPurchaseForItem(data.PurchaseItemId) : null
 		};
 
 		if (building._machine is { } machine)
@@ -671,8 +682,8 @@ public sealed class PlacedBuilding
 			{
 				var resolver = blueprintResolver ?? (id => BlueprintManager.Instance?.Get(id));
 				var bp = resolver(data.BlueprintId);
-				if (bp != null && bp.Level == building.Definition.BoxLevel)
-					building.AssignBlueprint(bp);
+			if (bp != null && bp.Level == building.Definition.BoxLevel)
+				building.AssignBlueprint(bp, ResearchManager.Instance.IsBlueprintLocked(bp));
 			}
 		}
 		return building;

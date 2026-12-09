@@ -151,6 +151,10 @@ public partial class FactoryBoard : Control
 		}
 	}
 
+	public override void _EnterTree() => GameManager.Instance.SettingsChanged += RefreshProductionLights;
+	public override void _ExitTree() => GameManager.Instance.SettingsChanged -= RefreshProductionLights;
+	private void RefreshProductionLights() => _machinery?.QueueRedraw();
+
 	public override void _Ready()
 	{
 		MouseFilter = MouseFilterEnum.Ignore;
@@ -338,21 +342,16 @@ public partial class FactoryBoard : Control
 			if (!belt.Definition.IsTransport) continue;
 			var rect = Footprint(belt.Cell, belt.Size);
 			if (belt.Kind == BuildingKind.Belt)
-			{
 				DrawBelt(_belts!, rect, BeltMask(belt.Cell, belt.Rotation, belt.Mirrored), belt.Rotation, belt.Mirrored);
-				DrawBufferLamp(_belts!, belt, rect);
-			}
 			else DrawMachine(_belts!, belt.Kind, rect, belt.Rotation, variant: belt.Definition.Variant, mirrored: belt.Mirrored);
 		}
 	}
 
-	private static void DrawBufferLamp(CanvasItem canvas, PlacedBuilding building, Rect2 rect)
+	private static void DrawProductionLight(CanvasItem canvas, bool producing, Rect2 rect)
 	{
-		bool hasOutput = building.Definition.IsBox ? building.HasBufferedOutput : building.OutputCount > 0;
-		if (building.InputCount == 0 && !hasOutput) return;
 		var lampRect = new Rect2(rect.End - new Vector2(10, 10), new Vector2(6, 6));
 		canvas.DrawRect(lampRect, StyleManager.Instance.OutlineHard);
-		canvas.DrawRect(lampRect.Grow(-1), StyleManager.Instance.SignalAmber);
+		canvas.DrawRect(lampRect.Grow(-1), StyleManager.Instance.ProductionLightColor(producing));
 	}
 
 	private void DrawMachinery()
@@ -365,7 +364,8 @@ public partial class FactoryBoard : Control
 				var building = _world.Buildings[i];
 				if (building.Definition.IsTransport) continue;
 				var rect = Footprint(building.Cell, building.Size);
-				DrawMachine(canvas, building.Kind, rect, building.Rotation, building.IsProducing, mirrored: building.Mirrored);
+				bool producing = building.IsProducing;
+				DrawMachine(canvas, building.Kind, rect, building.Rotation, producing, mirrored: building.Mirrored);
 				if (building.Definition.SourceItemId != null)
 				{
 					var tagRect = new Rect2(rect.Position + new Vector2(2, 2), new Vector2(30, 14));
@@ -385,7 +385,8 @@ public partial class FactoryBoard : Control
 					DrawMachineStocks(canvas, building, center, input: true);
 					DrawMachineStocks(canvas, building, center, input: false);
 				}
-				DrawBufferLamp(canvas, building, rect);
+				if (GameManager.Instance.Settings.ShowsProductionLight(building))
+					DrawProductionLight(canvas, producing, rect);
 				if (building.Kind == BuildingKind.Warehouse)
 				{
 					foreach (var port in building.OutputPorts)
@@ -802,8 +803,5 @@ public partial class FactoryBoard : Control
 		c.DrawRect(new Rect2(10, -12, 28, 24), StyleManager.Instance.BgCanvas);
 		c.DrawRect(new Rect2(14, -8, 20, 16), coreColor);
 		if (producing) c.DrawRect(new Rect2(18, -4, 12, 8), StyleManager.Instance.InkPrimary);
-		// Status LEDs
-		c.DrawRect(new Rect2(38, -22, 6, 6), StyleManager.Instance.OutlineHard);
-		c.DrawRect(new Rect2(39, -21, 4, 4), producing ? StyleManager.Instance.SignalCyan : StyleManager.Instance.SignalAmber);
 	}
 }

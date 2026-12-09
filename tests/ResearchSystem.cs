@@ -11,10 +11,12 @@ public partial class ResearchSystem : Node
 			TestFootprintPortsAndSingleSlotBuffer();
 			TestProgressFormulaCapAndDecay();
 			TestZeroValueRejectionAndResidualStudy();
-			TestProcessingTimeScalingAndIndependentLabs();
-			await TestWorkbenchUiIntegration();
-			await TestResearchSaveRoundTrip();
-			GD.Print("Research system: item values, research labs, technology tree input, construction gating and save migration passed.");
+		TestProcessingTimeScalingAndIndependentLabs();
+		TestBlueprintTechnologyGate();
+		await TestBlueprintGateUi();
+		await TestWorkbenchUiIntegration();
+		await TestResearchSaveRoundTrip();
+		GD.Print("Research system: item values, research labs, technology tree input, construction gating, blueprint technology gates and save migration passed.");
 			GetTree().Quit();
 		}
 		catch (Exception error)
@@ -208,6 +210,173 @@ public partial class ResearchSystem : Node
 		Require((10.0 * (1 << Math.Max(0, tier3Item.ProcessingDifficulty - 1))) == 40.0, "Difficulty 3 scaling must be 40s");
 	}
 
+	private static void TestBlueprintTechnologyGate()
+	{
+		ResearchManager.Instance.Reset();
+		var smelting = new FactoryWorld(3, 3, freeBuild: true);
+		Place(smelting, BuildingKind.Belt, new Vector2I(0, 1), 0);
+		Place(smelting, BuildingKind.Belt, new Vector2I(1, 1), 0);
+		Place(smelting, BuildingKind.Furnace, new Vector2I(2, 1), 0);
+		var blueprints = BlueprintManager.Instance;
+		string? furnaceId = null;
+		string? buyerId = null;
+		var manager = GameManager.Instance;
+		try
+		{
+			Require(blueprints.SaveFromWorld(null, "gated furnace", 1, smelting, out var furnace, savePath: null).Ok,
+				"Could not save the furnace blueprint");
+			furnaceId = (furnace ?? throw new InvalidOperationException("The saved furnace blueprint is missing")).Id;
+			Require(ResearchManager.Instance.MissingBlueprintResearch(furnace) == "熔炼",
+				"A blueprint with a furnace did not require smelting");
+
+			var parent = new FactoryWorld(5, 5, freeBuild: true);
+			Place(parent, BuildingKind.Belt, new Vector2I(0, 1), 0);
+			Place(parent, BuildingKind.Belt, new Vector2I(1, 1), 0);
+			parent.AssignBoxBlueprint(Place(parent, BuildingKind.BoxLv1, new Vector2I(2, 1)), furnace);
+			Place(parent, BuildingKind.Belt, new Vector2I(3, 1), 0);
+			Place(parent, BuildingKind.Belt, new Vector2I(4, 1), 0);
+			var nested = BlueprintCompiler.Compile(parent, 2, blueprints.Get);
+			Require(nested.Ok && ResearchManager.Instance.MissingBlueprintResearch(new BoxBlueprint { Compiled = nested.Compiled }) == "熔炼",
+				"A nested locked building was not reported: " + nested.Message);
+
+			var sandbox = new FactoryWorld(3, 3, freeBuild: true);
+			sandbox.AssignBoxBlueprint(Place(sandbox, BuildingKind.BoxLv1, new Vector2I(1, 1)), furnace);
+			Require(sandbox.At(new Vector2I(1, 1))!.Box != null, "The workbench could not design with a locked building");
+
+			var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { ResearchPoints = 1 });
+			manager.AttachSession(1, "blueprint technology gate", 0, world);
+			var box = Place(world, BuildingKind.BoxLv1, new Vector2I(2, 2));
+			world.AssignBoxBlueprint(box, furnace);
+			Require(box.Box == null && box.Blueprint == furnace && box.BlueprintLocked,
+				"A factory box ran a blueprint with locked buildings");
+			world.Advance(5);
+			Require(box.Box == null && !world.HasMovingItems && world.Earned == 0, "A locked blueprint processed items");
+			Require(ResearchManager.Instance.TryUnlock(ResearchManager.Smelting, world) && box.Box != null && !box.BlueprintLocked,
+				"Unlocking the blueprint's technology did not start the waiting box");
+			Place(world, BuildingKind.CopperSource, new Vector2I(1, 2), 0);
+			Place(world, BuildingKind.Market, new Vector2I(3, 2), 0);
+			world.Advance(60);
+			Require(world.Earned == 40, $"The unlocked box did not smelt and sell its shipment: {world.Earned}");
+
+			var purchasing = new FactoryWorld(3, 3, freeBuild: true);
+			var buyerBuilding = Place(purchasing, BuildingKind.Buyer, new Vector2I(2, 1), 0);
+			buyerBuilding.PurchaseRecipe = RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId));
+			var selling = new FactoryWorld(3, 3, freeBuild: true);
+			Place(selling, BuildingKind.Market, new Vector2I(0, 1), 0);
+			Require(blueprints.SaveFromWorld(null, "gated buyer", 1, purchasing, out var buyer, savePath: null).Ok,
+				"Could not save the buyer blueprint");
+			buyerId = (buyer ?? throw new InvalidOperationException("The saved buyer blueprint is missing")).Id;
+			var trading = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 300 });
+			manager.AttachSession(1, "blueprint technology gate", 0, trading);
+			var trader = Place(trading, BuildingKind.BoxLv1, new Vector2I(0, 0));
+			trading.AssignBoxBlueprint(trader, buyer);
+			Require(trader.Box == null && trader.BlueprintLocked, "A factory box ran a blueprint with a locked buyer");
+			Require(blueprints.SaveFromWorld(buyer.Id, "gated market", 1, selling, out var market, savePath: null).Ok &&
+				trader.Box != null && trader.Blueprint == market && !trader.BlueprintLocked,
+				"Editing the bound blueprint did not start its box");
+			Require(blueprints.SaveFromWorld(buyer.Id, "gated buyer again", 1, purchasing, out var locked, savePath: null).Ok &&
+				trader.Box == null && trader.Blueprint == locked && trader.BlueprintLocked,
+				"Editing the bound blueprint did not stop its box");
+
+			var saved = System.Text.Json.JsonSerializer.Deserialize<FactoryWorldSaveData>(System.Text.Json.JsonSerializer.Serialize(trading.Serialize()))!;
+			var loaded = FactoryWorld.Deserialize(saved);
+			var loadedTrader = loaded.At(trader.Cell)!;
+			Require(loadedTrader.Box == null && loadedTrader.BlueprintLocked && loaded.LoadWarnings.Count == 1 &&
+				loaded.LoadWarnings[0].Contains("未解锁科技", StringComparison.Ordinal),
+				"Loading did not report a box waiting for technology: " + string.Join("; ", loaded.LoadWarnings));
+			ResearchManager.Instance.ImportUnlocks(new[] { ResearchManager.AutoPurchase });
+			loaded.RefreshLockedBoxes();
+			bool buyerRuns = false;
+			if (loadedTrader.Box is { } resumedTrader)
+				foreach (var device in resumedTrader.Devices.Values)
+					buyerRuns |= device.Kind == BuildingKind.Buyer;
+			Require(buyerRuns, "The loaded box did not start once its technology was unlocked");
+
+			string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"boxtory-gate-{Guid.NewGuid():N}");
+			var saves = SaveManager.Instance;
+			string previousDirectory = saves.SaveDirectoryPath;
+			try
+			{
+				saves.SaveDirectoryPath = directory;
+				Require(saves.SaveWorld(1, trading, "technology gate"), "SaveWorld failed");
+				ResearchManager.Instance.Reset();
+				Require(saves.TryLoadGame(1, out var resumed) && resumed!.At(trader.Cell)!.Box != null && resumed.LoadWarnings.Count == 0,
+					"Loading did not restore technology before its boxes");
+			}
+			finally
+			{
+				saves.SaveDirectoryPath = previousDirectory;
+				if (System.IO.Directory.Exists(directory)) System.IO.Directory.Delete(directory, true);
+			}
+		}
+		finally
+		{
+			if (buyerId != null) blueprints.Delete(buyerId, savePath: null);
+			if (furnaceId != null) blueprints.Delete(furnaceId, savePath: null);
+			manager.EndSession();
+			ResearchManager.Instance.Reset();
+		}
+	}
+
+	private async System.Threading.Tasks.Task TestBlueprintGateUi()
+	{
+		ResearchManager.Instance.Reset();
+		var manager = GameManager.Instance;
+		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { ResearchPoints = 1 });
+		manager.AttachSession(1, "blueprint gate test", 0, world);
+		var layout = new FactoryWorld(3, 3, freeBuild: true);
+		Place(layout, BuildingKind.Belt, new Vector2I(0, 1), 0);
+		Place(layout, BuildingKind.Belt, new Vector2I(1, 1), 0);
+		Place(layout, BuildingKind.Furnace, new Vector2I(2, 1), 0);
+		var blueprints = BlueprintManager.Instance;
+		Require(blueprints.SaveFromWorld(null, "locked furnace", 1, layout, out var blueprint, savePath: null).Ok,
+			"Could not save the furnace blueprint");
+		var main = GD.Load<PackedScene>("res://scene/main.tscn").Instantiate<MainScene>();
+		main.InitialScene = GD.Load<PackedScene>("res://scene/workbench.tscn");
+		var viewport = new SubViewport { Size = new Vector2I(1080, 720) };
+		AddChild(viewport);
+		try
+		{
+			viewport.AddChild(main);
+			var workshop = (Workshop)main.GetNode<Node>("SceneContent").GetChild(0);
+			workshop.SetTimePaused(true);
+			var hud = workshop.GetNode<WorkshopHud>("UI/WorkshopHud");
+			var box = Place(world, BuildingKind.BoxLv1, new Vector2I(2, 2));
+			var board = workshop.GetNode<FactoryBoard>("World/FactoryBoard");
+			Click(viewport, board.GetGlobalTransformWithCanvas() * (new Vector2(2.5f, 2.5f) * FactoryBoard.CellSize));
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			string optionName = "Bp_" + blueprint!.Id;
+			var option = hud.FindChild(optionName, true, false) as Button
+				?? throw new InvalidOperationException("The inspector did not offer the saved blueprint");
+			Require(option.Disabled && box.Box == null, "The factory offered a blueprint with locked buildings");
+			Click(viewport, option);
+			Require(box.Box == null, "Clicking a locked blueprint started the box");
+			var workbench = workshop.GetNode<WorkshopHud>("BlueprintWorkbench/UI/WorkshopHud");
+			var cards = (Control)workbench.FindChild("BuildCards", true, false);
+			Require(cards.HasNode(nameof(BuildingKind.Furnace)) && cards.HasNode(nameof(BuildingKind.Buyer)),
+				"The workbench stopped offering locked buildings");
+
+			Require(ResearchManager.Instance.TryUnlock(ResearchManager.Smelting, world), "Could not unlock smelting");
+			workshop.ResumeFromResearch();
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			option = hud.FindChild(optionName, true, false) as Button
+				?? throw new InvalidOperationException("The inspector lost the saved blueprint after research");
+			Require(!option.Disabled,
+				"Unlocking the technology did not offer the blueprint");
+			Click(viewport, option);
+			Require(box.Box != null, "Selecting an unlocked blueprint did not start the box");
+		}
+		finally
+		{
+			if (blueprint != null) blueprints.Delete(blueprint.Id, savePath: null);
+			viewport.QueueFree();
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			manager.EndSession();
+			ResearchManager.Instance.Reset();
+		}
+	}
+
+
 	private async System.Threading.Tasks.Task TestWorkbenchUiIntegration()
 	{
 		var manager = GameManager.Instance;
@@ -267,11 +436,16 @@ public partial class ResearchSystem : Node
 			Require(world.ResearchPoints == 3, "Blocked research spent points");
 			await Pick(ResearchManager.Smelting);
 			var furnace = (Control)tree.FindChild(nameof(BuildingKind.Furnace), true, false);
-			var tip = main.GetNode<Label>("UI/info_canvas/HoverInfo");
+			var tip = main.GetNode<Control>("UI/info_canvas/HoverInfo");
 			viewport.PushInput(new InputEventMouseMotion { Position = furnace.GetGlobalRect().GetCenter() }, inLocalCoords: true);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			Require(tip.Visible && tip.Text.Contains(BuildingCatalog.Get(BuildingKind.Furnace).Name), "Building hover did not reach info_canvas");
+			var body = tip.GetNode<Label>("Body");
+			Require(tip.Visible && tip.GetNode<Label>("Title").Text == BuildingCatalog.Get(BuildingKind.Furnace).Name &&
+				body.Text == BuildingCatalog.Get(BuildingKind.Furnace).HoverDescription && tip.GetNode<Control>("Divider").IsVisibleInTree(),
+				"Building hover did not show a title and body in info_canvas");
+			Require(body.Size.Y <= body.GetMinimumSize().Y + 1 && body.GetRect().End.Y <= tip.Size.Y,
+				"Hover kept the height for a previous width or clipped the wrapped body");
 			var mapPosition = map.Position;
 			var detailPosition = unlock.GetGlobalRect().Position;
 			Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.D, Pressed = true });
@@ -335,9 +509,10 @@ public partial class ResearchSystem : Node
 		}
 	}
 
-	private static void Click(Viewport viewport, Control control)
+	private static void Click(Viewport viewport, Control control) => Click(viewport, control.GetGlobalRect().GetCenter());
+
+	private static void Click(Viewport viewport, Vector2 point)
 	{
-		Vector2 point = control.GetGlobalRect().GetCenter();
 		viewport.PushInput(new InputEventMouseMotion { Position = point }, inLocalCoords: true);
 		viewport.PushInput(new InputEventMouseButton { Position = point, ButtonIndex = MouseButton.Left, Pressed = true }, inLocalCoords: true);
 		viewport.PushInput(new InputEventMouseButton { Position = point, ButtonIndex = MouseButton.Left }, inLocalCoords: true);

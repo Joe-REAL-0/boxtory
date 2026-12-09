@@ -184,7 +184,7 @@ public partial class Workshop : Node2D
 
 	private void UpdateFactoryView(double delta)
 	{
-		var direction = _hud.IsChoosingItem ? Vector2.Zero : new Vector2(
+		var direction = _hud.IsPickerOpen ? Vector2.Zero : new Vector2(
 			(Input.IsPhysicalKeyPressed(Key.D) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.A) ? 1 : 0),
 			(Input.IsPhysicalKeyPressed(Key.S) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.W) ? 1 : 0));
 		var start = _viewAnchor.Position;
@@ -255,7 +255,7 @@ public partial class Workshop : Node2D
 
 	public override void _Input(InputEvent e)
 	{
-		if (_escapeMenu.Visible || ActiveHud.IsChoosingItem) return;
+		if (_escapeMenu.Visible || ActiveHud.IsPickerOpen) return;
 		if (e is InputEventKey { Keycode: Key.Space } space &&
 			GetViewport().GuiGetFocusOwner() is not LineEdit)
 		{
@@ -291,7 +291,7 @@ public partial class Workshop : Node2D
 				GetViewport().SetInputAsHandled();
 			return;
 		}
-		if (ActiveHud.IsChoosingItem)
+		if (ActiveHud.IsPickerOpen)
 		{
 			GetViewport().SetInputAsHandled();
 			return;
@@ -506,7 +506,7 @@ public partial class Workshop : Node2D
 
 	private void OpenResearchTree()
 	{
-		if (_escapeMenu.Visible || _hud.IsChoosingItem) return;
+		if (_escapeMenu.Visible || _hud.IsPickerOpen) return;
 		Callable.From(EnterResearchScene).CallDeferred();
 	}
 
@@ -523,6 +523,7 @@ public partial class Workshop : Node2D
 		_camera.ForceUpdateScroll();
 		OnGamePauseChanged(GameManager.Instance.IsPaused);
 		_hud.RebuildCategoryCards();
+		_hud.InvalidateBoxBlueprintOptions();
 		RefreshWorld();
 	}
 

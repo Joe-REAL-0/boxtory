@@ -313,11 +313,16 @@ public partial class SaveManager : Node
 	{
 		ValidateSlot(slotIndex);
 		world = null;
+		var research = ResearchManager.Instance;
+		var previousValues = research.ExportValues();
+		var previousUnlocks = research.ExportUnlocks();
 		try
 		{
 			var doc = ReadSaveDocument(slotIndex);
 			if (doc?.World == null) return false;
 
+			research.ImportValues(doc.ResearchValues);
+			research.ImportUnlocks(doc.UnlockedResearch);
 			world = FactoryWorld.Deserialize(doc.World);
 			var gm = GameManager.Instance;
 			if (doc.TickDurationSeconds > 0)
@@ -325,14 +330,14 @@ public partial class SaveManager : Node
 			if (doc.TravelDurationSeconds > 0)
 				gm.TravelDurationSeconds = doc.TravelDurationSeconds;
 
-			ResearchManager.Instance.ImportValues(doc.ResearchValues);
-			ResearchManager.Instance.ImportUnlocks(doc.UnlockedResearch);
 			gm.AttachSession(slotIndex, doc.SaveName, doc.PlayTimeSeconds, world);
 			return true;
 		}
 		catch (Exception ex)
 		{
 			GD.PushError($"Failed to load save slot {slotIndex}: {ex}");
+			research.ImportValues(previousValues);
+			research.ImportUnlocks(previousUnlocks);
 			world = null;
 			return false;
 		}

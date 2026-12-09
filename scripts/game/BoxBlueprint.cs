@@ -76,7 +76,7 @@ public sealed class BlueprintBuildingData
 		Rotation = building.Rotation,
 		Variant = building.Definition.Variant,
 		Mirrored = building.Mirrored,
-		PurchaseItemId = building.PurchaseItemId,
+		PurchaseItemId = building.PurchaseRecipe?.Outputs[0].ResourceId,
 		WarehouseFilters = building.Kind == BuildingKind.Warehouse
 			? Enumerable.Range(0, building.OutputPorts.Count).Select(building.GetOutputFilter).ToArray() : null,
 		WarehouseFiltersUseWorldDirections = building.Kind == BuildingKind.Warehouse,
@@ -93,7 +93,7 @@ public sealed class BlueprintBuildingData
 
 	internal void Configure(PlacedBuilding building)
 	{
-		building.PurchaseItemId = PurchaseItemId;
+		if (Kind == BuildingKind.Buyer) building.PurchaseRecipe = RecipeManager.Instance.FindPurchaseForItem(PurchaseItemId);
 		if (Kind == BuildingKind.Warehouse && WarehouseFilters != null)
 			for (int port = 0; port < System.Math.Min(building.OutputPorts.Count, WarehouseFilters.Length); port++)
 				building.SetOutputFilter(WarehouseFiltersUseWorldDirections ? port :

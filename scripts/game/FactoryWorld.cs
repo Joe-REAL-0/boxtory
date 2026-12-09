@@ -235,14 +235,21 @@ public sealed class FactoryWorld
 	public void AssignBoxBlueprint(PlacedBuilding box, BoxBlueprint? blueprint)
 	{
 		if (!box.Definition.IsBox) return;
-		if (blueprint != null && box.Box?.Definition.Revision == blueprint.Compiled.Revision)
+		bool locked = blueprint != null && !FreeBuild && ResearchManager.Instance.IsBlueprintLocked(blueprint);
+		if (!locked && blueprint != null && box.Box?.Definition.Revision == blueprint.Compiled.Revision)
 		{
 			box.AssignBlueprint(blueprint);
 			return;
 		}
 		CancelDeliveriesFor(box);
-		box.AssignBlueprint(blueprint);
+		box.AssignBlueprint(blueprint, locked);
 		_topologyDirty = true;
+	}
+
+	internal void RefreshLockedBoxes()
+	{
+		foreach (var building in _buildings)
+			if (building.BlueprintLocked) AssignBoxBlueprint(building, building.Blueprint);
 	}
 
 	private void CancelDeliveriesFor(PlacedBuilding building)
@@ -355,10 +362,10 @@ public sealed class FactoryWorld
 			foreach (var delivery in _inFlight.Values) next = Math.Min(next, delivery.Arrival);
 			foreach (var core in _processingCores)
 				next = Math.Min(next, _time + core.DeadlineRemaining());
-			bool completed = AdvanceProcessing(next - _time);
+			bool completed = AdvanceProcessing(next - _time, ref changed);
 			_time = next;
 			bool arrived = FinishDeliveries();
-			if (arrived) AdvanceProcessing(0); // An arrival can free a process's shipping slot.
+			if (arrived) AdvanceProcessing(0, ref changed); // An arrival can free a process's shipping slot.
 			bool tickDue = _time >= _nextTick;
 			if (tickDue)
 			{
@@ -380,11 +387,11 @@ public sealed class FactoryWorld
 		return changed;
 	}
 
-	private bool AdvanceProcessing(double delta)
+	private bool AdvanceProcessing(double delta, ref bool activityChanged)
 	{
 		bool completed = false;
 		int points = ResearchPoints;
-		foreach (var core in _processingCores) completed |= core.Advance(delta, ref points);
+		foreach (var core in _processingCores) completed |= core.Advance(delta, ref points, ref activityChanged);
 		ResearchPoints = points;
 		return completed;
 	}
@@ -692,11 +699,13 @@ public sealed class FactoryWorld
 						}
 						catch (ArgumentException) { }
 					}
-					if (!restored)
-					{
-						resetBoxes.Add(building);
-						world._loadWarnings.Add($"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图版本或槽位不匹配，运行状态已重置。");
-					}
+				if (!restored)
+				{
+					resetBoxes.Add(building);
+					world._loadWarnings.Add(building.BlueprintLocked
+						? $"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图包含未解锁科技的建筑，解锁后自动运行。"
+						: $"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图版本或槽位不匹配，运行状态已重置。");
+				}
 				}
 			}
 		}
