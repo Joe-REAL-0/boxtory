@@ -33,7 +33,7 @@ public sealed class FactoryWorld
 	private bool _releasedProcessingOutput;
 	private bool _hadResearchProject;
 	private readonly List<PlacedBuilding> _devices = new();
-	private readonly List<ProcessingCore> _processingCores = new();
+	private readonly List<(ProcessingCore Core, PlacedBuilding Owner)> _processingCores = new();
 	private readonly Dictionary<Inlet, DispatchLink> _incoming = new();
 	private readonly Dictionary<Outlet, DispatchLink> _outgoing = new();
 	private readonly Dictionary<PlacedBuilding, (PlacedBuilding Owner, string Id)> _owners = new();
@@ -46,6 +46,7 @@ public sealed class FactoryWorld
 	private readonly HashSet<Outlet> _examinedOutlets = new();
 
 	public bool HasMovingItems => _inFlight.Count != 0;
+	public event Action<PlacedBuilding, int>? FundsGained;
 
 	public bool TryGetDelivery(PlacedBuilding sender, int port, out ItemDefinition item, out Vector2 offset)
 	{
@@ -170,11 +171,33 @@ public sealed class FactoryWorld
 		replaced = definition.Size == Vector2I.One && definition.Kind is BuildingKind.Crossing or BuildingKind.Splitter &&
 			At(cell) is { Kind: BuildingKind.Belt } belt ? belt : null;
 		if (FreeBuild) return 0;
-		if (replaced == null) return definition.Price;
-		return definition.Kind == BuildingKind.Crossing ? 0 : definition.Price - RemovalRefund(replaced);
+		if (replaced == null) return definition.PlacementPrice;
+		// A crossing exchanges the belt body at full price; its cargo is still sold.
+		int exchangeCredit = definition.Kind == BuildingKind.Crossing ? replaced.Definition.Price : replaced.Definition.Price / 2;
+		return definition.PlacementPrice - exchangeCredit - InventorySaleValue(replaced);
 	}
 
-	private static int RemovalRefund(PlacedBuilding building) => building.Definition.Price / 2;
+	internal int RemovalRefund(PlacedBuilding building) => FreeBuild ? 0 : building.Definition.Price / 2 + InventorySaleValue(building);
+
+	private int InventorySaleValue(PlacedBuilding building)
+	{
+		int value = building.StoredItemValue;
+		// Only machines and warehouses take the item out of its slot at dispatch.
+		// All other senders retain it in their output buffer until arrival.
+		foreach (var (outlet, shipment) in _inFlight)
+			if ((outlet.Sender.Machine != null || outlet.Sender.Kind == BuildingKind.Warehouse) && BelongsTo(outlet.Sender, building))
+				value += shipment.Item.Value;
+		return value;
+	}
+
+	private void CreditFunds(PlacedBuilding building, int sale, int bodyRefund = 0)
+	{
+		int total = sale + bodyRefund;
+		if (total == 0) return;
+		Money += total;
+		Earned += sale;
+		FundsGained?.Invoke(building, total);
+	}
 
 	private bool CanPlace(BuildingDefinition definition, Vector2I cell, int rotation, out PlacedBuilding? replaced, out int cost)
 	{
@@ -199,7 +222,13 @@ public sealed class FactoryWorld
 		if (!CanPlace(definition, cell, rotation, out var replaced, out int cost))
 			return false;
 		var building = new PlacedBuilding(definition, cell, rotation, mirrored);
-		if (replaced != null) Remove(replaced);
+		if (replaced != null)
+		{
+			int sale = FreeBuild ? 0 : InventorySaleValue(replaced);
+			Remove(replaced);
+			cost += sale; // PlacementCost already applied the sale to the price preview.
+			CreditFunds(replaced, sale);
+		}
 		FillFootprint(building, building);
 		_buildings.Add(building);
 		_topologyDirty = true;
@@ -212,8 +241,9 @@ public sealed class FactoryWorld
 		var building = At(cell);
 		if (building == null)
 			return false;
+		int sale = FreeBuild ? 0 : InventorySaleValue(building);
 		Remove(building);
-		if (!FreeBuild) Money += RemovalRefund(building);
+		CreditFunds(building, sale, FreeBuild ? 0 : building.Definition.Price / 2);
 		return true;
 	}
 
@@ -293,7 +323,7 @@ public sealed class FactoryWorld
 		foreach (var building in _buildings)
 		{
 			if (!building.Definition.IsBox) _devices.Add(building);
-			foreach (var core in building.ProcessingCores) _processingCores.Add(core);
+			foreach (var core in building.ProcessingCores) _processingCores.Add((core, building));
 			if (building.Box is not { } box) continue;
 			foreach (var (id, device) in box.Devices)
 			{
@@ -361,7 +391,7 @@ public sealed class FactoryWorld
 				_nextTick = _time + CurrentTickSeconds;
 			double next = Math.Min(end, _nextTick);
 			foreach (var delivery in _inFlight.Values) next = Math.Min(next, delivery.Arrival);
-			foreach (var core in _processingCores)
+			foreach (var (core, _) in _processingCores)
 				next = Math.Min(next, _time + core.DeadlineRemaining());
 			bool completed = AdvanceProcessing(next - _time, ref changed);
 			_time = next;
@@ -395,7 +425,7 @@ public sealed class FactoryWorld
 		var research = ResearchManager.Instance;
 		int unlockCount = research.UnlockCount;
 		bool researchWasQueued = research.Queue.Count != 0;
-		foreach (var core in _processingCores) completed |= core.Advance(delta, researchWasQueued, ref activityChanged);
+		foreach (var (core, _) in _processingCores) completed |= core.Advance(delta, researchWasQueued, ref activityChanged);
 		if (research.UnlockCount != unlockCount)
 		{
 			RefreshLockedBoxes();
@@ -406,19 +436,14 @@ public sealed class FactoryWorld
 
 	private void RunMachines()
 	{
-		foreach (var core in _processingCores)
-		{
-			int income = core.DrainFunds();
-			Money += income;
-			Earned += income;
-		}
+		foreach (var (core, owner) in _processingCores) CreditFunds(owner, core.DrainFunds());
 		StartMachines();
 	}
 
 	private void StartMachines()
 	{
 		int balance = Money;
-		foreach (var core in _processingCores) core.Start(ref balance);
+		foreach (var (core, _) in _processingCores) core.Start(ref balance);
 		Money = balance;
 	}
 
@@ -451,8 +476,7 @@ public sealed class FactoryWorld
 		foreach (var building in _devices)
 		{
 			int sale = building.Process();
-			Money += sale;
-			Earned += sale;
+			if (sale != 0) CreditFunds(_owners.TryGetValue(building, out var owner) ? owner.Owner : building, sale);
 		}
 		foreach (var building in _devices)
 		{

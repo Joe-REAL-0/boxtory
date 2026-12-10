@@ -92,7 +92,7 @@ public sealed class PlacedBuilding
 	public int Rotation { get; }
 	public bool Mirrored { get; }
 	public Vector2I Size => Definition.RotatedSize(Rotation);
-	public int RemainingStock { get; private set; }
+	public int RemainingStock => Definition.SourceItemId == null ? 0 : _input.Count + _output.Count;
 	public double ProcessingElapsedSeconds => _machine?.FirstActive?.Elapsed ?? 0;
 	public double ProcessingDurationSeconds => _machine?.FirstActive?.Duration ?? 0;
 	private bool _isProducing;
@@ -125,6 +125,37 @@ public sealed class PlacedBuilding
 		}
 	}
 	public IReadOnlyDictionary<string, int> Inventory { get; }
+
+	internal int StoredItemValue
+	{
+		get
+		{
+			int value = 0;
+			if (_box is { } box)
+			{
+				foreach (var device in box.Devices.Values) value += device.StoredItemValue;
+				return value;
+			}
+			if (_machine is { } machine)
+			{
+				for (int i = 0; i < machine.InputSlotCount; i++) value += SlotValue(machine.GetInputSlot(i));
+				for (int i = 0; i < machine.OutputSlotCount; i++) value += SlotValue(machine.GetOutputSlot(i));
+				return value;
+			}
+			foreach (var item in _input) value += item.Value;
+			foreach (var item in _output) value += item.Value;
+			if (Kind == BuildingKind.Belt)
+				foreach (var item in _beltInputs) value += item?.Value ?? 0;
+			foreach (var item in _crossingInputs) value += item?.Value ?? 0;
+			foreach (var item in _crossingOutputs) value += item?.Value ?? 0;
+			foreach (var slot in _warehouseInputs) value += SlotValue(slot);
+			foreach (var slot in _warehouseOutputs) value += SlotValue(slot);
+			foreach (var (id, count) in _inventory) value += count * ItemManager.Instance.GetInfo(id).Value;
+			return value;
+		}
+	}
+
+	private static int SlotValue(BufferSlot slot) => slot.Count * (slot.Item?.Value ?? 0);
 	private Recipe? _purchaseRecipe;
 	public Recipe? PurchaseRecipe
 	{
@@ -165,8 +196,10 @@ public sealed class PlacedBuilding
 		}
 	}
 
-	internal int InputCapacity => Kind == BuildingKind.Warehouse ? WarehouseBufferSlots * WarehouseInputCapacity : _machine?.InputCapacity ?? 0;
-	internal int OutputCapacity => Kind == BuildingKind.Warehouse ? WarehouseBufferSlots * WarehouseOutputCapacity : _machine?.OutputCapacity ?? 0;
+	internal int InputCapacity => Definition.SourceItemId != null ? ResourceBoxCapacity :
+		Kind == BuildingKind.Warehouse ? WarehouseBufferSlots * WarehouseInputCapacity : _machine?.InputCapacity ?? 0;
+	internal int OutputCapacity => Definition.SourceItemId != null ? 1 :
+		Kind == BuildingKind.Warehouse ? WarehouseBufferSlots * WarehouseOutputCapacity : _machine?.OutputCapacity ?? 0;
 	internal int OutputCount
 	{
 		get
@@ -180,14 +213,18 @@ public sealed class PlacedBuilding
 			return _machine?.OutputCount ?? (Kind == BuildingKind.Warehouse ? CountBuffered(_warehouseOutputs) : _output.Count);
 		}
 	}
-	internal int InputSlotCount => Kind == BuildingKind.Warehouse ? _warehouseInputs.Length : _machine?.InputSlotCount ?? 0;
-	internal int OutputSlotCount => Kind == BuildingKind.Warehouse ? _warehouseOutputs.Length : _machine?.OutputSlotCount ?? 0;
+	internal int InputSlotCount => Kind == BuildingKind.Warehouse ? _warehouseInputs.Length : Definition.InputBufferSlots.Count;
+	internal int OutputSlotCount => Kind == BuildingKind.Warehouse ? _warehouseOutputs.Length : Definition.OutputBufferSlots.Count;
 
-	internal BufferSlot GetInputSlot(int index) => Kind == BuildingKind.Warehouse
-		? _warehouseInputs[index] : _machine!.GetInputSlot(index);
+	internal BufferSlot GetInputSlot(int index) => Definition.SourceItemId != null ? SourceSlot(_input, index) :
+		Kind == BuildingKind.Warehouse ? _warehouseInputs[index] : _machine!.GetInputSlot(index);
 
-	internal BufferSlot GetOutputSlot(int index) => Kind == BuildingKind.Warehouse
-		? _warehouseOutputs[index] : _machine!.GetOutputSlot(index);
+	internal BufferSlot GetOutputSlot(int index) => Definition.SourceItemId != null ? SourceSlot(_output, index) :
+		Kind == BuildingKind.Warehouse ? _warehouseOutputs[index] : _machine!.GetOutputSlot(index);
+
+	private static BufferSlot SourceSlot(List<ItemDefinition> buffer, int index) => index != 0
+		? throw new ArgumentOutOfRangeException(nameof(index)) : buffer.Count == 0 ? default : new(buffer[0], buffer.Count);
+
 
 	internal int NextInputPort { get; private set; }
 	internal int NextSplitterOutputPort { get; private set; }
@@ -259,9 +296,11 @@ public sealed class PlacedBuilding
 	}
 
 	internal PlacedBuilding(BuildingDefinition definition, Vector2I cell, int rotation, bool mirrored, bool insideBox = false)
+		: this(definition, cell, rotation, mirrored, insideBox, preload: true) { }
+
+	private PlacedBuilding(BuildingDefinition definition, Vector2I cell, int rotation, bool mirrored, bool insideBox, bool preload)
 	{
 		Definition = definition;
-		RemainingStock = definition.SourceItemId == null ? 0 : ResourceBoxCapacity;
 		Cell = cell;
 		Rotation = rotation & 3;
 		Mirrored = mirrored;
@@ -270,6 +309,9 @@ public sealed class PlacedBuilding
 		int slots = definition.IsBox ? 0 : definition.AllowsConcurrentInputs ? InputPorts.Count : Math.Min(1, InputPorts.Count);
 		_reservedInputs = slots == 0 ? Array.Empty<ItemDefinition?>() : new ItemDefinition?[slots];
 		_input = new(definition.ProcessingLevel.HasValue || definition.IsBox || Kind == BuildingKind.Warehouse ? 0 : slots);
+		if (preload)
+			foreach (var item in definition.InitialItems)
+				for (int i = 0; i < item.Amount; i++) _input.Add(ItemManager.Instance.Create(item.ResourceId));
 		_warehouseInputs = Kind == BuildingKind.Warehouse ? new BufferSlot[WarehouseBufferSlots] : Array.Empty<BufferSlot>();
 		_warehouseOutputs = Kind == BuildingKind.Warehouse ? new BufferSlot[WarehouseBufferSlots] : Array.Empty<BufferSlot>();
 		_outputFilters = Kind == BuildingKind.Warehouse ? new string?[WarehouseBufferSlots] : Array.Empty<string?>();
@@ -505,8 +547,10 @@ public sealed class PlacedBuilding
 		if (_output.Count != 0) return 0;
 		if (Definition.SourceItemId != null)
 		{
-			if (RemainingStock <= 0) return 0;
-			_output.Add(ItemManager.Instance.Create(Definition.Recipes[0].Outputs[0].ResourceId));
+			if (_input.Count == 0) return 0;
+			int last = _input.Count - 1;
+			_output.Add(_input[last]);
+			_input.RemoveAt(last);
 			_isProducing = true;
 			return 0;
 		}
@@ -552,7 +596,6 @@ public sealed class PlacedBuilding
 			receiver._crossingInputs[inputPortIndex] = item;
 		else if (receiver._machine == null && receiver.Kind != BuildingKind.Warehouse)
 			receiver._input.Add(item);
-		if (Definition.SourceItemId != null) RemainingStock--;
 	}
 
 	public BuildingSaveData Serialize()
@@ -595,9 +638,8 @@ public sealed class PlacedBuilding
 	{
 		if (data == null) throw new ArgumentNullException(nameof(data));
 		var definition = BuildingCatalog.Get(data.Kind, data.Variant);
-		var building = new PlacedBuilding(definition, new Vector2I(data.CellX, data.CellY), data.Rotation, data.Mirrored, insideBox)
+		var building = new PlacedBuilding(definition, new Vector2I(data.CellX, data.CellY), data.Rotation, data.Mirrored, insideBox, preload: false)
 		{
-			RemainingStock = Math.Max(0, data.RemainingStock),
 			_isProducing = !definition.IsBox && !definition.ProcessingLevel.HasValue && data.IsProducing,
 			_legacyWarehousePorts = data.Kind == BuildingKind.Warehouse && data.OutputSlots == null,
 			_priorityOutputPort = data.Kind == BuildingKind.Splitter ? data.PriorityOutputPort : null,
@@ -611,6 +653,15 @@ public sealed class PlacedBuilding
 			if (data.Processing is { } state) machine.Restore(state);
 			else if (data.Machine is { } legacy) machine.RestoreLegacy(legacy);
 			else machine.Restore(MigrateMachineBuffers(data, machine), legacyBuffers: true);
+		}
+		else if (definition.SourceItemId is string sourceId)
+		{
+			if (data.OutputBuffer is { Count: > 0 } && data.OutputBuffer[0]?.Id == sourceId)
+				building._output.Add(ItemManager.Instance.Create(sourceId));
+			// Legacy saves held the total (including the staged item) and an empty input buffer.
+			int count = data.InputBuffer is { Count: > 0 } inputs ? inputs.Count : data.RemainingStock - building._output.Count;
+			count = Math.Clamp(count, 0, ResourceBoxCapacity - building._output.Count);
+			for (int i = 0; i < count; i++) building._input.Add(ItemManager.Instance.Create(sourceId));
 		}
 		else if (!definition.IsBox)
 		{

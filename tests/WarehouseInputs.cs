@@ -35,7 +35,7 @@ public partial class WarehouseInputs : Node
 
     private static void FourBelts()
     {
-        var world = new FactoryWorld();
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 120 });
         Place(world, BuildingKind.Warehouse, Center, 1);
         BuildingKind[] sources = { BuildingKind.Source, BuildingKind.CopperSource, BuildingKind.IronSource, BuildingKind.Source };
         for (int i = 0; i < Inward.Length; i++)
@@ -77,6 +77,9 @@ public partial class WarehouseInputs : Node
             if (slot.Item?.Id == ItemManager.WoodId && slot.Count == 50) occupied++;
         }
         if (occupied != 1) throw new Exception("Wood overflow did not share one input stack");
+        int balance = world.Money;
+        if (world.RemovalRefund(warehouse) != 120 || !world.TryRemove(Center) || world.Money != balance + 120)
+            throw new Exception("Warehouse overflow buffers and main stock did not settle at full item value");
     }
 
     private static void ConcurrentOutputs(int rotation, bool mirrored)
@@ -111,6 +114,8 @@ public partial class WarehouseInputs : Node
                 !offset.Normalized().IsEqualApprox((Vector2)warehouse.OutputPorts[port].Facing))
                 throw new Exception($"Missing moving wood on rotated warehouse port {port}");
         }
+        if (world.RemovalRefund(warehouse) != 30)
+            throw new Exception("Warehouse demolition failed to include its four outbound shipments");
         warehouse.SetOutputFilter(1, ItemManager.CopperOreId);
         world.TryRemove(Center + warehouse.OutputPorts[1].Facing);
         world.TryRemove(Center + warehouse.OutputPorts[2].Facing);

@@ -113,7 +113,7 @@ public partial class WorkshopHud : Control
 			_freeBuildMode = value;
 			if (_econRow != null) _econRow.Visible = !value;
 			if (_econDivider != null) _econDivider.Visible = !value;
-			foreach (var card in _cards) card.Affordable = value || _money >= BuildingCatalog.Get(card.Kind).Price;
+			foreach (var card in _cards) card.Affordable = value || _money >= BuildingCatalog.Get(card.Kind).PlacementPrice;
 		}
 	}
 	private Tween? _dockTween;
@@ -200,7 +200,7 @@ public partial class WorkshopHud : Control
 			string facing = FacingLabel(_rotationSteps, mirrored);
 			_placementTitleLabel.Text = k switch
 			{
-				BuildingKind.Furnace => $"{def.Name} · {def.ProcessingLevel} 级 · ¥{def.Price} · {facing}",
+				BuildingKind.Furnace => $"{def.Name} · {def.ProcessingLevel} 级 · ¥{def.PlacementPrice} · {facing}",
 				BuildingKind.Crossing => $"{def.Name} ({size.X}×{size.Y}) · {facing} · 线路 {variant + 1}/{variantCount}",
 				_ => $"{def.Name} ({size.X}×{size.Y}) · {facing}"
 			};
@@ -262,7 +262,7 @@ public partial class WorkshopHud : Control
 		if (!_freeBuildMode && _catalogUnlockCount != ResearchManager.Instance.UnlockCount) RebuildCategoryCards();
 
 		foreach (var card in _cards)
-			card.Affordable = _freeBuildMode || money >= BuildingCatalog.Get(card.Kind).Price;
+			card.Affordable = _freeBuildMode || money >= BuildingCatalog.Get(card.Kind).PlacementPrice;
 
 		if (animate && prevMoney >= 0 && money != prevMoney)
 		{
@@ -1062,7 +1062,7 @@ public partial class WorkshopHud : Control
 			Name = kind.ToString(),
 			Kind = kind,
 			SlotNumber = slotNumber,
-			Affordable = _freeBuildMode || _money >= def.Price
+			Affordable = _freeBuildMode || _money >= def.PlacementPrice
 		};
 		InfoManager.Instance.Register(card, def.Name, def.HoverDescription);
 		card.Pressed += () => BuildSelected?.Invoke(kind);

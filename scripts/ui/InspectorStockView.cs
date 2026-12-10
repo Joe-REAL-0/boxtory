@@ -58,11 +58,12 @@ internal sealed partial class InspectorStockView : VBoxContainer
 		int previouslyUsed = _used;
 		_used = 0;
 		string empty = "缓存空闲";
-		if (building.Definition.SourceItemId is string source)
+		if (building.Definition.SourceItemId != null)
 		{
-			ShowItem(source, building.RemainingStock, ItemManager.Instance.GetInfo(source).Name);
-			if (building.OutputBuffer.Count != 0)
-				ShowItem(building.OutputBuffer[0].Id, building.OutputBuffer.Count, "出口待发");
+			var input = building.GetInputSlot(0);
+			var output = building.GetOutputSlot(0);
+			ShowItem(input.Item?.Id, input.Count, $"输入缓存 {input.Count}/{building.InputCapacity}");
+			ShowItem(output.Item?.Id, output.Count, $"输出缓存 {output.Count}/{building.OutputCapacity}");
 		}
 		else if (building.Kind == BuildingKind.Market)
 		{

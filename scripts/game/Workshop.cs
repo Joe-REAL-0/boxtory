@@ -371,7 +371,7 @@ public partial class Workshop : Node2D
 		var def = BuildingCatalog.Get(kind);
 		if (def.Locked) return;
 		// Junction prices depend on whether the target cell contains a belt.
-		if (kind is not (BuildingKind.Crossing or BuildingKind.Splitter) && _world.Money < def.Price)
+		if (kind is not (BuildingKind.Crossing or BuildingKind.Splitter) && _world.Money < def.PlacementPrice)
 			_hud.PulseInsufficientFunds();
 		_selected = _board.Selected = kind;
 		_board.RotationSteps = _rotation = 0;

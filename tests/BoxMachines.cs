@@ -427,8 +427,14 @@ public partial class BoxMachines : Node
         var saved = JsonSerializer.Deserialize<FactoryWorldSaveData>(JsonSerializer.Serialize(world.Serialize()))!;
         var restored = FactoryWorld.Deserialize(saved, blueprintResolver: id => id == buyer.Id ? buyer : seller);
         Require(restored.Money == 99 && restored.Earned == 0, "Purchase did not debit its recipe before completion, or double-charged at load");
+        int receipt = 0;
+        restored.FundsGained += (owner, value) =>
+        {
+            Require(owner == restored.At(new Vector2I(2, 2)), "Internal sale receipt was not attributed to its factory box");
+            receipt += value;
+        };
         restored.Advance(0.6);
-        Require(restored.Earned == 1, "Restored buyer did not produce exactly one settled sale");
+        Require(restored.Earned == 1 && receipt == 1, "Restored buyer did not produce exactly one settled sale");
         var inFlight = JsonSerializer.Deserialize<FactoryWorldSaveData>(JsonSerializer.Serialize(restored.Serialize()))!;
         var resumed = FactoryWorld.Deserialize(inFlight, blueprintResolver: id => id == buyer.Id ? buyer : seller);
         restored.Advance(5);

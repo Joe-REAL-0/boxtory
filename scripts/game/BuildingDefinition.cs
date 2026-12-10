@@ -47,8 +47,10 @@ public sealed class BuildingDefinition
     public int BoxLevel => Kind switch { BuildingKind.BoxLv1 => 1, BuildingKind.BoxLv2 => 2, _ => 0 };
     public string Name { get; }
     public int Price { get; }
+    internal IReadOnlyList<ResourceAmount> InitialItems { get; }
+    internal int PlacementPrice { get; }
     public bool Locked => ResearchManager.Instance.IsBuildingLocked(Kind);
-    internal string HoverDescription => $"{Size.X}×{Size.Y} · ¥{Price}\n{Description}";
+    internal string HoverDescription => $"{Size.X}×{Size.Y} · ¥{PlacementPrice}\n{Description}";
 
     private string Description => Kind switch
     {
@@ -82,12 +84,17 @@ public sealed class BuildingDefinition
         BuildingPort[] inputs, BuildingPort[] outputs, IReadOnlyList<string>? acceptedItemIds = null,
         string? sourceItemId = null, int? processingLevel = null, IReadOnlyList<Recipe>? recipes = null,
         bool allowsConcurrentInputs = false, int variant = 0,
-        BufferSlotDefinition[]? inputBufferSlots = null, BufferSlotDefinition[]? outputBufferSlots = null)
+        BufferSlotDefinition[]? inputBufferSlots = null, BufferSlotDefinition[]? outputBufferSlots = null,
+        ResourceAmount[]? initialItems = null)
     {
         Kind = kind;
         Variant = variant;
         Name = name;
         Price = price;
+        InitialItems = initialItems == null ? Array.Empty<ResourceAmount>() : Array.AsReadOnly(initialItems);
+        PlacementPrice = price;
+        foreach (var item in InitialItems)
+            PlacementPrice = checked(PlacementPrice + ItemManager.Instance.GetInfo(item.ResourceId).Value * item.Amount);
         Size = size;
         InputPorts = Array.AsReadOnly(inputs);
         OutputPorts = Array.AsReadOnly(outputs);
@@ -176,9 +183,11 @@ public static class BuildingCatalog
     }
 
     private static BuildingDefinition Source(BuildingKind kind, string itemId) =>
-        new(kind, ItemManager.Instance.GetInfo(itemId).Name + "资源箱", 10, Vector2I.One,
+        new(kind, ItemManager.Instance.GetInfo(itemId).Name + "资源箱", 0, Vector2I.One,
             Array.Empty<BuildingPort>(), new[] { Port(Vector2I.Right) }, Array.Empty<string>(), sourceItemId: itemId,
-            recipes: Array.AsReadOnly(new[] { RecipeManager.Instance.GetInfo(RecipeManager.SourceId(itemId)) }));
+            recipes: Array.AsReadOnly(new[] { RecipeManager.Instance.GetInfo(RecipeManager.SourceId(itemId)) }),
+            inputBufferSlots: [new(itemId)], outputBufferSlots: [new(itemId)],
+            initialItems: [new(itemId, PlacedBuilding.ResourceBoxCapacity)]);
 
     private static BuildingDefinition Machine(BuildingKind kind, string name, int price, int level, IReadOnlyList<Recipe> recipes) =>
         new(kind, name, price, Vector2I.One, new[] { Port(Vector2I.Left) }, new[] { Port(Vector2I.Right) },
