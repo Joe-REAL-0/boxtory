@@ -21,13 +21,16 @@ public partial class BoxMachines : Node
             LegacyBoxMigration();
             RevisionRebind();
             TradesAndRoundTrip();
+            ExposedProcessingEnds();
+            ForwardAndReverseComponents();
+            SplitInletCoreBinding();
             SerialProduction();
             IncompatibleStagesDoNotShareCore();
             SharedFurnace(BuildingKind.Furnace);
             SharedFurnace(BuildingKind.FurnaceMkII);
             ParallelProduction();
             BoxedResearch();
-            GD.Print("Box machines: boundary timing, expanded-line parity, split routes and backpressure, nested saves, trade, and independent cores passed.");
+            GD.Print("Box machines: boundary timing, one-sided processing, port-to-core bindings, expanded-line parity, split routes and backpressure, nested saves, trade, research, and independent cores passed.");
             GetTree().Quit();
         }
         catch (Exception error)
@@ -188,7 +191,7 @@ public partial class BoxMachines : Node
         world.AssignBoxBlueprint(box, blueprint);
         var saw = box.Box!.Devices["1,2"];
         var sorter = box.Box.Devices["1,1"];
-        world.Advance(1.56);
+        world.Advance(2.3);
         var shipment = world.Serialize().InFlightDeliveries.Single(d => d.SenderDevice == "1,1");
         Require(shipment.SenderPort == 1 && shipment.ReceiverDevice == "1,2" &&
             saw.GetInputSlot(0).Reserved == 1 && saw.InputCount == 0, "Preferred branch did not reserve the saw without delivering early");
@@ -270,8 +273,8 @@ public partial class BoxMachines : Node
         Place(layout, BuildingKind.Belt, 3, 1);
         Place(layout, BuildingKind.Belt, 4, 1);
         var parent = Compile(layout, "nested-parent", level: 2);
-        Require(parent.Compiled.Cores.Single().StageIds.Single() == "1,1/2,1", "Nested stage did not retain its instance path");
-        var exit = parent.Compiled.ExitRoutes.Single();
+        Require(parent.Compiled.Cores.Any(core => core.StageIds.Contains("1,1/2,1")), "Nested stage did not retain its instance path");
+        var exit = parent.Compiled.ExitRoutes.Single(route => route.StageId == "1,1/2,1" && route.ResourceId == ItemManager.PlankId);
         Require(exit.StageId == "1,1/2,1" && exit.PortIndex == 4 && exit.TransportUnits == 3 &&
             exit.Edges.Select(edge => edge.From.DeviceId).SequenceEqual(new[] { "1,1/2,1", "2,1", "3,1" }),
             "Exit route did not follow the nested stage through the parent in shipping order");
@@ -419,6 +422,21 @@ public partial class BoxMachines : Node
             "An output-only buyer had incorrect ports");
         Require(seller.Compiled.ActiveOutputPorts.Count == 0 && seller.Compiled.ActiveInputPorts.SequenceEqual(new[] { 0 }),
             "An input-only seller had incorrect ports");
+        var oneSidedWorld = new FactoryWorld(5, 5, freeBuild: true);
+        var buyerBox = Place(oneSidedWorld, BuildingKind.BoxLv1, 1, 2);
+        oneSidedWorld.AssignBoxBlueprint(buyerBox, buyer);
+        Place(oneSidedWorld, BuildingKind.Market, 2, 2);
+        oneSidedWorld.Advance(2.41);
+        Require(oneSidedWorld.Earned == 1,
+            "An output-only buyer failed to sell through its active output port");
+
+        var sellerWorld = new FactoryWorld(5, 5, freeBuild: true);
+        var sellerBox = Place(sellerWorld, BuildingKind.BoxLv1, 1, 2);
+        sellerWorld.AssignBoxBlueprint(sellerBox, seller);
+        Place(sellerWorld, BuildingKind.Source, 0, 2);
+        sellerWorld.Advance(12);
+        Require(sellerWorld.Earned == PlacedBuilding.ResourceBoxCapacity && !sellerWorld.HasMovingItems,
+            "An input-only seller failed to sell each supplied item exactly once");
 
         var world = new FactoryWorld(5, 5, freeBuild: true);
         world.AssignBoxBlueprint(Place(world, BuildingKind.BoxLv1, 1, 2), buyer);
@@ -428,12 +446,175 @@ public partial class BoxMachines : Node
         var restored = FactoryWorld.Deserialize(saved, blueprintResolver: id => id == buyer.Id ? buyer : seller);
         Require(restored.Money == 99 && restored.Earned == 0, "Purchase did not debit its recipe before completion, or double-charged at load");
         restored.Advance(0.6);
-        Require(restored.Earned == 1, "Restored buyer did not produce exactly one settled sale");
+        Require(restored.Earned == 0 && restored.HasMovingItems, "Restored purchase did not dispatch at its saved deadline");
         var inFlight = JsonSerializer.Deserialize<FactoryWorldSaveData>(JsonSerializer.Serialize(restored.Serialize()))!;
         var resumed = FactoryWorld.Deserialize(inFlight, blueprintResolver: id => id == buyer.Id ? buyer : seller);
         restored.Advance(5);
         resumed.Advance(5);
         Require(resumed.Earned == restored.Earned && resumed.Money == restored.Money, "Save and load changed subsequent trade results");
+        Require(resumed.Earned > 0, "Restored buyer never settled its completed purchases");
+        var nestedLayout = new FactoryWorld(3, 3, freeBuild: true);
+        Place(nestedLayout, BuildingKind.Buyer, 2, 1).PurchaseRecipe = RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId));
+        var nestedBuyer = Compile(nestedLayout, "legacy-nested-buyer");
+        var nestedWorld = new FactoryWorld(3, 3, freeBuild: true);
+        var nestedBox = Place(nestedWorld, BuildingKind.BoxLv1, 1, 1);
+        nestedWorld.AssignBoxBlueprint(nestedBox, nestedBuyer);
+        nestedWorld.Advance(0.8);
+        var nestedSave = JsonSerializer.Deserialize<FactoryWorldSaveData>(JsonSerializer.Serialize(nestedWorld.Serialize()))!;
+        var nestedDevice = nestedSave.Buildings.Single(building => building.Kind == BuildingKind.BoxLv1).Box!.Devices["2,1"];
+        nestedDevice.Processing = null;
+        nestedDevice.Machine = new MachineState
+        {
+            Inputs = new(),
+            Outputs = new(),
+            ReservedOutputs = new(),
+            Jobs = new() { new MachineJobState { RecipeId = RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId)).Id, ElapsedSeconds = 0.2 } },
+            KeepsActiveInputs = true,
+        };
+        var nestedRestored = FactoryWorld.Deserialize(nestedSave, blueprintResolver: id => id == nestedBuyer.Id ? nestedBuyer : null);
+        var restoredNestedBox = nestedRestored.At(nestedBox.Cell)!.Box!;
+        Require(nestedRestored.LoadWarnings.Count == 0 && restoredNestedBox.Devices["2,1"].IsProducing,
+            "Legacy nested buyer job was not restored");
+        nestedRestored.Advance(0.5);
+        Require(restoredNestedBox.Devices["2,1"].DisplayOutput()?.Id == ItemManager.WoodId,
+            "Legacy nested buyer purchase did not complete");
+    }
+
+    private static void ExposedProcessingEnds()
+    {
+        var inputLayout = new FactoryWorld(3, 3, freeBuild: true);
+        Place(inputLayout, BuildingKind.Cutter, 0, 1);
+        var inputOnly = Compile(inputLayout, "unsunk-saw");
+        Require(inputOnly.Compiled.ActiveInputPorts.SequenceEqual(new[] { 0 }) &&
+            inputOnly.Compiled.ActiveOutputPorts.Count == 0 && inputOnly.Compiled.ConnectedBuildingCount == 1,
+            "An inlet-only processing line without a sink was omitted");
+        var entry = inputOnly.Compiled.EntryRoutes.Single();
+        Require(entry.PortIndex == 0 && entry.CoreId == "0,1" && entry.StageId == "0,1" &&
+            entry.ResourceId == ItemManager.WoodId && entry.TransportUnits == 0,
+            "The unsunk saw lost its inlet-to-core route");
+
+        var inputWorld = new FactoryWorld(4, 3, freeBuild: true);
+        Place(inputWorld, BuildingKind.Buyer, 0, 1).PurchaseRecipe = RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId));
+        var inputBox = Place(inputWorld, BuildingKind.BoxLv1, 1, 1);
+        inputWorld.AssignBoxBlueprint(inputBox, inputOnly);
+        Require(inputBox.ResolveMachinePort(0, input: true)?.Cores.Select(core => core.Id).SequenceEqual(new[] { "0,1" }) == true &&
+            inputBox.ResolveMachinePort(2, input: false) == null, "The inlet-only box exposed incorrect core bindings");
+        inputWorld.Advance(40);
+        var blocked = inputBox.Box!.Devices["0,1"];
+        Require(blocked.DisplayOutput()?.Id == ItemManager.PlankId &&
+            blocked.InputCount == PlacedBuilding.MachineInputCapacity && !blocked.IsProducing && inputWorld.Earned == 0,
+            "An inlet-only saw failed to dispatch its input or preserve output backpressure");
+
+        var outputLayout = new FactoryWorld(3, 3, freeBuild: true);
+        Place(outputLayout, BuildingKind.Cutter, 2, 1);
+        var outputOnly = Compile(outputLayout, "unfed-saw");
+        Require(outputOnly.Compiled.ActiveInputPorts.Count == 0 &&
+            outputOnly.Compiled.ActiveOutputPorts.SequenceEqual(new[] { 2 }) && outputOnly.Compiled.ConnectedBuildingCount == 1,
+            "An outlet-only processing line without a supply was omitted");
+        var exit = outputOnly.Compiled.ExitRoutes.Single();
+        Require(exit.PortIndex == 2 && exit.CoreId == "2,1" && exit.StageId == "2,1" &&
+            exit.ResourceId == ItemManager.PlankId && exit.TransportUnits == 0,
+            "The unfed saw lost its core-to-outlet route");
+        var outputWorld = new FactoryWorld(4, 3, freeBuild: true);
+        var outputBox = Place(outputWorld, BuildingKind.BoxLv1, 1, 1);
+        outputWorld.AssignBoxBlueprint(outputBox, outputOnly);
+        Place(outputWorld, BuildingKind.Market, 2, 1);
+        Require(outputBox.ResolveMachinePort(2, input: false)?.Cores.Select(core => core.Id).SequenceEqual(new[] { "2,1" }) == true &&
+            outputBox.ResolveMachinePort(0, input: true) == null, "The outlet-only box exposed incorrect core bindings");
+        outputWorld.Advance(5);
+        Require(outputWorld.Earned == 0 && !outputBox.Box!.Devices["2,1"].IsProducing,
+            "An outlet-only saw produced without ingredients");
+        outputBox.Box!.Devices["2,1"].Machine!.Restore(new ProcessingStageSaveData
+        {
+            Inputs = [new() { ItemId = ItemManager.WoodId, Count = 1 }]
+        });
+        outputWorld.Advance(10);
+        Require(outputWorld.Earned == 2 && outputBox.Box!.Devices["2,1"].InputCount == 0 &&
+            outputBox.Box.Devices["2,1"].OutputCount == 0, "An outlet-only saw failed to ship its existing stock exactly once");
+
+        var standalone = Place(outputWorld, BuildingKind.Cutter, 0, 0);
+        var nativeInput = standalone.ResolveMachinePort(0, input: true);
+        var nativeOutput = standalone.ResolveMachinePort(0, input: false);
+        Require(nativeInput?.Cores.Select(core => core.Id).SequenceEqual(new[] { "0" }) == true &&
+            nativeOutput?.Cores.Select(core => core.Id).SequenceEqual(new[] { "0" }) == true &&
+            ReferenceEquals(nativeInput.Cores.Single(), nativeOutput.Cores.Single()),
+            "A standalone machine did not bind both ports to its unique native core");
+    }
+
+    private static void ForwardAndReverseComponents()
+    {
+        var layout = new FactoryWorld(5, 5, freeBuild: true);
+        Place(layout, BuildingKind.Belt, 4, 3);
+        Place(layout, BuildingKind.Cutter, 3, 3);
+        Place(layout, BuildingKind.Cutter, 1, 1);
+        Place(layout, BuildingKind.Belt, 0, 1);
+        var blueprint = Compile(layout, "forward-reverse-components", level: 2);
+        var data = blueprint.Compiled;
+        Require(data.ActiveInputPorts.SequenceEqual(new[] { 0 }) && data.ActiveOutputPorts.SequenceEqual(new[] { 5 }) &&
+            data.ConnectedBuildingCount == 4, "Forward and reverse scans lost a distinct processing component");
+        Require(data.Cores.Select(core => core.Id).SequenceEqual(new[] { "1,1", "3,3" }) &&
+            data.Cores.SelectMany(core => core.StageIds).OrderBy(id => id).SequenceEqual(new[] { "1,1", "3,3" }),
+            "Forward and reverse scans duplicated or merged distinct cores");
+        Require(data.EntryRoutes.Single() is { PortIndex: 0, CoreId: "1,1", StageId: "1,1", TransportUnits: 1 } &&
+            data.ExitRoutes.Single() is { PortIndex: 5, CoreId: "3,3", StageId: "3,3", TransportUnits: 1 },
+            "Distinct processing components were bound across their boundary ports");
+        var world = new FactoryWorld(6, 5, freeBuild: true);
+        Place(world, BuildingKind.Source, 0, 1);
+        var box = Place(world, BuildingKind.BoxLv2, 1, 1);
+        world.AssignBoxBlueprint(box, blueprint);
+        Place(world, BuildingKind.Market, 3, 2);
+        box.Box!.Devices["3,3"].Machine!.Restore(new ProcessingStageSaveData
+        {
+            Inputs = [new() { ItemId = ItemManager.WoodId, Count = 1 }]
+        });
+        Require(box.ResolveMachinePort(0, input: true)?.Cores.Select(core => core.Id).SequenceEqual(new[] { "1,1" }) == true &&
+            box.ResolveMachinePort(5, input: false)?.Cores.Select(core => core.Id).SequenceEqual(new[] { "3,3" }) == true,
+            "Forward and reverse runtime bindings selected a sibling core");
+        world.Advance(40);
+        Require(world.Earned == 2 && box.Box.Devices["1,1"].DisplayOutput()?.Id == ItemManager.PlankId &&
+            box.Box.Devices["3,3"].InputCount == 0 && box.Box.Devices["3,3"].OutputCount == 0,
+            "Forward and reverse components shared stock or duplicated production");
+    }
+
+    private static void SplitInletCoreBinding()
+    {
+        var layout = new FactoryWorld(3, 3, freeBuild: true);
+        Place(layout, BuildingKind.Belt, 0, 1);
+        Place(layout, BuildingKind.Splitter, 1, 1);
+        Place(layout, BuildingKind.Cutter, 2, 1);
+        Place(layout, BuildingKind.Cutter, 1, 2, rotation: 1);
+        var blueprint = Compile(layout, "split-inlet-cores");
+        var data = blueprint.Compiled;
+        Require(data.ActiveInputPorts.SequenceEqual(new[] { 0 }) && data.ActiveOutputPorts.SequenceEqual(new[] { 2, 3 }) &&
+            data.Cores.Select(core => core.Id).SequenceEqual(new[] { "1,2", "2,1" }) &&
+            data.Cores.SelectMany(core => core.StageIds).Distinct().Count() == 2,
+            "Forward and reverse traversal duplicated a core reached through both ends");
+        Require(data.EntryRoutes.Count == 2 && data.EntryRoutes.All(route => route.PortIndex == 0 && route.ResourceId == ItemManager.WoodId) &&
+            data.EntryRoutes.Select(route => route.CoreId).OrderBy(id => id).SequenceEqual(new[] { "1,2", "2,1" }) &&
+            data.ExitRoutes.Select(route => (route.PortIndex, route.CoreId, route.ResourceId))
+                .SequenceEqual(new[] { (2, "2,1", ItemManager.PlankId), (3, "1,2", ItemManager.PlankId) }),
+            "Same-item splitter routes lost their port-specific core bindings");
+        var world = new FactoryWorld(5, 5, freeBuild: true);
+        Place(world, BuildingKind.Source, 1, 2);
+        var box = Place(world, BuildingKind.BoxLv1, 2, 2);
+        world.AssignBoxBlueprint(box, blueprint);
+        Place(world, BuildingKind.Market, 3, 2);
+        Place(world, BuildingKind.Market, 2, 3, rotation: 1);
+        Require(box.ResolveMachinePort(0, input: true)?.Cores.Select(core => core.Id).OrderBy(id => id)
+                .SequenceEqual(new[] { "1,2", "2,1" }) == true &&
+            box.ResolveMachinePort(2, input: false)?.Cores.Select(core => core.Id).SequenceEqual(new[] { "2,1" }) == true &&
+            box.ResolveMachinePort(3, input: false)?.Cores.Select(core => core.Id).SequenceEqual(new[] { "1,2" }) == true,
+            "Runtime splitter ports selected cores by item instead of physical route");
+        bool rightSent = false;
+        bool downSent = false;
+        for (int i = 0; i < 1600; i++)
+        {
+            world.Advance(0.05);
+            rightSent |= world.TryGetDelivery(box, 2, out var right, out _) && right.Id == ItemManager.PlankId;
+            downSent |= world.TryGetDelivery(box, 3, out var down, out _) && down.Id == ItemManager.PlankId;
+        }
+        Require(rightSent && downSent && world.Earned == 20 && !world.HasMovingItems,
+            "A split inlet lost cargo, duplicated a core's work, or failed to dispatch both same-item outlets");
     }
 
     private static void SerialProduction()
@@ -578,6 +759,11 @@ public partial class BoxMachines : Node
         world.AssignBoxBlueprint(packed, blueprint);
         Place(world, BuildingKind.Market, 3, 1);
         Require(blueprint.Compiled.Cores.Count == 2, "Parallel saws were merged into one core");
+        Require(packed.ResolveMachinePort(0, input: true)?.Cores.Select(core => core.Id).SequenceEqual(new[] { "3,1" }) == true &&
+            packed.ResolveMachinePort(1, input: true)?.Cores.Select(core => core.Id).SequenceEqual(new[] { "3,3" }) == true &&
+            packed.ResolveMachinePort(4, input: false)?.Cores.Select(core => core.Id).SequenceEqual(new[] { "3,1" }) == true &&
+            packed.ResolveMachinePort(5, input: false)?.Cores.Select(core => core.Id).SequenceEqual(new[] { "3,3" }) == true,
+            "Parallel same-item inlet or outlet ports did not bind their distinct cores");
         var first = packed.Box!.Devices["3,1"];
         var second = packed.Box.Devices["3,3"];
         Require(new GameSettingsData().ShowsProductionLight(packed) && !packed.IsProducing, "An idle multicore box should show an idle production light");

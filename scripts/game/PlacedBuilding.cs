@@ -8,6 +8,9 @@ internal readonly record struct BufferSlot(ItemDefinition? Item, int Count = 0, 
 	internal BufferSlot WithCounts(int count, int reserved) => count + reserved == 0 ? default : new(Item, count, reserved);
 }
 
+internal sealed record MachinePort(PlacedBuilding Device, int Port, List<string>? ResourceIds,
+	IReadOnlyList<ProcessingCore> Cores);
+
 public sealed class PlacedBuilding
 {
 	internal const int WarehouseTypeLimit = 10;
@@ -39,6 +42,8 @@ public sealed class PlacedBuilding
 	private readonly ProcessingStage? _machine;
 	private readonly ProcessingCore[] _nativeCores = Array.Empty<ProcessingCore>();
 	private BoxRuntime? _box;
+	private readonly MachinePort?[] _machineInputs;
+	private readonly MachinePort?[] _machineOutputs;
 
 	public BuildingDefinition Definition { get; }
 	public string? BlueprintId => _blueprint?.Id;
@@ -62,9 +67,53 @@ public sealed class PlacedBuilding
 		else if (_box?.Definition.Revision != compiled.Revision)
 			_box = new BoxRuntime(compiled);
 		_blueprint = blueprint;
+		RefreshMachinePorts();
 	}
 
-	internal void RestoreBox(BoxRuntime runtime) => _box = runtime;
+	internal void RestoreBox(BoxRuntime runtime)
+	{
+		_box = runtime;
+		RefreshMachinePorts();
+	}
+
+	internal MachinePort? ResolveMachinePort(int port, bool input)
+	{
+		var ports = input ? _machineInputs : _machineOutputs;
+		return (uint)port < ports.Length ? ports[port] : null;
+	}
+
+	private void RefreshMachinePorts()
+	{
+		Bind(_machineInputs, input: true);
+		Bind(_machineOutputs, input: false);
+
+		void Bind(MachinePort?[] ports, bool input)
+		{
+			Array.Clear(ports);
+			if (!Definition.IsBox)
+			{
+				for (int port = 0; port < ports.Length; port++)
+					ports[port] = new(this, port, null, _nativeCores);
+				return;
+			}
+			if (_box is not { } box) return;
+			var active = input ? box.Definition.ActiveInputPorts : box.Definition.ActiveOutputPorts;
+			foreach (var binding in input ? box.Definition.Inputs : box.Definition.Outputs)
+			{
+				if (!active.Contains(binding.PortIndex)) continue;
+				var cores = new List<ProcessingCore>();
+				foreach (var core in box.Cores)
+					foreach (var route in input ? core.EntryRoutes : core.ExitRoutes)
+					{
+						if (route.PortIndex != binding.PortIndex) continue;
+						cores.Add(core);
+						break;
+					}
+				ports[binding.PortIndex] = new(box.Devices[binding.Endpoint.DeviceId], binding.Endpoint.Port,
+					binding.ResourceIds, cores.ToArray());
+			}
+		}
+	}
 
 	private static bool HasValidPorts(List<int> inputs, int inputCount, List<int> outputs, int outputCount)
 	{
@@ -267,6 +316,8 @@ public sealed class PlacedBuilding
 		Mirrored = mirrored;
 		InputPorts = ResolvePorts(definition.InputPorts);
 		OutputPorts = ResolvePorts(definition.OutputPorts);
+		_machineInputs = new MachinePort?[InputPorts.Count];
+		_machineOutputs = new MachinePort?[OutputPorts.Count];
 		int slots = definition.IsBox ? 0 : definition.AllowsConcurrentInputs ? InputPorts.Count : Math.Min(1, InputPorts.Count);
 		_reservedInputs = slots == 0 ? Array.Empty<ItemDefinition?>() : new ItemDefinition?[slots];
 		_input = new(definition.ProcessingLevel.HasValue || definition.IsBox || Kind == BuildingKind.Warehouse ? 0 : slots);
@@ -287,6 +338,7 @@ public sealed class PlacedBuilding
 			_machine = new ProcessingStage(definition);
 			if (!insideBox) _nativeCores = [ProcessingCore.Native(_machine, InputPorts.Count, OutputPorts.Count)];
 		}
+		RefreshMachinePorts();
 		InputBuffer = _input.AsReadOnly();
 		OutputBuffer = _output.AsReadOnly();
 		BeltInputSlots = Array.AsReadOnly(_beltInputs);

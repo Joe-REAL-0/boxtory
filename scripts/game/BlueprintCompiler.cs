@@ -201,35 +201,60 @@ public static class BlueprintCompiler
 		var sinks = flow.Steps.Where(step => step.Outputs.Length == 0 && step.Inputs.Length != 0).ToArray();
 		var activeInputs = candidatesIn;
 		var internalAvailability = FindAvailableSteps(flow.Steps, Array.Empty<BoundaryResource>());
-		List<BoundaryResource> activeOutputs;
+		var pendingOutputs = new HashSet<BoundaryResource>(candidatesOut);
+		var reachedOutputs = new HashSet<BoundaryResource>();
+		var allSteps = flow.Steps.ToHashSet();
+		var processingInputs = candidatesIn.Where(input => Reach(input.Steps, allSteps, forward: true)
+			.Any(step => graph.Buildings[step.DeviceId].Machine != null || sinks.Contains(step)))
+			.Select(input => input.Index).ToHashSet();
+		var processingOutputs = candidatesOut.Where(output => Reach(output.Steps, allSteps, forward: false)
+			.Any(step => graph.Buildings[step.DeviceId].Machine != null || step.IsSupply))
+			.Select(output => output.Index).ToHashSet();
 		HashSet<Step> available;
-		// A co-ingredient may no longer be available after its inlet was found ineffective.
+		// Processing paths retain their resource restrictions. An exposed transport or
+		// storage endpoint also remains usable when its line has no processing stage.
 		do
 		{
+			reachedOutputs.Clear();
 			available = FindAvailableSteps(flow.Steps, activeInputs);
-			var toSinks = Reach(sinks, available, forward: false);
 			var effectiveInputs = new List<BoundaryResource>();
-			var effectiveOutputs = new HashSet<BoundaryResource>(candidatesOut.Where(port => port.Steps.Any(internalAvailability.Contains)));
 			foreach (var input in activeInputs)
 			{
+				var topology = Reach(input.Steps, allSteps, forward: true);
+				bool useful = !processingInputs.Contains(input.Index) ||
+					topology.Any(step => graph.Buildings[step.DeviceId].Machine != null || sinks.Contains(step));
 				var reached = Reach(input.Steps, available, forward: true);
-				bool useful = input.Steps.Any(toSinks.Contains);
 				foreach (var output in candidatesOut)
 				{
 					if ((input.Index == output.Index && input.Port.ResourceId == output.Port.ResourceId) ||
 						!output.Steps.Any(reached.Contains)) continue;
-					effectiveOutputs.Add(output);
+					reachedOutputs.Add(output);
 					useful = true;
 				}
 				if (useful) effectiveInputs.Add(input);
 			}
 			if (effectiveInputs.Count == activeInputs.Count)
 			{
-				activeOutputs = candidatesOut.Where(effectiveOutputs.Contains).ToList();
+				activeInputs = effectiveInputs;
 				break;
 			}
 			activeInputs = effectiveInputs;
 		} while (true);
+
+		var activeOutputSet = new HashSet<BoundaryResource>(reachedOutputs);
+		activeOutputSet.UnionWith(candidatesOut.Where(port => port.Steps.Any(internalAvailability.Contains)));
+		pendingOutputs.ExceptWith(activeOutputSet);
+		// Scan exits left by the forward pass, including exposed transport and storage.
+		var exitAvailable = new HashSet<Step>(available);
+		foreach (var output in pendingOutputs)
+		{
+			var upstream = Reach(output.Steps, allSteps, forward: false);
+			if (processingOutputs.Contains(output.Index) &&
+				!upstream.Any(step => graph.Buildings[step.DeviceId].Machine != null || step.IsSupply)) continue;
+			activeOutputSet.Add(output);
+			exitAvailable.UnionWith(upstream);
+		}
+		var activeOutputs = candidatesOut.Where(activeOutputSet.Contains).ToList();
 
 		int total = world.Buildings.Count;
 		if (activeInputs.Count == 0 && activeOutputs.Count == 0)
@@ -247,7 +272,7 @@ public static class BlueprintCompiler
 		for (int i = 0; i < cores.Count; i++)
 			if (cores[i].StageIds.Any(internallyFed.Contains)) cores[i] = cores[i] with { HasInternalSupply = true };
 
-		int connected = CountConnectedBuildings(activeInputs, activeOutputs, sinks, available);
+		int connected = CountConnectedBuildings(activeInputs, activeOutputs, allSteps);
 		var compiled = new CompiledBoxData
 		{
 			Version = CompiledBoxData.CurrentVersion,
@@ -255,7 +280,7 @@ public static class BlueprintCompiler
 			Edges = graph.Edges,
 			Cores = cores,
 			EntryRoutes = BuildEntryRoutes(graph, flow.Inputs, inputs, stageCores),
-			ExitRoutes = BuildExitRoutes(graph, flow.Outputs, activeOutputs, stageCores, available),
+			ExitRoutes = BuildExitRoutes(graph, flow.Outputs, activeOutputs, stageCores, exitAvailable),
 			Inputs = inputs,
 			Outputs = outputs,
 			ActiveInputPorts = inputs.Select(binding => binding.PortIndex).ToList(),
@@ -431,12 +456,11 @@ public static class BlueprintCompiler
 		return reached;
 	}
 
-	private static int CountConnectedBuildings(List<BoundaryResource> inputs, List<BoundaryResource> outputs, Step[] sinks,
-		HashSet<Step> available)
+	private static int CountConnectedBuildings(List<BoundaryResource> inputs, List<BoundaryResource> outputs, HashSet<Step> steps)
 	{
-		var reachable = Reach(inputs.SelectMany(port => port.Steps), available, forward: true);
-		var usable = Reach(outputs.SelectMany(port => port.Steps).Concat(sinks.Where(reachable.Contains)), available, forward: false);
-		return usable.Select(step => TopLevelId(step.DeviceId)).Distinct(StringComparer.Ordinal).Count();
+		var reachable = Reach(inputs.SelectMany(port => port.Steps), steps, forward: true);
+		reachable.UnionWith(Reach(outputs.SelectMany(port => port.Steps), steps, forward: false));
+		return reachable.Select(step => TopLevelId(step.DeviceId)).Distinct(StringComparer.Ordinal).Count();
 
 		static string TopLevelId(string id)
 		{

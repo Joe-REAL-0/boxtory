@@ -265,20 +265,11 @@ public sealed class FactoryWorld
 	private static bool TryResolvePort(PlacedBuilding building, int port, bool input, out PlacedBuilding device,
 		out int leafPort, out List<string>? resources)
 	{
-		device = building;
-		leafPort = port;
-		resources = null;
-		if (!building.Definition.IsBox) return true;
-		if (building.Box is not { } box) return false;
-		foreach (var binding in input ? box.Definition.Inputs : box.Definition.Outputs)
-		{
-			if (binding.PortIndex != port) continue;
-			device = box.Devices[binding.Endpoint.DeviceId];
-			leafPort = binding.Endpoint.Port;
-			resources = binding.ResourceIds;
-			return true;
-		}
-		return false;
+		var binding = building.ResolveMachinePort(port, input);
+		device = binding?.Device ?? building;
+		leafPort = binding?.Port ?? port;
+		resources = binding?.ResourceIds;
+		return binding != null;
 	}
 
 	private void RefreshTopology()
