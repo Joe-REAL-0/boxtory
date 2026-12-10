@@ -127,7 +127,7 @@ public sealed record SaveSlotSummary(
 	bool IsCorrupted = false);
 
 /// <summary>
-/// Global save/load manager supporting up to 3 JSON save slots in user://saves/.
+/// Global save/load manager supporting up to 3 JSON save slots.
 /// </summary>
 public partial class SaveManager : Node
 {
@@ -150,11 +150,11 @@ public partial class SaveManager : Node
 
 	private string _customSaveDirectory = string.Empty;
 
-	/// <summary>Allows tests to redirect saves to an isolated directory; empty uses user://saves.</summary>
+	/// <summary>Allows tests to redirect saves to an isolated directory.</summary>
 	public string SaveDirectoryPath
 	{
 		get => string.IsNullOrEmpty(_customSaveDirectory)
-			? ProjectSettings.GlobalizePath("user://saves")
+			? ProjectSettings.GlobalizePath(GameDataPaths.SaveDirectory)
 			: _customSaveDirectory;
 		set => _customSaveDirectory = value ?? string.Empty;
 	}

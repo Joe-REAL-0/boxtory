@@ -116,7 +116,7 @@ public sealed partial class SaveSelectPanel : Control
 		rootCol.AddChild(footerRow);
 
 		_feedbackLabel = sm.ApplyLabelStyle(
-			new Label { Text = "存档格式: JSON (user://saves/save_slot_1..3.json)", SizeFlagsHorizontal = SizeFlags.ExpandFill },
+			new Label { Text = $"存档格式: JSON ({GameDataPaths.SaveDirectory}/save_slot_1..3.json)", SizeFlagsHorizontal = SizeFlags.ExpandFill },
 			sm.MonoFont, sm.SizeMicroTag, sm.InkSecondary);
 		footerRow.AddChild(_feedbackLabel);
 

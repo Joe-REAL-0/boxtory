@@ -113,7 +113,7 @@ public partial class WorkshopHud : Control
 			_freeBuildMode = value;
 			if (_econRow != null) _econRow.Visible = !value;
 			if (_econDivider != null) _econDivider.Visible = !value;
-			foreach (var card in _cards) card.Affordable = value || _money >= BuildingCatalog.Get(card.Kind).Price;
+			foreach (var card in _cards) card.Affordable = value || FactoryWorld.CanAffordPlacement(_money, BuildingCatalog.Get(card.Kind).Price);
 		}
 	}
 	private Tween? _dockTween;
@@ -218,7 +218,7 @@ public partial class WorkshopHud : Control
 
 	internal void SetPlacementCost(int cost)
 	{
-		bool affordable = _money >= cost;
+		bool affordable = FactoryWorld.CanAffordPlacement(_money, cost);
 		if (_displayedPrice == (cost, affordable)) return;
 		_displayedPrice = (cost, affordable);
 		_placementCostLabel.Text = affordable ? $"¥{cost}" : $"¥{cost} · 资金不足";
@@ -262,7 +262,7 @@ public partial class WorkshopHud : Control
 		if (!_freeBuildMode && _catalogUnlockCount != ResearchManager.Instance.UnlockCount) RebuildCategoryCards();
 
 		foreach (var card in _cards)
-			card.Affordable = _freeBuildMode || money >= BuildingCatalog.Get(card.Kind).Price;
+			card.Affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(money, BuildingCatalog.Get(card.Kind).Price);
 
 		if (animate && prevMoney >= 0 && money != prevMoney)
 		{
@@ -1062,7 +1062,7 @@ public partial class WorkshopHud : Control
 			Name = kind.ToString(),
 			Kind = kind,
 			SlotNumber = slotNumber,
-			Affordable = _freeBuildMode || _money >= def.Price
+			Affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(_money, def.Price)
 		};
 		InfoManager.Instance.Register(card, def.Name, def.HoverDescription);
 		card.Pressed += () => BuildSelected?.Invoke(kind);
