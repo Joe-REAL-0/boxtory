@@ -77,6 +77,8 @@ public partial class Workshop : Node2D
 		_board.World = _world;
 		_floor = _board.GetNode<TileMapLayer>("Floor");
 		_hud.RebuildCategoryCards();
+		_hud.StockWorld = _world;
+		_hud.StockSold += RefreshWorld;
 		_hud.BuildSelected += Select;
 		_hud.ModeRequested += requested => SetMode(requested switch
 		{

@@ -9,10 +9,14 @@ internal sealed partial class InspectorStockView : VBoxContainer
 	private readonly List<(VBoxContainer Cell, ItemInfo Slot, Label Caption)> _cells = new();
 	private readonly Label _empty = MakeCaption("");
 	private readonly string[]? _crossingCaptions;
+	private readonly PlacedBuilding _building;
+	private readonly System.Action<ItemInfo, StockLocation> _sellRequested;
 	private int _used;
 
-	public InspectorStockView(PlacedBuilding building)
+	public InspectorStockView(PlacedBuilding building, System.Action<ItemInfo, StockLocation> sellRequested)
 	{
+		_building = building;
+		_sellRequested = sellRequested;
 		if (building.Kind == BuildingKind.Crossing)
 		{
 			_grid.Columns = 2;
@@ -34,7 +38,7 @@ internal sealed partial class InspectorStockView : VBoxContainer
 		Text = text, HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore
 	}, StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
 
-	private void ShowItem(string? id, int count, string caption)
+	private void ShowItem(string? id, int count, string caption, StockArea area, int index = 0)
 	{
 		if (_used == _cells.Count)
 		{
@@ -50,6 +54,7 @@ internal sealed partial class InspectorStockView : VBoxContainer
 		var entry = _cells[_used++];
 		entry.Cell.Visible = true;
 		entry.Slot.SetItem(id, count);
+		entry.Slot.BindStock(new(_building, _building, area, index), _sellRequested);
 		entry.Caption.Text = caption;
 	}
 
@@ -62,43 +67,43 @@ internal sealed partial class InspectorStockView : VBoxContainer
 		{
 			var input = building.GetInputSlot(0);
 			var output = building.GetOutputSlot(0);
-			ShowItem(input.Item?.Id, input.Count, $"输入缓存 {input.Count}/{building.InputCapacity}");
-			ShowItem(output.Item?.Id, output.Count, $"输出缓存 {output.Count}/{building.OutputCapacity}");
+			ShowItem(input.Item?.Id, input.Count, $"输入缓存 {input.Count}/{building.InputCapacity}", StockArea.Input);
+			ShowItem(output.Item?.Id, output.Count, $"输出缓存 {output.Count}/{building.OutputCapacity}", StockArea.Output);
 		}
 		else if (building.Kind == BuildingKind.Market)
 		{
 			empty = "等待货物输入";
 			if (building.InputBuffer.Count != 0)
-				ShowItem(building.InputBuffer[0].Id, building.InputBuffer.Count, "结算中");
+				ShowItem(building.InputBuffer[0].Id, building.InputBuffer.Count, "结算中", StockArea.Input);
 		}
 		else if (building.Kind == BuildingKind.Buyer)
 		{
 			empty = "未选择采购品";
 			var output = building.OutputBuffer;
-			if (output.Count != 0) ShowItem(output[0].Id, output.Count, "出口待发");
+			if (output.Count != 0) ShowItem(output[0].Id, output.Count, "出口待发", StockArea.Output);
 			else if (building.PurchaseRecipe is { } recipe)
-				ShowItem(recipe.Outputs[0].ResourceId, 0, $"单价 ¥{recipe.Inputs[0].Amount}");
+				ShowItem(recipe.Outputs[0].ResourceId, 0, $"单价 ¥{recipe.Inputs[0].Amount}", StockArea.Output);
 		}
 		else if (building.Kind == BuildingKind.Belt)
 		{
 			for (int i = 0; i < building.BeltInputSlots.Count; i++)
 				if (building.BeltInputSlots[i] is ItemDefinition item)
-					ShowItem(item.Id, 1, "输入段");
+					ShowItem(item.Id, 1, "输入段", StockArea.Input, i);
 			if (building.OutputBuffer.Count != 0)
-				ShowItem(building.OutputBuffer[0].Id, building.OutputBuffer.Count, "输出缓存");
+				ShowItem(building.OutputBuffer[0].Id, building.OutputBuffer.Count, "输出缓存", StockArea.Output);
 		}
 		else if (_crossingCaptions != null)
 		{
 			for (int lane = 0; lane < building.CrossingInputSlots.Count; lane++)
 			{
-				ShowItem(building.CrossingInputSlots[lane]?.Id, 1, _crossingCaptions[2 * lane]);
-				ShowItem(building.CrossingOutputSlots[lane]?.Id, 1, _crossingCaptions[2 * lane + 1]);
+				ShowItem(building.CrossingInputSlots[lane]?.Id, 1, _crossingCaptions[2 * lane], StockArea.Input, lane);
+				ShowItem(building.CrossingOutputSlots[lane]?.Id, 1, _crossingCaptions[2 * lane + 1], StockArea.Output, lane);
 			}
 		}
 		else if (building.Kind == BuildingKind.Splitter)
 		{
-			ShowItem(building.InputBuffer.Count == 0 ? null : building.InputBuffer[0].Id, 1, "输入缓存");
-			ShowItem(building.OutputBuffer.Count == 0 ? null : building.OutputBuffer[0].Id, 1, "输出缓存");
+			ShowItem(building.InputBuffer.Count == 0 ? null : building.InputBuffer[0].Id, 1, "输入缓存", StockArea.Input);
+			ShowItem(building.OutputBuffer.Count == 0 ? null : building.OutputBuffer[0].Id, 1, "输出缓存", StockArea.Output);
 		}
 
 		for (int i = _used; i < previouslyUsed; i++) _cells[i].Cell.Visible = false;

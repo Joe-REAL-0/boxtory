@@ -12,9 +12,11 @@ internal sealed partial class WarehouseView : VBoxContainer
 	private readonly Label[] _inputLabels;
 	private readonly Label _inputHeading = Caption("");
 	private readonly Label _outputHeading = Caption("");
+	private readonly Action<ItemInfo, StockLocation> _sellRequested;
 
-	public WarehouseView(PlacedBuilding warehouse, Func<int, ItemInfo> createSelector)
+	public WarehouseView(PlacedBuilding warehouse, Func<int, ItemInfo> createSelector, Action<ItemInfo, StockLocation> sellRequested)
 	{
+		_sellRequested = sellRequested;
 		var inventory = new GridContainer { Name = "WarehouseInventory", Columns = 5, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
 		AddChild(inventory);
 		for (int i = 0; i < _stock.Length; i++)
@@ -29,6 +31,10 @@ internal sealed partial class WarehouseView : VBoxContainer
 		AddChild(_outputHeading);
 		_outputs = AddBuffers(warehouse.OutputSlotCount, i => WorkshopHud.PortSide(warehouse.OutputPorts[i].Facing));
 		_outputAdmissions = new string?[_outputs.Length];
+		for (int i = 0; i < _inputs.Length; i++)
+			_inputs[i].BindStock(new(warehouse, warehouse, StockArea.Input, i), sellRequested);
+		for (int i = 0; i < _outputs.Length; i++)
+			_outputs[i].BindStock(new(warehouse, warehouse, StockArea.Output, i), sellRequested);
 
 		_ports = new ItemInfo[warehouse.OutputPorts.Count];
 		_inputLabels = new Label[_ports.Length];
@@ -102,7 +108,12 @@ internal sealed partial class WarehouseView : VBoxContainer
 		int used = 0;
 		var ids = ItemManager.Instance.ItemIds;
 		for (int i = 0; i < ids.Count; i++)
-			if (warehouse.Inventory.TryGetValue(ids[i], out int count)) _stock[used++].SetItem(ids[i], count);
+			if (warehouse.Inventory.TryGetValue(ids[i], out int count))
+			{
+				var slot = _stock[used++];
+				slot.SetItem(ids[i], count);
+				slot.BindStock(new(warehouse, warehouse, StockArea.Inventory, i), _sellRequested);
+			}
 		for (; used < _stock.Length; used++) _stock[used].SetItem(null);
 
 		_inputHeading.Text = $"输入缓存 ({warehouse.InputCount}/{warehouse.InputCapacity})";

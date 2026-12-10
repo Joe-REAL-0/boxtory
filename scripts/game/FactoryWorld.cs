@@ -247,6 +247,42 @@ public sealed class FactoryWorld
 		return true;
 	}
 
+	internal int AvailableForSale(StockLocation location, string itemId)
+	{
+		if (FreeBuild || string.IsNullOrEmpty(itemId) || !ItemManager.Instance.TryGetInfo(itemId, out _) ||
+			!IsLiveStockLocation(location)) return 0;
+		var device = location.Device;
+		int count = device.AvailableForSale(location.Area, location.Index, itemId);
+		if (count == 0 || location.Area != StockArea.Output || device.Machine != null || device.Kind == BuildingKind.Warehouse)
+			return count;
+		// These senders retain the shipped item in their visible output until arrival.
+		foreach (var (outlet, _) in _inFlight)
+			if (outlet.Sender == device && (device.Kind != BuildingKind.Crossing || outlet.Port == location.Index)) return 0;
+		return count;
+	}
+
+	internal bool TrySell(StockLocation location, string itemId, int quantity)
+	{
+		if (quantity <= 0 || quantity > AvailableForSale(location, itemId)) return false;
+		var device = location.Device;
+		device.RemoveSoldStock(location.Area, location.Index, itemId, quantity);
+		if (device == location.Owner && device.Definition.SourceItemId != null && device.RemainingStock == 0)
+			Remove(device);
+		CreditFunds(location.Owner, ItemManager.Instance.GetInfo(itemId).Value * quantity);
+		return true;
+	}
+
+	private bool IsLiveStockLocation(StockLocation location)
+	{
+		if (location.Owner is not { } owner || location.Device is not { } device ||
+			At(owner.Cell) != owner || !_buildings.Contains(owner)) return false;
+		if (device == owner) return !owner.Definition.IsBox;
+		if (owner.Box is not { } box) return false;
+		foreach (var liveDevice in box.Devices.Values)
+			if (liveDevice == device) return true;
+		return false;
+	}
+
 	private void Remove(PlacedBuilding building)
 	{
 		CancelDeliveriesFor(building);

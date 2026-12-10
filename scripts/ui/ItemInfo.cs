@@ -18,6 +18,16 @@ public partial class ItemInfo : BaseButton
 	private int _ghostIndex;
 	private double _ghostElapsed;
 	private int _researchValue = int.MinValue;
+	private StockLocation? _stockLocation;
+	private System.Action<ItemInfo, StockLocation>? _sellRequested;
+	internal string? ItemId => _itemId;
+
+	internal void BindStock(StockLocation location, System.Action<ItemInfo, StockLocation> sellRequested)
+	{
+		_stockLocation = location;
+		_sellRequested = sellRequested;
+		MouseDefaultCursorShape = CursorShape.PointingHand;
+	}
 
 	public static ItemInfo Create() =>
 		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/item_info.tscn")).Instantiate<ItemInfo>();
@@ -32,6 +42,11 @@ public partial class ItemInfo : BaseButton
 		UpdateGhostProcessing();
 		VisibilityChanged += UpdateGhostProcessing;
 		MouseEntered += RefreshTooltip;
+		Pressed += () =>
+		{
+			if (_itemId != null && _quantity > 0 && !_reserved && _stockLocation is { } location)
+				_sellRequested?.Invoke(this, location);
+		};
 	}
 
 	public void SetItem(string? itemId, int quantity = 1, bool reserved = false)

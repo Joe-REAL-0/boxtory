@@ -71,7 +71,10 @@ public partial class WorkshopHud : Control
 	private Label _inspectFacingBadge = null!;
 	private StatusDotControl _inspectStatusDot = null!;
 	private SearchDropdown? _openPicker;
-	public bool IsPickerOpen => _openPicker != null;
+	private StockSalePanel _stockSale = null!;
+	internal FactoryWorld? StockWorld { get; set; }
+	internal event Action? StockSold;
+	public bool IsPickerOpen => _openPicker != null || (_stockSale?.Visible ?? false);
 	private InspectorStockView? _stockView;
 	private ProductionStockView? _productionView;
 	private WarehouseView? _warehouseView;
@@ -141,6 +144,8 @@ public partial class WorkshopHud : Control
 		BuildPlacementStrip();
 		BuildContextualInspector();
 		BuildKeybindLegend();
+		_stockSale = new StockSalePanel { Name = "StockSale" };
+		AddChild(_stockSale);
 		var style = StyleManager.Instance;
 		_placementCostLabel = MakeLabel("", style.UiFont, style.SizeBodyMeta, style.SignalAmber);
 		_placementCostLabel.Name = "PlacementCost";
@@ -364,6 +369,7 @@ public partial class WorkshopHud : Control
 		}
 
 		_openPicker?.Close(restoreFocus: false);
+		_stockSale.Hide();
 		bool wasVisible = _inspectorAnchor.Visible;
 		_inspected = building;
 
@@ -667,6 +673,7 @@ public partial class WorkshopHud : Control
 
 	private void RebuildInspectorContent(PlacedBuilding building)
 	{
+		_stockSale.Hide();
 		_inspectTitle.Text = building.Definition.Name;
 		_inspectFacingBadge.Text = FacingLabel(building.Rotation, building.Mirrored);
 		RefreshProductionLight();
@@ -694,14 +701,14 @@ public partial class WorkshopHud : Control
 
 		Control stock;
 		if (building.Definition.ProcessingLevel.HasValue || building.Definition.IsBox)
-			stock = _productionView = new ProductionStockView(building);
+			stock = _productionView = new ProductionStockView(building, OpenStockSale);
 		else if (building.Kind == BuildingKind.Warehouse)
 		{
 			stock = _warehouseView = new WarehouseView(building, i => CreateItemSelector(
-				"WarehouseOutput" + i, building.GetOutputFilter(i), building, id => building.SetOutputFilter(i, id)));
+				"WarehouseOutput" + i, building.GetOutputFilter(i), building, id => building.SetOutputFilter(i, id)), OpenStockSale);
 		}
 		else
-			stock = _stockView = new InspectorStockView(building);
+			stock = _stockView = new InspectorStockView(building, OpenStockSale);
 		_inspectorContent.AddChild(stock);
 		_inspectorDynamic.Add(stock);
 		_warehouseView?.Refresh(building, _warehouseInputMask);
@@ -748,6 +755,21 @@ public partial class WorkshopHud : Control
 				row.AddChild(button);
 			}
 		}
+	}
+
+	private void OpenStockSale(ItemInfo slot, StockLocation location)
+	{
+		if (StockWorld is not { FreeBuild: false } world || slot.ItemId is not { } itemId) return;
+		_openPicker?.Close(restoreFocus: false);
+		_stockSale.Open(slot, itemId,
+			() => slot.ItemId == itemId && _inspected == location.Owner
+				? world.AvailableForSale(location, itemId) : 0,
+			quantity =>
+			{
+				if (!world.TrySell(location, itemId, quantity)) return false;
+				StockSold?.Invoke();
+				return true;
+			});
 	}
 
 	private void BuildBoxBlueprintSelector(PlacedBuilding building)

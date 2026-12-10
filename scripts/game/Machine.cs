@@ -270,6 +270,14 @@ internal sealed class ProcessingStage
 	internal BufferSlot GetOutputSlot(int index) => _outputs[index].ForDisplay;
 	internal ItemDefinition? GetBufferedOutput(int index) => _outputs[index].Count != 0 ? _outputs[index].Item : null;
 
+	internal void RemoveSoldStock(bool input, int index, int quantity)
+	{
+		ref var slot = ref (input ? ref _inputs[index] : ref _outputs[index]);
+		slot.Count -= quantity;
+		if (input) InputCount -= quantity;
+		else OutputCount -= quantity;
+	}
+
 	private bool CanFitInput(in Slot slot, string id, int amount) =>
 		(slot.Count == 0 && slot.Reserved == 0 || slot.Item?.Id == id) &&
 		amount <= InputStackLimit - slot.Count - slot.Reserved;

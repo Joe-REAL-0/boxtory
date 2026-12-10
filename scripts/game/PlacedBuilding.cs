@@ -8,6 +8,10 @@ internal readonly record struct BufferSlot(ItemDefinition? Item, int Count = 0, 
 	internal BufferSlot WithCounts(int count, int reserved) => count + reserved == 0 ? default : new(Item, count, reserved);
 }
 
+internal enum StockArea { Input, Output, Inventory }
+
+internal readonly record struct StockLocation(PlacedBuilding Owner, PlacedBuilding Device, StockArea Area, int Index);
+
 public sealed class PlacedBuilding
 {
 	internal const int WarehouseTypeLimit = 10;
@@ -225,6 +229,69 @@ public sealed class PlacedBuilding
 	private static BufferSlot SourceSlot(List<ItemDefinition> buffer, int index) => index != 0
 		? throw new ArgumentOutOfRangeException(nameof(index)) : buffer.Count == 0 ? default : new(buffer[0], buffer.Count);
 
+	internal int AvailableForSale(StockArea area, int index, string itemId)
+	{
+		var slot = SaleSlot(area, index);
+		return slot.Item?.Id == itemId ? Math.Max(0, slot.Count - (area == StockArea.Input ? slot.Occupied : 0)) : 0;
+	}
+
+	private BufferSlot SaleSlot(StockArea area, int index)
+	{
+		if (index < 0 || Definition.IsBox) return default;
+		if (area == StockArea.Inventory)
+		{
+			var ids = ItemManager.Instance.ItemIds;
+			return Kind == BuildingKind.Warehouse && index < ids.Count && _inventory.TryGetValue(ids[index], out int count)
+				? new(ItemManager.Instance.GetInfo(ids[index]), count) : default;
+		}
+		if (area != StockArea.Input && area != StockArea.Output) return default;
+		bool input = area == StockArea.Input;
+		if (_machine is { } machine)
+			return index < (input ? machine.InputSlotCount : machine.OutputSlotCount)
+				? input ? machine.GetInputSlot(index) : machine.GetOutputSlot(index) : default;
+		if (Kind == BuildingKind.Warehouse)
+		{
+			var slots = input ? _warehouseInputs : _warehouseOutputs;
+			return index < slots.Length ? slots[index] : default;
+		}
+		if (Kind == BuildingKind.Crossing || input && Kind == BuildingKind.Belt)
+		{
+			var slots = Kind == BuildingKind.Belt ? _beltInputs : input ? _crossingInputs : _crossingOutputs;
+			return index < slots.Length && slots[index] is { } item ? new(item, 1) : default;
+		}
+		return index == 0 ? SourceSlot(input ? _input : _output, index) : default;
+	}
+
+	internal void RemoveSoldStock(StockArea area, int index, string itemId, int quantity)
+	{
+		if (area == StockArea.Inventory)
+		{
+			DecrementStock(_inventory, itemId, quantity);
+			DecrementStock(_warehouseOccupancy!, itemId, quantity);
+			return;
+		}
+		bool input = area == StockArea.Input;
+		if (_machine is { } machine)
+		{
+			machine.RemoveSoldStock(input, index, quantity);
+			return;
+		}
+		if (Kind == BuildingKind.Warehouse)
+		{
+			var slots = input ? _warehouseInputs : _warehouseOutputs;
+			slots[index] = slots[index].WithCounts(slots[index].Count - quantity, slots[index].Reserved);
+			if (!input) DecrementStock(_warehouseOccupancy!, itemId, quantity);
+			return;
+		}
+		if (Kind == BuildingKind.Crossing || input && Kind == BuildingKind.Belt)
+		{
+			var slots = Kind == BuildingKind.Belt ? _beltInputs : input ? _crossingInputs : _crossingOutputs;
+			slots[index] = null;
+			return;
+		}
+		var buffer = input ? _input : _output;
+		buffer.RemoveRange(buffer.Count - quantity, quantity);
+	}
 
 	internal int NextInputPort { get; private set; }
 	internal int NextSplitterOutputPort { get; private set; }
@@ -496,9 +563,9 @@ public sealed class PlacedBuilding
 		}
 	}
 
-	private static void DecrementStock(Dictionary<string, int> stock, string id)
+	private static void DecrementStock(Dictionary<string, int> stock, string id, int quantity = 1)
 	{
-		int count = stock[id] - 1;
+		int count = stock[id] - quantity;
 		if (count == 0) stock.Remove(id);
 		else stock[id] = count;
 	}
