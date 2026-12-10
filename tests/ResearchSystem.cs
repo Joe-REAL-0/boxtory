@@ -323,9 +323,10 @@ public partial class ResearchSystem : Node
 			Click(viewport, option);
 			Require(box.Box == null, "Clicking a locked blueprint started the box");
 			var workbench = workshop.GetNode<WorkshopHud>("BlueprintWorkbench/UI/WorkshopHud");
-			var cards = (Control)workbench.FindChild("BuildCards", true, false);
-			Require(cards.HasNode(nameof(BuildingKind.Furnace)) && cards.HasNode(nameof(BuildingKind.Buyer)),
-				"The workbench stopped offering locked buildings");
+			CheckCategory(workbench, 0, BuildingKind.Source, BuildingKind.CopperSource, BuildingKind.IronSource, BuildingKind.Market, BuildingKind.Buyer);
+			CheckCategory(workbench, 1, BuildingKind.Cutter, BuildingKind.Furnace, BuildingKind.BoxLv1, BuildingKind.BoxLv2);
+			CheckCategory(workbench, 2, BuildingKind.Belt, BuildingKind.Crossing, BuildingKind.Splitter, BuildingKind.Warehouse);
+			CheckCategory(workbench, 3, BuildingKind.ResearchLab);
 
 			Require(ResearchManager.Instance.TryEnqueue(ResearchManager.Smelting), "Could not queue smelting");
 			ResearchManager.Instance.ApplyData(ResearchManager.GetNode(ResearchManager.Smelting).RequiredData);
@@ -373,14 +374,10 @@ public partial class ResearchSystem : Node
 			var researchTab = (TactileTabButton)main.FindChild("ResearchTab", recursive: true, owned: false);
 			Require(factoryTab.Active && !blueprintTab.Active && !researchTab.Active,
 				"Entering the workshop must highlight the factory workspace tab");
-			var cards = (HBoxContainer)hud.FindChild("BuildCards", recursive: true, owned: false);
-			var starters = new[] { BuildingKind.Market, BuildingKind.Source, BuildingKind.Cutter, BuildingKind.Belt,
-				BuildingKind.Crossing, BuildingKind.Splitter, BuildingKind.ResearchLab, BuildingKind.BoxLv1, BuildingKind.BoxLv2 };
-			foreach (var kind in Enum.GetValues<BuildingKind>())
-			{
-				bool available = Array.IndexOf(starters, kind) >= 0;
-				Require(cards.HasNode(kind.ToString()) == available, $"Wrong initial availability of {kind}");
-			}
+			CheckCategory(hud, 0, BuildingKind.Source, BuildingKind.Market);
+			CheckCategory(hud, 1, BuildingKind.Cutter, BuildingKind.BoxLv1, BuildingKind.BoxLv2);
+			CheckCategory(hud, 2, BuildingKind.Belt, BuildingKind.Crossing, BuildingKind.Splitter);
+			CheckCategory(hud, 3, BuildingKind.ResearchLab);
 			Require(!world.TryPlace(BuildingKind.Furnace, Vector2I.Zero, 0), "Placement bypassed research");
 			var cameraPosition = workshop.GetCameraPosition();
 			var zoom = workshop.GetZoom();
@@ -494,9 +491,8 @@ public partial class ResearchSystem : Node
 			Require(host.GetChild(0) == workshop && workshop.IsTimePaused && workshop.GetCameraPosition() == cameraPosition &&
 				workshop.GetZoom() == zoom && factoryTab.Active && !researchTab.Active,
 				"Returning did not restore the same workshop, camera, pause state and factory tab");
-			Require(cards.HasNode(nameof(BuildingKind.Furnace)) && cards.HasNode(nameof(BuildingKind.CopperSource)) &&
-				cards.HasNode(nameof(BuildingKind.IronSource)) && !cards.HasNode(nameof(BuildingKind.FurnaceMkII)) &&
-				!cards.HasNode(nameof(BuildingKind.Buyer)), "Returned build catalog did not reflect research unlocks");
+			CheckCategory(hud, 0, BuildingKind.Source, BuildingKind.CopperSource, BuildingKind.IronSource, BuildingKind.Market);
+			CheckCategory(hud, 1, BuildingKind.Cutter, BuildingKind.Furnace, BuildingKind.BoxLv1, BuildingKind.BoxLv2);
 			Require(world.TryPlace(BuildingKind.Furnace, Vector2I.Zero, 0), "Unlocked furnace cannot be placed");
 			workshop.Select((int)BuildingKind.Furnace);
 			viewport.PushInput(new InputEventKey { Keycode = Key.Tab, Pressed = true }, inLocalCoords: true);
@@ -533,6 +529,14 @@ public partial class ResearchSystem : Node
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			manager.EndSession();
 		}
+	}
+
+	private static void CheckCategory(WorkshopHud hud, int index, params BuildingKind[] expected)
+	{
+		var tab = (TactileTabButton)hud.FindChild($"Category{index}", true, false);
+		tab.EmitSignal(BaseButton.SignalName.Pressed);
+		var cards = hud.FindChild("BuildCards", true, false).GetChildren().Cast<BuildCard>();
+		Require(tab.Active && cards.Select(card => card.Kind).SequenceEqual(expected), $"Incorrect build cards in {tab.LabelText}");
 	}
 
 	private static void Click(Viewport viewport, Control control, bool doubleClick = false) =>

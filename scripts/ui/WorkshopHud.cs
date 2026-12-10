@@ -26,7 +26,13 @@ public partial class WorkshopHud : Control
 	private const int CardGap = 14;
 	private const int VisibleCardCount = 7;
 
-	private static readonly string[] Categories = { "全部", "物流", "加工", "仓储", "交易", "资源", "盒子", "科研" };
+	private static readonly (string Label, BuildingKind[] Kinds)[] Categories =
+	{
+		("资源", [BuildingKind.Source, BuildingKind.CopperSource, BuildingKind.IronSource, BuildingKind.Market, BuildingKind.Buyer]),
+		("生产", [BuildingKind.Cutter, BuildingKind.Furnace, BuildingKind.BoxLv1, BuildingKind.BoxLv2]),
+		("物流", [BuildingKind.Belt, BuildingKind.Crossing, BuildingKind.Splitter, BuildingKind.Warehouse]),
+		("科研", [BuildingKind.ResearchLab])
+	};
 	private static readonly string[] RotationNames = { "朝右 →", "朝下 ↓", "朝左 ←", "朝上 ↑" };
 	private static string FacingLabel(int rotation, bool mirrored) => mirrored
 		? $"{RotationNames[(rotation + 2) & 3]} · 镜像" : RotationNames[rotation & 3];
@@ -518,7 +524,7 @@ public partial class WorkshopHud : Control
 			var tab = new TactileTabButton
 			{
 				Name = "Category" + i,
-				LabelText = Categories[i]
+				LabelText = Categories[i].Label
 			};
 			tab.Pressed += () => SelectCategory(cat);
 			tabRow.AddChild(tab);
@@ -1030,29 +1036,16 @@ public partial class WorkshopHud : Control
 		_cards.Clear();
 
 		int slot = 1;
-		foreach (var kind in Enum.GetValues<BuildingKind>())
+		foreach (var kind in Categories[_category].Kinds)
 		{
-			if (kind == BuildingKind.FurnaceMkII) continue;
 			var definition = BuildingCatalog.Get(kind);
-			if ((_freeBuildMode || !definition.Locked) && (_category == 0 || CategoryFor(kind) == _category))
+			if (_freeBuildMode || !definition.Locked)
 				AddCard(definition, slot++);
 		}
 
 		for (int i = 0; i < _categoryButtons.Count; i++)
 			_categoryButtons[i].Active = i == _category;
 	}
-
-	private static int CategoryFor(BuildingKind kind) => kind switch
-	{
-		BuildingKind.Belt or BuildingKind.Crossing or BuildingKind.Splitter => 1,
-		BuildingKind.Cutter or BuildingKind.Furnace => 2,
-		BuildingKind.Warehouse => 3,
-		BuildingKind.Market or BuildingKind.Buyer => 4,
-		BuildingKind.Source or BuildingKind.CopperSource or BuildingKind.IronSource => 5,
-		BuildingKind.BoxLv1 or BuildingKind.BoxLv2 => 6,
-		BuildingKind.ResearchLab => 7,
-		_ => 0
-	};
 
 	private void AddCard(BuildingDefinition def, int slotNumber)
 	{
