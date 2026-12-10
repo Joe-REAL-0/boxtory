@@ -331,7 +331,7 @@ public sealed class FactoryWorld
 				_cells[x, y] = occupant;
 	}
 
-	// Transport and processing use their own deadlines; supply and trade run on ticks.
+	// Transport and processing use their own deadlines; finite supply and storage run on ticks.
 	public bool Advance(double delta)
 	{
 		if (delta <= 0) return false;
@@ -410,6 +410,12 @@ public sealed class FactoryWorld
 	{
 		int balance = Money;
 		foreach (var core in _processingCores) core.Start(ref balance);
+		foreach (var core in _processingCores)
+		{
+			int income = core.DrainFunds();
+			balance += income;
+			Earned += income;
+		}
 		Money = balance;
 	}
 
@@ -439,16 +445,7 @@ public sealed class FactoryWorld
 
 	private void Tick()
 	{
-		foreach (var building in _devices)
-		{
-			int sale = building.Process();
-			Money += sale;
-			Earned += sale;
-		}
-		foreach (var building in _devices)
-		{
-			if (building.TryPurchase(Money, out int cost)) Money -= cost;
-		}
+		foreach (var building in _devices) building.ProcessSupplyAndStorage();
 	}
 
 	private void ScheduleDeliveries(bool tickDue)
@@ -685,6 +682,9 @@ public sealed class FactoryWorld
 							if (savedBuilding.Box is { } snapshot)
 							{
 								building.RestoreBox(new BoxRuntime(box.Definition, snapshot));
+								foreach (var (id, savedDevice) in snapshot.Devices)
+									if (building.Box!.Devices[id].Machine != null && savedDevice.Processing == null && savedDevice.Machine == null)
+										migratedMachines.Add(building.Box.Devices[id], savedDevice.OutputSlots != null);
 								restored = true;
 							}
 							else if (BoxRuntime.MigrateLegacy(box.Definition, savedBuilding) is { } migrated)

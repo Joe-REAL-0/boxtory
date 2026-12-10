@@ -51,8 +51,10 @@ public partial class LogisticsJunctions : Node
         var side = new Vector2I(2, 1);
         Place(world, BuildingKind.Source, rear, 0);
         Place(world, BuildingKind.Belt, rear + Vector2I.Right, 0);
-        Place(world, BuildingKind.CopperSource, side, 1);
-        world.Advance(1.35); // Both upstream outputs have cargo when the merge opens.
+        var sideSource = side + Vector2I.Up;
+        Place(world, BuildingKind.CopperSource, sideSource, 1);
+        Place(world, BuildingKind.Belt, side, 1);
+        world.Advance(1.35); // Equal-length feeders have cargo ready when the merge opens.
         Place(world, BuildingKind.Belt, Center, 0);
         Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
 
@@ -68,7 +70,7 @@ public partial class LogisticsJunctions : Node
             Require(sales[i] == 1 + i % 2, $"Belt merge did not alternate rear wood and side copper at sale {i}");
 
         Place(world, BuildingKind.Source, rear, 0);
-        Place(world, BuildingKind.Buyer, side, 1); // A buyer without a selected item is idle.
+        Place(world, BuildingKind.Buyer, sideSource, 1); // An unconfigured buyer is idle.
         int beforeIdle = world.Earned;
         world.Advance(20.0);
         Require(world.Earned - beforeIdle == 10, "Idle buyer starved the rear belt");
@@ -163,7 +165,7 @@ public partial class LogisticsJunctions : Node
                 Require(world.TryGetDelivery(splitter, port, out _, out _) == (port == n % 3), $"Round robin: item {n}, port {port}");
             world.Advance(0.65);
         }
-        world.Advance(0.65); // The market settles the final arrival on its own tick.
+        world.Advance(0.65);
         Require(world.Earned == 10, "Splitter duplicated or lost a sale");
     }
 

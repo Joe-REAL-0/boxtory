@@ -94,23 +94,16 @@ public static class BlueprintCompiler
 				{
 					foreach (var option in machine.Recipes)
 					{
+						if (!option.Enabled) continue;
 						var step = AddStep(id, ItemResources(option.Inputs), ItemResources(option.Outputs));
 						for (int input = 0; input < building.InputPorts.Count; input++) Bind(Inputs, step, input, step.Inputs);
 						for (int output = 0; output < building.OutputPorts.Count; output++) Bind(Outputs, step, output, step.Outputs);
 					}
 				}
-				else if ((building.Definition.SourceItemId ?? building.PurchaseRecipe?.Outputs[0].ResourceId) is string supply)
+				else if (building.Definition.SourceItemId is string supply)
 				{
 					var step = AddStep(id, Array.Empty<string>(), new[] { supply }, isSupply: true);
 					Bind(Outputs, step, 0, step.Outputs);
-				}
-				else if (building.Kind == BuildingKind.Market)
-				{
-					foreach (string item in itemIds)
-					{
-						var step = AddStep(id, new[] { item }, Array.Empty<string>());
-						Bind(Inputs, step, 0, step.Inputs);
-					}
 				}
 				else if (building.Definition.IsTransport || building.Kind == BuildingKind.Warehouse)
 				{
@@ -366,7 +359,7 @@ public static class BlueprintCompiler
 				if (!stageIds.Add(id) || !devices.TryGetValue(id, out var building) || building.Machine is not { } stage)
 					return false;
 				foreach (var option in stage.Recipes)
-					if (!recipes.Add(option.Recipe.Id)) return false;
+					if (option.Enabled && !recipes.Add(option.Recipe.Id)) return false;
 			}
 		}
 		return stageIds.Count == devices.Values.Count(building => building.Machine != null) &&
@@ -522,7 +515,7 @@ public static class BlueprintCompiler
 		string? Follow(string id)
 		{
 			var visited = new HashSet<CoreNode>();
-			var items = graph.Buildings[id].Machine!.Recipes.SelectMany(option => option.Outputs)
+			var items = graph.Buildings[id].Machine!.Recipes.Where(option => option.Enabled).SelectMany(option => option.Outputs)
 				.Select(output => output.Item.Id).ToHashSet(StringComparer.Ordinal);
 			int input = -1;
 			var node = GetNode(new(id, 0));
@@ -552,9 +545,10 @@ public static class BlueprintCompiler
 			while (stageId != null && assigned.Add(stageId))
 			{
 				var stageRecipes = graph.Buildings[stageId].Machine!.Recipes;
-				if (stageRecipes.Any(option => recipes.Contains(option.Recipe.Id))) FinishCore();
+				if (stageRecipes.Any(option => option.Enabled && recipes.Contains(option.Recipe.Id))) FinishCore();
 				chain.Add(stageId);
-				foreach (var option in stageRecipes) recipes.Add(option.Recipe.Id);
+				foreach (var option in stageRecipes)
+					if (option.Enabled) recipes.Add(option.Recipe.Id);
 				nextStage.TryGetValue(stageId, out stageId);
 			}
 			FinishCore();
@@ -675,16 +669,34 @@ public static class BlueprintCompiler
 	}
 
 	// Exit routes are a derived readout: adding them must not invalidate running box instances.
-	private static string ComputeRevision(CompiledBoxData data, IReadOnlyList<CoreBoundaryRoute>? entryRoutes = null) =>
-		Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+	private static string ComputeRevision(CompiledBoxData data, IReadOnlyList<CoreBoundaryRoute>? entryRoutes = null,
+		bool legacyPurchaseSelection = false)
+	{
+		var payload = JsonSerializer.SerializeToNode(new
 		{
 			data.Version, data.Devices, data.Edges, data.Inputs, data.Outputs, data.Cores, EntryRoutes = entryRoutes ?? data.EntryRoutes,
-		})));
+		})!;
+		if (legacyPurchaseSelection)
+			foreach (var device in payload["Devices"]!.AsArray())
+			{
+				var layout = device!["Layout"]!.AsObject();
+				var selection = layout["InputSlotAcceptedItemIds"];
+				if (layout["Kind"]!.GetValue<int>() == (int)BuildingKind.Buyer &&
+					selection is System.Text.Json.Nodes.JsonArray slots && slots.Count != 0 &&
+					slots[0] is System.Text.Json.Nodes.JsonArray items && items.Count > 1) return "";
+				layout.Remove("InputSlotAcceptedItemIds");
+				if (selection is System.Text.Json.Nodes.JsonArray accepted && accepted.Count != 0 &&
+					accepted[0] is System.Text.Json.Nodes.JsonArray selected && selected.Count == 1 &&
+					device["Layout"]!["Kind"]!.GetValue<int>() == (int)BuildingKind.Buyer)
+					layout["PurchaseItemId"] = selected[0]!.DeepClone();
+			}
+		return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(payload)));
+	}
 
-	// Recompiling an unchanged pre-merge layout changes only iron's furnace inlet slot (1 → 0).
-	// Authenticate the previous layout hash before allowing those saved devices and shipments back.
-	internal static bool MatchesPreviousFurnaceRevision(CompiledBoxData data, string revision)
+	// Authenticate historical selection and furnace-slot hashes before restoring saved devices and shipments.
+	internal static bool MatchesPreviousRevision(CompiledBoxData data, string revision)
 	{
+		if (ComputeRevision(data, legacyPurchaseSelection: true) == revision) return true;
 		var furnaces = data.Devices.Where(d => d.Layout.Kind is BuildingKind.Furnace or BuildingKind.FurnaceMkII)
 			.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
 		CoreBoundaryRoute[]? previous = null;
@@ -695,6 +707,7 @@ public static class BlueprintCompiler
 			previous ??= data.EntryRoutes.ToArray();
 			previous[i] = route with { SlotIndex = 1 };
 		}
-		return previous != null && ComputeRevision(data, previous) == revision;
+		return previous != null && (ComputeRevision(data, previous) == revision ||
+			ComputeRevision(data, previous, legacyPurchaseSelection: true) == revision);
 	}
 }

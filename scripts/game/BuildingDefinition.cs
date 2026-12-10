@@ -125,7 +125,7 @@ public sealed class BuildingDefinition
 
     public bool Accepts(ItemDefinition item)
     {
-        if (ProcessingLevel is int level && Math.Abs(item.ProcessingDifficulty - level) > MaxAcceptedLevelGap)
+        if (Kind != BuildingKind.Market && ProcessingLevel is int level && Math.Abs(item.ProcessingDifficulty - level) > MaxAcceptedLevelGap)
             return false;
         if (ProcessingLevel.HasValue)
         {
@@ -216,11 +216,13 @@ public static class BuildingCatalog
         Machine(BuildingKind.Cutter, "锯木机", 30, 1, SawmillRecipes),
         new(BuildingKind.Market, "出售站", 15, Vector2I.One,
             new[] { Port(Vector2I.Left) }, Array.Empty<BuildingPort>(), ItemManager.Instance.ItemIds,
-            recipes: PerItemRecipes(RecipeManager.SaleId)),
+            processingLevel: 1, recipes: PerItemRecipes(RecipeManager.SaleId), inputBufferSlots: [new(ItemManager.Instance.ItemIds)]),
         new(BuildingKind.Warehouse, "仓库", 40, Vector2I.One,
             WarehousePorts, WarehousePorts, ItemManager.Instance.ItemIds, allowsConcurrentInputs: true),
         new(BuildingKind.Buyer, "采购站", 20, Vector2I.One,
-            Array.Empty<BuildingPort>(), new[] { Port(Vector2I.Right) }, ItemManager.Instance.ItemIds),
+            Array.Empty<BuildingPort>(), new[] { Port(Vector2I.Right) }, processingLevel: 1,
+            recipes: RecipeManager.Instance.PurchaseRecipes, inputBufferSlots: [new(Array.Empty<string>())],
+            outputBufferSlots: [new(ItemManager.Instance.ItemIds)]),
         Source(BuildingKind.CopperSource, ItemManager.CopperOreId),
         Source(BuildingKind.IronSource, ItemManager.IronOreId),
         Furnace(BuildingKind.Furnace, "熔炉", 30, 1),

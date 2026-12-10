@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 internal readonly record struct BufferSlot(ItemDefinition? Item, int Count = 0, int Reserved = 0, int Occupied = 0)
@@ -174,16 +175,30 @@ public sealed class PlacedBuilding
 		}
 	}
 	public IReadOnlyDictionary<string, int> Inventory { get; }
-	private Recipe? _purchaseRecipe;
-	public Recipe? PurchaseRecipe
+	public IReadOnlyList<string> GetInputSlotAcceptedItemIds(int index) =>
+		(_machine ?? throw new InvalidOperationException("This building has no processing input slots.")).GetInputSlotAcceptedItemIds(index);
+
+	public void SetInputSlotAcceptedItemIds(int index, IReadOnlyList<string> itemIds) =>
+		(_machine ?? throw new InvalidOperationException("This building has no processing input slots.")).SetInputSlotAcceptedItemIds(index, itemIds);
+
+	internal string[][]? SerializeInputSlotAcceptedItemIds() => _machine == null ? null :
+		Enumerable.Range(0, _machine.InputSlotCount).Select(index => GetInputSlotAcceptedItemIds(index).ToArray()).ToArray();
+
+	internal void RestoreInputSlotAcceptedItemIds(string[][]? slots, string? legacyPurchaseItemId)
 	{
-		get => _purchaseRecipe;
-		set
+		if (_machine == null) return;
+		if (slots != null)
 		{
-			if (value != null && (Kind != BuildingKind.Buyer || !RecipeManager.Instance.PurchaseRecipes.Contains(value)))
-				throw new ArgumentException("A buyer can only select a purchase recipe.", nameof(value));
-			_purchaseRecipe = value;
+			for (int index = 0; index < Math.Min(slots.Length, _machine.InputSlotCount); index++)
+			{
+				int slot = index;
+				SetInputSlotAcceptedItemIds(index, (slots[index] ?? Array.Empty<string>()).Where(id =>
+					Kind == BuildingKind.Buyer ? RecipeManager.Instance.FindPurchaseForItem(id) != null :
+					Definition.InputBufferSlots[slot].Accepts(id)).ToArray());
+			}
 		}
+		else if (Kind == BuildingKind.Buyer && RecipeManager.Instance.FindPurchaseForItem(legacyPurchaseItemId) != null)
+			SetInputSlotAcceptedItemIds(0, new[] { legacyPurchaseItemId! });
 	}
 	public string? GetOutputFilter(int portIndex) => _outputFilters[portIndex];
 	public void SetOutputFilter(int portIndex, string? itemId)
@@ -403,17 +418,6 @@ public sealed class PlacedBuilding
 		return _machine?.CanAccept(item.Id) ?? Definition.Accepts(item);
 	}
 
-	internal bool TryPurchase(int balance, out int cost)
-	{
-		cost = 0;
-		if (PurchaseRecipe is not { } recipe || _output.Count != 0) return false;
-		int price = recipe.Inputs[0].Amount;
-		if (balance < price) return false;
-		_output.Add(ItemManager.Instance.Create(recipe.Outputs[0].ResourceId));
-		cost = price;
-		_isProducing = true;
-		return true;
-	}
 
 	private ItemDefinition? OutputItem(int portIndex)
 	{
@@ -543,29 +547,18 @@ public sealed class PlacedBuilding
 		return _output.Count == 0 ? null : _output[0];
 	}
 
-	// A blocked output retains its item. Return sale income for this tick.
-	internal int Process()
+	internal void ProcessSupplyAndStorage()
 	{
-		if (_machine != null || Definition.IsBox || Definition.IsTransport) return 0;
-		_isProducing = false;
 		if (Kind == BuildingKind.Warehouse)
 		{
 			ProcessWarehouse();
-			return 0;
+			return;
 		}
-		if (Kind == BuildingKind.Buyer) return 0;
-		if (_output.Count != 0) return 0;
-		if (Definition.SourceItemId != null)
-		{
-			if (RemainingStock <= 0) return 0;
-			_output.Add(ItemManager.Instance.Create(Definition.Recipes[0].Outputs[0].ResourceId));
-			_isProducing = true;
-			return 0;
-		}
-		if (_input.Count == 0) return 0;
-		var item = _input[0];
-		_input.Clear();
-		return RecipeManager.Instance.GetInfo(RecipeManager.SaleId(item.Id)).Outputs[0].Amount;
+		if (Definition.SourceItemId is not string itemId) return;
+		_isProducing = false;
+		if (_output.Count != 0 || RemainingStock <= 0) return;
+		_output.Add(ItemManager.Instance.Create(itemId));
+		_isProducing = true;
 	}
 
 	internal ItemDefinition? GetDispatchItem(int outputPort, PlacedBuilding receiver, int inputPort, List<string>? edgeResources)
@@ -632,7 +625,7 @@ public sealed class PlacedBuilding
 			Inventory = new Dictionary<string, int>(_inventory, StringComparer.Ordinal),
 			NextOutputByItem = _nextOutputByItem != null ? new Dictionary<string, int>(_nextOutputByItem, StringComparer.Ordinal) : null,
 			OutputFilters = (string?[])_outputFilters.Clone(),
-			PurchaseItemId = PurchaseRecipe?.Outputs[0].ResourceId,
+			InputSlotAcceptedItemIds = SerializeInputSlotAcceptedItemIds(),
 			BlueprintId = _blueprint?.Id,
 			Processing = _machine?.Serialize(),
 			Box = _box?.Serialize(),
@@ -655,8 +648,8 @@ public sealed class PlacedBuilding
 			_priorityOutputPort = data.Kind == BuildingKind.Splitter ? data.PriorityOutputPort : null,
 			NextInputPort = definition.InputPorts.Count > 0 ? Math.Clamp(data.NextInputPort, 0, definition.InputPorts.Count - 1) : 0,
 			NextSplitterOutputPort = definition.OutputPorts.Count > 0 ? Math.Clamp(data.NextSplitterOutputPort, 0, definition.OutputPorts.Count - 1) : 0,
-			PurchaseRecipe = definition.Kind == BuildingKind.Buyer ? RecipeManager.Instance.FindPurchaseForItem(data.PurchaseItemId) : null
 		};
+		building.RestoreInputSlotAcceptedItemIds(data.InputSlotAcceptedItemIds, data.PurchaseItemId);
 
 		if (building._machine is { } machine)
 		{

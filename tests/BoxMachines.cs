@@ -136,7 +136,8 @@ public partial class BoxMachines : Node
         var packed = new FactoryWorld(3, 3, freeBuild: true);
         var expandedBuyer = Place(expanded, BuildingKind.Buyer, 0, 1);
         var packedBuyer = Place(packed, BuildingKind.Buyer, 0, 1);
-        expandedBuyer.PurchaseRecipe = packedBuyer.PurchaseRecipe = RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId));
+        expandedBuyer.SetInputSlotAcceptedItemIds(0, new[] { ItemManager.WoodId });
+        packedBuyer.SetInputSlotAcceptedItemIds(0, new[] { ItemManager.WoodId });
         var saw = Place(expanded, BuildingKind.Cutter, 1, 1);
         Place(expanded, BuildingKind.Belt, 2, 1);
         var outlet = Place(expanded, BuildingKind.Belt, 3, 1);
@@ -186,7 +187,7 @@ public partial class BoxMachines : Node
         var blueprint = Compile(layout, "split-to-saw-or-export");
 
         var world = new FactoryWorld(5, 5, freeBuild: true);
-        Place(world, BuildingKind.Buyer, 1, 2).PurchaseRecipe = RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId));
+        Place(world, BuildingKind.Buyer, 1, 2).SetInputSlotAcceptedItemIds(0, new[] { ItemManager.WoodId });
         var box = Place(world, BuildingKind.BoxLv1, 2, 2);
         world.AssignBoxBlueprint(box, blueprint);
         var saw = box.Box!.Devices["1,2"];
@@ -267,7 +268,7 @@ public partial class BoxMachines : Node
         var child = Compile(childLayout, "nested-child");
 
         var layout = new FactoryWorld(5, 5, freeBuild: true);
-        Place(layout, BuildingKind.Buyer, 0, 1).PurchaseRecipe = RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId));
+        Place(layout, BuildingKind.Buyer, 0, 1).SetInputSlotAcceptedItemIds(0, new[] { ItemManager.WoodId });
         layout.AssignBoxBlueprint(Place(layout, BuildingKind.BoxLv1, 1, 1), child);
         Place(layout, BuildingKind.Belt, 2, 1);
         Place(layout, BuildingKind.Belt, 3, 1);
@@ -413,7 +414,7 @@ public partial class BoxMachines : Node
         Require(!BlueprintCompiler.Compile(isolated, 1, _ => null).Ok, "An enclosed machine was accepted without any boundary port");
 
         var purchaseLayout = new FactoryWorld(3, 3, freeBuild: true);
-        Place(purchaseLayout, BuildingKind.Buyer, 2, 1).PurchaseRecipe = RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId));
+        Place(purchaseLayout, BuildingKind.Buyer, 2, 1).SetInputSlotAcceptedItemIds(0, new[] { ItemManager.WoodId });
         var saleLayout = new FactoryWorld(3, 3, freeBuild: true);
         Place(saleLayout, BuildingKind.Market, 0, 1);
         var buyer = Compile(purchaseLayout, "buyer");
@@ -426,7 +427,11 @@ public partial class BoxMachines : Node
         var buyerBox = Place(oneSidedWorld, BuildingKind.BoxLv1, 1, 2);
         oneSidedWorld.AssignBoxBlueprint(buyerBox, buyer);
         Place(oneSidedWorld, BuildingKind.Market, 2, 2);
-        oneSidedWorld.Advance(2.41);
+        double firstArrival = FactoryWorld.DefaultTickSeconds +
+            RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId)).DurationSeconds + FactoryWorld.DefaultTravelSeconds;
+        oneSidedWorld.Advance(firstArrival - 0.00001);
+        Require(oneSidedWorld.Earned == 0 && oneSidedWorld.HasMovingItems, "Sale settled before the purchase arrived");
+        oneSidedWorld.Advance(0.00002);
         Require(oneSidedWorld.Earned == 1,
             "An output-only buyer failed to sell through its active output port");
 
@@ -454,7 +459,7 @@ public partial class BoxMachines : Node
         Require(resumed.Earned == restored.Earned && resumed.Money == restored.Money, "Save and load changed subsequent trade results");
         Require(resumed.Earned > 0, "Restored buyer never settled its completed purchases");
         var nestedLayout = new FactoryWorld(3, 3, freeBuild: true);
-        Place(nestedLayout, BuildingKind.Buyer, 2, 1).PurchaseRecipe = RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId));
+        Place(nestedLayout, BuildingKind.Buyer, 2, 1).SetInputSlotAcceptedItemIds(0, new[] { ItemManager.WoodId });
         var nestedBuyer = Compile(nestedLayout, "legacy-nested-buyer");
         var nestedWorld = new FactoryWorld(3, 3, freeBuild: true);
         var nestedBox = Place(nestedWorld, BuildingKind.BoxLv1, 1, 1);
@@ -494,7 +499,7 @@ public partial class BoxMachines : Node
             "The unsunk saw lost its inlet-to-core route");
 
         var inputWorld = new FactoryWorld(4, 3, freeBuild: true);
-        Place(inputWorld, BuildingKind.Buyer, 0, 1).PurchaseRecipe = RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId));
+        Place(inputWorld, BuildingKind.Buyer, 0, 1).SetInputSlotAcceptedItemIds(0, new[] { ItemManager.WoodId });
         var inputBox = Place(inputWorld, BuildingKind.BoxLv1, 1, 1);
         inputWorld.AssignBoxBlueprint(inputBox, inputOnly);
         Require(inputBox.ResolveMachinePort(0, input: true)?.Cores.Select(core => core.Id).SequenceEqual(new[] { "0,1" }) == true &&
@@ -754,7 +759,7 @@ public partial class BoxMachines : Node
 
         var blueprint = Compile(layout, "parallel", level: 2);
         var world = new FactoryWorld(5, 5, freeBuild: true);
-        Place(world, BuildingKind.Buyer, 0, 2).PurchaseRecipe = RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId));
+        Place(world, BuildingKind.Buyer, 0, 2).SetInputSlotAcceptedItemIds(0, new[] { ItemManager.WoodId });
         var packed = Place(world, BuildingKind.BoxLv2, 1, 1);
         world.AssignBoxBlueprint(packed, blueprint);
         Place(world, BuildingKind.Market, 3, 1);
