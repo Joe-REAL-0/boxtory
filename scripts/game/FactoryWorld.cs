@@ -176,6 +176,14 @@ public sealed class FactoryWorld
 
 	private static int RemovalRefund(PlacedBuilding building) => building.Definition.Price / 2;
 
+	internal static bool CanAffordPlacement(int funds, int cost)
+	{
+#if BOXTORY_DEBUG
+		if (DebugMode.Enabled) return true;
+#endif
+		return funds >= cost;
+	}
+
 	private bool CanPlace(BuildingDefinition definition, Vector2I cell, int rotation, out PlacedBuilding? replaced, out int cost)
 	{
 		cost = PlacementCost(definition, cell, out replaced);
@@ -184,7 +192,7 @@ public sealed class FactoryWorld
 		if (cell.X < 0 || cell.Y < 0 ||
 			cell.X > Width - size.X || cell.Y > Height - size.Y)
 			return false;
-		if (Money < cost) return false;
+		if (!CanAffordPlacement(Money, cost)) return false;
 		if (replaced != null) return true;
 		for (int x = cell.X; x < cell.X + size.X; x++)
 			for (int y = cell.Y; y < cell.Y + size.Y; y++)

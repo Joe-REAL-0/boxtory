@@ -102,3 +102,22 @@ dotnet build boxtory.sln
 ```
 
 在 Godot 项目管理器中导入 `project.godot`，打开项目后按 `F6` 只运行当前场景；要进入完整游戏，请按 **`F5`** 运行主场景。
+
+## 调试模式
+
+在项目目录运行 `godot --path . -- --debug-mode`。使用调试导出的游戏时，在可执行文件名后加 `-- --debug-mode`。`--` 是 Godot 引擎参数和游戏参数的分隔符。
+
+`Debug` 和 `ExportDebug` 构建支持此模式，需要显式传入参数才能启用。正式导出 `ExportRelease` 会在编译时排除调试管理器、控制台和调试规则。
+
+调试模式下，新建或读取游戏都会解锁所有科技。放置建筑免费，拆除返还为零，采购仍按配方扣款。三个存档槽位于 `user://debug/saves/`，盒子蓝图库位于 `user://debug/box_blueprints.json`。音量和窗口等全局设置由两种模式共用。
+
+按 `F2` 打开控制台查看日志，输入命令后按 `Enter` 执行。`help` 列出命令，`help <命令>` 查看说明，`clear` 清空日志。按 `F2` 或 `Esc` 关闭并恢复先前的暂停状态。
+
+游戏模块可在 `_Ready()` 中注册命令。命令名不区分大小写，处理函数收到按空白分隔的参数。
+
+```csharp
+#if BOXTORY_DEBUG
+DebugManager.Instance?.RegisterCommand("funds", "显示当前资金", _ =>
+	DebugManager.Instance?.Print($"资金 {GameManager.Instance.Funds}"));
+#endif
+```

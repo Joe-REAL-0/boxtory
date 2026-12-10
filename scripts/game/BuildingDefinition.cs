@@ -87,6 +87,9 @@ public sealed class BuildingDefinition
         Kind = kind;
         Variant = variant;
         Name = name;
+#if BOXTORY_DEBUG
+        if (DebugMode.Enabled) price = 0;
+#endif
         Price = price;
         Size = size;
         InputPorts = Array.AsReadOnly(inputs);

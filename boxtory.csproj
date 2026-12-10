@@ -4,4 +4,11 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug' Or '$(Configuration)' == 'ExportDebug'">
+    <DefineConstants>$(DefineConstants);BOXTORY_DEBUG</DefineConstants>
+    <BoxtoryDebugTools>true</BoxtoryDebugTools>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(BoxtoryDebugTools)' != 'true'">
+    <Compile Remove="scripts/debug/**/*.cs" />
+  </ItemGroup>
 </Project>
