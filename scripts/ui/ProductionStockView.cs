@@ -36,11 +36,13 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	private int _selected = -1;
 	private ProcessingCore? _selectedCore;
 	private double _shownTravel = double.NaN;
+	private readonly Action<ItemInfo, StockLocation> _sellRequested;
 
-	internal ProductionStockView(PlacedBuilding building)
+	internal ProductionStockView(PlacedBuilding building, Action<ItemInfo, StockLocation> sellRequested)
 	{
 		Name = "ProductionStock";
 		_building = building;
+		_sellRequested = sellRequested;
 		var cores = building.ProcessingCores;
 		_tabs = cores.Length > 1 ? new TactileTabButton[cores.Length] : Array.Empty<TactileTabButton>();
 		if (cores.IsEmpty)
@@ -201,6 +203,8 @@ internal sealed partial class ProductionStockView : VBoxContainer
 				var slot = ItemInfo.Create();
 				slot.CustomMinimumSize = new Vector2(BufferSlotSize, BufferSlotSize);
 				slot.SetAcceptedItems(input ? stage.GetInputSlotAcceptedItemIds(i) : stage.Definition.OutputBufferSlots[i].AcceptedItemIds);
+				var device = _building.Box is { } box ? box.Devices[id] : _building;
+				slot.BindStock(new(_building, device, input ? StockArea.Input : StockArea.Output, i), _sellRequested);
 				grid.AddChild(slot);
 				string title = $"{(input ? "输入槽" : "输出槽")} {i + 1}";
 				if (_building.Definition.IsBox) title = $"阶段 {id} · {stage.Definition.Name}\n{title}";

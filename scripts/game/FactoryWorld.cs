@@ -33,7 +33,7 @@ public sealed class FactoryWorld
 	private bool _releasedProcessingOutput;
 	private bool _hadResearchProject;
 	private readonly List<PlacedBuilding> _devices = new();
-	private readonly List<ProcessingCore> _processingCores = new();
+	private readonly List<(ProcessingCore Core, PlacedBuilding Owner)> _processingCores = new();
 	private readonly Dictionary<Inlet, DispatchLink> _incoming = new();
 	private readonly Dictionary<Outlet, DispatchLink> _outgoing = new();
 	private readonly Dictionary<PlacedBuilding, (PlacedBuilding Owner, string Id)> _owners = new();
@@ -46,6 +46,7 @@ public sealed class FactoryWorld
 	private readonly HashSet<Outlet> _examinedOutlets = new();
 
 	public bool HasMovingItems => _inFlight.Count != 0;
+	public event Action<PlacedBuilding, int>? FundsGained;
 
 	public bool TryGetDelivery(PlacedBuilding sender, int port, out ItemDefinition item, out Vector2 offset)
 	{
@@ -170,11 +171,33 @@ public sealed class FactoryWorld
 		replaced = definition.Size == Vector2I.One && definition.Kind is BuildingKind.Crossing or BuildingKind.Splitter &&
 			At(cell) is { Kind: BuildingKind.Belt } belt ? belt : null;
 		if (FreeBuild) return 0;
-		if (replaced == null) return definition.Price;
-		return definition.Kind == BuildingKind.Crossing ? 0 : definition.Price - RemovalRefund(replaced);
+		if (replaced == null) return definition.PlacementPrice;
+		// A crossing exchanges the belt body at full price; its cargo is still sold.
+		int exchangeCredit = definition.Kind == BuildingKind.Crossing ? replaced.Definition.Price : replaced.Definition.Price / 2;
+		return definition.PlacementPrice - exchangeCredit - InventorySaleValue(replaced);
 	}
 
-	private static int RemovalRefund(PlacedBuilding building) => building.Definition.Price / 2;
+	internal int RemovalRefund(PlacedBuilding building) => FreeBuild ? 0 : building.Definition.Price / 2 + InventorySaleValue(building);
+
+	private int InventorySaleValue(PlacedBuilding building)
+	{
+		int value = building.StoredItemValue;
+		// Only machines and warehouses take the item out of its slot at dispatch.
+		// All other senders retain it in their output buffer until arrival.
+		foreach (var (outlet, shipment) in _inFlight)
+			if ((outlet.Sender.Machine != null || outlet.Sender.Kind == BuildingKind.Warehouse) && BelongsTo(outlet.Sender, building))
+				value += shipment.Item.Value;
+		return value;
+	}
+
+	private void CreditFunds(PlacedBuilding building, int sale, int bodyRefund = 0)
+	{
+		int total = sale + bodyRefund;
+		if (total == 0) return;
+		Money += total;
+		Earned += sale;
+		FundsGained?.Invoke(building, total);
+	}
 
 	internal static bool CanAffordPlacement(int funds, int cost)
 	{
@@ -207,7 +230,13 @@ public sealed class FactoryWorld
 		if (!CanPlace(definition, cell, rotation, out var replaced, out int cost))
 			return false;
 		var building = new PlacedBuilding(definition, cell, rotation, mirrored);
-		if (replaced != null) Remove(replaced);
+		if (replaced != null)
+		{
+			int sale = FreeBuild ? 0 : InventorySaleValue(replaced);
+			Remove(replaced);
+			cost += sale; // PlacementCost already applied the sale to the price preview.
+			CreditFunds(replaced, sale);
+		}
 		FillFootprint(building, building);
 		_buildings.Add(building);
 		_topologyDirty = true;
@@ -220,9 +249,46 @@ public sealed class FactoryWorld
 		var building = At(cell);
 		if (building == null)
 			return false;
+		int sale = FreeBuild ? 0 : InventorySaleValue(building);
 		Remove(building);
-		if (!FreeBuild) Money += RemovalRefund(building);
+		CreditFunds(building, sale, FreeBuild ? 0 : building.Definition.Price / 2);
 		return true;
+	}
+
+	internal int AvailableForSale(StockLocation location, string itemId)
+	{
+		if (FreeBuild || string.IsNullOrEmpty(itemId) || !ItemManager.Instance.TryGetInfo(itemId, out _) ||
+			!IsLiveStockLocation(location)) return 0;
+		var device = location.Device;
+		int count = device.AvailableForSale(location.Area, location.Index, itemId);
+		if (count == 0 || location.Area != StockArea.Output || device.Machine != null || device.Kind == BuildingKind.Warehouse)
+			return count;
+		// These senders retain the shipped item in their visible output until arrival.
+		foreach (var (outlet, _) in _inFlight)
+			if (outlet.Sender == device && (device.Kind != BuildingKind.Crossing || outlet.Port == location.Index)) return 0;
+		return count;
+	}
+
+	internal bool TrySell(StockLocation location, string itemId, int quantity)
+	{
+		if (quantity <= 0 || quantity > AvailableForSale(location, itemId)) return false;
+		var device = location.Device;
+		device.RemoveSoldStock(location.Area, location.Index, quantity);
+		if (device == location.Owner && device.Definition.SourceItemId != null && device.RemainingStock == 0)
+			Remove(device);
+		CreditFunds(location.Owner, ItemManager.Instance.GetInfo(itemId).Value * quantity);
+		return true;
+	}
+
+	private bool IsLiveStockLocation(StockLocation location)
+	{
+		if (location.Owner is not { } owner || location.Device is not { } device ||
+			At(owner.Cell) != owner || !_buildings.Contains(owner)) return false;
+		if (device == owner) return !owner.Definition.IsBox;
+		if (owner.Box is not { } box) return false;
+		foreach (var liveDevice in box.Devices.Values)
+			if (liveDevice == device) return true;
+		return false;
 	}
 
 	private void Remove(PlacedBuilding building)
@@ -233,18 +299,25 @@ public sealed class FactoryWorld
 		_topologyDirty = true;
 	}
 
-	public void AssignBoxBlueprint(PlacedBuilding box, BoxBlueprint? blueprint)
+	public bool AssignBoxBlueprint(PlacedBuilding box, BoxBlueprint? blueprint)
 	{
-		if (!box.Definition.IsBox) return;
+		if (!box.Definition.IsBox || At(box.Cell) != box) return false;
 		bool locked = blueprint != null && !FreeBuild && ResearchManager.Instance.IsBlueprintLocked(blueprint);
-		if (!locked && blueprint != null && box.Box?.Definition.Revision == blueprint.Compiled.Revision)
+		var next = box.PrepareBlueprint(blueprint, locked);
+		if (next == box.Box)
 		{
-			box.AssignBlueprint(blueprint);
-			return;
+			box.SetBlueprint(blueprint, locked, next);
+			return true;
 		}
+		int sale = FreeBuild ? 0 : InventorySaleValue(box);
+		int installationCost = FreeBuild ? 0 : next?.Definition.InstallationCost ?? 0;
+		if (!CanAffordPlacement(Money, installationCost - sale)) return false;
 		CancelDeliveriesFor(box);
-		box.AssignBlueprint(blueprint, locked);
+		box.SetBlueprint(blueprint, locked, next);
 		_topologyDirty = true;
+		CreditFunds(box, sale);
+		Money -= installationCost;
+		return true;
 	}
 
 	internal void RefreshLockedBoxes()
@@ -292,7 +365,7 @@ public sealed class FactoryWorld
 		foreach (var building in _buildings)
 		{
 			if (!building.Definition.IsBox) _devices.Add(building);
-			foreach (var core in building.ProcessingCores) _processingCores.Add(core);
+			foreach (var core in building.ProcessingCores) _processingCores.Add((core, building));
 			if (building.Box is not { } box) continue;
 			foreach (var (id, device) in box.Devices)
 			{
@@ -360,7 +433,7 @@ public sealed class FactoryWorld
 				_nextTick = _time + CurrentTickSeconds;
 			double next = Math.Min(end, _nextTick);
 			foreach (var delivery in _inFlight.Values) next = Math.Min(next, delivery.Arrival);
-			foreach (var core in _processingCores)
+			foreach (var (core, _) in _processingCores)
 				next = Math.Min(next, _time + core.DeadlineRemaining());
 			bool completed = AdvanceProcessing(next - _time, ref changed);
 			_time = next;
@@ -394,7 +467,7 @@ public sealed class FactoryWorld
 		var research = ResearchManager.Instance;
 		int unlockCount = research.UnlockCount;
 		bool researchWasQueued = research.Queue.Count != 0;
-		foreach (var core in _processingCores) completed |= core.Advance(delta, researchWasQueued, ref activityChanged);
+		foreach (var (core, _) in _processingCores) completed |= core.Advance(delta, researchWasQueued, ref activityChanged);
 		if (research.UnlockCount != unlockCount)
 		{
 			RefreshLockedBoxes();
@@ -405,26 +478,16 @@ public sealed class FactoryWorld
 
 	private void RunMachines()
 	{
-		foreach (var core in _processingCores)
-		{
-			int income = core.DrainFunds();
-			Money += income;
-			Earned += income;
-		}
+		foreach (var (core, owner) in _processingCores) CreditFunds(owner, core.DrainFunds());
 		StartMachines();
 	}
 
 	private void StartMachines()
 	{
 		int balance = Money;
-		foreach (var core in _processingCores) core.Start(ref balance);
-		foreach (var core in _processingCores)
-		{
-			int income = core.DrainFunds();
-			balance += income;
-			Earned += income;
-		}
+		foreach (var (core, _) in _processingCores) core.Start(ref balance);
 		Money = balance;
+		foreach (var (core, owner) in _processingCores) CreditFunds(owner, core.DrainFunds());
 	}
 
 	private bool FinishDeliveries()
@@ -706,13 +769,13 @@ public sealed class FactoryWorld
 						}
 						catch (ArgumentException) { }
 					}
-				if (!restored)
-				{
-					resetBoxes.Add(building);
-					world._loadWarnings.Add(building.BlueprintLocked
-						? $"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图包含未解锁科技的建筑，解锁后自动运行。"
-						: $"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图版本或槽位不匹配，运行状态已重置。");
-				}
+					if (!restored)
+					{
+						resetBoxes.Add(building);
+						world._loadWarnings.Add(building.BlueprintLocked
+							? $"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图包含未解锁科技的建筑，解锁后自动运行。"
+							: $"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图版本或槽位不匹配，运行状态已重置。");
+					}
 				}
 			}
 		}

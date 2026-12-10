@@ -154,6 +154,7 @@ public sealed class CompiledBoxData
 	public List<MachinePortBinding> Outputs { get; set; } = new();
 	public int ConnectedBuildingCount { get; set; }
 	public int TotalBuildingCount { get; set; }
+	public int InstallationCost { get; set; }
 	public string Summary { get; set; } = "";
 }
 

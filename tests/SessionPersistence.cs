@@ -29,6 +29,7 @@ public partial class SessionPersistence : Node
                     $"Incorrect light eligibility for {kind} without a blueprint");
             }
             Require(gm.TickDurationSeconds == 1.0 && gm.TravelDurationSeconds == 0.20, "Applying player preferences changed the simulation timing");
+            CheckResourceBoxPersistence();
 
             gm.StartingFunds = 123;
             Require(saves.TryStartNewSavedSession(1, "Original"), "Could not start saved session");
@@ -118,6 +119,50 @@ public partial class SessionPersistence : Node
         {
             saves.SaveDirectoryPath = originalDirectory;
             directory.Delete(recursive: true);
+        }
+    }
+
+    private static void CheckResourceBoxPersistence()
+    {
+        foreach (var kind in new[] { BuildingKind.Source, BuildingKind.CopperSource, BuildingKind.IronSource })
+        {
+            var definition = BuildingCatalog.Get(kind);
+            string id = definition.SourceItemId!;
+            int unitValue = ItemManager.Instance.GetInfo(id).Value;
+            var source = new PlacedBuilding(definition, Vector2I.Zero, 0, false);
+            Require(definition.Price == 0 && definition.PlacementPrice == 10 * unitValue &&
+                source.GetInputSlot(0).Count == 10 && source.GetOutputSlot(0).Count == 0,
+                $"{kind} must charge for the ten items placed into its input slot");
+
+            source = PlacedBuilding.Deserialize(new BuildingSaveData { Kind = kind, RemainingStock = 3,
+                InputBuffer = [], OutputBuffer = [new() { Id = id }] });
+            Require(source.GetInputSlot(0).Count == 2 && source.GetOutputSlot(0).Count == 1 &&
+                source.RemainingStock == 3 && source.StoredItemValue == 3 * unitValue,
+                $"{kind} legacy migration duplicated its staged item");
+
+            var receiver = new PlacedBuilding(BuildingCatalog.Get(BuildingKind.Market), Vector2I.Right, 0, false);
+            while (source.RemainingStock > 0)
+            {
+                int remaining = source.RemainingStock;
+                source.ProcessSupplyAndStorage();
+                source.ProcessSupplyAndStorage(); // A blocked output cannot stage a second item.
+                source = PlacedBuilding.Deserialize(source.Serialize());
+                Require(source.OutputCount == 1 && source.InputCount == remaining - 1 &&
+                    source.RemainingStock == remaining && source.StoredItemValue == remaining * unitValue,
+                    $"{kind} did not preserve the input/output split across a save");
+                var item = source.BeginDelivery(0, source.OutputBuffer[0]);
+                receiver.ReserveInput(0, item);
+                Require(source.StoredItemValue == remaining * unitValue && receiver.StoredItemValue == 0,
+                    $"{kind} lost ownership before delivery");
+                source.DeliverTo(0, receiver, 0, item);
+                int balance = 0;
+                var market = receiver.ProcessingCores[0];
+                market.Start(ref balance);
+                Require(source.RemainingStock == remaining - 1 && market.DrainFunds() == unitValue,
+                    $"{kind} did not transfer exactly one item");
+            }
+            Require(PlacedBuilding.Deserialize(source.Serialize()).RemainingStock == 0,
+                $"Loading an exhausted {kind} replenished its stock");
         }
     }
 

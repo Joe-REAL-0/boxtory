@@ -204,7 +204,7 @@ public partial class ResearchSystem : Node
 			sandbox.AssignBoxBlueprint(Place(sandbox, BuildingKind.BoxLv1, new Vector2I(1, 1)), furnace);
 			Require(sandbox.At(new Vector2I(1, 1))!.Box != null, "The workbench could not design with a locked building");
 
-			var world = new FactoryWorld();
+			var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 200 });
 			manager.AttachSession(1, "blueprint technology gate", 0, world);
 			var box = Place(world, BuildingKind.BoxLv1, new Vector2I(2, 2));
 			world.AssignBoxBlueprint(box, furnace);

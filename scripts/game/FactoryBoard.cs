@@ -25,6 +25,7 @@ public partial class FactoryBoard : Control
 	private static Texture2D? _copperOreTexture, _ironOreTexture, _copperIngotTexture, _ironIngotTexture;
 	private FactoryWorld? _world;
 	private Vector2I _hover = Outside;
+	private Vector2 _refundPointer;
 	private Node2D? _belts;
 	private Node2D? _machinery;
 	private Node2D? _overlay;
@@ -33,6 +34,7 @@ public partial class FactoryBoard : Control
 	private int _rotation;
 	private int _variant;
 	private bool _mirrored;
+	private bool _deleteMode;
 	public bool PlacementMirrored
 	{
 		get => _mirrored;
@@ -43,7 +45,11 @@ public partial class FactoryBoard : Control
 		get => _variant;
 		set { if (_variant != value) { _variant = value; _overlay?.QueueRedraw(); } }
 	}
-	public bool DeleteMode { get; set; }
+	public bool DeleteMode
+	{
+		get => _deleteMode;
+		set { if (_deleteMode != value) { _deleteMode = value; _overlay?.QueueRedraw(); } }
+	}
 	private PlacedBuilding? _inspected;
 	public PlacedBuilding? Inspected
 	{
@@ -124,7 +130,13 @@ public partial class FactoryBoard : Control
 		set
 		{
 			bool sizeChanged = _world == null || _world.Width != value.Width || _world.Height != value.Height;
-			_world = value;
+			if (_world != value)
+			{
+				if (IsInsideTree() && _world != null) _world.FundsGained -= OnFundsGained;
+				ClearIncomeLabels();
+				_world = value;
+				if (IsInsideTree()) _world.FundsGained += OnFundsGained;
+			}
 			if (IsNodeReady() && sizeChanged) RebuildFloor();
 			Refresh();
 		}
@@ -151,8 +163,60 @@ public partial class FactoryBoard : Control
 		}
 	}
 
-	public override void _EnterTree() => GameManager.Instance.SettingsChanged += RefreshProductionLights;
-	public override void _ExitTree() => GameManager.Instance.SettingsChanged -= RefreshProductionLights;
+	public override void _EnterTree()
+	{
+		GameManager.Instance.SettingsChanged += RefreshProductionLights;
+		if (_world != null) _world.FundsGained += OnFundsGained;
+	}
+
+	public override void _ExitTree()
+	{
+		GameManager.Instance.SettingsChanged -= RefreshProductionLights;
+		if (_world != null) _world.FundsGained -= OnFundsGained;
+		ClearIncomeLabels();
+	}
+
+	public override void _Process(double delta)
+	{
+		if (!DeleteMode || _hover == Outside || !IsVisibleInTree()) return;
+		var pointer = GetLocalMousePosition();
+		if (pointer == _refundPointer) return;
+		_refundPointer = pointer;
+		_overlay?.QueueRedraw();
+	}
+
+	private void ClearIncomeLabels()
+	{
+		if (_overlay == null) return;
+		foreach (Node child in _overlay.GetChildren()) child.QueueFree();
+	}
+
+	private void OnFundsGained(PlacedBuilding building, int amount)
+	{
+		if (_overlay == null || !IsVisibleInTree()) return;
+		var font = StyleManager.Instance.MonoBoldFont;
+		string text = $"+¥{amount}";
+		var textSize = font.GetStringSize(text, HorizontalAlignment.Left, -1, 14);
+		var label = new Label
+		{
+			Text = text,
+			MouseFilter = MouseFilterEnum.Ignore,
+			Size = textSize,
+			Position = new Vector2((building.Cell.X + building.Size.X * 0.5f) * CellSize - textSize.X * 0.5f,
+				building.Cell.Y * CellSize - textSize.Y)
+		};
+		label.AddThemeFontOverride("font", font);
+		label.AddThemeFontSizeOverride("font_size", 14);
+		label.AddThemeColorOverride("font_color", StyleManager.Instance.SignalAmber);
+		label.AddThemeColorOverride("font_outline_color", StyleManager.Instance.OutlineHard);
+		label.AddThemeConstantOverride("outline_size", 2);
+		_overlay.AddChild(label);
+		var tween = label.CreateTween().SetParallel();
+		tween.TweenProperty(label, "position", label.Position + new Vector2(0, -35), 1.0);
+		tween.TweenProperty(label, "modulate:a", 0.0, 1.0);
+		tween.Chain().TweenCallback(Callable.From(label.QueueFree));
+	}
+
 	private void RefreshProductionLights() => _machinery?.QueueRedraw();
 
 	public override void _Ready()
@@ -419,6 +483,16 @@ public partial class FactoryBoard : Control
 			canvas.DrawRect(inner, new Color(StyleManager.Instance.SignalCoralBacking, 0.55f));
 			StyleManager.Instance.DrawHazardHatching(canvas, inner, new Color(StyleManager.Instance.SignalCoral, 0.35f), 8f, 2f);
 			StyleManager.Instance.DrawCornerBrackets(canvas, inner, StyleManager.Instance.SignalCoral, 10f, 2f);
+			if (target != null && _world != null)
+			{
+				string text = $"+¥{_world.RemovalRefund(target)}";
+				var font = StyleManager.Instance.MonoBoldFont;
+				var textSize = font.GetStringSize(text, HorizontalAlignment.Left, -1, 14);
+				var position = canvas.GetLocalMousePosition() + new Vector2(16, 16);
+				canvas.DrawRect(new Rect2(position - new Vector2(4, 2), textSize + new Vector2(8, 4)), StyleManager.Instance.OutlineHard);
+				canvas.DrawString(font, position + new Vector2(0, font.GetAscent(14)), text,
+					HorizontalAlignment.Left, -1, 14, StyleManager.Instance.SignalAmber);
+			}
 			return;
 		}
 

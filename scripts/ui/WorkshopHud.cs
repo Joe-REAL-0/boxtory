@@ -78,7 +78,10 @@ public partial class WorkshopHud : Control
 	private Label _inspectFacingBadge = null!;
 	private StatusDotControl _inspectStatusDot = null!;
 	private SearchDropdown? _openPicker;
-	public bool IsPickerOpen => _openPicker != null;
+	private StockSalePanel _stockSale = null!;
+	internal FactoryWorld? StockWorld { get; set; }
+	internal event Action? StockSold;
+	public bool IsPickerOpen => _openPicker != null || (_stockSale?.Visible ?? false);
 	private InspectorStockView? _stockView;
 	private ProductionStockView? _productionView;
 	private WarehouseView? _warehouseView;
@@ -120,7 +123,7 @@ public partial class WorkshopHud : Control
 			_freeBuildMode = value;
 			if (_econRow != null) _econRow.Visible = !value;
 			if (_econDivider != null) _econDivider.Visible = !value;
-			foreach (var card in _cards) card.Affordable = value || FactoryWorld.CanAffordPlacement(_money, BuildingCatalog.Get(card.Kind).Price);
+			foreach (var card in _cards) card.Affordable = value || FactoryWorld.CanAffordPlacement(_money, BuildingCatalog.Get(card.Kind).PlacementPrice);
 		}
 	}
 	private Tween? _dockTween;
@@ -148,6 +151,8 @@ public partial class WorkshopHud : Control
 		BuildPlacementStrip();
 		BuildContextualInspector();
 		BuildKeybindLegend();
+		_stockSale = new StockSalePanel { Name = "StockSale" };
+		AddChild(_stockSale);
 		var style = StyleManager.Instance;
 		_placementCostLabel = MakeLabel("", style.UiFont, style.SizeBodyMeta, style.SignalAmber);
 		_placementCostLabel.Name = "PlacementCost";
@@ -207,7 +212,7 @@ public partial class WorkshopHud : Control
 			string facing = FacingLabel(_rotationSteps, mirrored);
 			_placementTitleLabel.Text = k switch
 			{
-				BuildingKind.Furnace => $"{def.Name} · {def.ProcessingLevel} 级 · ¥{def.Price} · {facing}",
+				BuildingKind.Furnace => $"{def.Name} · {def.ProcessingLevel} 级 · ¥{def.PlacementPrice} · {facing}",
 				BuildingKind.Crossing => $"{def.Name} ({size.X}×{size.Y}) · {facing} · 线路 {variant + 1}/{variantCount}",
 				_ => $"{def.Name} ({size.X}×{size.Y}) · {facing}"
 			};
@@ -269,7 +274,7 @@ public partial class WorkshopHud : Control
 		if (!_freeBuildMode && _catalogUnlockCount != ResearchManager.Instance.UnlockCount) RebuildCategoryCards();
 
 		foreach (var card in _cards)
-			card.Affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(money, BuildingCatalog.Get(card.Kind).Price);
+			card.Affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(money, BuildingCatalog.Get(card.Kind).PlacementPrice);
 
 		if (animate && prevMoney >= 0 && money != prevMoney)
 		{
@@ -371,6 +376,7 @@ public partial class WorkshopHud : Control
 		}
 
 		_openPicker?.Close(restoreFocus: false);
+		_stockSale.Hide();
 		bool wasVisible = _inspectorAnchor.Visible;
 		_inspected = building;
 
@@ -674,6 +680,7 @@ public partial class WorkshopHud : Control
 
 	private void RebuildInspectorContent(PlacedBuilding building)
 	{
+		_stockSale.Hide();
 		_inspectTitle.Text = building.Definition.Name;
 		_inspectFacingBadge.Text = FacingLabel(building.Rotation, building.Mirrored);
 		RefreshProductionLight();
@@ -701,14 +708,14 @@ public partial class WorkshopHud : Control
 
 		Control stock;
 		if (building.Definition.ProcessingLevel.HasValue || building.Definition.IsBox)
-			stock = _productionView = new ProductionStockView(building);
+			stock = _productionView = new ProductionStockView(building, OpenStockSale);
 		else if (building.Kind == BuildingKind.Warehouse)
 		{
 			stock = _warehouseView = new WarehouseView(building, i => CreateItemSelector(
-				"WarehouseOutput" + i, building.GetOutputFilter(i), building, id => building.SetOutputFilter(i, id)));
+				"WarehouseOutput" + i, building.GetOutputFilter(i), building, id => building.SetOutputFilter(i, id)), OpenStockSale);
 		}
 		else
-			stock = _stockView = new InspectorStockView(building);
+			stock = _stockView = new InspectorStockView(building, OpenStockSale);
 		_inspectorContent.AddChild(stock);
 		_inspectorDynamic.Add(stock);
 		_warehouseView?.Refresh(building, _warehouseInputMask);
@@ -755,6 +762,21 @@ public partial class WorkshopHud : Control
 				row.AddChild(button);
 			}
 		}
+	}
+
+	private void OpenStockSale(ItemInfo slot, StockLocation location)
+	{
+		if (StockWorld is not { FreeBuild: false } world || slot.ItemId is not { } itemId) return;
+		_openPicker?.Close(restoreFocus: false);
+		_stockSale.Open(slot, itemId,
+			() => slot.ItemId == itemId && _inspected == location.Owner
+				? world.AvailableForSale(location, itemId) : 0,
+			quantity =>
+			{
+				if (!world.TrySell(location, itemId, quantity)) return false;
+				StockSold?.Invoke();
+				return true;
+			});
 	}
 
 	private void BuildBoxBlueprintSelector(PlacedBuilding building)
@@ -820,7 +842,7 @@ public partial class WorkshopHud : Control
 			var btn = new TactileTabButton
 			{
 				Name = "Bp_" + candidate.Id,
-				LabelText = candidate.Name,
+				LabelText = _freeBuildMode ? candidate.Name : $"{candidate.Name} · ¥{candidate.Compiled.InstallationCost}",
 				Active = building.Blueprint == candidate,
 				CustomMinimumSize = new Vector2(236, 28),
 				Disabled = missing.Length != 0
@@ -1049,7 +1071,7 @@ public partial class WorkshopHud : Control
 			Name = kind.ToString(),
 			Kind = kind,
 			SlotNumber = slotNumber,
-			Affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(_money, def.Price)
+			Affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(_money, def.PlacementPrice)
 		};
 		InfoManager.Instance.Register(card, def.Name, def.HoverDescription);
 		card.Pressed += () => BuildSelected?.Invoke(kind);

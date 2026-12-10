@@ -123,15 +123,19 @@ public partial class MachineBufferSlots : Node
         warehouse = world.At(WarehouseCell)!;
         Require(furnace.GetInputSlot(0).Item?.Id == ItemManager.IronOreId && furnace.GetInputSlot(0).Reserved == 1,
             "Reload lost the incoming iron reservation");
+        int bodyRefund = definition.Price / 2;
+        Require(world.RemovalRefund(furnace) == bodyRefund, "Incoming ore was valued before it arrived");
 
         warehouse.SetOutputFilter(1, ItemManager.CopperOreId);
         world.Advance(1);
         Require(!world.HasMovingItems && furnace.InputCount == 1 && furnace.DisplayInput()?.Id == ItemManager.IronOreId,
             "Copper entered the shared input slot before the iron was consumed");
+        Require(world.RemovalRefund(furnace) == bodyRefund + 2, "Active ore or unproduced ingot was misvalued");
         world.Advance(4);
         Require(furnace.GetInputSlot(0).Item?.Id == ItemManager.CopperOreId &&
             furnace.GetOutputSlot(0).Item?.Id == ItemManager.IronIngotId && !furnace.IsProducing,
             "Copper did not enter after the input slot cleared, or bypassed the occupied output slot");
+        Require(world.RemovalRefund(furnace) == bodyRefund + 6, "Furnace refund must include both input ore and buffered ingot");
 
         Require(world.TryPlace(BuildingKind.Belt, BeltCell, 0), "Could not place a receiver for the iron ingot");
         world.Advance(5);

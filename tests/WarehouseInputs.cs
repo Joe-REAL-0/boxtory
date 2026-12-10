@@ -38,7 +38,7 @@ public partial class WarehouseInputs : Node
 
     private static void FourBelts()
     {
-        var world = new FactoryWorld();
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 120 });
         Place(world, BuildingKind.Warehouse, Center, 1);
         BuildingKind[] sources = { BuildingKind.Source, BuildingKind.CopperSource, BuildingKind.IronSource, BuildingKind.Source };
         for (int i = 0; i < Inward.Length; i++)
@@ -107,6 +107,11 @@ public partial class WarehouseInputs : Node
             warehouse.InputSlots.Any(slot => slot.Count != 100 || slot.Reserved != 0) || retained != 19 || world.HasMovingItems)
             throw new Exception("Ten full stacks failed to backpressure the remaining wood shipments");
         GD.Print("Unified warehouse: four incoming reservations survive reload, wood shares two stacks, and full stacks backpressure sources.");
+        int balance = world.Money;
+        int refund = warehouse.Definition.Price / 2 + 800 * ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value +
+            200 * ItemManager.Instance.GetInfo(ItemManager.WoodId).Value;
+        if (world.RemovalRefund(warehouse) != refund || !world.TryRemove(Center) || world.Money != balance + refund)
+            throw new Exception("Warehouse unified stacks did not settle at full item value");
     }
 
     private static void ConcurrentOutputs(int rotation, bool mirrored)
@@ -141,6 +146,8 @@ public partial class WarehouseInputs : Node
                 !offset.Normalized().IsEqualApprox((Vector2)warehouse.OutputPorts[port].Facing))
                 throw new Exception($"Missing moving wood on rotated warehouse port {port}");
         }
+        if (world.RemovalRefund(warehouse) != 30)
+            throw new Exception("Warehouse demolition failed to include its four outbound shipments");
         warehouse.SetOutputFilter(1, ItemManager.CopperOreId);
         var snapshot = JsonSerializer.Serialize(world.Serialize(), SaveManager.JsonOptions);
         world = FactoryWorld.Deserialize(JsonSerializer.Deserialize<FactoryWorldSaveData>(snapshot, SaveManager.JsonOptions)!);

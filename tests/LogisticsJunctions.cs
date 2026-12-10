@@ -20,8 +20,8 @@ public partial class LogisticsJunctions : Node
             SplitterPriority();
             SaturatedPriority();
             ReopenedSplitters();
-            ReplaceActiveBelt(BuildingKind.Crossing, 0);
-            ReplaceActiveBelt(BuildingKind.Splitter, 3);
+            ReplaceActiveBelt(BuildingKind.Crossing, -1);
+            ReplaceActiveBelt(BuildingKind.Splitter, 2);
             ReplaceOnBudget();
             GD.Print("Logistics: 12 crossing layouts, belt merge, isolated cancellation/backpressure, splitter rotation, priority/fallback/recovery passed.");
             GetTree().Quit();
@@ -89,7 +89,7 @@ public partial class LogisticsJunctions : Node
         Require(world.Buildings.Count == 3 && world.Money == balance - expectedCost && !world.HasMovingItems, "Wrong replacement cost or stale shipment");
         Require(!world.TryPlace(kind, Center, 0) && !world.TryPlace(kind, source.Cell, 0), "Replaced a non-belt");
         world.Advance(12);
-        Require(world.Earned == 9, "Cancelled transfer leaked a reservation or delivered discarded belt cargo");
+        Require(world.Earned == 10, "Replacement failed to settle one belt item and nine subsequent deliveries");
     }
 
     private static void ReplaceOnBudget()
@@ -104,8 +104,8 @@ public partial class LogisticsJunctions : Node
         Require(world.CanPlace(BuildingKind.Crossing, Center, 1, 2) && world.TryPlace(BuildingKind.Crossing, Center, 1, 2, mirrored: true), "Could not upgrade a belt with zero funds");
         var crossing = world.At(Center)!;
         Require(crossing.Kind == BuildingKind.Crossing && crossing.Mirrored && crossing.Rotation == 1 && crossing.Definition.Variant == 2 && world.Money == 0, "Free upgrade changed the selected layout or balance");
-        Require(world.TryRemove(Vector2I.One) && world.Money == 5, "Demolition did not refund half the source price");
-        Require(world.TryPlace(BuildingKind.Crossing, Center + Vector2I.Right, 0) && world.Money == 0, "New crossing on empty ground should cost ¥5");
+        Require(world.TryRemove(Vector2I.One) && world.Money == 10, "Demolition did not return the value of ten wood");
+        Require(world.TryPlace(BuildingKind.Crossing, Center + Vector2I.Right, 0) && world.Money == 5, "New crossing on empty ground should cost ¥5");
     }
 
     private static void Crossing(int variant, int rotation)
@@ -227,7 +227,7 @@ public partial class LogisticsJunctions : Node
         world.TryRemove(blocked.Cell);
         preferred = Place(world, BuildingKind.Cutter, preferred.Cell, 1);
         world.Advance(20);
-        Require(world.Earned == 4 && preferred.Machine!.OutputCount == 1 &&
+        Require(world.Earned == 7 && preferred.Machine!.OutputCount == 1 &&
             preferred.InputCount + preferred.Machine.OutputCount == 3,
             $"Preference did not recover: input={preferred.InputCount}, output={preferred.Machine!.OutputCount}, sold={world.Earned}");
     }
