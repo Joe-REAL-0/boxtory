@@ -897,7 +897,7 @@ public partial class WorkshopHud : Control
 			return $"加工等级 {level} · 输入 {building.InputCount}/{building.InputCapacity} · 输出 {building.OutputCount}/{building.OutputCapacity}";
 		return building.Kind switch
 		{
-			BuildingKind.Warehouse => $"库存槽位 ({CountTotalWarehouseItems(building)}/{PlacedBuilding.WarehouseStackLimit * PlacedBuilding.WarehouseTypeLimit})",
+			BuildingKind.Warehouse => $"仓库缓存 ({building.InputCount}/{building.InputCapacity})",
 			BuildingKind.Market => "交易状态",
 			BuildingKind.Crossing => $"线路 {building.Definition.Variant + 1}/3 · 独立缓存",
 			_ => "运行缓存槽"
@@ -915,13 +915,6 @@ public partial class WorkshopHud : Control
 		bool visible = GameManager.Instance.Settings.ShowsProductionLight(building);
 		_inspectStatusDot.Visible = visible;
 		if (visible) _inspectStatusDot.StatusColor = StyleManager.Instance.ProductionLightColor(building.IsProducing);
-	}
-
-	private static int CountTotalWarehouseItems(PlacedBuilding b)
-	{
-		int sum = 0;
-		foreach (var count in b.Inventory.Values) sum += count;
-		return sum;
 	}
 
 	// -------------------------------------------------------------------------

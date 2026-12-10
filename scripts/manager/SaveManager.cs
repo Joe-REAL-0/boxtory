@@ -17,6 +17,8 @@ public sealed class BufferSlotSaveData
 {
 	public string ItemId { get; set; } = string.Empty;
 	public int Count { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public int? WarehouseSourceSlot { get; set; }
 }
 
 /// <summary>JSON DTO for a placed building and all of its operational buffers/configuration.</summary>
@@ -47,7 +49,8 @@ public sealed class BuildingSaveData
 	public int NextInputPort { get; set; }
 	public int NextSplitterOutputPort { get; set; }
 
-	public Dictionary<string, int> Inventory { get; set; } = new();
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public Dictionary<string, int>? Inventory { get; set; } // Legacy warehouse stock.
 	public Dictionary<string, int>? NextOutputByItem { get; set; }
 	public string?[] OutputFilters { get; set; } = Array.Empty<string?>();
 	public string? PurchaseItemId { get; set; }
@@ -78,6 +81,10 @@ public sealed class InFlightDeliverySaveData
 	public int ReceiverY { get; set; }
 	public int ReceiverInputPort { get; set; }
 	public string? ReceiverDevice { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public int? WarehouseSourceSlot { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public int? WarehouseDestinationSlot { get; set; }
 	public ItemSaveData Item { get; set; } = new();
 	public double RemainingArrivalSeconds { get; set; }
 	public double TravelSeconds { get; set; }

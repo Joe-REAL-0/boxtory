@@ -387,12 +387,7 @@ public partial class FactoryBoard : Control
 				}
 				if (GameManager.Instance.Settings.ShowsProductionLight(building))
 					DrawProductionLight(canvas, producing, rect);
-				if (building.Kind == BuildingKind.Warehouse)
-				{
-					foreach (var port in building.OutputPorts)
-						DrawWarehousePort(canvas, port);
-				}
-				else if (building.Definition.IsBox)
+				if (building.Definition.IsBox)
 				{
 					DrawBoxOverlayOnMachinery(canvas, building, rect);
 				}
@@ -457,13 +452,8 @@ public partial class FactoryBoard : Control
 		StyleManager.Instance.DrawCornerBrackets(canvas, preview.Grow(-2), StyleManager.Instance.OutlineHard, 12f, 4f);
 		StyleManager.Instance.DrawCornerBrackets(canvas, preview.Grow(-2), accent, 10f, 2f);
 
-		if (!valid) return;
-		if (kind == BuildingKind.Warehouse)
-		{
-			foreach (var port in definition.OutputPorts)
-				DrawWarehousePort(canvas, port.InWorld(_hover, definition.Size, _rotation, _mirrored));
-		}
-		else if (definition.IsBox)
+		if (!valid || kind == BuildingKind.Warehouse) return;
+		if (definition.IsBox)
 		{
 			foreach (var port in definition.OutputPorts)
 				DrawBoxSlotDot(canvas, port.InWorld(_hover, definition.Size, _rotation, _mirrored), StyleManager.Instance.SignalCyan);
@@ -486,7 +476,7 @@ public partial class FactoryBoard : Control
 		}
 
 		// Art is authored on a per-building canvas: footprint cells for normal machines, a 2x1
-		// block for the research lab, and a fixed 3x3 block for the warehouse's oversized docks.
+		// block for the research lab, and a fixed 3x3 drawing scale for the warehouse.
 		var rotatedSize = BuildingCatalog.Get(kind, variant).RotatedSize(rotation);
 		Vector2 artExtent = kind == BuildingKind.Warehouse
 			? new Vector2(CellSize * 3, CellSize * 3)
@@ -547,14 +537,6 @@ public partial class FactoryBoard : Control
 		if (!crossing) Panel(canvas, new Rect2(-5, -5, 10, 10), StyleManager.Instance.SignalAmber);
 	}
 
-	private static void DrawWarehousePort(CanvasItem canvas, BuildingPort port)
-	{
-		var normal = (Vector2)port.Facing;
-		var dock = Footprint(port.Cell, Vector2I.One).GetCenter() + normal * (CellSize / 2f - 8);
-		var lane = normal.Orthogonal() * 6;
-		DrawArrow(canvas, dock - lane, -normal, StyleManager.Instance.SignalAmber);
-		DrawArrow(canvas, dock + lane, normal, StyleManager.Instance.SignalCyan);
-	}
 
 	private static void DrawPort(CanvasItem canvas, BuildingPort port, bool output)
 	{
@@ -730,12 +712,21 @@ public partial class FactoryBoard : Control
 			bool isIn = box.IsInputPortActive(i);
 			bool isOut = box.IsOutputPortActive(i);
 			if (isIn && isOut)
-				DrawWarehousePort(canvas, box.InputPorts[i]);
+				DrawBidirectionalPort(canvas, box.InputPorts[i]);
 			else if (isIn)
 				DrawBoxPortArrow(canvas, box.InputPorts[i], false);
 			else if (isOut)
 				DrawBoxPortArrow(canvas, box.OutputPorts[i], true);
 		}
+	}
+
+	private static void DrawBidirectionalPort(CanvasItem canvas, BuildingPort port)
+	{
+		var normal = (Vector2)port.Facing;
+		var dock = Footprint(port.Cell, Vector2I.One).GetCenter() + normal * (CellSize / 2f - 8);
+		var lane = normal.Orthogonal() * 6;
+		DrawArrow(canvas, dock - lane, -normal, StyleManager.Instance.SignalAmber);
+		DrawArrow(canvas, dock + lane, normal, StyleManager.Instance.SignalCyan);
 	}
 
 	private static void DrawBoxPortArrow(CanvasItem canvas, BuildingPort port, bool output)

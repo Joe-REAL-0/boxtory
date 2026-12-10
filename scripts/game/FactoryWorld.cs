@@ -254,7 +254,7 @@ public sealed class FactoryWorld
 		{
 			_inFlight.Remove(outlet, out var delivery);
 			if (!BelongsTo(outlet.Sender, building)) outlet.Sender.CancelDelivery(outlet.Port, delivery.Item);
-			delivery.Inlet.Receiver.CancelInput(delivery.Inlet.Port, delivery.Item);
+			delivery.Inlet.Receiver.CancelInput(delivery.Inlet.Port);
 		}
 
 	}
@@ -643,6 +643,8 @@ public sealed class FactoryWorld
 				ReceiverY = receiver.Cell.Y,
 				ReceiverDevice = receiver.Id,
 				ReceiverInputPort = delivery.Inlet.Port,
+				WarehouseSourceSlot = outlet.Sender.WarehouseSourceSlot(outlet.Port),
+				WarehouseDestinationSlot = delivery.Inlet.Receiver.WarehouseDestinationSlot(delivery.Inlet.Port),
 				Item = delivery.Item.Serialize(),
 				RemainingArrivalSeconds = Math.Max(0.0, delivery.Arrival - _time),
 				TravelSeconds = delivery.Travel,
@@ -731,16 +733,16 @@ public sealed class FactoryWorld
 				bool migrate = migratedMachines.TryGetValue(sender, out bool nativeSlotSave);
 				if (legacyBoxes.Contains(senderAddress!) && sender.Machine is { } stage && stage.ReservedShipmentCount(item.Id) == 0)
 					migrate = nativeSlotSave = true;
-				if (!sender.RestoreOutgoingDelivery(output, item, migrate, nativeSlotSave)) continue;
+				if (!sender.RestoreOutgoingDelivery(output, item, migrate, nativeSlotSave, savedDelivery.WarehouseSourceSlot)) continue;
 				if (!ResolveSavedPort(receiverAddress, savedDelivery.ReceiverDevice, savedDelivery.ReceiverInputPort, true,
 					out var receiver, out int input) || !world._outgoing.TryGetValue(outlet, out var link) ||
 					link.Inlet != new Inlet(receiver, input) || (link.Resources != null && !link.Resources.Contains(item.Id)) ||
-					!receiver.CanRestoreInput(input, item))
+					!receiver.CanRestoreInput(input, item, savedDelivery.WarehouseDestinationSlot))
 				{
 					sender.CancelDelivery(output, item);
 					continue;
 				}
-				receiver.ReserveInput(input, item);
+				receiver.ReserveInput(input, item, savedDelivery.WarehouseDestinationSlot);
 				double remaining = Math.Max(0.0, savedDelivery.RemainingArrivalSeconds);
 				double travel = savedDelivery.TravelSeconds > 0 ? savedDelivery.TravelSeconds : Math.Max(DefaultTravelSeconds, remaining);
 				long sequence = savedDelivery.Sequence > 0 ? savedDelivery.Sequence : world._deliverySequence + 1;
