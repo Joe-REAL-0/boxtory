@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 internal readonly record struct BufferSlot(ItemDefinition? Item, int Count = 0, int Reserved = 0, int Occupied = 0)
@@ -8,34 +9,38 @@ internal readonly record struct BufferSlot(ItemDefinition? Item, int Count = 0, 
 	internal BufferSlot WithCounts(int count, int reserved) => count + reserved == 0 ? default : new(Item, count, reserved);
 }
 
-internal enum StockArea { Input, Output, Inventory }
+internal enum StockArea { Input, Output }
 
 internal readonly record struct StockLocation(PlacedBuilding Owner, PlacedBuilding Device, StockArea Area, int Index);
 
+internal sealed record MachinePort(PlacedBuilding Device, int Port, List<string>? ResourceIds,
+	IReadOnlyList<ProcessingCore> Cores);
+
 public sealed class PlacedBuilding
 {
-	internal const int WarehouseTypeLimit = 10;
-	internal const int WarehouseStackLimit = 50;
 	internal const int MachineInputCapacity = 10;
 	internal const int MachineOutputCapacity = 1;
-	internal const int WarehouseBufferSlots = 4;
-	internal const int WarehouseInputCapacity = 50;
-	internal const int WarehouseOutputCapacity = 1;
-	private readonly BufferSlot[] _warehouseInputs;
+	internal const int WarehouseInputSlots = 10;
+	internal const int WarehouseInputCapacity = 100;
+	internal const int WarehouseOutputSlots = 4;
+	private readonly BufferSlot[] _warehouseStock;
 	private readonly BufferSlot[] _warehouseOutputs;
 	private bool _legacyWarehousePorts;
 	private readonly List<ItemDefinition> _input;
-	private readonly ItemDefinition?[] _reservedInputs;
-	private int _reservedInputCount;
+	// Warehouse reservations record their stack index + 1; other reservations record the item.
+	private readonly record struct InputReservation(ItemDefinition? Item = null, int WarehouseStack = 0)
+	{
+		internal bool Active => Item != null || WarehouseStack != 0;
+	}
+	private readonly InputReservation[] _reservedInputs;
 	private readonly ItemDefinition?[] _beltInputs = new ItemDefinition?[3];
 	private readonly ItemDefinition?[] _crossingInputs;
 	private readonly ItemDefinition?[] _crossingOutputs;
 	private int _sendingRoutes;
 	private int? _priorityOutputPort;
 	private readonly List<ItemDefinition> _output = new(1);
-	private readonly Dictionary<string, int> _inventory = new(StringComparer.Ordinal);
-	// Staged and in-flight outputs still occupy storage until delivered.
-	private readonly Dictionary<string, int>? _warehouseOccupancy;
+	// Staged and in-flight outputs reserve space in their original storage stack until delivery.
+	private readonly int[] _warehouseOutputSources;
 	private readonly Dictionary<string, int>? _nextOutputByItem;
 	private readonly string?[] _outputFilters;
 	internal const int ResourceBoxCapacity = 10;
@@ -43,6 +48,8 @@ public sealed class PlacedBuilding
 	private readonly ProcessingStage? _machine;
 	private readonly ProcessingCore[] _nativeCores = Array.Empty<ProcessingCore>();
 	private BoxRuntime? _box;
+	private readonly MachinePort?[] _machineInputs;
+	private readonly MachinePort?[] _machineOutputs;
 
 	public BuildingDefinition Definition { get; }
 	public string? BlueprintId => _blueprint?.Id;
@@ -69,9 +76,53 @@ public sealed class PlacedBuilding
 		_blueprint = blueprint;
 		BlueprintLocked = blueprint != null && researchLocked;
 		_box = runtime;
+		RefreshMachinePorts();
 	}
 
-	internal void RestoreBox(BoxRuntime runtime) => _box = runtime;
+	internal void RestoreBox(BoxRuntime runtime)
+	{
+		_box = runtime;
+		RefreshMachinePorts();
+	}
+
+	internal MachinePort? ResolveMachinePort(int port, bool input)
+	{
+		var ports = input ? _machineInputs : _machineOutputs;
+		return (uint)port < ports.Length ? ports[port] : null;
+	}
+
+	private void RefreshMachinePorts()
+	{
+		Bind(_machineInputs, input: true);
+		Bind(_machineOutputs, input: false);
+
+		void Bind(MachinePort?[] ports, bool input)
+		{
+			Array.Clear(ports);
+			if (!Definition.IsBox)
+			{
+				for (int port = 0; port < ports.Length; port++)
+					ports[port] = new(this, port, null, _nativeCores);
+				return;
+			}
+			if (_box is not { } box) return;
+			var active = input ? box.Definition.ActiveInputPorts : box.Definition.ActiveOutputPorts;
+			foreach (var binding in input ? box.Definition.Inputs : box.Definition.Outputs)
+			{
+				if (!active.Contains(binding.PortIndex)) continue;
+				var cores = new List<ProcessingCore>();
+				foreach (var core in box.Cores)
+					foreach (var route in input ? core.EntryRoutes : core.ExitRoutes)
+					{
+						if (route.PortIndex != binding.PortIndex) continue;
+						cores.Add(core);
+						break;
+					}
+				ports[binding.PortIndex] = new(box.Devices[binding.Endpoint.DeviceId], binding.Endpoint.Port,
+					binding.ResourceIds, cores.ToArray());
+			}
+		}
+	}
 
 	private static bool HasValidPorts(List<int> inputs, int inputCount, List<int> outputs, int outputCount)
 	{
@@ -131,8 +182,6 @@ public sealed class PlacedBuilding
 			_priorityOutputPort = value;
 		}
 	}
-	public IReadOnlyDictionary<string, int> Inventory { get; }
-
 	internal int StoredItemValue
 	{
 		get
@@ -155,32 +204,47 @@ public sealed class PlacedBuilding
 				foreach (var item in _beltInputs) value += item?.Value ?? 0;
 			foreach (var item in _crossingInputs) value += item?.Value ?? 0;
 			foreach (var item in _crossingOutputs) value += item?.Value ?? 0;
-			foreach (var slot in _warehouseInputs) value += SlotValue(slot);
+			foreach (var slot in _warehouseStock) value += SlotValue(slot);
 			foreach (var slot in _warehouseOutputs) value += SlotValue(slot);
-			foreach (var (id, count) in _inventory) value += count * ItemManager.Instance.GetInfo(id).Value;
 			return value;
 		}
 	}
 
 	private static int SlotValue(BufferSlot slot) => slot.Count * (slot.Item?.Value ?? 0);
-	private Recipe? _purchaseRecipe;
-	public Recipe? PurchaseRecipe
+
+	internal IReadOnlyList<BufferSlot> InputSlots { get; }
+	public IReadOnlyList<string> GetInputSlotAcceptedItemIds(int index) =>
+		(_machine ?? throw new InvalidOperationException("This building has no processing input slots.")).GetInputSlotAcceptedItemIds(index);
+
+	public void SetInputSlotAcceptedItemIds(int index, IReadOnlyList<string> itemIds) =>
+		(_machine ?? throw new InvalidOperationException("This building has no processing input slots.")).SetInputSlotAcceptedItemIds(index, itemIds);
+
+	internal string[][]? SerializeInputSlotAcceptedItemIds() => _machine == null ? null :
+		Enumerable.Range(0, _machine.InputSlotCount).Select(index => GetInputSlotAcceptedItemIds(index).ToArray()).ToArray();
+
+	internal void RestoreInputSlotAcceptedItemIds(string[][]? slots, string? legacyPurchaseItemId)
 	{
-		get => _purchaseRecipe;
-		set
+		if (_machine == null) return;
+		if (slots != null)
 		{
-			if (value != null && (Kind != BuildingKind.Buyer || !RecipeManager.Instance.PurchaseRecipes.Contains(value)))
-				throw new ArgumentException("A buyer can only select a purchase recipe.", nameof(value));
-			_purchaseRecipe = value;
+			for (int index = 0; index < Math.Min(slots.Length, _machine.InputSlotCount); index++)
+			{
+				int slot = index;
+				SetInputSlotAcceptedItemIds(index, (slots[index] ?? Array.Empty<string>()).Where(id =>
+					Kind == BuildingKind.Buyer ? RecipeManager.Instance.FindPurchaseForItem(id) != null :
+					Definition.InputBufferSlots[slot].Accepts(id)).ToArray());
+			}
 		}
+		else if (Kind == BuildingKind.Buyer && RecipeManager.Instance.FindPurchaseForItem(legacyPurchaseItemId) != null)
+			SetInputSlotAcceptedItemIds(0, new[] { legacyPurchaseItemId! });
 	}
 	public string? GetOutputFilter(int portIndex) => _outputFilters[portIndex];
 	public void SetOutputFilter(int portIndex, string? itemId)
 	{
 		if (Kind != BuildingKind.Warehouse || portIndex < 0 || portIndex >= OutputPorts.Count)
 			throw new ArgumentOutOfRangeException(nameof(portIndex));
-		if (_warehouseOutputs[portIndex].Item is { } staged && staged.Id != itemId)
-			ReturnStagedWarehouseOutput(portIndex);
+		if (_warehouseOutputs[portIndex].Count != 0 && _warehouseOutputs[portIndex].Item!.Id != itemId)
+			ReleaseWarehouseOutput(portIndex, returnItem: true);
 		_outputFilters[portIndex] = itemId;
 	}
 	public int InputCount
@@ -197,16 +261,15 @@ public sealed class PlacedBuilding
 			{
 				BuildingKind.Belt => CountOccupied(_beltInputs),
 				BuildingKind.Crossing => CountOccupied(_crossingInputs),
-				BuildingKind.Warehouse => CountBuffered(_warehouseInputs),
+				BuildingKind.Warehouse => CountBuffered(_warehouseStock),
 				_ => _input.Count,
 			});
 		}
 	}
 
 	internal int InputCapacity => Definition.SourceItemId != null ? ResourceBoxCapacity :
-		Kind == BuildingKind.Warehouse ? WarehouseBufferSlots * WarehouseInputCapacity : _machine?.InputCapacity ?? 0;
-	internal int OutputCapacity => Definition.SourceItemId != null ? 1 :
-		Kind == BuildingKind.Warehouse ? WarehouseBufferSlots * WarehouseOutputCapacity : _machine?.OutputCapacity ?? 0;
+		Kind == BuildingKind.Warehouse ? WarehouseInputSlots * WarehouseInputCapacity : _machine?.InputCapacity ?? 0;
+	internal int OutputCapacity => Definition.SourceItemId != null ? 1 : _machine?.OutputCapacity ?? 0;
 	internal int OutputCount
 	{
 		get
@@ -220,11 +283,11 @@ public sealed class PlacedBuilding
 			return _machine?.OutputCount ?? (Kind == BuildingKind.Warehouse ? CountBuffered(_warehouseOutputs) : _output.Count);
 		}
 	}
-	internal int InputSlotCount => Kind == BuildingKind.Warehouse ? _warehouseInputs.Length : Definition.InputBufferSlots.Count;
+	internal int InputSlotCount => Kind == BuildingKind.Warehouse ? _warehouseStock.Length : Definition.InputBufferSlots.Count;
 	internal int OutputSlotCount => Kind == BuildingKind.Warehouse ? _warehouseOutputs.Length : Definition.OutputBufferSlots.Count;
 
 	internal BufferSlot GetInputSlot(int index) => Definition.SourceItemId != null ? SourceSlot(_input, index) :
-		Kind == BuildingKind.Warehouse ? _warehouseInputs[index] : _machine!.GetInputSlot(index);
+		Kind == BuildingKind.Warehouse ? _warehouseStock[index] : _machine!.GetInputSlot(index);
 
 	internal BufferSlot GetOutputSlot(int index) => Definition.SourceItemId != null ? SourceSlot(_output, index) :
 		Kind == BuildingKind.Warehouse ? _warehouseOutputs[index] : _machine!.GetOutputSlot(index);
@@ -241,12 +304,6 @@ public sealed class PlacedBuilding
 	private BufferSlot SaleSlot(StockArea area, int index)
 	{
 		if (index < 0 || Definition.IsBox) return default;
-		if (area == StockArea.Inventory)
-		{
-			var ids = ItemManager.Instance.ItemIds;
-			return Kind == BuildingKind.Warehouse && index < ids.Count && _inventory.TryGetValue(ids[index], out int count)
-				? new(ItemManager.Instance.GetInfo(ids[index]), count) : default;
-		}
 		if (area != StockArea.Input && area != StockArea.Output) return default;
 		bool input = area == StockArea.Input;
 		if (_machine is { } machine)
@@ -254,8 +311,7 @@ public sealed class PlacedBuilding
 				? input ? machine.GetInputSlot(index) : machine.GetOutputSlot(index) : default;
 		if (Kind == BuildingKind.Warehouse)
 		{
-			var slots = input ? _warehouseInputs : _warehouseOutputs;
-			return index < slots.Length ? slots[index] : default;
+			return input && index < _warehouseStock.Length ? _warehouseStock[index] : default;
 		}
 		if (Kind == BuildingKind.Crossing || input && Kind == BuildingKind.Belt)
 		{
@@ -265,14 +321,8 @@ public sealed class PlacedBuilding
 		return index == 0 ? SourceSlot(input ? _input : _output, index) : default;
 	}
 
-	internal void RemoveSoldStock(StockArea area, int index, string itemId, int quantity)
+	internal void RemoveSoldStock(StockArea area, int index, int quantity)
 	{
-		if (area == StockArea.Inventory)
-		{
-			DecrementStock(_inventory, itemId, quantity);
-			DecrementStock(_warehouseOccupancy!, itemId, quantity);
-			return;
-		}
 		bool input = area == StockArea.Input;
 		if (_machine is { } machine)
 		{
@@ -281,9 +331,8 @@ public sealed class PlacedBuilding
 		}
 		if (Kind == BuildingKind.Warehouse)
 		{
-			var slots = input ? _warehouseInputs : _warehouseOutputs;
-			slots[index] = slots[index].WithCounts(slots[index].Count - quantity, slots[index].Reserved);
-			if (!input) DecrementStock(_warehouseOccupancy!, itemId, quantity);
+			ref var slot = ref _warehouseStock[index];
+			slot = slot.WithCounts(slot.Count - quantity, slot.Reserved);
 			return;
 		}
 		if (Kind == BuildingKind.Crossing || input && Kind == BuildingKind.Belt)
@@ -310,60 +359,61 @@ public sealed class PlacedBuilding
 
 	// Dispatching this lane's buffered output would immediately open its input.
 	internal bool InputWaitsForDispatch(int port) => Definition.IsTransport &&
-		_reservedInputs[ReservationSlot(port)] == null && TransportInputFree(port) && WaitingToSend(port);
+		!_reservedInputs[ReservationSlot(port)].Active && TransportInputFree(port) && WaitingToSend(port);
 	internal bool CanReceiveAt(int port)
 	{
-		if (Definition.IsBox || (uint)port >= InputPorts.Count || _reservedInputs[ReservationSlot(port)] != null) return false;
+		if (Definition.IsBox || (uint)port >= InputPorts.Count || _reservedInputs[ReservationSlot(port)].Active) return false;
 		if (Definition.IsTransport) return TransportInputFree(port) && !WaitingToSend(port);
-		if (Kind == BuildingKind.Warehouse) return InputCount + _reservedInputCount < InputCapacity;
+		if (Kind == BuildingKind.Warehouse)
+		{
+			foreach (ref readonly var slot in _warehouseStock.AsSpan())
+				if (slot.Count + slot.Reserved < WarehouseInputCapacity) return true;
+			return false;
+		}
 		if (_machine != null) return _machine.CanReceive;
-		return InputCount + _reservedInputCount < _reservedInputs.Length;
+		return _input.Count < _reservedInputs.Length;
 	}
 
 	// Single-input buildings share a reservation across all candidate ports (e.g. belt merges).
 	private int ReservationSlot(int port) => Definition.AllowsConcurrentInputs ? port : 0;
 
-	internal void ReserveInput(int port, ItemDefinition item)
+	internal int? WarehouseSourceSlot(int port) =>
+		Kind == BuildingKind.Warehouse && (_sendingRoutes & (1 << port)) != 0 ? _warehouseOutputSources[port] : null;
+
+	internal int? WarehouseDestinationSlot(int port) =>
+		Kind == BuildingKind.Warehouse && _reservedInputs[ReservationSlot(port)].WarehouseStack is > 0 and var stack ? stack - 1 : null;
+
+	internal void ReserveInput(int port, ItemDefinition item, int? warehouseDestination = null)
 	{
-		_reservedInputs[ReservationSlot(port)] = item;
-		_reservedInputCount++;
+		int reservation = ReservationSlot(port);
 		if (Kind == BuildingKind.Warehouse)
 		{
-			ref var slot = ref _warehouseInputs[FindWarehouseInput(item)];
+			int index = WarehouseRestoreSlot(item.Id, warehouseDestination);
+			ref var slot = ref _warehouseStock[index];
 			slot = new(item, slot.Count, slot.Reserved + 1);
+			_reservedInputs[reservation] = new(WarehouseStack: index + 1);
 		}
-		else _machine?.ReserveInput(item.Id);
-	}
-
-	private void ReleaseInput(int port, ItemDefinition item, bool arrived)
-	{
-		_reservedInputs[ReservationSlot(port)] = null;
-		_reservedInputCount--;
-		if (Kind == BuildingKind.Warehouse)
+		else
 		{
-			foreach (ref var slot in _warehouseInputs.AsSpan())
-			{
-				if (slot.Item?.Id != item.Id) continue;
-				slot = slot.WithCounts(slot.Count + (arrived ? 1 : 0), slot.Reserved - 1);
-				break;
-			}
+			_machine?.ReserveInput(item.Id);
+			_reservedInputs[reservation] = new(Item: item);
 		}
-		else _machine?.ReleaseInput(item.Id, arrived);
 	}
 
-	internal void CancelInput(int port, ItemDefinition item) => ReleaseInput(port, item, arrived: false);
-
-	private int FindWarehouseInput(ItemDefinition item)
+	private void ReleaseInput(int port, bool arrived)
 	{
-		int empty = -1;
-		for (int i = 0; i < _warehouseInputs.Length; i++)
+		int reservation = ReservationSlot(port);
+		var claim = _reservedInputs[reservation];
+		_reservedInputs[reservation] = default;
+		if (claim.WarehouseStack != 0)
 		{
-			var slot = _warehouseInputs[i];
-			if (slot.Item?.Id == item.Id) return slot.Count + slot.Reserved < WarehouseInputCapacity ? i : -1;
-			if (slot.Item == null && empty < 0) empty = i;
+			ref var slot = ref _warehouseStock[claim.WarehouseStack - 1];
+			slot = slot.WithCounts(slot.Count + (arrived ? 1 : 0), slot.Reserved - 1);
 		}
-		return empty;
+		else if (claim.Item is { } item) _machine?.ReleaseInput(item.Id, arrived);
 	}
+
+	internal void CancelInput(int port) => ReleaseInput(port, arrived: false);
 
 	internal PlacedBuilding(BuildingDefinition definition, Vector2I cell, int rotation, bool mirrored, bool insideBox = false)
 		: this(definition, cell, rotation, mirrored, insideBox, preload: true) { }
@@ -376,33 +426,34 @@ public sealed class PlacedBuilding
 		Mirrored = mirrored;
 		InputPorts = ResolvePorts(definition.InputPorts);
 		OutputPorts = ResolvePorts(definition.OutputPorts);
+		_machineInputs = new MachinePort?[InputPorts.Count];
+		_machineOutputs = new MachinePort?[OutputPorts.Count];
 		int slots = definition.IsBox ? 0 : definition.AllowsConcurrentInputs ? InputPorts.Count : Math.Min(1, InputPorts.Count);
-		_reservedInputs = slots == 0 ? Array.Empty<ItemDefinition?>() : new ItemDefinition?[slots];
-		_input = new(definition.ProcessingLevel.HasValue || definition.IsBox || Kind == BuildingKind.Warehouse ? 0 : slots);
+		_reservedInputs = slots == 0 ? Array.Empty<InputReservation>() : new InputReservation[slots];
+		bool warehouse = Kind == BuildingKind.Warehouse;
+		_input = new(definition.ProcessingLevel.HasValue || definition.IsBox || warehouse ? 0 : slots);
 		if (preload)
 			foreach (var item in definition.InitialItems)
 				for (int i = 0; i < item.Amount; i++) _input.Add(ItemManager.Instance.Create(item.ResourceId));
-		_warehouseInputs = Kind == BuildingKind.Warehouse ? new BufferSlot[WarehouseBufferSlots] : Array.Empty<BufferSlot>();
-		_warehouseOutputs = Kind == BuildingKind.Warehouse ? new BufferSlot[WarehouseBufferSlots] : Array.Empty<BufferSlot>();
-		_outputFilters = Kind == BuildingKind.Warehouse ? new string?[WarehouseBufferSlots] : Array.Empty<string?>();
+		_warehouseStock = warehouse ? new BufferSlot[WarehouseInputSlots] : Array.Empty<BufferSlot>();
+		InputSlots = warehouse ? Array.AsReadOnly(_warehouseStock) : _warehouseStock;
+		_warehouseOutputs = warehouse ? new BufferSlot[WarehouseOutputSlots] : Array.Empty<BufferSlot>();
+		_outputFilters = warehouse ? new string?[WarehouseOutputSlots] : Array.Empty<string?>();
+		_warehouseOutputSources = warehouse ? new int[WarehouseOutputSlots] : Array.Empty<int>();
 		_crossingInputs = Kind == BuildingKind.Crossing ? new ItemDefinition?[InputPorts.Count] : Array.Empty<ItemDefinition?>();
 		_crossingOutputs = Kind == BuildingKind.Crossing ? new ItemDefinition?[OutputPorts.Count] : Array.Empty<ItemDefinition?>();
 		CrossingInputSlots = Kind == BuildingKind.Crossing ? Array.AsReadOnly(_crossingInputs) : _crossingInputs;
 		CrossingOutputSlots = Kind == BuildingKind.Crossing ? Array.AsReadOnly(_crossingOutputs) : _crossingOutputs;
-		if (Kind == BuildingKind.Warehouse)
-		{
-			_warehouseOccupancy = new(StringComparer.Ordinal);
-			_nextOutputByItem = new(StringComparer.Ordinal);
-		}
+		if (Kind == BuildingKind.Warehouse) _nextOutputByItem = new(StringComparer.Ordinal);
 		if (definition.ProcessingLevel.HasValue)
 		{
 			_machine = new ProcessingStage(definition);
 			if (!insideBox) _nativeCores = [ProcessingCore.Native(_machine, InputPorts.Count, OutputPorts.Count)];
 		}
+		RefreshMachinePorts();
 		InputBuffer = _input.AsReadOnly();
 		OutputBuffer = _output.AsReadOnly();
 		BeltInputSlots = Array.AsReadOnly(_beltInputs);
-		Inventory = new System.Collections.ObjectModel.ReadOnlyDictionary<string, int>(_inventory);
 	}
 
 	private IReadOnlyList<BuildingPort> ResolvePorts(IReadOnlyList<BuildingPort> localPorts)
@@ -422,9 +473,21 @@ public sealed class PlacedBuilding
 	private static int CountOccupied(ItemDefinition?[] slots)
 	{
 		int count = 0;
-		for (int i = 0; i < slots.Length; i++)
-			if (slots[i] != null) count++;
+		foreach (var slot in slots)
+			if (slot != null) count++;
 		return count;
+	}
+
+	private int FindWarehouseStorageSpace(string id)
+	{
+		int empty = -1;
+		for (int i = 0; i < _warehouseStock.Length; i++)
+		{
+			var slot = _warehouseStock[i];
+			if (slot.Item?.Id == id && slot.Count + slot.Reserved < WarehouseInputCapacity) return i;
+			if (slot.Item == null && empty < 0) empty = i;
+		}
+		return empty;
 	}
 
 	internal void PrepareTransportOutput()
@@ -459,21 +522,14 @@ public sealed class PlacedBuilding
 	internal bool CanAcceptAt(int inputPort, ItemDefinition item)
 	{
 		if (Definition.IsBox || (uint)inputPort >= InputPorts.Count) return false;
-		if (Kind == BuildingKind.Warehouse) return FindWarehouseInput(item) >= 0;
+		if (Kind == BuildingKind.Warehouse) return FindWarehouseStorageSpace(item.Id) >= 0;
 		return _machine?.CanAccept(item.Id) ?? Definition.Accepts(item);
 	}
 
-	internal bool TryPurchase(int balance, out int cost)
-	{
-		cost = 0;
-		if (PurchaseRecipe is not { } recipe || _output.Count != 0) return false;
-		int price = recipe.Inputs[0].Amount;
-		if (balance < price) return false;
-		_output.Add(ItemManager.Instance.Create(recipe.Outputs[0].ResourceId));
-		cost = price;
-		_isProducing = true;
-		return true;
-	}
+	internal bool CanRestoreInput(int port, ItemDefinition item, int? warehouseDestination = null) =>
+		!Definition.IsBox && (uint)port < InputPorts.Count && !_reservedInputs[ReservationSlot(port)].Active &&
+		(Kind == BuildingKind.Warehouse ? WarehouseRestoreSlot(item.Id, warehouseDestination) >= 0 :
+			CanAcceptAt(port, item));
 
 	private ItemDefinition? OutputItem(int portIndex)
 	{
@@ -481,7 +537,8 @@ public sealed class PlacedBuilding
 		if (Kind == BuildingKind.Splitter && _sendingRoutes != 0) return null;
 		if (Kind != BuildingKind.Warehouse) return _output.Count != 0 ? _output[0] : null;
 		if ((_sendingRoutes & (1 << portIndex)) != 0 || _outputFilters[portIndex] is not string filter) return null;
-		if (_inventory.ContainsKey(filter)) return ItemManager.Instance.GetInfo(filter);
+		int source = FindWarehouseStock(filter);
+		if (source >= 0) return _warehouseStock[source].Item;
 		foreach (var slot in _warehouseOutputs)
 			if (slot.Item?.Id == filter) return slot.Item;
 		return null;
@@ -492,30 +549,40 @@ public sealed class PlacedBuilding
 	internal void StageWarehouseOutput(int port)
 	{
 		if ((_sendingRoutes & (1 << port)) != 0 || _warehouseOutputs[port].Count != 0) return;
-		if (_outputFilters[port] is not string id || !_inventory.ContainsKey(id)) return;
-		DecrementStock(_inventory, id);
-		_warehouseOutputs[port] = new(ItemManager.Instance.GetInfo(id), 1);
+		if (_outputFilters[port] is not string id) return;
+		int source = FindWarehouseStock(id);
+		if (source < 0) return;
+		ref var stock = ref _warehouseStock[source];
+		_warehouseOutputSources[port] = source;
+		_warehouseOutputs[port] = new(stock.Item, 1);
+		stock = stock.WithCounts(stock.Count - 1, stock.Reserved + 1);
 	}
 
-	private void ReturnStagedWarehouseOutput(int port)
+	private void ReleaseWarehouseOutput(int port, bool returnItem)
 	{
-		var slot = _warehouseOutputs[port];
-		if (slot.Item is not { } item) return;
-		_inventory[item.Id] = _inventory.GetValueOrDefault(item.Id) + slot.Count;
+		ref var stock = ref _warehouseStock[_warehouseOutputSources[port]];
+		stock = stock.WithCounts(stock.Count + (returnItem ? 1 : 0), stock.Reserved - 1);
 		_warehouseOutputs[port] = default;
+		_sendingRoutes &= ~(1 << port);
 	}
 
-	private void StageRequestedWarehouseOutput(int port)
+	private int FindWarehouseStock(string id)
+	{
+		for (int i = 0; i < _warehouseStock.Length; i++)
+			if (_warehouseStock[i].Count > 0 && _warehouseStock[i].Item?.Id == id) return i;
+		return -1;
+	}
+
+	private void StageRequestedWarehouseOutput(int port, string id)
 	{
 		if (_warehouseOutputs[port].Count != 0) return;
-		string id = _outputFilters[port]!;
-		if (!_inventory.ContainsKey(id))
+		if (FindWarehouseStock(id) < 0)
 		{
 			// A port without downstream demand cannot hold the last item of this type.
 			for (int i = 0; i < _warehouseOutputs.Length; i++)
 			{
 				if (_warehouseOutputs[i].Item?.Id != id) continue;
-				ReturnStagedWarehouseOutput(i);
+				ReleaseWarehouseOutput(i, returnItem: true);
 				break;
 			}
 		}
@@ -539,7 +606,7 @@ public sealed class PlacedBuilding
 		}
 		if (Kind == BuildingKind.Warehouse)
 		{
-			StageRequestedWarehouseOutput(portIndex);
+			StageRequestedWarehouseOutput(portIndex, item.Id);
 			item = _warehouseOutputs[portIndex].Item!;
 			_warehouseOutputs[portIndex] = default;
 			_sendingRoutes |= 1 << portIndex;
@@ -558,36 +625,8 @@ public sealed class PlacedBuilding
 	internal void CancelDelivery(int portIndex, ItemDefinition item)
 	{
 		if (Definition.IsTransport) EndTransportDelivery(portIndex);
+		if (Kind == BuildingKind.Warehouse) ReleaseWarehouseOutput(portIndex, returnItem: true);
 		_machine?.ReturnOutput(item.Id);
-		if (Kind == BuildingKind.Warehouse)
-		{
-			_sendingRoutes &= ~(1 << portIndex);
-			_inventory[item.Id] = _inventory.GetValueOrDefault(item.Id) + 1;
-		}
-	}
-
-	private static void DecrementStock(Dictionary<string, int> stock, string id, int quantity = 1)
-	{
-		int count = stock[id] - quantity;
-		if (count == 0) stock.Remove(id);
-		else stock[id] = count;
-	}
-
-	private void ProcessWarehouse()
-	{
-		var occupancy = _warehouseOccupancy!;
-		foreach (ref var slot in _warehouseInputs.AsSpan())
-		{
-			if (slot.Count == 0) continue;
-			string id = slot.Item!.Id;
-			int occupied = occupancy.GetValueOrDefault(id);
-			if (occupied == 0 && occupancy.Count >= WarehouseTypeLimit) continue;
-			int moved = Math.Min(slot.Count, WarehouseStackLimit - occupied);
-			if (moved <= 0) continue;
-			occupancy[id] = occupied + moved;
-			_inventory[id] = _inventory.GetValueOrDefault(id) + moved;
-			slot = slot.WithCounts(slot.Count - moved, slot.Reserved);
-		}
 	}
 
 	internal ItemDefinition? DisplayInput()
@@ -603,31 +642,15 @@ public sealed class PlacedBuilding
 		return _output.Count == 0 ? null : _output[0];
 	}
 
-	// A blocked output retains its item. Return sale income for this tick.
-	internal int Process()
+	internal void ProcessSupplyAndStorage()
 	{
-		if (_machine != null || Definition.IsBox || Definition.IsTransport) return 0;
+		if (Definition.SourceItemId == null) return;
 		_isProducing = false;
-		if (Kind == BuildingKind.Warehouse)
-		{
-			ProcessWarehouse();
-			return 0;
-		}
-		if (Kind == BuildingKind.Buyer) return 0;
-		if (_output.Count != 0) return 0;
-		if (Definition.SourceItemId != null)
-		{
-			if (_input.Count == 0) return 0;
-			int last = _input.Count - 1;
-			_output.Add(_input[last]);
-			_input.RemoveAt(last);
-			_isProducing = true;
-			return 0;
-		}
-		if (_input.Count == 0) return 0;
-		var item = _input[0];
-		_input.Clear();
-		return RecipeManager.Instance.GetInfo(RecipeManager.SaleId(item.Id)).Outputs[0].Amount;
+		if (_output.Count != 0 || _input.Count == 0) return;
+		int last = _input.Count - 1;
+		_output.Add(_input[last]);
+		_input.RemoveAt(last);
+		_isProducing = true;
 	}
 
 	internal ItemDefinition? GetDispatchItem(int outputPort, PlacedBuilding receiver, int inputPort, List<string>? edgeResources)
@@ -648,15 +671,11 @@ public sealed class PlacedBuilding
 	internal void DeliverTo(int outputPortIndex, PlacedBuilding receiver, int inputPortIndex, ItemDefinition item)
 	{
 		if (Definition.IsTransport) EndTransportDelivery(outputPortIndex);
-		if (Kind == BuildingKind.Warehouse)
-		{
-			_sendingRoutes &= ~(1 << outputPortIndex);
-			DecrementStock(_warehouseOccupancy!, item.Id);
-		}
+		if (Kind == BuildingKind.Warehouse) ReleaseWarehouseOutput(outputPortIndex, returnItem: false);
 		else if (Kind == BuildingKind.Crossing) _crossingOutputs[outputPortIndex] = null;
 		else if (_machine != null) _machine.CompleteOutput(item.Id);
 		else _output.Clear();
-		receiver.ReleaseInput(inputPortIndex, item, arrived: true);
+		receiver.ReleaseInput(inputPortIndex, arrived: true);
 		if (receiver.Kind == BuildingKind.Belt)
 		{
 			receiver._beltInputs[inputPortIndex] = item;
@@ -664,8 +683,7 @@ public sealed class PlacedBuilding
 		}
 		else if (receiver.Kind == BuildingKind.Crossing)
 			receiver._crossingInputs[inputPortIndex] = item;
-		else if (receiver._machine == null && receiver.Kind != BuildingKind.Warehouse)
-			receiver._input.Add(item);
+		else if (receiver._machine == null && receiver.Kind != BuildingKind.Warehouse) receiver._input.Add(item);
 	}
 
 	public BuildingSaveData Serialize()
@@ -685,15 +703,14 @@ public sealed class PlacedBuilding
 			BeltInputs = SerializeSlotArray(_beltInputs),
 			CrossingInputs = SerializeSlotArray(_crossingInputs),
 			CrossingOutputs = SerializeSlotArray(_crossingOutputs),
-			InputSlots = SerializeWarehouseSlots(_warehouseInputs),
-			OutputSlots = SerializeWarehouseSlots(_warehouseOutputs),
+			InputSlots = SerializeBufferSlots(_warehouseStock),
+			OutputSlots = SerializeBufferSlots(_warehouseOutputs, _warehouseOutputSources),
 			PriorityOutputPort = _priorityOutputPort,
 			NextInputPort = NextInputPort,
 			NextSplitterOutputPort = NextSplitterOutputPort,
-			Inventory = new Dictionary<string, int>(_inventory, StringComparer.Ordinal),
 			NextOutputByItem = _nextOutputByItem != null ? new Dictionary<string, int>(_nextOutputByItem, StringComparer.Ordinal) : null,
 			OutputFilters = (string?[])_outputFilters.Clone(),
-			PurchaseItemId = PurchaseRecipe?.Outputs[0].ResourceId,
+			InputSlotAcceptedItemIds = SerializeInputSlotAcceptedItemIds(),
 			BlueprintId = _blueprint?.Id,
 			Processing = _machine?.Serialize(),
 			Box = _box?.Serialize(),
@@ -715,8 +732,8 @@ public sealed class PlacedBuilding
 			_priorityOutputPort = data.Kind == BuildingKind.Splitter ? data.PriorityOutputPort : null,
 			NextInputPort = definition.InputPorts.Count > 0 ? Math.Clamp(data.NextInputPort, 0, definition.InputPorts.Count - 1) : 0,
 			NextSplitterOutputPort = definition.OutputPorts.Count > 0 ? Math.Clamp(data.NextSplitterOutputPort, 0, definition.OutputPorts.Count - 1) : 0,
-			PurchaseRecipe = definition.Kind == BuildingKind.Buyer ? RecipeManager.Instance.FindPurchaseForItem(data.PurchaseItemId) : null
 		};
+		building.RestoreInputSlotAcceptedItemIds(data.InputSlotAcceptedItemIds, data.PurchaseItemId);
 
 		if (building._machine is { } machine)
 		{
@@ -733,98 +750,134 @@ public sealed class PlacedBuilding
 			count = Math.Clamp(count, 0, ResourceBoxCapacity - building._output.Count);
 			for (int i = 0; i < count; i++) building._input.Add(ItemManager.Instance.Create(sourceId));
 		}
-		else if (!definition.IsBox)
+		else if (!definition.IsBox && building.Kind != BuildingKind.Warehouse)
 		{
-			RestoreBuffer(data.InputBuffer, building._input);
-			RestoreBuffer(data.OutputBuffer, building._output);
+			RestoreItems(data.InputBuffer, building._input);
+			RestoreItems(data.OutputBuffer, building._output);
 		}
 
 		DeserializeSlotArray(data.BeltInputs, building._beltInputs);
 		DeserializeSlotArray(data.CrossingInputs, building._crossingInputs);
 		DeserializeSlotArray(data.CrossingOutputs, building._crossingOutputs);
 
-		if (data.Inventory != null)
+		if (building.Kind == BuildingKind.Warehouse) building.RestoreWarehouse(data);
+		if (definition.IsBox && !string.IsNullOrEmpty(data.BlueprintId))
 		{
-			foreach (var (id, count) in data.Inventory)
-				if (count > 0 && ItemManager.Instance.TryGetInfo(id, out _))
-					building._inventory[id] = count;
-		}
-
-		if (building._warehouseOccupancy != null)
-		{
-			RestoreWarehouseSlots(data.InputSlots, building._warehouseInputs);
-			RestoreWarehouseSlots(data.OutputSlots, building._warehouseOutputs);
-			// Legacy warehouse arrivals had already booked space in main storage.
-			foreach (var item in building._input)
-				building._inventory[item.Id] = building._inventory.GetValueOrDefault(item.Id) + 1;
-			building._input.Clear();
-			foreach (var (id, count) in building._inventory) building._warehouseOccupancy[id] = count;
-			foreach (var slot in building._warehouseOutputs)
-				if (slot.Item is { } item)
-					building._warehouseOccupancy[item.Id] = building._warehouseOccupancy.GetValueOrDefault(item.Id) + slot.Count;
-		}
-
-		if (building._nextOutputByItem != null && data.NextOutputByItem != null)
-		{
-			foreach (var (id, nextPort) in data.NextOutputByItem)
+			var resolver = blueprintResolver ?? (id => BlueprintManager.Instance?.Get(id));
+			var blueprint = resolver(data.BlueprintId);
+			if (blueprint != null && blueprint.Level == definition.BoxLevel)
 			{
-				if (!ItemManager.Instance.TryGetInfo(id, out _)) continue;
-				int port = Math.Clamp(nextPort, 0, WarehouseBufferSlots - 1);
-				building._nextOutputByItem[id] = building._legacyWarehousePorts
-					? (building.RestorePortIndex((port + WarehouseBufferSlots - 1) % WarehouseBufferSlots) + 1) % WarehouseBufferSlots
-					: port;
-			}
-		}
-
-		if (data.OutputFilters != null)
-		{
-			int len = Math.Min(data.OutputFilters.Length, building._outputFilters.Length);
-			for (int i = 0; i < len; i++)
-			{
-				string? filterId = data.OutputFilters[i];
-				building._outputFilters[building.RestorePortIndex(i)] = filterId != null && ItemManager.Instance.TryGetInfo(filterId, out _) ? filterId : null;
-			}
-		}
-
-		if (building.Definition.IsBox)
-		{
-			if (!string.IsNullOrEmpty(data.BlueprintId))
-			{
-				var resolver = blueprintResolver ?? (id => BlueprintManager.Instance?.Get(id));
-				var bp = resolver(data.BlueprintId);
-				if (bp != null && bp.Level == building.Definition.BoxLevel)
-				{
-					bool locked = ResearchManager.Instance.IsBlueprintLocked(bp);
-					building.SetBlueprint(bp, locked, building.PrepareBlueprint(bp, locked));
-				}
+				bool locked = ResearchManager.Instance.IsBlueprintLocked(blueprint);
+				building.SetBlueprint(blueprint, locked, building.PrepareBlueprint(blueprint, locked));
 			}
 		}
 		return building;
 	}
 
-	private static void RestoreBuffer(List<ItemSaveData>? saved, List<ItemDefinition> buffer)
+	private void RestoreWarehouse(BuildingSaveData data)
 	{
-		if (saved == null) return;
-		foreach (var entry in saved)
-			if (ItemDefinition.DeserializeOrNull(entry) is { } item) buffer.Add(item);
+		if (data.InputSlots is { Length: WarehouseInputSlots } currentSlots)
+		{
+			for (int i = 0; i < currentSlots.Length; i++)
+				if (currentSlots[i] is { Count: > 0 } saved && ItemManager.Instance.TryGetInfo(saved.ItemId, out var item))
+					_warehouseStock[i] = new(item, Math.Min(saved.Count, WarehouseInputCapacity));
+		}
+		else
+		{
+			// Merge the old main inventory and any stock waiting in its separate input buffer.
+			if (data.Inventory != null)
+				foreach (var (id, count) in data.Inventory) RestoreWarehouseStock(id, count);
+			if (data.InputSlots != null)
+			{
+				foreach (var saved in data.InputSlots)
+					if (saved != null) RestoreWarehouseStock(saved.ItemId, saved.Count);
+			}
+			else if (data.InputBuffer != null)
+			{
+				foreach (var saved in data.InputBuffer)
+					if (saved != null) RestoreWarehouseStock(saved.Id, 1);
+			}
+		}
+
+		if (data.NextOutputByItem != null)
+		{
+			foreach (var (id, nextPort) in data.NextOutputByItem)
+				if (ItemManager.Instance.TryGetInfo(id, out _))
+				{
+					int port = Math.Clamp(nextPort, 0, WarehouseOutputSlots - 1);
+					_nextOutputByItem![id] = _legacyWarehousePorts
+						? (RestorePortIndex((port + WarehouseOutputSlots - 1) % WarehouseOutputSlots) + 1) % WarehouseOutputSlots
+						: port;
+				}
+		}
+
+		if (data.OutputFilters != null)
+			for (int i = 0; i < Math.Min(data.OutputFilters.Length, _outputFilters.Length); i++)
+				if (data.OutputFilters[i] is string id && ItemManager.Instance.TryGetInfo(id, out _))
+					_outputFilters[RestorePortIndex(i)] = id;
+
+		if (data.OutputSlots == null) return;
+		for (int port = 0; port < Math.Min(data.OutputSlots.Length, _warehouseOutputs.Length); port++)
+		{
+			if (data.OutputSlots[port] is not { Count: > 0 } saved ||
+				!ItemManager.Instance.TryGetInfo(saved.ItemId, out var item)) continue;
+			if (saved.ItemId == _outputFilters[port] && RestoreWarehouseOutputReservation(port, item!, saved.WarehouseSourceSlot))
+				_warehouseOutputs[port] = new(item, 1);
+			else
+				RestoreWarehouseStock(saved.ItemId, saved.Count);
+		}
 	}
 
-	private static BufferSlotSaveData?[]? SerializeWarehouseSlots(BufferSlot[] slots)
+	private void RestoreWarehouseStock(string id, int count)
+	{
+		if (count <= 0 || !ItemManager.Instance.TryGetInfo(id, out var item)) return;
+		while (count > 0)
+		{
+			int index = FindWarehouseStorageSpace(id);
+			if (index < 0) return;
+			ref var stock = ref _warehouseStock[index];
+			int take = Math.Min(count, WarehouseInputCapacity - stock.Count - stock.Reserved);
+			stock = new(item, stock.Count + take, stock.Reserved);
+			count -= take;
+		}
+	}
+
+	private int WarehouseRestoreSlot(string id, int? savedIndex)
+	{
+		if (savedIndex is not int index) return FindWarehouseStorageSpace(id);
+		if ((uint)index >= _warehouseStock.Length) return -1;
+		var slot = _warehouseStock[index];
+		return (slot.Item == null || slot.Item.Id == id) && slot.Count + slot.Reserved < WarehouseInputCapacity ? index : -1;
+	}
+
+	private bool RestoreWarehouseOutputReservation(int port, ItemDefinition item, int? savedIndex)
+	{
+		int index = WarehouseRestoreSlot(item.Id, savedIndex);
+		if (index < 0) return false;
+		_warehouseOutputSources[port] = index;
+		ref var stock = ref _warehouseStock[index];
+		stock = new(item, stock.Count, stock.Reserved + 1);
+		return true;
+	}
+
+	private static BufferSlotSaveData?[]? SerializeBufferSlots(BufferSlot[] slots, int[]? warehouseSources = null)
 	{
 		if (slots.Length == 0) return null;
 		var result = new BufferSlotSaveData?[slots.Length];
 		for (int i = 0; i < slots.Length; i++)
-			if (slots[i].Count > 0 && slots[i].Item is { } item)
-				result[i] = new() { ItemId = item.Id, Count = slots[i].Count };
+			if (slots[i].Item is { } item) result[i] = new()
+			{
+				ItemId = item.Id, Count = slots[i].Count,
+				WarehouseSourceSlot = warehouseSources is { Length: > 0 } ? warehouseSources[i] : null,
+			};
 		return result;
 	}
 
-	private static void RestoreWarehouseSlots(BufferSlotSaveData?[]? saved, BufferSlot[] slots)
+	private static void RestoreItems(List<ItemSaveData>? savedItems, List<ItemDefinition> buffer)
 	{
-		if (saved == null) return;
-		for (int i = 0; i < Math.Min(slots.Length, saved.Length); i++)
-			if (saved[i] is { Count: > 0 } slot && ItemManager.Instance.TryGetInfo(slot.ItemId, out var item))
-				slots[i] = new(item, slot.Count);
+		if (savedItems == null) return;
+		foreach (var saved in savedItems)
+			if (ItemDefinition.DeserializeOrNull(saved) is { } item) buffer.Add(item);
 	}
 
 	private static ItemSaveData?[] SerializeSlotArray(ItemDefinition?[] slots)
@@ -888,19 +941,16 @@ public sealed class PlacedBuilding
 	internal int RestorePortIndex(int port) => _legacyWarehousePorts
 		? BuildingCatalog.RestoreWarehouseDirection(port, Rotation, Mirrored) : port;
 
-	internal bool RestoreOutgoingDelivery(int port, ItemDefinition item, bool migrateMachine, bool nativeSlotSave)
+	internal bool RestoreOutgoingDelivery(int port, ItemDefinition item, bool migrateMachine, bool nativeSlotSave, int? warehouseSource = null)
 	{
 		if (Definition.IsBox || (uint)port >= OutputPorts.Count) return false;
 		if (_machine is { } machine)
 			return migrateMachine ? machine.RestoreLegacyShipment(item.Id, nativeSlotSave) : machine.ReservedShipmentCount(item.Id) > 0;
+		if (Kind == BuildingKind.Warehouse &&
+			(_warehouseOutputs[port].Count != 0 || !RestoreWarehouseOutputReservation(port, item, warehouseSource))) return false;
 		if (Definition.IsTransport || Kind == BuildingKind.Warehouse) _sendingRoutes |= 1 << port;
-		if (_warehouseOccupancy != null)
-			_warehouseOccupancy[item.Id] = _warehouseOccupancy.GetValueOrDefault(item.Id) + 1;
 		return true;
 	}
-
-	internal bool CanRestoreInput(int port, ItemDefinition item) =>
-		_reservedInputs[ReservationSlot(port)] == null && CanAcceptAt(port, item);
 
 	internal void FinishRestoring()
 	{

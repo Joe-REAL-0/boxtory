@@ -10,7 +10,13 @@ public partial class SceneManager : Node
 	private GlobalSessionUI? _globalUI;
 	private Node? _suspendedScene;
 
-	public override void _EnterTree() => Instance = this;
+	public override void _EnterTree()
+	{
+		Instance = this;
+#if BOXTORY_DEBUG
+		if (DebugMode.Enabled) AddChild(new DebugManager { Name = "DebugManager" });
+#endif
+	}
 	public override void _ExitTree() => Instance = null!;
 
 	internal void AttachHost(Node host, GlobalSessionUI globalUI)

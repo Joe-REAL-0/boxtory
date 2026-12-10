@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using System.Text.Json;
 using Godot;
 
 public partial class WarehouseInputs : Node
@@ -19,6 +21,7 @@ public partial class WarehouseInputs : Node
             ScarceOutputs();
             RestoreLegacyOutput();
             RestoreLegacyBlueprintFilter();
+            LegacyWarehouse();
             GetTree().Quit();
         }
         catch (Exception error)
@@ -50,36 +53,65 @@ public partial class WarehouseInputs : Node
 
         world.TryRemove(Center - Inward[2]); // Cancel only the iron shipment, already in transit.
         world.Advance(0.85);
-        var stock = world.At(Center)!.Inventory;
-        if (stock.Count != 2 || stock[ItemManager.WoodId] != 2 || stock[ItemManager.CopperOreId] != 1)
+        var warehouse = world.At(Center)!;
+        if (warehouse.InputCount != 3 || Stock(warehouse, ItemManager.WoodId) != 2 || Stock(warehouse, ItemManager.CopperOreId) != 1)
             throw new Exception("Cancelling the iron belt changed another port's delivery");
         GD.Print("Four concurrent belts; after iron cancellation: wood=2, copper=1.");
     }
 
     private static void SharedOverflow()
     {
-        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 160 });
-        Place(world, BuildingKind.Warehouse, Center, 0);
+        var savedSlots = new BufferSlotSaveData?[10];
+        for (int i = 0; i < 8; i++) savedSlots[i] = new() { ItemId = ItemManager.CopperOreId, Count = 100 };
+        savedSlots[8] = new() { ItemId = ItemManager.WoodId, Count = 99 };
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData
+        {
+            Money = 160,
+            Buildings = [new() { Kind = BuildingKind.Warehouse, CellX = Center.X, CellY = Center.Y, InputSlots = savedSlots }],
+        });
+        for (int i = 0; i < Inward.Length; i++) Place(world, BuildingKind.Source, Center - Inward[i], i);
+        world.Advance(0.66);
+        var snapshot = JsonSerializer.Serialize(world.Serialize(), SaveManager.JsonOptions);
+        world = FactoryWorld.Deserialize(JsonSerializer.Deserialize<FactoryWorldSaveData>(snapshot, SaveManager.JsonOptions)!);
         var warehouse = world.At(Center)!;
-        for (int batch = 0; batch < 3; batch++)
+        if (warehouse.InputSlots.Count != 10 || warehouse.InputSlots[8] is not { Count: 99, Reserved: 1 } ||
+            warehouse.InputSlots[9] is not { Count: 0, Reserved: 3 })
+            throw new Exception("Reload did not restore the four concurrent shipments to their original stacks");
+
+        var reservedSource = Center - Vector2I.Down; // The first intake is the world-up port.
+        if (!world.TryRemove(reservedSource) || warehouse.InputSlots[8].Reserved != 0 || warehouse.InputSlots[9].Reserved != 3)
+            throw new Exception("Cancelling the north source did not release only its reservation");
+        world.Advance(8);
+        if (warehouse.InputSlots[8].Count != 100 || warehouse.InputSlots[9].Count != 29 ||
+            Stock(warehouse, ItemManager.WoodId) != 129 || world.HasMovingItems)
+            throw new Exception("Concurrent shipments failed to share and refill the two wood stacks after loading");
+        Place(world, BuildingKind.Source, reservedSource, 1);
+        world.Advance(8);
+        if (warehouse.InputCount != 939 || warehouse.InputSlots[9].Item?.Id != ItemManager.WoodId)
+            throw new Exception("The last occupied slot stopped accepting its own item type");
+
+        var ironSource = Center - Vector2I.Right;
+        Place(world, BuildingKind.IronSource, ironSource, 0);
+        world.Advance(2);
+        if (warehouse.InputCount != 939 || world.At(ironSource)!.RemainingStock != 10 || world.HasMovingItems)
+            throw new Exception("A full set of warehouse slots did not backpressure a different item type");
+        world.TryRemove(ironSource);
+
+        for (int batch = 0; batch < 2; batch++)
         {
             for (int i = 0; i < Inward.Length; i++) Place(world, BuildingKind.Source, Center - Inward[i], i);
             world.Advance(8);
         }
-        int retained = 0;
-        foreach (var direction in Inward) retained += world.At(Center - direction)!.RemainingStock;
-        if (warehouse.Inventory[ItemManager.WoodId] != 50 || warehouse.InputCount != 50 || retained != 20 || world.HasMovingItems)
-            throw new Exception("Shared wood overflow failed to hold 50 buffered items and backpressure the sources");
-        int occupied = 0;
-        for (int i = 0; i < warehouse.InputSlotCount; i++)
-        {
-            var slot = warehouse.GetInputSlot(i);
-            if (slot.Item?.Id == ItemManager.WoodId && slot.Count == 50) occupied++;
-        }
-        if (occupied != 1) throw new Exception("Wood overflow did not share one input stack");
+        int retained = Inward.Sum(direction => world.At(Center - direction)!.RemainingStock);
+        if (warehouse.InputCount != 1000 || Stock(warehouse, ItemManager.WoodId) != 200 ||
+            warehouse.InputSlots.Any(slot => slot.Count != 100 || slot.Reserved != 0) || retained != 19 || world.HasMovingItems)
+            throw new Exception("Ten full stacks failed to backpressure the remaining wood shipments");
+        GD.Print("Unified warehouse: four incoming reservations survive reload, wood shares two stacks, and full stacks backpressure sources.");
         int balance = world.Money;
-        if (world.RemovalRefund(warehouse) != 120 || !world.TryRemove(Center) || world.Money != balance + 120)
-            throw new Exception("Warehouse overflow buffers and main stock did not settle at full item value");
+        int refund = warehouse.Definition.Price / 2 + 800 * ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value +
+            200 * ItemManager.Instance.GetInfo(ItemManager.WoodId).Value;
+        if (world.RemovalRefund(warehouse) != refund || !world.TryRemove(Center) || world.Money != balance + refund)
+            throw new Exception("Warehouse unified stacks did not settle at full item value");
     }
 
     private static void ConcurrentOutputs(int rotation, bool mirrored)
@@ -101,7 +133,7 @@ public partial class WarehouseInputs : Node
             if (warehouse.GetOutputSlot(port).Item?.Id != ItemManager.WoodId || warehouse.GetOutputSlot(port).Count != 1)
                 throw new Exception($"Disconnected port {port} did not stage wood");
         warehouse.SetOutputFilter(1, ItemManager.CopperOreId);
-        if (warehouse.GetOutputSlot(1).Count != 0 || warehouse.Inventory[ItemManager.WoodId] != 7)
+        if (warehouse.GetOutputSlot(1).Count != 0 || Stock(warehouse, ItemManager.WoodId) != 7)
             throw new Exception("Changing a filter did not return the staged item");
         warehouse.SetOutputFilter(1, ItemManager.WoodId);
         world.Advance(0.65);
@@ -117,11 +149,13 @@ public partial class WarehouseInputs : Node
         if (world.RemovalRefund(warehouse) != 30)
             throw new Exception("Warehouse demolition failed to include its four outbound shipments");
         warehouse.SetOutputFilter(1, ItemManager.CopperOreId);
+        var snapshot = JsonSerializer.Serialize(world.Serialize(), SaveManager.JsonOptions);
+        world = FactoryWorld.Deserialize(JsonSerializer.Deserialize<FactoryWorldSaveData>(snapshot, SaveManager.JsonOptions)!);
+        warehouse = world.At(Center)!;
         world.TryRemove(Center + warehouse.OutputPorts[1].Facing);
         world.TryRemove(Center + warehouse.OutputPorts[2].Facing);
         world.Advance(3);
-        warehouse.Inventory.TryGetValue(ItemManager.WoodId, out int retained);
-        if (retained + warehouse.OutputCount != 8 || warehouse.GetOutputSlot(2).Item?.Id != ItemManager.WoodId)
+        if (Stock(warehouse, ItemManager.WoodId) + warehouse.OutputCount != 8 || warehouse.GetOutputSlot(2).Item?.Id != ItemManager.WoodId)
             throw new Exception("Cancelled wood was not retained");
         for (int port = 0; port < 4; port++)
             if (port != 1 && port != 2 && world.At(Center + warehouse.OutputPorts[port].Facing)!.OutputBuffer[0].Id != ItemManager.WoodId)
@@ -150,8 +184,8 @@ public partial class WarehouseInputs : Node
                 if (world.TryGetDelivery(warehouse, port, out _, out _) != (port == shipment % 3))
                     throw new Exception($"Scarce shipment {shipment} did not use port {shipment % 3}");
         }
-        world.Advance(1);
-        if (world.Earned != 10 || warehouse.Inventory.Count != 0) throw new Exception("Scarce wood was lost or duplicated");
+        world.Advance(1.7);
+        if (world.Earned != 10 || warehouse.InputCount + warehouse.OutputCount != 0) throw new Exception("Scarce wood was lost or duplicated");
         GD.Print("Ten single wood arrivals served three markets in order 0,1,2,0,1,2,0,1,2,0.");
     }
 
@@ -185,16 +219,20 @@ public partial class WarehouseInputs : Node
         CheckLegacyOutput(world, worldPort);
 
         var save = world.Serialize();
-        if (save.Buildings[0].OutputSlots == null || save.InFlightDeliveries.Count != 1 || save.InFlightDeliveries[0].SenderPort != worldPort)
+        if (save.Buildings[0].InputSlots is not { Length: 10 } || save.Buildings[0].OutputSlots == null ||
+            save.InFlightDeliveries.Count != 1 || save.InFlightDeliveries[0].SenderPort != worldPort)
             throw new Exception("Migrated save did not persist world-facing warehouse outputs");
         world = FactoryWorld.Deserialize(save);
         CheckLegacyOutput(world, worldPort);
 
         world.TryRemove(receiver);
+        var warehouse = world.At(Center)!;
+        if (warehouse.InputCount != 1 || warehouse.OutputCount != 0 || Stock(warehouse, ItemManager.WoodId) != 1)
+            throw new Exception("Cancelling the reloaded legacy delivery did not return wood to unified storage");
         world.Advance(0.65);
-        var slot = world.At(Center)!.GetOutputSlot(worldPort);
+        var slot = warehouse.GetOutputSlot(worldPort);
         if (world.HasMovingItems || slot.Item?.Id != ItemManager.WoodId || slot.Count != 1)
-            throw new Exception("Cancelling the reloaded delivery did not restore wood to its world-facing output slot");
+            throw new Exception("Returned wood was not staged for its world-facing output");
     }
 
     private static void CheckLegacyOutput(FactoryWorld world, int worldPort)
@@ -233,4 +271,36 @@ public partial class WarehouseInputs : Node
         if (warehouse.GetOutputFilter(1) != ItemManager.CopperOreId || warehouse.GetOutputFilter(2) != ItemManager.WoodId)
             throw new Exception("Blueprint reload changed world-facing warehouse filters");
     }
+
+    private static void LegacyWarehouse()
+    {
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData
+        {
+            Buildings = [new()
+            {
+                Kind = BuildingKind.Warehouse, CellX = Center.X, CellY = Center.Y,
+                Inventory = new() { [ItemManager.WoodId] = 50, [ItemManager.CopperOreId] = 13 },
+                InputSlots = [new() { ItemId = ItemManager.WoodId, Count = 49 }, null, null, null],
+                OutputSlots = [new() { ItemId = ItemManager.WoodId, Count = 1 }, null, null, null],
+                OutputFilters = [ItemManager.WoodId, null, null, null],
+            }],
+        });
+        var save = world.Serialize();
+        if (save.Buildings[0] is not { InputSlots.Length: 10, Inventory: null })
+            throw new Exception("Migrated warehouse stock was not serialized as unified stacks");
+        var snapshot = JsonSerializer.Serialize(save, SaveManager.JsonOptions);
+        world = FactoryWorld.Deserialize(JsonSerializer.Deserialize<FactoryWorldSaveData>(snapshot, SaveManager.JsonOptions)!);
+        var warehouse = world.At(Center)!;
+        if (warehouse.GetOutputSlot(0).Item?.Id != ItemManager.WoodId || warehouse.OutputCount != 1 ||
+            Stock(warehouse, ItemManager.CopperOreId) != 13 || Stock(warehouse, ItemManager.WoodId) != 99)
+            throw new Exception("Migration lost the filtered output or mixed item types");
+        warehouse.SetOutputFilter(0, null);
+        if (warehouse.InputCount != 113 || warehouse.OutputCount != 0 ||
+            !warehouse.InputSlots.Any(slot => slot.Item?.Id == ItemManager.WoodId && slot.Count == 100))
+            throw new Exception("Legacy inventory, pending input and staged output did not merge without loss");
+        GD.Print("Migrated separate legacy inventory, input and output; round trip preserved the staged item's source stack.");
+    }
+
+    private static int Stock(PlacedBuilding warehouse, string id) =>
+        warehouse.InputSlots.Where(slot => slot.Item?.Id == id).Sum(slot => slot.Count);
 }

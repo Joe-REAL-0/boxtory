@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 public enum HudMode { Inspect, Build, Demolish }
@@ -26,7 +27,13 @@ public partial class WorkshopHud : Control
 	private const int CardGap = 14;
 	private const int VisibleCardCount = 7;
 
-	private static readonly string[] Categories = { "全部", "物流", "加工", "仓储", "交易", "资源", "盒子", "科研" };
+	private static readonly (string Label, BuildingKind[] Kinds)[] Categories =
+	{
+		("资源", [BuildingKind.Source, BuildingKind.CopperSource, BuildingKind.IronSource, BuildingKind.Market, BuildingKind.Buyer]),
+		("生产", [BuildingKind.Cutter, BuildingKind.Furnace, BuildingKind.BoxLv1, BuildingKind.BoxLv2]),
+		("物流", [BuildingKind.Belt, BuildingKind.Crossing, BuildingKind.Splitter, BuildingKind.Warehouse]),
+		("科研", [BuildingKind.ResearchLab])
+	};
 	private static readonly string[] RotationNames = { "朝右 →", "朝下 ↓", "朝左 ←", "朝上 ↑" };
 	private static string FacingLabel(int rotation, bool mirrored) => mirrored
 		? $"{RotationNames[(rotation + 2) & 3]} · 镜像" : RotationNames[rotation & 3];
@@ -116,7 +123,7 @@ public partial class WorkshopHud : Control
 			_freeBuildMode = value;
 			if (_econRow != null) _econRow.Visible = !value;
 			if (_econDivider != null) _econDivider.Visible = !value;
-			foreach (var card in _cards) card.Affordable = value || _money >= BuildingCatalog.Get(card.Kind).PlacementPrice;
+			foreach (var card in _cards) card.Affordable = value || FactoryWorld.CanAffordPlacement(_money, BuildingCatalog.Get(card.Kind).PlacementPrice);
 		}
 	}
 	private Tween? _dockTween;
@@ -223,7 +230,7 @@ public partial class WorkshopHud : Control
 
 	internal void SetPlacementCost(int cost)
 	{
-		bool affordable = _money >= cost;
+		bool affordable = FactoryWorld.CanAffordPlacement(_money, cost);
 		if (_displayedPrice == (cost, affordable)) return;
 		_displayedPrice = (cost, affordable);
 		_placementCostLabel.Text = affordable ? $"¥{cost}" : $"¥{cost} · 资金不足";
@@ -267,7 +274,7 @@ public partial class WorkshopHud : Control
 		if (!_freeBuildMode && _catalogUnlockCount != ResearchManager.Instance.UnlockCount) RebuildCategoryCards();
 
 		foreach (var card in _cards)
-			card.Affordable = _freeBuildMode || money >= BuildingCatalog.Get(card.Kind).PlacementPrice;
+			card.Affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(money, BuildingCatalog.Get(card.Kind).PlacementPrice);
 
 		if (animate && prevMoney >= 0 && money != prevMoney)
 		{
@@ -524,7 +531,7 @@ public partial class WorkshopHud : Control
 			var tab = new TactileTabButton
 			{
 				Name = "Category" + i,
-				LabelText = Categories[i]
+				LabelText = Categories[i].Label
 			};
 			tab.Pressed += () => SelectCategory(cat);
 			tabRow.AddChild(tab);
@@ -919,7 +926,7 @@ public partial class WorkshopHud : Control
 			return $"加工等级 {level} · 输入 {building.InputCount}/{building.InputCapacity} · 输出 {building.OutputCount}/{building.OutputCapacity}";
 		return building.Kind switch
 		{
-			BuildingKind.Warehouse => $"库存槽位 ({CountTotalWarehouseItems(building)}/{PlacedBuilding.WarehouseStackLimit * PlacedBuilding.WarehouseTypeLimit})",
+			BuildingKind.Warehouse => $"仓库缓存 ({building.InputCount}/{building.InputCapacity})",
 			BuildingKind.Market => "交易状态",
 			BuildingKind.Crossing => $"线路 {building.Definition.Variant + 1}/3 · 独立缓存",
 			_ => "运行缓存槽"
@@ -937,13 +944,6 @@ public partial class WorkshopHud : Control
 		bool visible = GameManager.Instance.Settings.ShowsProductionLight(building);
 		_inspectStatusDot.Visible = visible;
 		if (visible) _inspectStatusDot.StatusColor = StyleManager.Instance.ProductionLightColor(building.IsProducing);
-	}
-
-	private static int CountTotalWarehouseItems(PlacedBuilding b)
-	{
-		int sum = 0;
-		foreach (var count in b.Inventory.Values) sum += count;
-		return sum;
 	}
 
 	// -------------------------------------------------------------------------
@@ -1052,29 +1052,16 @@ public partial class WorkshopHud : Control
 		_cards.Clear();
 
 		int slot = 1;
-		foreach (var kind in Enum.GetValues<BuildingKind>())
+		foreach (var kind in Categories[_category].Kinds)
 		{
-			if (kind == BuildingKind.FurnaceMkII) continue;
 			var definition = BuildingCatalog.Get(kind);
-			if ((_freeBuildMode || !definition.Locked) && (_category == 0 || CategoryFor(kind) == _category))
+			if (_freeBuildMode || !definition.Locked)
 				AddCard(definition, slot++);
 		}
 
 		for (int i = 0; i < _categoryButtons.Count; i++)
 			_categoryButtons[i].Active = i == _category;
 	}
-
-	private static int CategoryFor(BuildingKind kind) => kind switch
-	{
-		BuildingKind.Belt or BuildingKind.Crossing or BuildingKind.Splitter => 1,
-		BuildingKind.Cutter or BuildingKind.Furnace => 2,
-		BuildingKind.Warehouse => 3,
-		BuildingKind.Market or BuildingKind.Buyer => 4,
-		BuildingKind.Source or BuildingKind.CopperSource or BuildingKind.IronSource => 5,
-		BuildingKind.BoxLv1 or BuildingKind.BoxLv2 => 6,
-		BuildingKind.ResearchLab => 7,
-		_ => 0
-	};
 
 	private void AddCard(BuildingDefinition def, int slotNumber)
 	{
@@ -1084,7 +1071,7 @@ public partial class WorkshopHud : Control
 			Name = kind.ToString(),
 			Kind = kind,
 			SlotNumber = slotNumber,
-			Affordable = _freeBuildMode || _money >= def.PlacementPrice
+			Affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(_money, def.PlacementPrice)
 		};
 		InfoManager.Instance.Register(card, def.Name, def.HoverDescription);
 		card.Pressed += () => BuildSelected?.Invoke(kind);
@@ -1218,14 +1205,27 @@ public partial class WorkshopHud : Control
 
 	private BlueprintActionButton CreatePurchaseSelector(PlacedBuilding building)
 	{
-		static string Caption(Recipe? recipe) => recipe == null ? "选择采购配方" :
-			$"¥{recipe.Inputs[0].Amount} >>> {ItemManager.Instance.GetInfo(recipe.Outputs[0].ResourceId).Name}";
-		var anchor = new BlueprintActionButton(Caption(building.PurchaseRecipe), shortcutTag: "▾") { Name = "BuyerPurchaseRecipe" };
+		static string Caption(IReadOnlyList<string> items) => items.Count switch
+		{
+			0 => "选择采购配方",
+			1 => $"¥{ItemManager.Instance.GetInfo(items[0]).Value} >>> {ItemManager.Instance.GetInfo(items[0]).Name}",
+			_ => $"已选择 {items.Count} 种采购品",
+		};
+		var choices = new Dictionary<string, Button>(StringComparer.Ordinal);
+		var anchor = new BlueprintActionButton(Caption(building.GetInputSlotAcceptedItemIds(0)), shortcutTag: "▾") { Name = "BuyerPurchaseRecipe" };
 		void Select(Recipe? recipe)
 		{
 			if (_inspected != building) return;
-			building.PurchaseRecipe = recipe;
-			anchor.LabelText = Caption(recipe);
+			var items = new List<string>(building.GetInputSlotAcceptedItemIds(0));
+			if (recipe == null) items.Clear();
+			else
+			{
+				string id = recipe.Outputs[0].ResourceId;
+				if (!items.Remove(id)) items.Add(id);
+			}
+			building.SetInputSlotAcceptedItemIds(0, items);
+			anchor.LabelText = Caption(building.GetInputSlotAcceptedItemIds(0));
+			foreach (var (id, row) in choices) row.SetPressedNoSignal(items.Contains(id));
 			UpdateInspectionReadouts(building);
 		}
 		var picker = SearchDropdown.Create(menu =>
@@ -1234,7 +1234,9 @@ public partial class WorkshopHud : Control
 			foreach (var recipe in RecipeManager.Instance.PurchaseRecipes)
 			{
 				var product = ItemManager.Instance.GetInfo(recipe.Outputs[0].ResourceId);
-				var row = new Button { Name = product.Id, CustomMinimumSize = new Vector2(192, 42) };
+				var row = new Button { Name = product.Id, CustomMinimumSize = new Vector2(192, 42),
+					ToggleMode = true, ButtonPressed = building.GetInputSlotAcceptedItemIds(0).Contains(product.Id) };
+				choices.Add(product.Id, row);
 				var flow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = MouseFilterEnum.Ignore };
 				row.AddChild(flow);
 				flow.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);

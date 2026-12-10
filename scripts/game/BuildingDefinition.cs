@@ -59,7 +59,7 @@ public sealed class BuildingDefinition
         BuildingKind.Belt => "单格定向输送物品",
         BuildingKind.Cutter => "将木材切割加工为木板",
         BuildingKind.Market => "接收并出售物品换取资金",
-        BuildingKind.Warehouse => $"四向输入，可按出口筛选物品 · 最多 {PlacedBuilding.WarehouseTypeLimit} 种物品，每种 {PlacedBuilding.WarehouseStackLimit} 个",
+        BuildingKind.Warehouse => $"四向输入，可按出口筛选物品 · {PlacedBuilding.WarehouseInputSlots} 个通用槽，每槽 {PlacedBuilding.WarehouseInputCapacity} 件",
         BuildingKind.Buyer => "消耗资金按设定自动采购物品",
         BuildingKind.Furnace => "将铜矿石或铁矿石冶炼为对应的金属锭",
         BuildingKind.FurnaceMkII => "以更高加工等级冶炼铜矿石或铁矿石",
@@ -95,6 +95,9 @@ public sealed class BuildingDefinition
         PlacementPrice = price;
         foreach (var item in InitialItems)
             PlacementPrice = checked(PlacementPrice + ItemManager.Instance.GetInfo(item.ResourceId).Value * item.Amount);
+#if BOXTORY_DEBUG
+        if (DebugMode.Enabled) Price = PlacementPrice = 0;
+#endif
         Size = size;
         InputPorts = Array.AsReadOnly(inputs);
         OutputPorts = Array.AsReadOnly(outputs);
@@ -132,7 +135,7 @@ public sealed class BuildingDefinition
 
     public bool Accepts(ItemDefinition item)
     {
-        if (ProcessingLevel is int level && Math.Abs(item.ProcessingDifficulty - level) > MaxAcceptedLevelGap)
+        if (Kind != BuildingKind.Market && ProcessingLevel is int level && Math.Abs(item.ProcessingDifficulty - level) > MaxAcceptedLevelGap)
             return false;
         if (ProcessingLevel.HasValue)
         {
@@ -225,11 +228,13 @@ public static class BuildingCatalog
         Machine(BuildingKind.Cutter, "锯木机", 30, 1, SawmillRecipes),
         new(BuildingKind.Market, "出售站", 15, Vector2I.One,
             new[] { Port(Vector2I.Left) }, Array.Empty<BuildingPort>(), ItemManager.Instance.ItemIds,
-            recipes: PerItemRecipes(RecipeManager.SaleId)),
+            processingLevel: 1, recipes: PerItemRecipes(RecipeManager.SaleId), inputBufferSlots: [new(ItemManager.Instance.ItemIds)]),
         new(BuildingKind.Warehouse, "仓库", 40, Vector2I.One,
             WarehousePorts, WarehousePorts, ItemManager.Instance.ItemIds, allowsConcurrentInputs: true),
         new(BuildingKind.Buyer, "采购站", 20, Vector2I.One,
-            Array.Empty<BuildingPort>(), new[] { Port(Vector2I.Right) }, ItemManager.Instance.ItemIds),
+            Array.Empty<BuildingPort>(), new[] { Port(Vector2I.Right) }, processingLevel: 1,
+            recipes: RecipeManager.Instance.PurchaseRecipes, inputBufferSlots: [new(Array.Empty<string>())],
+            outputBufferSlots: [new(ItemManager.Instance.ItemIds)]),
         Source(BuildingKind.CopperSource, ItemManager.CopperOreId),
         Source(BuildingKind.IronSource, ItemManager.IronOreId),
         Furnace(BuildingKind.Furnace, "熔炉", 30, 1),

@@ -199,6 +199,14 @@ public sealed class FactoryWorld
 		FundsGained?.Invoke(building, total);
 	}
 
+	internal static bool CanAffordPlacement(int funds, int cost)
+	{
+#if BOXTORY_DEBUG
+		if (DebugMode.Enabled) return true;
+#endif
+		return funds >= cost;
+	}
+
 	private bool CanPlace(BuildingDefinition definition, Vector2I cell, int rotation, out PlacedBuilding? replaced, out int cost)
 	{
 		cost = PlacementCost(definition, cell, out replaced);
@@ -207,7 +215,7 @@ public sealed class FactoryWorld
 		if (cell.X < 0 || cell.Y < 0 ||
 			cell.X > Width - size.X || cell.Y > Height - size.Y)
 			return false;
-		if (Money < cost) return false;
+		if (!CanAffordPlacement(Money, cost)) return false;
 		if (replaced != null) return true;
 		for (int x = cell.X; x < cell.X + size.X; x++)
 			for (int y = cell.Y; y < cell.Y + size.Y; y++)
@@ -265,7 +273,7 @@ public sealed class FactoryWorld
 	{
 		if (quantity <= 0 || quantity > AvailableForSale(location, itemId)) return false;
 		var device = location.Device;
-		device.RemoveSoldStock(location.Area, location.Index, itemId, quantity);
+		device.RemoveSoldStock(location.Area, location.Index, quantity);
 		if (device == location.Owner && device.Definition.SourceItemId != null && device.RemainingStock == 0)
 			Remove(device);
 		CreditFunds(location.Owner, ItemManager.Instance.GetInfo(itemId).Value * quantity);
@@ -303,7 +311,7 @@ public sealed class FactoryWorld
 		}
 		int sale = FreeBuild ? 0 : InventorySaleValue(box);
 		int installationCost = FreeBuild ? 0 : next?.Definition.InstallationCost ?? 0;
-		if (Money < installationCost - sale) return false;
+		if (!CanAffordPlacement(Money, installationCost - sale)) return false;
 		CancelDeliveriesFor(box);
 		box.SetBlueprint(blueprint, locked, next);
 		_topologyDirty = true;
@@ -327,7 +335,7 @@ public sealed class FactoryWorld
 		{
 			_inFlight.Remove(outlet, out var delivery);
 			if (!BelongsTo(outlet.Sender, building)) outlet.Sender.CancelDelivery(outlet.Port, delivery.Item);
-			delivery.Inlet.Receiver.CancelInput(delivery.Inlet.Port, delivery.Item);
+			delivery.Inlet.Receiver.CancelInput(delivery.Inlet.Port);
 		}
 
 	}
@@ -338,20 +346,11 @@ public sealed class FactoryWorld
 	private static bool TryResolvePort(PlacedBuilding building, int port, bool input, out PlacedBuilding device,
 		out int leafPort, out List<string>? resources)
 	{
-		device = building;
-		leafPort = port;
-		resources = null;
-		if (!building.Definition.IsBox) return true;
-		if (building.Box is not { } box) return false;
-		foreach (var binding in input ? box.Definition.Inputs : box.Definition.Outputs)
-		{
-			if (binding.PortIndex != port) continue;
-			device = box.Devices[binding.Endpoint.DeviceId];
-			leafPort = binding.Endpoint.Port;
-			resources = binding.ResourceIds;
-			return true;
-		}
-		return false;
+		var binding = building.ResolveMachinePort(port, input);
+		device = binding?.Device ?? building;
+		leafPort = binding?.Port ?? port;
+		resources = binding?.ResourceIds;
+		return binding != null;
 	}
 
 	private void RefreshTopology()
@@ -413,7 +412,7 @@ public sealed class FactoryWorld
 				_cells[x, y] = occupant;
 	}
 
-	// Transport and processing use their own deadlines; supply and trade run on ticks.
+	// Transport and processing use their own deadlines; finite supply and storage run on ticks.
 	public bool Advance(double delta)
 	{
 		if (delta <= 0) return false;
@@ -488,6 +487,7 @@ public sealed class FactoryWorld
 		int balance = Money;
 		foreach (var (core, _) in _processingCores) core.Start(ref balance);
 		Money = balance;
+		foreach (var (core, owner) in _processingCores) CreditFunds(owner, core.DrainFunds());
 	}
 
 	private bool FinishDeliveries()
@@ -516,15 +516,7 @@ public sealed class FactoryWorld
 
 	private void Tick()
 	{
-		foreach (var building in _devices)
-		{
-			int sale = building.Process();
-			if (sale != 0) CreditFunds(_owners.TryGetValue(building, out var owner) ? owner.Owner : building, sale);
-		}
-		foreach (var building in _devices)
-		{
-			if (building.TryPurchase(Money, out int cost)) Money -= cost;
-		}
+		foreach (var building in _devices) building.ProcessSupplyAndStorage();
 	}
 
 	private void ScheduleDeliveries(bool tickDue)
@@ -710,6 +702,8 @@ public sealed class FactoryWorld
 				ReceiverY = receiver.Cell.Y,
 				ReceiverDevice = receiver.Id,
 				ReceiverInputPort = delivery.Inlet.Port,
+				WarehouseSourceSlot = outlet.Sender.WarehouseSourceSlot(outlet.Port),
+				WarehouseDestinationSlot = delivery.Inlet.Receiver.WarehouseDestinationSlot(delivery.Inlet.Port),
 				Item = delivery.Item.Serialize(),
 				RemainingArrivalSeconds = Math.Max(0.0, delivery.Arrival - _time),
 				TravelSeconds = delivery.Travel,
@@ -761,6 +755,9 @@ public sealed class FactoryWorld
 							if (savedBuilding.Box is { } snapshot)
 							{
 								building.RestoreBox(new BoxRuntime(box.Definition, snapshot));
+								foreach (var (id, savedDevice) in snapshot.Devices)
+									if (building.Box!.Devices[id].Machine != null && savedDevice.Processing == null && savedDevice.Machine == null)
+										migratedMachines.Add(building.Box.Devices[id], savedDevice.OutputSlots != null);
 								restored = true;
 							}
 							else if (BoxRuntime.MigrateLegacy(box.Definition, savedBuilding) is { } migrated)
@@ -772,13 +769,13 @@ public sealed class FactoryWorld
 						}
 						catch (ArgumentException) { }
 					}
-				if (!restored)
-				{
-					resetBoxes.Add(building);
-					world._loadWarnings.Add(building.BlueprintLocked
-						? $"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图包含未解锁科技的建筑，解锁后自动运行。"
-						: $"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图版本或槽位不匹配，运行状态已重置。");
-				}
+					if (!restored)
+					{
+						resetBoxes.Add(building);
+						world._loadWarnings.Add(building.BlueprintLocked
+							? $"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图包含未解锁科技的建筑，解锁后自动运行。"
+							: $"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图版本或槽位不匹配，运行状态已重置。");
+					}
 				}
 			}
 		}
@@ -798,16 +795,16 @@ public sealed class FactoryWorld
 				bool migrate = migratedMachines.TryGetValue(sender, out bool nativeSlotSave);
 				if (legacyBoxes.Contains(senderAddress!) && sender.Machine is { } stage && stage.ReservedShipmentCount(item.Id) == 0)
 					migrate = nativeSlotSave = true;
-				if (!sender.RestoreOutgoingDelivery(output, item, migrate, nativeSlotSave)) continue;
+				if (!sender.RestoreOutgoingDelivery(output, item, migrate, nativeSlotSave, savedDelivery.WarehouseSourceSlot)) continue;
 				if (!ResolveSavedPort(receiverAddress, savedDelivery.ReceiverDevice, savedDelivery.ReceiverInputPort, true,
 					out var receiver, out int input) || !world._outgoing.TryGetValue(outlet, out var link) ||
 					link.Inlet != new Inlet(receiver, input) || (link.Resources != null && !link.Resources.Contains(item.Id)) ||
-					!receiver.CanRestoreInput(input, item))
+					!receiver.CanRestoreInput(input, item, savedDelivery.WarehouseDestinationSlot))
 				{
 					sender.CancelDelivery(output, item);
 					continue;
 				}
-				receiver.ReserveInput(input, item);
+				receiver.ReserveInput(input, item, savedDelivery.WarehouseDestinationSlot);
 				double remaining = Math.Max(0.0, savedDelivery.RemainingArrivalSeconds);
 				double travel = savedDelivery.TravelSeconds > 0 ? savedDelivery.TravelSeconds : Math.Max(DefaultTravelSeconds, remaining);
 				long sequence = savedDelivery.Sequence > 0 ? savedDelivery.Sequence : world._deliverySequence + 1;

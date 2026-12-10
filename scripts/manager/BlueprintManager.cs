@@ -7,12 +7,10 @@ using System.Text.Json.Serialization;
 using Godot;
 
 /// <summary>
-/// Autoload singleton storing player-created BoxBlueprints (persisted to user://box_blueprints.json).
+/// Autoload singleton storing player-created BoxBlueprints in the active game data directory.
 /// </summary>
 public partial class BlueprintManager : Node
 {
-	public const string DefaultSavePath = "user://box_blueprints.json";
-
 	private static readonly JsonSerializerOptions JsonOptions = new()
 	{
 		WriteIndented = true,
@@ -30,7 +28,7 @@ public partial class BlueprintManager : Node
 	public override void _EnterTree()
 	{
 		Instance = this;
-		LoadFromFile(DefaultSavePath);
+		LoadFromFile();
 	}
 
 	public override void _ExitTree()
@@ -60,12 +58,16 @@ public partial class BlueprintManager : Node
 		!string.IsNullOrEmpty(id) && _blueprints.TryGetValue(id, out var bp) ? bp : null;
 
 	public BlueprintCompiler.CompileResult SaveFromWorld(
+		string? existingId, string name, int boxLevel, FactoryWorld workbenchWorld, out BoxBlueprint? savedBlueprint) =>
+		SaveFromWorld(existingId, name, boxLevel, workbenchWorld, out savedBlueprint, GameDataPaths.Blueprints);
+
+	public BlueprintCompiler.CompileResult SaveFromWorld(
 		string? existingId,
 		string name,
 		int boxLevel,
 		FactoryWorld workbenchWorld,
 		out BoxBlueprint? savedBlueprint,
-		string? savePath = DefaultSavePath)
+		string? savePath)
 	{
 		savedBlueprint = null;
 		string trimmed = string.IsNullOrWhiteSpace(name) ? $"Lv.{boxLevel} 蓝图 {_order.Count + 1}" : name.Trim();
@@ -95,7 +97,9 @@ public partial class BlueprintManager : Node
 		return result;
 	}
 
-	public bool Delete(string id, string? savePath = DefaultSavePath)
+	public bool Delete(string id) => Delete(id, GameDataPaths.Blueprints);
+
+	public bool Delete(string id, string? savePath)
 	{
 		if (!_blueprints.Remove(id)) return false;
 		_order.Remove(id);
@@ -196,12 +200,19 @@ public partial class BlueprintManager : Node
 		RecompileLayouts(_order);
 	}
 
-	public void SaveToFile(string path = DefaultSavePath)
+	public void SaveToFile(string? path = null)
 	{
+		path ??= GameDataPaths.Blueprints;
 		try
 		{
+			var directory = System.IO.Path.GetDirectoryName(ProjectSettings.GlobalizePath(path));
+			if (!string.IsNullOrEmpty(directory)) System.IO.Directory.CreateDirectory(directory);
 			using var file = FileAccess.Open(path, FileAccess.ModeFlags.Write);
-			if (file == null) return;
+			if (file == null)
+			{
+				GD.PushWarning($"BlueprintManager: failed to open {path}: {FileAccess.GetOpenError()}");
+				return;
+			}
 			file.StoreString(SerializeToJson());
 		}
 		catch (Exception ex)
@@ -210,8 +221,9 @@ public partial class BlueprintManager : Node
 		}
 	}
 
-	public void LoadFromFile(string path = DefaultSavePath)
+	public void LoadFromFile(string? path = null)
 	{
+		path ??= GameDataPaths.Blueprints;
 		try
 		{
 			if (!FileAccess.FileExists(path)) return;

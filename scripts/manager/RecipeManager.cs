@@ -34,8 +34,9 @@ public sealed class Recipe
 
 	private Recipe(string id, ResourceAmount[] inputs, ResourceAmount[] outputs, double durationSeconds)
 	{
-		if (!double.IsFinite(durationSeconds) || durationSeconds <= 0 || (inputs.Length == 0 && outputs.Length == 0))
-			throw new ArgumentException($"Recipe '{id}' needs a positive duration and at least one resource.");
+		if (!double.IsFinite(durationSeconds) || durationSeconds < 0 || (inputs.Length == 0 && outputs.Length == 0) ||
+			(durationSeconds == 0 && !Array.Exists(inputs, input => input.ResourceId != RecipeManager.FundsId)))
+			throw new ArgumentException($"Recipe '{id}' needs a nonnegative duration and a zero-duration recipe must consume an item.");
 		ValidateAmounts(inputs);
 		ValidateAmounts(outputs);
 		Id = id;
@@ -71,7 +72,7 @@ public sealed class Recipe
 			var item = new ResourceAmount(itemId, 1);
 			var price = new ResourceAmount(funds, ItemManager.Instance.GetInfo(itemId).Value);
 			Add(RecipeManager.PurchaseId(itemId), [price], [item], transferSeconds);
-			Add(RecipeManager.SaleId(itemId), [item], [price], transferSeconds);
+			Add(RecipeManager.SaleId(itemId), [item], [price], 0);
 			Add(RecipeManager.SourceId(itemId), [], [item], transferSeconds);
 			var study = new Recipe(itemId);
 			recipes.Add(study.Id, study);

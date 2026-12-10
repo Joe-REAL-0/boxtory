@@ -4,14 +4,9 @@ using Godot;
 
 internal sealed partial class WarehouseView : VBoxContainer
 {
-	private readonly ItemInfo[] _stock = new ItemInfo[PlacedBuilding.WarehouseTypeLimit];
-	private readonly ItemInfo[] _inputs;
-	private readonly ItemInfo[] _outputs;
-	private readonly string?[] _outputAdmissions;
-	private readonly ItemInfo[] _ports;
-	private readonly Label[] _inputLabels;
-	private readonly Label _inputHeading = Caption("");
-	private readonly Label _outputHeading = Caption("");
+	private readonly ItemInfo[] _stock = new ItemInfo[PlacedBuilding.WarehouseInputSlots];
+	private readonly ItemInfo[] _ports = new ItemInfo[PlacedBuilding.WarehouseOutputSlots];
+	private readonly Label[] _inputLabels = new Label[PlacedBuilding.WarehouseOutputSlots];
 	private readonly Action<ItemInfo, StockLocation> _sellRequested;
 
 	public WarehouseView(PlacedBuilding warehouse, Func<int, ItemInfo> createSelector, Action<ItemInfo, StockLocation> sellRequested)
@@ -23,21 +18,10 @@ internal sealed partial class WarehouseView : VBoxContainer
 		{
 			var slot = _stock[i] = ItemInfo.Create();
 			slot.CustomMinimumSize = new Vector2(44, 44);
+			slot.BindStock(new(warehouse, warehouse, StockArea.Input, i), sellRequested);
 			inventory.AddChild(slot);
 		}
 
-		AddChild(_inputHeading);
-		_inputs = AddBuffers(warehouse.InputSlotCount);
-		AddChild(_outputHeading);
-		_outputs = AddBuffers(warehouse.OutputSlotCount, i => WorkshopHud.PortSide(warehouse.OutputPorts[i].Facing));
-		_outputAdmissions = new string?[_outputs.Length];
-		for (int i = 0; i < _inputs.Length; i++)
-			_inputs[i].BindStock(new(warehouse, warehouse, StockArea.Input, i), sellRequested);
-		for (int i = 0; i < _outputs.Length; i++)
-			_outputs[i].BindStock(new(warehouse, warehouse, StockArea.Output, i), sellRequested);
-
-		_ports = new ItemInfo[warehouse.OutputPorts.Count];
-		_inputLabels = new Label[_ports.Length];
 		AddChild(Caption("输出筛选 · 点击选择物品"));
 		var diagram = new GridContainer { Name = "WarehousePorts", Columns = 3, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
 		diagram.AddThemeConstantOverride("h_separation", 6);
@@ -80,57 +64,12 @@ internal sealed partial class WarehouseView : VBoxContainer
 		Text = text, MouseFilter = MouseFilterEnum.Ignore
 	}, StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
 
-	private ItemInfo[] AddBuffers(int count, Func<int, string>? direction = null)
-	{
-		var row = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
-		AddChild(row);
-		var slots = new ItemInfo[count];
-		for (int i = 0; i < slots.Length; i++)
-		{
-			var column = new VBoxContainer();
-			column.AddThemeConstantOverride("separation", 2);
-			row.AddChild(column);
-			var slot = slots[i] = ItemInfo.Create();
-			slot.CustomMinimumSize = new Vector2(44, 44);
-			column.AddChild(slot);
-			if (direction != null)
-			{
-				var caption = Caption(direction(i));
-				caption.HorizontalAlignment = HorizontalAlignment.Center;
-				column.AddChild(caption);
-			}
-		}
-		return slots;
-	}
-
 	public void Refresh(PlacedBuilding warehouse, int inputMask)
 	{
-		int used = 0;
-		var ids = ItemManager.Instance.ItemIds;
-		for (int i = 0; i < ids.Count; i++)
-			if (warehouse.Inventory.TryGetValue(ids[i], out int count))
-			{
-				var slot = _stock[used++];
-				slot.SetItem(ids[i], count);
-				slot.BindStock(new(warehouse, warehouse, StockArea.Inventory, i), _sellRequested);
-			}
-		for (; used < _stock.Length; used++) _stock[used].SetItem(null);
-
-		_inputHeading.Text = $"输入缓存 ({warehouse.InputCount}/{warehouse.InputCapacity})";
-		for (int i = 0; i < _inputs.Length; i++)
+		for (int i = 0; i < _stock.Length; i++)
 		{
-			var stack = warehouse.GetInputSlot(i);
-			_inputs[i].SetItem(stack.Count > 0 ? stack.Item?.Id : null, stack.Count);
-		}
-		_outputHeading.Text = $"输出缓存 ({warehouse.OutputCount}/{warehouse.OutputCapacity})";
-		for (int i = 0; i < _outputs.Length; i++)
-		{
-			var stack = warehouse.GetOutputSlot(i);
-			_outputs[i].SetItem(stack.Count > 0 ? stack.Item?.Id : null, stack.Count);
-			string? filter = warehouse.GetOutputFilter(i);
-			if (_outputAdmissions[i] == filter) continue;
-			_outputAdmissions[i] = filter;
-			_outputs[i].SetAcceptedItems(filter == null ? null : new[] { filter });
+			var stack = warehouse.InputSlots[i];
+			_stock[i].SetItem(stack.Count > 0 ? stack.Item!.Id : null, stack.Count);
 		}
 
 		for (int i = 0; i < _ports.Length; i++)

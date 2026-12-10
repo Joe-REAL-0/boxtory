@@ -15,7 +15,7 @@ internal sealed class BoxRuntime
 	{
 		Definition = definition;
 		if (state != null && (state.Version != definition.Version || state.Devices == null || state.Devices.Count != definition.Devices.Count ||
-			state.Revision != definition.Revision && !BlueprintCompiler.MatchesPreviousFurnaceRevision(definition, state.Revision)))
+			state.Revision != definition.Revision && !BlueprintCompiler.MatchesPreviousRevision(definition, state.Revision)))
 			throw new ArgumentException("Box blueprint revision changed.");
 
 		_devices = new(definition.Devices.Count, StringComparer.Ordinal);
@@ -27,10 +27,11 @@ internal sealed class BoxRuntime
 			{
 				if (!state.Devices.TryGetValue(id, out var saved) || saved.Kind != layout.Kind || saved.Variant != layout.Variant ||
 					saved.CellX != layout.X || saved.CellY != layout.Y || saved.Rotation != layout.Rotation || saved.Mirrored != layout.Mirrored ||
-					saved.PurchaseItemId != layout.PurchaseItemId || saved.PriorityOutputPort != layout.PriorityOutputPort ||
+					saved.PriorityOutputPort != layout.PriorityOutputPort ||
 					(layout.WarehouseFilters != null && !layout.WarehouseFilters.SequenceEqual(saved.OutputFilters)))
 					throw new ArgumentException($"Box device binding changed: {id}.");
-				if (BuildingCatalog.Get(layout.Kind, layout.Variant).ProcessingLevel.HasValue && saved.Processing == null)
+				if (BuildingCatalog.Get(layout.Kind, layout.Variant).ProcessingLevel.HasValue && saved.Processing == null &&
+					layout.Kind is not (BuildingKind.Market or BuildingKind.Buyer))
 					throw new ArgumentException($"Missing processing state: {id}.");
 				device = PlacedBuilding.Deserialize(saved, blueprintResolver: null, insideBox: true);
 			}

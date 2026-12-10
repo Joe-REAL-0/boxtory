@@ -260,7 +260,10 @@ public partial class BlueprintWorkbench : Node2D
 		_editingBlueprintId = saved.Id;
 		_nameInput.Text = saved.Name;
 		_deleteBtn.Visible = true;
-		SetStatusMessage($"已保存「{saved.Name}」\n{saved.Compiled.Summary}", StyleManager.Instance.SignalCyan);
+		string buyerWarning = UnconfiguredBuyerWarning(saved.Compiled);
+		string savedStatus = $"已保存「{saved.Name}」\n{saved.Compiled.Summary}";
+		if (buyerWarning.Length != 0) savedStatus += $"\n{buyerWarning}";
+		SetStatusMessage(savedStatus, buyerWarning.Length == 0 ? StyleManager.Instance.SignalCyan : StyleManager.Instance.SignalAmber);
 		RefreshSavedList();
 	}
 
@@ -291,6 +294,14 @@ public partial class BlueprintWorkbench : Node2D
 	{
 		_compileStatusLabel.Text = text;
 		_compileStatusLabel.AddThemeColorOverride("font_color", color);
+	}
+
+	private static string UnconfiguredBuyerWarning(CompiledBoxData compiled)
+	{
+		foreach (var device in compiled.Devices)
+			if (device.Layout.Kind == BuildingKind.Buyer && device.Layout.GetInputSlotAcceptedItemIds(0).Count == 0)
+				return "有采购站没有设置采购项目";
+		return "";
 	}
 
 	private void RefreshSavedList()
