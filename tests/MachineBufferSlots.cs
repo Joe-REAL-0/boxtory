@@ -18,6 +18,7 @@ public partial class MachineBufferSlots : Node
             RestoreSharedFurnaceSlots(splitSlots: false);
             GenerateDefaultAdmissions();
             DiscardUnadmittedProducts();
+            BuyerInputSlotSelection();
             GD.Print("Machine buffers: shared furnace slots, recipe switching, backpressure, save migration, and custom slot admissions passed.");
             GetTree().Quit();
         }
@@ -240,6 +241,43 @@ public partial class MachineBufferSlots : Node
         stage.Start(ref funds);
         Require(stage.Advance(2) && stage.InputCount == 1 && stage.GetOutputSlot(0).Item?.Id == ItemManager.IronIngotId,
             "A full slot for another product prevented an unadmitted product from being discarded");
+    }
+
+    private static void BuyerInputSlotSelection()
+    {
+        var world = new FactoryWorld(4, 2, freeBuild: true);
+        Require(world.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0) &&
+            world.TryPlace(BuildingKind.Buyer, new Vector2I(2, 0), 0), "Could not place independent buyers");
+        var buyer = world.At(Vector2I.Zero)!;
+        var other = world.At(new Vector2I(2, 0))!;
+        Require(buyer.GetInputSlotAcceptedItemIds(0).Count == 0 && other.GetInputSlotAcceptedItemIds(0).Count == 0,
+            "Buyer input selection must start empty");
+        var selected = new[] { ItemManager.WoodId, ItemManager.PlankId };
+        buyer.SetInputSlotAcceptedItemIds(0, selected);
+        selected[0] = ItemManager.CopperIngotId;
+        Require(buyer.GetInputSlotAcceptedItemIds(0)[0] == ItemManager.WoodId &&
+            other.GetInputSlotAcceptedItemIds(0).Count == 0, "Buyer selection was shared or retained caller-owned storage");
+        var restored = FactoryWorld.Deserialize(world.Serialize()).At(Vector2I.Zero)!;
+        Require(restored.GetInputSlotAcceptedItemIds(0).Count == 2 &&
+            restored.GetInputSlotAcceptedItemIds(0)[1] == ItemManager.PlankId,
+            "Saving a buyer lost its multiple accepted items");
+        var layout = BlueprintBuildingData.Snapshot(buyer);
+        Require(layout.Instantiate().GetInputSlotAcceptedItemIds(0).Count == 2,
+            "Blueprint restoration lost the buyer input selection");
+        var stage = buyer.Machine!;
+        int enabled = 0;
+        foreach (var option in stage.Recipes) if (option.Enabled) enabled++;
+        Require(enabled == 2, "Current input list did not enable both corresponding purchase recipes");
+        int funds = 100;
+        stage.Start(ref funds);
+        Require(stage.FirstActive != null && funds < 100, "Accepted purchase recipes did not start through the shared stage");
+        int paidBalance = funds;
+        buyer.SetInputSlotAcceptedItemIds(0, Array.Empty<string>());
+        foreach (var option in stage.Recipes) Require(!option.Enabled, "Clearing the list left a purchase recipe enabled");
+        Require(stage.FirstActive != null && stage.Advance(100) && stage.OutputCount > 0,
+            "Clearing input selection cancelled a paid purchase");
+        stage.Start(ref funds);
+        Require(stage.FirstActive == null && funds == paidBalance, "An empty input list started another purchase");
     }
 
     private static ProcessingStage Stage(int level, string[] recipeIds, BufferSlotDefinition[]? outputs = null) =>

@@ -177,7 +177,7 @@ public partial class WarehouseInputs : Node
                 if (world.TryGetDelivery(warehouse, port, out _, out _) != (port == shipment % 3))
                     throw new Exception($"Scarce shipment {shipment} did not use port {shipment % 3}");
         }
-        world.Advance(1);
+        world.Advance(1.7);
         if (world.Earned != 10 || warehouse.InputCount + warehouse.OutputCount != 0) throw new Exception("Scarce wood was lost or duplicated");
         GD.Print("Ten single wood arrivals served three markets in order 0,1,2,0,1,2,0,1,2,0.");
     }

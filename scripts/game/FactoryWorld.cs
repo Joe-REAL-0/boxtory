@@ -273,20 +273,11 @@ public sealed class FactoryWorld
 	private static bool TryResolvePort(PlacedBuilding building, int port, bool input, out PlacedBuilding device,
 		out int leafPort, out List<string>? resources)
 	{
-		device = building;
-		leafPort = port;
-		resources = null;
-		if (!building.Definition.IsBox) return true;
-		if (building.Box is not { } box) return false;
-		foreach (var binding in input ? box.Definition.Inputs : box.Definition.Outputs)
-		{
-			if (binding.PortIndex != port) continue;
-			device = box.Devices[binding.Endpoint.DeviceId];
-			leafPort = binding.Endpoint.Port;
-			resources = binding.ResourceIds;
-			return true;
-		}
-		return false;
+		var binding = building.ResolveMachinePort(port, input);
+		device = binding?.Device ?? building;
+		leafPort = binding?.Port ?? port;
+		resources = binding?.ResourceIds;
+		return binding != null;
 	}
 
 	private void RefreshTopology()
@@ -348,7 +339,7 @@ public sealed class FactoryWorld
 				_cells[x, y] = occupant;
 	}
 
-	// Transport and processing use their own deadlines; supply and trade run on ticks.
+	// Transport and processing use their own deadlines; finite supply and storage run on ticks.
 	public bool Advance(double delta)
 	{
 		if (delta <= 0) return false;
@@ -427,6 +418,12 @@ public sealed class FactoryWorld
 	{
 		int balance = Money;
 		foreach (var core in _processingCores) core.Start(ref balance);
+		foreach (var core in _processingCores)
+		{
+			int income = core.DrainFunds();
+			balance += income;
+			Earned += income;
+		}
 		Money = balance;
 	}
 
@@ -456,16 +453,7 @@ public sealed class FactoryWorld
 
 	private void Tick()
 	{
-		foreach (var building in _devices)
-		{
-			int sale = building.Process();
-			Money += sale;
-			Earned += sale;
-		}
-		foreach (var building in _devices)
-		{
-			if (building.TryPurchase(Money, out int cost)) Money -= cost;
-		}
+		foreach (var building in _devices) building.ProcessSupplyAndStorage();
 	}
 
 	private void ScheduleDeliveries(bool tickDue)
@@ -704,6 +692,9 @@ public sealed class FactoryWorld
 							if (savedBuilding.Box is { } snapshot)
 							{
 								building.RestoreBox(new BoxRuntime(box.Definition, snapshot));
+								foreach (var (id, savedDevice) in snapshot.Devices)
+									if (building.Box!.Devices[id].Machine != null && savedDevice.Processing == null && savedDevice.Machine == null)
+										migratedMachines.Add(building.Box.Devices[id], savedDevice.OutputSlots != null);
 								restored = true;
 							}
 							else if (BoxRuntime.MigrateLegacy(box.Definition, savedBuilding) is { } migrated)

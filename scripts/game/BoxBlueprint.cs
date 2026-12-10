@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using System.Linq;
 using System.Collections.Generic;
 using Godot;
@@ -62,6 +63,7 @@ public sealed class BlueprintBuildingData
 	public int Rotation { get; set; }
 	public int Variant { get; set; }
 	public bool Mirrored { get; set; }
+	public string[][]? InputSlotAcceptedItemIds { get; set; }
 	public string? PurchaseItemId { get; set; }
 	public string?[]? WarehouseFilters { get; set; }
 	public bool WarehouseFiltersUseWorldDirections { get; set; }
@@ -76,13 +78,22 @@ public sealed class BlueprintBuildingData
 		Rotation = building.Rotation,
 		Variant = building.Definition.Variant,
 		Mirrored = building.Mirrored,
-		PurchaseItemId = building.PurchaseRecipe?.Outputs[0].ResourceId,
+		InputSlotAcceptedItemIds = building.SerializeInputSlotAcceptedItemIds(),
 		WarehouseFilters = building.Kind == BuildingKind.Warehouse
 			? Enumerable.Range(0, building.OutputPorts.Count).Select(building.GetOutputFilter).ToArray() : null,
 		WarehouseFiltersUseWorldDirections = building.Kind == BuildingKind.Warehouse,
 		PriorityOutputPort = building.Kind == BuildingKind.Splitter ? building.PriorityOutputPort : null,
 		BlueprintId = building.BlueprintId,
 	};
+	public IReadOnlyList<string> GetInputSlotAcceptedItemIds(int index)
+	{
+		if (InputSlotAcceptedItemIds != null && (uint)index < InputSlotAcceptedItemIds.Length)
+			return Array.AsReadOnly(InputSlotAcceptedItemIds[index] ?? Array.Empty<string>());
+		if (Kind == BuildingKind.Buyer && index == 0)
+			return RecipeManager.Instance.FindPurchaseForItem(PurchaseItemId) != null ? new[] { PurchaseItemId! } : Array.Empty<string>();
+		return BuildingCatalog.Get(Kind, Variant).InputBufferSlots[index].AcceptedItemIds;
+	}
+
 
 	internal PlacedBuilding Instantiate()
 	{
@@ -93,7 +104,7 @@ public sealed class BlueprintBuildingData
 
 	internal void Configure(PlacedBuilding building)
 	{
-		if (Kind == BuildingKind.Buyer) building.PurchaseRecipe = RecipeManager.Instance.FindPurchaseForItem(PurchaseItemId);
+		building.RestoreInputSlotAcceptedItemIds(InputSlotAcceptedItemIds, PurchaseItemId);
 		if (Kind == BuildingKind.Warehouse && WarehouseFilters != null)
 			for (int port = 0; port < System.Math.Min(building.OutputPorts.Count, WarehouseFilters.Length); port++)
 				building.SetOutputFilter(WarehouseFiltersUseWorldDirections ? port :

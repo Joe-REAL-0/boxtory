@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 public enum HudMode { Inspect, Build, Demolish }
@@ -1182,14 +1183,27 @@ public partial class WorkshopHud : Control
 
 	private BlueprintActionButton CreatePurchaseSelector(PlacedBuilding building)
 	{
-		static string Caption(Recipe? recipe) => recipe == null ? "选择采购配方" :
-			$"¥{recipe.Inputs[0].Amount} >>> {ItemManager.Instance.GetInfo(recipe.Outputs[0].ResourceId).Name}";
-		var anchor = new BlueprintActionButton(Caption(building.PurchaseRecipe), shortcutTag: "▾") { Name = "BuyerPurchaseRecipe" };
+		static string Caption(IReadOnlyList<string> items) => items.Count switch
+		{
+			0 => "选择采购配方",
+			1 => $"¥{ItemManager.Instance.GetInfo(items[0]).Value} >>> {ItemManager.Instance.GetInfo(items[0]).Name}",
+			_ => $"已选择 {items.Count} 种采购品",
+		};
+		var choices = new Dictionary<string, Button>(StringComparer.Ordinal);
+		var anchor = new BlueprintActionButton(Caption(building.GetInputSlotAcceptedItemIds(0)), shortcutTag: "▾") { Name = "BuyerPurchaseRecipe" };
 		void Select(Recipe? recipe)
 		{
 			if (_inspected != building) return;
-			building.PurchaseRecipe = recipe;
-			anchor.LabelText = Caption(recipe);
+			var items = new List<string>(building.GetInputSlotAcceptedItemIds(0));
+			if (recipe == null) items.Clear();
+			else
+			{
+				string id = recipe.Outputs[0].ResourceId;
+				if (!items.Remove(id)) items.Add(id);
+			}
+			building.SetInputSlotAcceptedItemIds(0, items);
+			anchor.LabelText = Caption(building.GetInputSlotAcceptedItemIds(0));
+			foreach (var (id, row) in choices) row.SetPressedNoSignal(items.Contains(id));
 			UpdateInspectionReadouts(building);
 		}
 		var picker = SearchDropdown.Create(menu =>
@@ -1198,7 +1212,9 @@ public partial class WorkshopHud : Control
 			foreach (var recipe in RecipeManager.Instance.PurchaseRecipes)
 			{
 				var product = ItemManager.Instance.GetInfo(recipe.Outputs[0].ResourceId);
-				var row = new Button { Name = product.Id, CustomMinimumSize = new Vector2(192, 42) };
+				var row = new Button { Name = product.Id, CustomMinimumSize = new Vector2(192, 42),
+					ToggleMode = true, ButtonPressed = building.GetInputSlotAcceptedItemIds(0).Contains(product.Id) };
+				choices.Add(product.Id, row);
 				var flow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = MouseFilterEnum.Ignore };
 				row.AddChild(flow);
 				flow.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);

@@ -225,7 +225,7 @@ public partial class ResearchSystem : Node
 
 			var purchasing = new FactoryWorld(3, 3, freeBuild: true);
 			var buyerBuilding = Place(purchasing, BuildingKind.Buyer, new Vector2I(2, 1), 0);
-			buyerBuilding.PurchaseRecipe = RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId));
+			buyerBuilding.SetInputSlotAcceptedItemIds(0, new[] { ItemManager.WoodId });
 			var selling = new FactoryWorld(3, 3, freeBuild: true);
 			Place(selling, BuildingKind.Market, new Vector2I(0, 1), 0);
 			Require(blueprints.SaveFromWorld(null, "gated buyer", 1, purchasing, out var buyer, savePath: null).Ok,

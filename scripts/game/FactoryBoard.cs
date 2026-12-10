@@ -241,8 +241,9 @@ public partial class FactoryBoard : Control
 	private static void DrawMachineStocks(CanvasItem canvas, PlacedBuilding building, Vector2 center, bool input)
 	{
 		int count = input ? building.InputSlotCount : building.OutputSlotCount;
-		if (count == 0) return;
-		var normal = (Vector2)(input ? building.InputPorts[0].Facing : building.OutputPorts[0].Facing);
+		var ports = input ? building.InputPorts : building.OutputPorts;
+		if (count == 0 || ports.Count == 0) return;
+		var normal = (Vector2)ports[0].Facing;
 		var across = normal.Orthogonal();
 		var dock = center + normal * 0.2f;
 		for (int i = 0; i < count; i++)

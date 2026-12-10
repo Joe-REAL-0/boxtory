@@ -24,7 +24,7 @@ public partial class SessionPersistence : Node
             foreach (var kind in Enum.GetValues<BuildingKind>())
             {
                 var building = new PlacedBuilding(BuildingCatalog.Get(kind), Vector2I.Zero, 0, false);
-                bool production = kind is BuildingKind.Cutter or BuildingKind.Furnace or BuildingKind.FurnaceMkII or BuildingKind.ResearchLab;
+                bool production = kind is BuildingKind.Cutter or BuildingKind.Furnace or BuildingKind.FurnaceMkII or BuildingKind.ResearchLab or BuildingKind.Market or BuildingKind.Buyer;
                 Require(defaults.ShowsProductionLight(building) == production && !preferences.ShowsProductionLight(building),
                     $"Incorrect light eligibility for {kind} without a blueprint");
             }
@@ -62,17 +62,51 @@ public partial class SessionPersistence : Node
             Require(gm.CurrentSaveSlot == 2 && committed.SaveName == "Renamed" && committed.PlayTimeSeconds == 17.5 && committed.World.Money == world.Money, "Save-as retry wrote the wrong session");
 
             var buyer = committed.World.Buildings[0];
+            buyer.InputSlotAcceptedItemIds = null;
             buyer.PurchaseItemId = "unknown-item";
             var restored = FactoryWorld.Deserialize(committed.World);
-            restored.Advance(1.01);
-            Require(restored.Money == world.Money && restored.At(Vector2I.Zero)!.PurchaseRecipe == null, "Unknown item charged the buyer");
+            restored.Advance(1.66);
+            Require(restored.Money == world.Money && restored.At(Vector2I.Zero)!.GetInputSlotAcceptedItemIds(0).Count == 0, "Unknown item charged the buyer");
             buyer.PurchaseItemId = ItemManager.PlankId;
             restored = FactoryWorld.Deserialize(committed.World);
-            restored.Advance(1.01);
+            restored.Advance(1.66);
             Require(restored.Money == world.Money - ItemManager.Instance.GetInfo(ItemManager.PlankId).Value &&
                 restored.At(Vector2I.Zero)!.DisplayOutput()?.Id == ItemManager.PlankId, "Valid purchase was not restored");
+            var activeWorld = new FactoryWorld(3, 3, freeBuild: true);
+            Require(activeWorld.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place active buyer");
+            var activeBuyer = activeWorld.At(Vector2I.Zero)!;
+            activeBuyer.SetInputSlotAcceptedItemIds(0, new[] { ItemManager.WoodId });
+            activeWorld.Advance(0.8);
+            activeBuyer.SetInputSlotAcceptedItemIds(0, new[] { ItemManager.PlankId });
+            Require(activeBuyer.IsProducing, "Changing buyer selection cancelled its paid purchase");
+            var activeRestore = FactoryWorld.Deserialize(activeWorld.Serialize());
+            activeRestore.Advance(0.8);
+            var restoredActiveBuyer = activeRestore.At(Vector2I.Zero)!;
+            Require(activeRestore.Money == activeWorld.Money && restoredActiveBuyer.GetInputSlotAcceptedItemIds(0) is [ItemManager.PlankId] &&
+                restoredActiveBuyer.DisplayOutput()?.Id == ItemManager.WoodId,
+                "Selection change lost the active purchase or restored the wrong recipe");
+            restoredActiveBuyer.SetInputSlotAcceptedItemIds(0, Array.Empty<string>());
+            var bufferedRestore = FactoryWorld.Deserialize(activeRestore.Serialize());
+            bufferedRestore.Advance(0.8);
+            Require(bufferedRestore.Money == activeRestore.Money &&
+                bufferedRestore.At(Vector2I.Zero)!.DisplayOutput()?.Id == ItemManager.WoodId,
+                "Clearing buyer selection lost or charged again for its restored buffered purchase");
 
-            GD.Print("Session persistence: independent timing, failed write, save-as retry and restored buyer ticks passed.");
+            var inFlightWorld = new FactoryWorld(3, 3, freeBuild: true);
+            Require(inFlightWorld.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place in-flight buyer");
+            Require(inFlightWorld.TryPlace(BuildingKind.Belt, Vector2I.Right, 0), "Could not place purchase receiver");
+            var inFlightBuyer = inFlightWorld.At(Vector2I.Zero)!;
+            inFlightBuyer.SetInputSlotAcceptedItemIds(0, new[] { ItemManager.WoodId });
+            inFlightWorld.Advance(1.4);
+            inFlightBuyer.SetInputSlotAcceptedItemIds(0, new[] { ItemManager.PlankId });
+            var inFlightRestore = FactoryWorld.Deserialize(inFlightWorld.Serialize());
+            Require(inFlightRestore.HasMovingItems, "Buyer selection change cancelled an in-flight shipment");
+            inFlightRestore.Advance(0.5);
+            var deliveredBelt = inFlightRestore.At(Vector2I.Right)!;
+            Require(deliveredBelt.OutputBuffer.Count == 1 && deliveredBelt.DisplayOutput()?.Id == ItemManager.WoodId,
+                "Restored in-flight purchase was rerouted to the newly selected recipe");
+
+            GD.Print("Session persistence: independent timing, failed write, save-as retry, buyer selection and active/buffered/in-flight restoration passed.");
             GetTree().Quit();
         }
         catch (Exception error)

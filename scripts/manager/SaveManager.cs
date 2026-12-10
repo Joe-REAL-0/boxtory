@@ -53,6 +53,7 @@ public sealed class BuildingSaveData
 	public Dictionary<string, int>? Inventory { get; set; } // Legacy warehouse stock.
 	public Dictionary<string, int>? NextOutputByItem { get; set; }
 	public string?[] OutputFilters { get; set; } = Array.Empty<string?>();
+	public string[][]? InputSlotAcceptedItemIds { get; set; }
 	public string? PurchaseItemId { get; set; }
 	public string? BlueprintId { get; set; }
 	public MachineState? Machine { get; set; }
