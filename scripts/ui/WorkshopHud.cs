@@ -835,7 +835,7 @@ public partial class WorkshopHud : Control
 			var btn = new TactileTabButton
 			{
 				Name = "Bp_" + candidate.Id,
-				LabelText = candidate.Name,
+				LabelText = _freeBuildMode ? candidate.Name : $"{candidate.Name} · ¥{candidate.Compiled.InstallationCost}",
 				Active = building.Blueprint == candidate,
 				CustomMinimumSize = new Vector2(236, 28),
 				Disabled = missing.Length != 0

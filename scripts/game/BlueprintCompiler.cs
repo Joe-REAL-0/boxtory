@@ -171,10 +171,12 @@ public static class BlueprintCompiler
 		if (world.Buildings.Count == 0) return Fail("蓝图为空，请先放置建筑。", 0);
 
 		var graph = new LayoutGraph();
+		int installationCost = 0;
 		var checkedReferences = new HashSet<string>(StringComparer.Ordinal);
 		// Preserve placement order for same-tick arbitration, while IDs depend only on positions.
 		foreach (var building in world.Buildings)
 		{
+			installationCost += building.Definition.PlacementPrice;
 			string id = string.Create(CultureInfo.InvariantCulture, $"{building.Cell.X},{building.Cell.Y}");
 			if (!building.Definition.IsBox)
 			{
@@ -190,6 +192,7 @@ public static class BlueprintCompiler
 			if (child.Level != building.Definition.BoxLevel || !TryLoadChild(child, out var devices))
 				return Fail($"盒子 ({id}) 的子蓝图「{child.Name}」没有有效的编译产线，请检查并重新保存子蓝图。", world.Buildings.Count);
 			graph.AddChild(id, building, child.Compiled, devices);
+			installationCost += child.Compiled.InstallationCost;
 		}
 		graph.ConnectPorts();
 
@@ -262,7 +265,8 @@ public static class BlueprintCompiler
 			ActiveOutputPorts = outputs.Select(binding => binding.PortIndex).ToList(),
 			ConnectedBuildingCount = connected,
 			TotalBuildingCount = total,
-			Summary = $"连通 {connected}/{total} 建筑 · {inputs.Count} 入口 / {outputs.Count} 出口 · {cores.Count} 加工核心",
+			InstallationCost = installationCost,
+			Summary = $"连通 {connected}/{total} 建筑 · {inputs.Count} 入口 / {outputs.Count} 出口 · {cores.Count} 加工核心 · 安装 ¥{installationCost}",
 		};
 		compiled.Revision = ComputeRevision(compiled);
 		return new(true, $"扫描成功：{compiled.Summary}", compiled);

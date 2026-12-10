@@ -54,18 +54,21 @@ public sealed class PlacedBuilding
 
 	internal bool BlueprintLocked { get; private set; }
 
-	public void AssignBlueprint(BoxBlueprint? blueprint, bool researchLocked = false)
+	internal BoxRuntime? PrepareBlueprint(BoxBlueprint? blueprint, bool researchLocked)
 	{
-		if (!Definition.IsBox) return;
-		if (blueprint != null && blueprint.Level != Definition.BoxLevel)
-			throw new ArgumentException($"Blueprint level {blueprint.Level} does not match box level {Definition.BoxLevel}.");
-		BlueprintLocked = blueprint != null && researchLocked;
-		if (BlueprintLocked || blueprint?.Compiled is not { Version: CompiledBoxData.CurrentVersion } compiled ||
+		if (!Definition.IsBox || researchLocked || blueprint?.Level != Definition.BoxLevel ||
+			blueprint.Compiled is not { Version: CompiledBoxData.CurrentVersion } compiled ||
 			!HasValidPorts(compiled.ActiveInputPorts, InputPorts.Count, compiled.ActiveOutputPorts, OutputPorts.Count))
-			_box = null;
-		else if (_box?.Definition.Revision != compiled.Revision)
-			_box = new BoxRuntime(compiled);
+			return null;
+		return _blueprint?.Id == blueprint.Id && _box?.Definition.Revision == compiled.Revision
+			? _box : new BoxRuntime(compiled);
+	}
+
+	internal void SetBlueprint(BoxBlueprint? blueprint, bool researchLocked, BoxRuntime? runtime)
+	{
 		_blueprint = blueprint;
+		BlueprintLocked = blueprint != null && researchLocked;
+		_box = runtime;
 	}
 
 	internal void RestoreBox(BoxRuntime runtime) => _box = runtime;
@@ -789,8 +792,11 @@ public sealed class PlacedBuilding
 			{
 				var resolver = blueprintResolver ?? (id => BlueprintManager.Instance?.Get(id));
 				var bp = resolver(data.BlueprintId);
-			if (bp != null && bp.Level == building.Definition.BoxLevel)
-				building.AssignBlueprint(bp, ResearchManager.Instance.IsBlueprintLocked(bp));
+				if (bp != null && bp.Level == building.Definition.BoxLevel)
+				{
+					bool locked = ResearchManager.Instance.IsBlueprintLocked(bp);
+					building.SetBlueprint(bp, locked, building.PrepareBlueprint(bp, locked));
+				}
 			}
 		}
 		return building;

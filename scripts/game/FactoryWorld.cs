@@ -291,18 +291,25 @@ public sealed class FactoryWorld
 		_topologyDirty = true;
 	}
 
-	public void AssignBoxBlueprint(PlacedBuilding box, BoxBlueprint? blueprint)
+	public bool AssignBoxBlueprint(PlacedBuilding box, BoxBlueprint? blueprint)
 	{
-		if (!box.Definition.IsBox) return;
+		if (!box.Definition.IsBox || At(box.Cell) != box) return false;
 		bool locked = blueprint != null && !FreeBuild && ResearchManager.Instance.IsBlueprintLocked(blueprint);
-		if (!locked && blueprint != null && box.Box?.Definition.Revision == blueprint.Compiled.Revision)
+		var next = box.PrepareBlueprint(blueprint, locked);
+		if (next == box.Box)
 		{
-			box.AssignBlueprint(blueprint);
-			return;
+			box.SetBlueprint(blueprint, locked, next);
+			return true;
 		}
+		int sale = FreeBuild ? 0 : InventorySaleValue(box);
+		int installationCost = FreeBuild ? 0 : next?.Definition.InstallationCost ?? 0;
+		if (Money < installationCost - sale) return false;
 		CancelDeliveriesFor(box);
-		box.AssignBlueprint(blueprint, locked);
+		box.SetBlueprint(blueprint, locked, next);
 		_topologyDirty = true;
+		CreditFunds(box, sale);
+		Money -= installationCost;
+		return true;
 	}
 
 	internal void RefreshLockedBoxes()

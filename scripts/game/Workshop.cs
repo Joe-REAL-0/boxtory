@@ -142,7 +142,7 @@ public partial class Workshop : Node2D
 
 	private void OnBoxBlueprintSelected(PlacedBuilding box, BoxBlueprint? blueprint)
 	{
-		_world.AssignBoxBlueprint(box, blueprint);
+		if (!_world.AssignBoxBlueprint(box, blueprint)) _hud.PulseInsufficientFunds();
 		RefreshWorld();
 	}
 

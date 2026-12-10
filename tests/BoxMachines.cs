@@ -20,6 +20,8 @@ public partial class BoxMachines : Node
             NestedRoundTrip();
             LegacyBoxMigration();
             RevisionRebind();
+            InventorySettlement();
+            InstallationPricing();
             TradesAndRoundTrip();
             SerialProduction();
             IncompatibleStagesDoNotShareCore();
@@ -349,6 +351,84 @@ public partial class BoxMachines : Node
         Require(world.Earned == 10 && loaded.Earned == 10, "The replacement graph lost or duplicated cancelled cargo");
     }
 
+    private static void InventorySettlement()
+    {
+        var layout = new FactoryWorld(3, 3, freeBuild: true);
+        Place(layout, BuildingKind.Source, 2, 1);
+        var original = Compile(layout, "wood");
+        var copy = Compile(layout, "wood-copy");
+        var world = new FactoryWorld();
+        var box = Place(world, BuildingKind.BoxLv1, 1, 1);
+        var market = Place(world, BuildingKind.Market, 2, 1);
+        int proceeds = 0;
+        world.FundsGained += (owner, value) =>
+        {
+            if (owner == box) proceeds += value;
+            else Require(owner == market && value == 8, "Receipts appeared over the wrong building or with the wrong amount");
+        };
+        Require(world.AssignBoxBlueprint(box, original) && world.Money == 15, "Initial blueprint stock was not charged");
+        world.Advance(0.8);
+        Require(world.HasMovingItems && world.RemovalRefund(box) == 40 && world.RemovalRefund(market) == 7,
+            "In-flight wood must count exactly once, at its sender");
+        var runtime = box.Box;
+        world.AssignBoxBlueprint(box, original);
+        Require(world.HasMovingItems && box.Box == runtime && proceeds == 0, "Re-selecting the current blueprint sold its stock");
+        Place(layout, BuildingKind.Source, 0, 0);
+        Place(layout, BuildingKind.Source, 1, 0);
+        var larger = Compile(layout, "three-crates");
+        Require(!world.AssignBoxBlueprint(box, larger) && world.HasMovingItems && box.Box == runtime &&
+            proceeds == 0 && world.Money == 15, "An unaffordable switch altered the current shipment or balance");
+        Require(world.AssignBoxBlueprint(box, copy) && box.Box != runtime && !world.HasMovingItems &&
+            proceeds == 10 && world.Money == 15, "Switching between identical layouts lost or duplicated cargo");
+        world.Advance(1.01);
+        Require(world.RemovalRefund(box) == 39 && world.RemovalRefund(market) == 8, "Arrival did not transfer cargo ownership");
+        Require(world.AssignBoxBlueprint(box, null) && proceeds == 19 && world.Money == 24,
+            "Clearing a blueprint did not immediately sell remaining contents");
+        Require(world.TryRemove(box.Cell) && world.Money == 54, "Empty box refund differs from the preview");
+        Require(world.TryRemove(market.Cell) && world.Money == 62, "Market input cargo was not paid on demolition");
+    }
+
+    private static void InstallationPricing()
+    {
+        var layout = new FactoryWorld(3, 3, freeBuild: true);
+        Place(layout, BuildingKind.Belt, 0, 1);
+        Place(layout, BuildingKind.Belt, 1, 1);
+        Place(layout, BuildingKind.Belt, 2, 1);
+        Place(layout, BuildingKind.Cutter, 0, 0);
+        Place(layout, BuildingKind.Source, 2, 0);
+        var child = Compile(layout, "priced-child");
+        int childCost = 3 * BuildingCatalog.Get(BuildingKind.Belt).PlacementPrice +
+            BuildingCatalog.Get(BuildingKind.Cutter).PlacementPrice + BuildingCatalog.Get(BuildingKind.Source).PlacementPrice;
+        Require(child.Compiled.ConnectedBuildingCount < child.Compiled.TotalBuildingCount && child.Compiled.InstallationCost == childCost,
+            "The scanner omitted disconnected buildings or charged source stock twice");
+
+        var parentLayout = new FactoryWorld(5, 5, freeBuild: true);
+        var nested = Place(parentLayout, BuildingKind.BoxLv1, 0, 1);
+        Require(parentLayout.AssignBoxBlueprint(nested, child), "Could not bind the nested pricing blueprint");
+        for (int x = 1; x < 5; x++) Place(parentLayout, BuildingKind.Belt, x, 1);
+        var parent = Compile(parentLayout, "priced-parent", level: 2);
+        int parentCost = childCost + BuildingCatalog.Get(BuildingKind.BoxLv1).PlacementPrice +
+            4 * BuildingCatalog.Get(BuildingKind.Belt).PlacementPrice;
+        Require(parent.Compiled.InstallationCost == parentCost, "Nested installation omitted its shell or child buildings");
+
+        int shellCost = BuildingCatalog.Get(BuildingKind.BoxLv2).PlacementPrice;
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = shellCost + parentCost - 1 });
+        var box = Place(world, BuildingKind.BoxLv2, 1, 1);
+        Require(!world.AssignBoxBlueprint(box, parent) && box.Blueprint == null && box.Box == null && world.Money == parentCost - 1,
+            "An unaffordable installation changed the empty box or its balance");
+        world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = shellCost + parentCost });
+        box = Place(world, BuildingKind.BoxLv2, 1, 1);
+        Require(world.AssignBoxBlueprint(box, parent) && box.Box != null && world.Money == 0,
+            "Exact-balance installation did not charge the scanned price");
+        var runtime = box.Box;
+        Require(world.AssignBoxBlueprint(box, parent) && box.Box == runtime && world.Money == 0,
+            "Re-selecting an installed blueprint charged it again");
+        var loaded = FactoryWorld.Deserialize(world.Serialize(), blueprintResolver: _ => parent);
+        Require(loaded.Money == 0 && loaded.At(box.Cell)!.Box != null, "Loading an installed blueprint charged its price again");
+        Require(world.AssignBoxBlueprint(box, null) && world.Money == 10 && world.Earned == 10,
+            "Clearing an unused blueprint did not settle its source contents");
+    }
+
     private static void LegacyBoxMigration()
     {
         var layout = new FactoryWorld(3, 3, freeBuild: true);
@@ -493,6 +573,8 @@ public partial class BoxMachines : Node
 
         var world = FactoryWorld.Deserialize(new FactoryWorldSaveData
         {
+            Money = BuildingCatalog.Get(BuildingKind.BoxLv1).PlacementPrice + blueprint.Compiled.InstallationCost +
+                BuildingCatalog.Get(BuildingKind.Belt).PlacementPrice,
             Buildings = [new() { Kind = BuildingKind.Warehouse, CellX = 0, CellY = 1,
                 Inventory = { [ItemManager.CopperOreId] = 1, [ItemManager.IronOreId] = 1 } }],
         });
