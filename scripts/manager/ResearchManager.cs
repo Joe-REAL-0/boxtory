@@ -64,7 +64,7 @@ public sealed class ResearchManager
 
 	public void Reset()
 	{
-		_unlocked.Clear();
+		ImportUnlocks(null);
 		_queue.Clear();
 		CurrentData = 0;
 		ResetItemValues();
@@ -155,6 +155,14 @@ public sealed class ResearchManager
 	internal void ImportUnlocks(IReadOnlyList<string>? ids)
 	{
 		_unlocked.Clear();
+#if BOXTORY_DEBUG
+		if (DebugMode.Enabled)
+		{
+			foreach (var node in Nodes)
+				if (!node.IsStartingTechnology) _unlocked.Add(node.Id);
+			return;
+		}
+#endif
 		if (ids == null) return;
 		// Definitions are ordered with prerequisites before their dependents.
 		var saved = new HashSet<string>(ids, StringComparer.Ordinal);

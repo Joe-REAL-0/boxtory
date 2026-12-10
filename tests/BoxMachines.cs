@@ -20,6 +20,7 @@ public partial class BoxMachines : Node
             NestedRoundTrip();
             LegacyBoxMigration();
             RevisionRebind();
+            WarehouseRoundTrip();
             TradesAndRoundTrip();
             ExposedProcessingEnds();
             ForwardAndReverseComponents();
@@ -674,7 +675,7 @@ public partial class BoxMachines : Node
         var world = FactoryWorld.Deserialize(new FactoryWorldSaveData
         {
             Buildings = [new() { Kind = BuildingKind.Warehouse, CellX = 0, CellY = 1,
-                Inventory = { [ItemManager.CopperOreId] = 1, [ItemManager.IronOreId] = 1 } }],
+                InputSlots = [new() { ItemId = ItemManager.CopperOreId, Count = 1 }, new() { ItemId = ItemManager.IronOreId, Count = 1 }] }],
         });
         var warehouse = world.At(new(0, 1))!;
         var box = Place(world, BuildingKind.BoxLv1, 1, 1);
@@ -707,6 +708,39 @@ public partial class BoxMachines : Node
         world.Advance(8);
         Require(belt.DisplayOutput()?.Id == ItemManager.CopperIngotId && furnace.InputCount == 0 &&
             furnace.DisplayOutput()?.Id == ItemManager.IronIngotId, $"Boxed {kind} did not resume the iron recipe");
+    }
+
+    private static void WarehouseRoundTrip()
+    {
+        ResearchManager.Instance.ImportUnlocks(new[] { ResearchManager.Warehousing });
+        var layout = new FactoryWorld(3, 3, freeBuild: true);
+        Place(layout, BuildingKind.Warehouse, 0, 1).SetOutputFilter(1, ItemManager.WoodId);
+        Place(layout, BuildingKind.Belt, 1, 1);
+        Place(layout, BuildingKind.Belt, 2, 1);
+        var blueprint = Compile(layout, "warehouse-round-trip");
+
+        var world = new FactoryWorld(5, 5, freeBuild: true);
+        Place(world, BuildingKind.Source, 0, 1);
+        world.AssignBoxBlueprint(Place(world, BuildingKind.BoxLv1, 1, 1), blueprint);
+        Place(world, BuildingKind.Market, 2, 1);
+        world.Advance(0.7);
+        var inbound = world.Serialize().InFlightDeliveries!.Single();
+        Require(inbound.ReceiverDevice == "0,1" && inbound.WarehouseDestinationSlot == 0,
+            "Shipment into the box did not reserve the warehouse stock slot");
+        var resumed = RoundTrip(world);
+
+        resumed.Advance(0.45);
+        var outbound = resumed.Serialize().InFlightDeliveries!.Single();
+        Require(outbound.SenderDevice == "0,1" && outbound.WarehouseSourceSlot == 0,
+            "Restored input did not reach the warehouse and ship from its stock slot");
+        resumed = RoundTrip(resumed);
+        resumed.Advance(30);
+        Require(resumed.Earned == 10 && !resumed.HasMovingItems && resumed.LoadWarnings.Count == 0,
+            "Boxed warehouse save lost or duplicated a load");
+
+        FactoryWorld RoundTrip(FactoryWorld state) => FactoryWorld.Deserialize(
+            JsonSerializer.Deserialize<FactoryWorldSaveData>(JsonSerializer.Serialize(state.Serialize()))!,
+            blueprintResolver: id => id == blueprint.Id ? blueprint : null);
     }
 
     private static void BoxedResearch()

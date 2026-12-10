@@ -176,6 +176,14 @@ public sealed class FactoryWorld
 
 	private static int RemovalRefund(PlacedBuilding building) => building.Definition.Price / 2;
 
+	internal static bool CanAffordPlacement(int funds, int cost)
+	{
+#if BOXTORY_DEBUG
+		if (DebugMode.Enabled) return true;
+#endif
+		return funds >= cost;
+	}
+
 	private bool CanPlace(BuildingDefinition definition, Vector2I cell, int rotation, out PlacedBuilding? replaced, out int cost)
 	{
 		cost = PlacementCost(definition, cell, out replaced);
@@ -184,7 +192,7 @@ public sealed class FactoryWorld
 		if (cell.X < 0 || cell.Y < 0 ||
 			cell.X > Width - size.X || cell.Y > Height - size.Y)
 			return false;
-		if (Money < cost) return false;
+		if (!CanAffordPlacement(Money, cost)) return false;
 		if (replaced != null) return true;
 		for (int x = cell.X; x < cell.X + size.X; x++)
 			for (int y = cell.Y; y < cell.Y + size.Y; y++)
@@ -254,7 +262,7 @@ public sealed class FactoryWorld
 		{
 			_inFlight.Remove(outlet, out var delivery);
 			if (!BelongsTo(outlet.Sender, building)) outlet.Sender.CancelDelivery(outlet.Port, delivery.Item);
-			delivery.Inlet.Receiver.CancelInput(delivery.Inlet.Port, delivery.Item);
+			delivery.Inlet.Receiver.CancelInput(delivery.Inlet.Port);
 		}
 
 	}
@@ -631,6 +639,8 @@ public sealed class FactoryWorld
 				ReceiverY = receiver.Cell.Y,
 				ReceiverDevice = receiver.Id,
 				ReceiverInputPort = delivery.Inlet.Port,
+				WarehouseSourceSlot = outlet.Sender.WarehouseSourceSlot(outlet.Port),
+				WarehouseDestinationSlot = delivery.Inlet.Receiver.WarehouseDestinationSlot(delivery.Inlet.Port),
 				Item = delivery.Item.Serialize(),
 				RemainingArrivalSeconds = Math.Max(0.0, delivery.Arrival - _time),
 				TravelSeconds = delivery.Travel,
@@ -722,16 +732,16 @@ public sealed class FactoryWorld
 				bool migrate = migratedMachines.TryGetValue(sender, out bool nativeSlotSave);
 				if (legacyBoxes.Contains(senderAddress!) && sender.Machine is { } stage && stage.ReservedShipmentCount(item.Id) == 0)
 					migrate = nativeSlotSave = true;
-				if (!sender.RestoreOutgoingDelivery(output, item, migrate, nativeSlotSave)) continue;
+				if (!sender.RestoreOutgoingDelivery(output, item, migrate, nativeSlotSave, savedDelivery.WarehouseSourceSlot)) continue;
 				if (!ResolveSavedPort(receiverAddress, savedDelivery.ReceiverDevice, savedDelivery.ReceiverInputPort, true,
 					out var receiver, out int input) || !world._outgoing.TryGetValue(outlet, out var link) ||
 					link.Inlet != new Inlet(receiver, input) || (link.Resources != null && !link.Resources.Contains(item.Id)) ||
-					!receiver.CanRestoreInput(input, item))
+					!receiver.CanRestoreInput(input, item, savedDelivery.WarehouseDestinationSlot))
 				{
 					sender.CancelDelivery(output, item);
 					continue;
 				}
-				receiver.ReserveInput(input, item);
+				receiver.ReserveInput(input, item, savedDelivery.WarehouseDestinationSlot);
 				double remaining = Math.Max(0.0, savedDelivery.RemainingArrivalSeconds);
 				double travel = savedDelivery.TravelSeconds > 0 ? savedDelivery.TravelSeconds : Math.Max(DefaultTravelSeconds, remaining);
 				long sequence = savedDelivery.Sequence > 0 ? savedDelivery.Sequence : world._deliverySequence + 1;

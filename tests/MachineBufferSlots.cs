@@ -54,7 +54,12 @@ public partial class MachineBufferSlots : Node
                 new()
                 {
                     Kind = BuildingKind.Warehouse, CellX = WarehouseCell.X, CellY = WarehouseCell.Y,
-                    Inventory = { [ItemManager.CopperOreId] = 1, [ItemManager.IronOreId] = 1 },
+                    InputSlots =
+                    [
+                        new() { ItemId = ItemManager.CopperOreId, Count = 1 },
+                        new() { ItemId = ItemManager.IronOreId, Count = 1 },
+                        null, null, null, null, null, null, null, null,
+                    ],
                 },
             ],
         });
@@ -91,7 +96,13 @@ public partial class MachineBufferSlots : Node
                 new()
                 {
                     Kind = BuildingKind.Warehouse, CellX = WarehouseCell.X, CellY = WarehouseCell.Y,
-                    Inventory = { [ItemManager.WoodId] = 1, [ItemManager.IronOreId] = 1, [ItemManager.CopperOreId] = 1 },
+                    InputSlots =
+                    [
+                        new() { ItemId = ItemManager.WoodId, Count = 1 },
+                        new() { ItemId = ItemManager.IronOreId, Count = 1 },
+                        new() { ItemId = ItemManager.CopperOreId, Count = 1 },
+                        null, null, null, null, null, null, null,
+                    ],
                 },
             ],
         });

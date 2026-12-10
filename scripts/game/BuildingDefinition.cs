@@ -57,7 +57,7 @@ public sealed class BuildingDefinition
         BuildingKind.Belt => "单格定向输送物品",
         BuildingKind.Cutter => "将木材切割加工为木板",
         BuildingKind.Market => "接收并出售物品换取资金",
-        BuildingKind.Warehouse => $"四向输入，可按出口筛选物品 · 最多 {PlacedBuilding.WarehouseTypeLimit} 种物品，每种 {PlacedBuilding.WarehouseStackLimit} 个",
+        BuildingKind.Warehouse => $"四向输入，可按出口筛选物品 · {PlacedBuilding.WarehouseInputSlots} 个通用槽，每槽 {PlacedBuilding.WarehouseInputCapacity} 件",
         BuildingKind.Buyer => "消耗资金按设定自动采购物品",
         BuildingKind.Furnace => "将铜矿石或铁矿石冶炼为对应的金属锭",
         BuildingKind.FurnaceMkII => "以更高加工等级冶炼铜矿石或铁矿石",
@@ -87,6 +87,9 @@ public sealed class BuildingDefinition
         Kind = kind;
         Variant = variant;
         Name = name;
+#if BOXTORY_DEBUG
+        if (DebugMode.Enabled) price = 0;
+#endif
         Price = price;
         Size = size;
         InputPorts = Array.AsReadOnly(inputs);
