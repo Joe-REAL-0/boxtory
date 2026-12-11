@@ -36,6 +36,10 @@ window/stretch/aspect="keep"
 
 project/assembly_name="boxtory"
 
+[gui]
+
+theme/custom="res://assets/ui/toggles.tres"
+
 [physics]
 
 3d/physics_engine="Jolt Physics"
