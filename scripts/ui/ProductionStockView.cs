@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using Godot;
@@ -18,6 +19,14 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	private readonly List<ProcessReadout> _processes = new();
 	private readonly List<ResearchReadout> _research = new();
 	private readonly List<RecipeInfo> _studyCatalog = new();
+	private readonly List<(RecipeInfo Control, List<ProcessOption> Options)> _recipeCatalog = new();
+	private VBoxContainer? _boxRates;
+	private Label? _fundsConsumption;
+	private Label? _fundsProduction;
+	private Label? _researchProduction;
+	private double _shownFundsConsumption = double.NaN;
+	private double _shownFundsProduction = double.NaN;
+	private double _shownResearchRate = double.NaN;
 	private readonly ScrollContainer? _scroll;
 	private readonly VBoxContainer? _runtime;
 	private readonly Label? _inputDelay;
@@ -26,11 +35,13 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	private readonly int _outputColumns;
 	private Label? _emptyProcesses;
 	private int _selected = -1;
+	private readonly Action<ItemInfo, StockLocation> _sellRequested;
 
-	internal ProductionStockView(PlacedBuilding building)
+	internal ProductionStockView(PlacedBuilding building, Action<ItemInfo, StockLocation> sellRequested)
 	{
 		Name = "ProductionStock";
 		_building = building;
+		_sellRequested = sellRequested;
 		var cores = building.ProcessingCores;
 		_tabs = cores.Length > 1 ? new TactileTabButton[cores.Length] : Array.Empty<TactileTabButton>();
 		if (cores.IsEmpty)
@@ -50,6 +61,20 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			}
 			_inputColumns = Math.Max(_inputColumns, Math.Min(inputs, BufferColumns));
 			_outputColumns = Math.Max(_outputColumns, Math.Min(outputs, BufferColumns));
+		}
+		if (building.Definition.IsBox)
+		{
+			_boxRates = new VBoxContainer { Name = "BoxResourceRates", Visible = false };
+			AddChild(_boxRates);
+			_fundsConsumption = AddLine(_boxRates, "");
+			_fundsConsumption.Name = "FundsConsumption";
+			_fundsProduction = AddLine(_boxRates, "");
+			_fundsProduction.Name = "FundsProduction";
+			_researchProduction = AddLine(_boxRates, "");
+			_researchProduction.Name = "ResearchProduction";
+			_fundsProduction.MouseFilter = MouseFilterEnum.Pass;
+			InfoManager.Instance.Register(_fundsProduction, "资金产出 · 理论速率",
+				"汇总所有核心的启用配方及进行中的任务。出售站共用一个输入槽，优先采用当前任务或缓存物品的售价，否则采用启用售价的最大值。瞬时出售按每段运输时间输入一个物品估算。实际速率受供料与路线限制。");
 		}
 		AddThemeConstantOverride("separation", 8);
 		if (_tabs.Length != 0) AddTabs(cores);
@@ -172,7 +197,9 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			{
 				var slot = ItemInfo.Create();
 				slot.CustomMinimumSize = new Vector2(BufferSlotSize, BufferSlotSize);
-				slot.SetAcceptedItems((input ? stage.Definition.InputBufferSlots : stage.Definition.OutputBufferSlots)[i].AcceptedItemIds);
+				slot.SetAcceptedItems(input ? stage.GetInputSlotAcceptedItemIds(i) : stage.Definition.OutputBufferSlots[i].AcceptedItemIds);
+				var device = _building.Box is { } box ? box.Devices[id] : _building;
+				slot.BindStock(new(_building, device, input ? StockArea.Input : StockArea.Output, i), _sellRequested);
 				grid.AddChild(slot);
 				string title = $"{(input ? "输入槽" : "输出槽")} {i + 1}";
 				if (_building.Definition.IsBox) title = $"阶段 {id} · {stage.Definition.Name}\n{title}";
@@ -252,16 +279,22 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		var list = new VBoxContainer { Name = "ProductionRecipes" };
 		content.AddChild(list);
 		AddLine(list, "可执行配方", StyleManager.Instance.SignalCyan);
-		var seen = new HashSet<string>(StringComparer.Ordinal);
+		var recipes = new Dictionary<string, (RecipeInfo Control, List<ProcessOption> Options)>(StringComparer.Ordinal);
 		foreach (var core in cores)
 			foreach (var (_, stage) in core.Stages)
 				foreach (var option in stage.Recipes)
-					if (seen.Add(option.Recipe.Id))
+				{
+					if (!recipes.TryGetValue(option.Recipe.Id, out var entry))
 					{
 						var recipe = RecipeInfo.Create(option.Recipe);
 						list.AddChild(recipe);
+						entry = (recipe, new List<ProcessOption>());
+						recipes.Add(option.Recipe.Id, entry);
+						_recipeCatalog.Add(entry);
 						if (option.Recipe.StudyItemId != null) _studyCatalog.Add(recipe);
 					}
+					entry.Options.Add(option);
+				}
 	}
 
 	private static Label AddDelayLabel(HBoxContainer row, string name)
@@ -334,10 +367,80 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		RefreshProgress();
 	}
 
+	private void RefreshBoxRates()
+	{
+		if (_boxRates == null) return;
+
+		double fundsConsumption = 0;
+		double fundsProduction = 0;
+		double researchRate = 0;
+		foreach (var core in _building.ProcessingCores)
+			foreach (var (_, stage) in core.Stages)
+			{
+				if (stage.Definition.Kind == BuildingKind.Market)
+				{
+					fundsProduction += MarketFundsRate(stage);
+					continue;
+				}
+				foreach (var option in stage.Recipes)
+				{
+					if (!option.Enabled && !option.Active) continue;
+					int durationTicks = option.Active ? option.DurationTicks : option.Recipe.DurationTicks;
+					double duration = durationTicks * BuildingManager.TickSeconds;
+					if (duration <= 0) continue;
+					fundsConsumption += option.FundsCost / duration;
+					fundsProduction += option.FundsYield / duration;
+					foreach (var output in option.Recipe.Outputs)
+						if (output.ResourceId == RecipeManager.ResearchDataId)
+							researchRate += output.Amount / duration;
+				}
+			}
+
+		if (_shownFundsConsumption == fundsConsumption && _shownFundsProduction == fundsProduction &&
+			_shownResearchRate == researchRate) return;
+		_shownFundsConsumption = fundsConsumption;
+		_shownFundsProduction = fundsProduction;
+		_shownResearchRate = researchRate;
+		_fundsConsumption!.Visible = fundsConsumption > 0;
+		_fundsConsumption.Text = $"资金消耗 {FormatRate(fundsConsumption)} /秒";
+		_fundsProduction!.Visible = fundsProduction > 0;
+		_fundsProduction.Text = $"资金产出 {FormatRate(fundsProduction)} /秒";
+		_researchProduction!.Visible = researchRate > 0;
+		_researchProduction.Text = $"研究数据 +{FormatRate(researchRate)} /秒";
+		_boxRates.Visible = fundsConsumption > 0 || fundsProduction > 0 || researchRate > 0;
+	}
+
+	private static string FormatRate(double rate) => rate.ToString("G4", CultureInfo.InvariantCulture);
+
+	private static double MarketFundsRate(ProcessingStage stage)
+	{
+		var active = stage.FirstActive;
+		string? itemId = stage.InputSlotCount == 0 ? null : stage.GetInputSlot(0).Item?.Id;
+		double maximum = 0;
+		foreach (var option in stage.Recipes)
+		{
+			if (!option.Enabled && !option.Active) continue;
+			int duration = option.Active ? option.DurationTicks : option.Recipe.DurationTicks;
+			if (duration == 0) duration = BuildingManager.TravelTicks;
+			double rate = (double)option.FundsYield * BuildingManager.TicksPerSecond / duration;
+			if (option == active || (active == null && itemId != null && option.Inputs.Length != 0 &&
+				option.Inputs[0].Item.Id == itemId)) return rate;
+			maximum = Math.Max(maximum, rate);
+		}
+		return maximum;
+	}
+
 	internal void RefreshProgress()
 	{
 		if (_emptyProcesses == null) return;
 		foreach (var study in _studyCatalog) study.RefreshStudy();
+		foreach (var (control, options) in _recipeCatalog)
+		{
+			bool enabled = false;
+			foreach (var option in options) enabled |= option.Enabled || option.Active;
+			control.Visible = enabled;
+		}
+		RefreshBoxRates();
 		bool active = false;
 		foreach (var process in _processes) active |= process.Refresh();
 		foreach (var research in _research) research.Refresh();
@@ -350,6 +453,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 
 		internal void Refresh()
 		{
+			if (input) control.SetAcceptedItems(stage.GetInputSlotAcceptedItemIds(index));
 			var slot = input ? stage.GetInputSlot(index) : stage.GetOutputSlot(index);
 			if (_shown == slot) return;
 			_shown = slot;

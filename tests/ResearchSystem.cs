@@ -219,7 +219,7 @@ public partial class ResearchSystem : Node
 			sandbox.AssignBoxBlueprint(Place(sandbox, BuildingKind.BoxLv1, new Vector2I(1, 1)), furnace);
 			Require(sandbox.At(new Vector2I(1, 1))!.Box != null, "The workbench could not design with a locked building");
 
-			var world = new FactoryWorld();
+			var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 200 });
 			manager.AttachSession(1, "blueprint technology gate", 0, world);
 			var box = Place(world, BuildingKind.BoxLv1, new Vector2I(2, 2));
 			world.AssignBoxBlueprint(box, furnace);
@@ -240,7 +240,7 @@ public partial class ResearchSystem : Node
 
 			var purchasing = new FactoryWorld(3, 3, freeBuild: true);
 			var buyerBuilding = Place(purchasing, BuildingKind.Buyer, new Vector2I(2, 1), 0);
-			buyerBuilding.PurchaseRecipe = RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId));
+			buyerBuilding.SetInputSlotAcceptedItemIds(0, new[] { ItemManager.WoodId });
 			var selling = new FactoryWorld(3, 3, freeBuild: true);
 			Place(selling, BuildingKind.Market, new Vector2I(0, 1), 0);
 			Require(blueprints.SaveFromWorld(null, "gated buyer", 1, purchasing, out var buyer, savePath: null).Ok,

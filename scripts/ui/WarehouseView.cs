@@ -8,7 +8,7 @@ internal sealed partial class WarehouseView : VBoxContainer
 	private readonly ItemInfo[] _ports = new ItemInfo[PlacedBuilding.WarehouseOutputSlots];
 	private readonly Label[] _inputLabels = new Label[PlacedBuilding.WarehouseOutputSlots];
 
-	public WarehouseView(PlacedBuilding warehouse, Func<int, ItemInfo> createSelector)
+	public WarehouseView(PlacedBuilding warehouse, Func<int, ItemInfo> createSelector, Action<ItemInfo, StockLocation> sellRequested)
 	{
 		var inventory = new GridContainer { Name = "WarehouseInventory", Columns = 5, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
 		AddChild(inventory);
@@ -16,6 +16,7 @@ internal sealed partial class WarehouseView : VBoxContainer
 		{
 			var slot = _stock[i] = ItemInfo.Create();
 			slot.CustomMinimumSize = new Vector2(44, 44);
+			slot.BindStock(new(warehouse, warehouse, StockArea.Input, i), sellRequested);
 			inventory.AddChild(slot);
 		}
 
@@ -38,7 +39,6 @@ internal sealed partial class WarehouseView : VBoxContainer
 	{
 		Text = text, MouseFilter = MouseFilterEnum.Ignore
 	}, StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
-
 
 	public void Refresh(PlacedBuilding warehouse, int inputMask)
 	{

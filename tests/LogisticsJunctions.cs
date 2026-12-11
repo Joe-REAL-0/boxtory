@@ -21,8 +21,8 @@ public partial class LogisticsJunctions : Node
             SplitterPriority();
             SaturatedPriority();
             ReopenedSplitters();
-            ReplaceActiveBelt(BuildingKind.Crossing, 0);
-            ReplaceActiveBelt(BuildingKind.Splitter, 3);
+            ReplaceActiveBelt(BuildingKind.Crossing, -1);
+            ReplaceActiveBelt(BuildingKind.Splitter, 2);
             ReplaceOnBudget();
             GD.Print("Logistics: 12 crossing layouts, belt merge, isolated cancellation/backpressure, splitter rotation, priority/fallback/recovery passed.");
             GetTree().Quit();
@@ -75,8 +75,10 @@ public partial class LogisticsJunctions : Node
         var side = new Vector2I(2, 1);
         Place(world, BuildingKind.Source, rear, 0);
         Place(world, BuildingKind.Belt, rear + Vector2I.Right, 0);
-        Place(world, BuildingKind.CopperSource, side, 1);
-        world.AdvanceTicks(38); // Both upstream outputs have cargo when the merge opens.
+        var sideSource = side + Vector2I.Up;
+        Place(world, BuildingKind.CopperSource, sideSource, 1);
+        Place(world, BuildingKind.Belt, side, 1);
+        world.AdvanceTicks(RecipeManager.SourceSupplyTicks + BuildingManager.TravelTicks); // Both feeders hold cargo before the merge opens.
         Place(world, BuildingKind.Belt, Center, 0);
         Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
 
@@ -92,7 +94,7 @@ public partial class LogisticsJunctions : Node
             Require(sales[i] == 1 + i % 2, $"Belt merge did not alternate rear wood and side copper at sale {i}");
 
         Place(world, BuildingKind.Source, rear, 0);
-        Place(world, BuildingKind.Buyer, side, 1); // A buyer without a selected item is idle.
+        Place(world, BuildingKind.Buyer, sideSource, 1); // An unconfigured buyer is idle.
         int beforeIdle = world.Earned;
         world.AdvanceTicks(400);
         Require(world.Earned - beforeIdle == 10, "Idle buyer starved the rear belt");
@@ -104,13 +106,14 @@ public partial class LogisticsJunctions : Node
         var source = Place(world, BuildingKind.Source, Center + Vector2I.Left, 0);
         var belt = Place(world, BuildingKind.Belt, Center, 0);
         Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
-        world.AdvanceTicks(33); // Both the source and belt transfers are active.
+        world.AdvanceTicks(3 * RecipeManager.SourceSupplyTicks); // The next supply is staged while the first belt item travels.
+        Require(world.TryGetDelivery(belt, 0, out _, out _) && world.TryGetDelivery(source, 0, out _, out _), "Expected two active belt transfers");
         int balance = world.Money;
         Require(world.CanPlace(kind, Center, 0) && world.TryPlace(kind, Center, 0), "Could not replace active belt");
         Require(world.Buildings.Count == 3 && world.Money == balance - expectedCost && !world.HasMovingItems, "Wrong replacement cost or stale shipment");
         Require(!world.TryPlace(kind, Center, 0) && !world.TryPlace(kind, source.Cell, 0), "Replaced a non-belt");
-        world.AdvanceTicks(PlacedBuilding.ResourceBoxCapacity * (RecipeManager.SourceSupplyTicks + BuildingManager.TravelTicks));
-        Require(world.Earned == 9, "Cancelled transfer leaked a reservation or delivered discarded belt cargo");
+        world.AdvanceTicks(PlacedBuilding.ResourceBoxCapacity * (BuildingManager.TravelTicks + RecipeManager.SourceSupplyTicks));
+        Require(world.Earned == 10, "Replacement failed to settle one belt item and nine subsequent deliveries");
     }
 
     private static void ReplaceOnBudget()
@@ -125,8 +128,8 @@ public partial class LogisticsJunctions : Node
         Require(world.CanPlace(BuildingKind.Crossing, Center, 1, 2) && world.TryPlace(BuildingKind.Crossing, Center, 1, 2, mirrored: true), "Could not upgrade a belt with zero funds");
         var crossing = world.At(Center)!;
         Require(crossing.Kind == BuildingKind.Crossing && crossing.Mirrored && crossing.Rotation == 1 && crossing.Definition.Variant == 2 && world.Money == 0, "Free upgrade changed the selected layout or balance");
-        Require(world.TryRemove(Vector2I.One) && world.Money == 5, "Demolition did not refund half the source price");
-        Require(world.TryPlace(BuildingKind.Crossing, Center + Vector2I.Right, 0) && world.Money == 0, "New crossing on empty ground should cost ¥5");
+        Require(world.TryRemove(Vector2I.One) && world.Money == 10, "Demolition did not return the value of ten wood");
+        Require(world.TryPlace(BuildingKind.Crossing, Center + Vector2I.Right, 0) && world.Money == 5, "New crossing on empty ground should cost ¥5");
     }
 
     private static void Crossing(int variant, int rotation)
@@ -165,8 +168,8 @@ public partial class LogisticsJunctions : Node
 				source.RemainingStock + (cross.CrossingInputSlots[0] != null ? 1 : 0) == 9,
 			$"Blocked crossing state: earned={world.Earned}, output={cross.CrossingOutputSlots[0]?.Id}, stock={source.RemainingStock}, input={cross.CrossingInputSlots[0]?.Id}");
         Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
-		world.AdvanceTicks(240);
-		Require(world.Earned == 29, $"Reconnect crossing income={world.Earned}");
+        world.AdvanceTicks(PlacedBuilding.ResourceBoxCapacity * (RecipeManager.SourceSupplyTicks + BuildingManager.TravelTicks) + BuildingManager.TravelTicks);
+        Require(world.Earned == 30, $"Reconnected crossing duplicated or discarded cargo: income={world.Earned}");
     }
 
     private static void RoundRobin()
@@ -182,8 +185,8 @@ public partial class LogisticsJunctions : Node
         world.AdvanceTicks(33);
         for (int n = 0; n < 10; n++)
         {
-            int port = n % 3;
-            Require(world.TryGetDelivery(splitter, port, out _, out _), $"Round robin: item {n} did not use port {port}");
+            for (int port = 0; port < 3; port++)
+                Require(world.TryGetDelivery(splitter, port, out _, out _) == (port == n % 3), $"Round robin: item {n}, port {port}");
 			world.AdvanceTicks(2 * RecipeManager.SourceSupplyTicks);
         }
 		world.AdvanceTicks(BuildingManager.TravelTicks);
@@ -251,10 +254,11 @@ public partial class LogisticsJunctions : Node
         world.AdvanceTicks(52);
         Require(!blocked.IsProducing && world.Earned > 0, "Rejected item did not fall back");
         world.TryRemove(blocked.Cell);
-        int soldBeforeReconnect = world.Earned;
-        preferred = Place(world, BuildingKind.Cutter, blocked.Cell, 1);
-        world.AdvanceTicks(300);
-        Require(preferred.Machine!.OutputCount == 1 && preferred.InputCount + preferred.Machine.OutputCount + world.Earned == 9 &&
-            world.Earned <= soldBeforeReconnect + 1, "Reconnected cutter did not receive the remaining wood in preference to the market");
+        preferred = Place(world, BuildingKind.Cutter, preferred.Cell, 1);
+        int committedSales = world.Earned + (world.TryGetDelivery(splitter, 0, out _, out _) ? 1 : 0);
+        world.AdvanceTicks(400);
+        Require(world.Earned == committedSales && preferred.Machine!.OutputCount == 1 &&
+            preferred.InputCount + preferred.Machine.OutputCount + world.Earned == PlacedBuilding.ResourceBoxCapacity,
+            $"Preference did not recover: input={preferred.InputCount}, output={preferred.Machine!.OutputCount}, sold={world.Earned}");
     }
 }

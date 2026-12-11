@@ -47,8 +47,10 @@ public sealed class BuildingDefinition
     public int BoxLevel => Kind switch { BuildingKind.BoxLv1 => 1, BuildingKind.BoxLv2 => 2, _ => 0 };
     public string Name { get; }
     public int Price { get; }
+    internal IReadOnlyList<ResourceAmount> InitialItems { get; }
+    internal int PlacementPrice { get; }
     public bool Locked => ResearchManager.Instance.IsBuildingLocked(Kind);
-    internal string HoverDescription => $"{Size.X}×{Size.Y} · ¥{Price}\n{Description}";
+    internal string HoverDescription => $"{Size.X}×{Size.Y} · ¥{PlacementPrice}\n{Description}";
 
     private string Description => Kind switch
     {
@@ -82,15 +84,20 @@ public sealed class BuildingDefinition
         BuildingPort[] inputs, BuildingPort[] outputs, IReadOnlyList<string>? acceptedItemIds = null,
         string? sourceItemId = null, int? processingLevel = null, IReadOnlyList<Recipe>? recipes = null,
         bool allowsConcurrentInputs = false, int variant = 0,
-        BufferSlotDefinition[]? inputBufferSlots = null, BufferSlotDefinition[]? outputBufferSlots = null)
+        BufferSlotDefinition[]? inputBufferSlots = null, BufferSlotDefinition[]? outputBufferSlots = null,
+        ResourceAmount[]? initialItems = null)
     {
         Kind = kind;
         Variant = variant;
         Name = name;
-#if BOXTORY_DEBUG
-        if (DebugMode.Enabled) price = 0;
-#endif
         Price = price;
+        InitialItems = initialItems == null ? Array.Empty<ResourceAmount>() : Array.AsReadOnly(initialItems);
+        PlacementPrice = price;
+        foreach (var item in InitialItems)
+            PlacementPrice = checked(PlacementPrice + ItemManager.Instance.GetInfo(item.ResourceId).Value * item.Amount);
+#if BOXTORY_DEBUG
+        if (DebugMode.Enabled) Price = PlacementPrice = 0;
+#endif
         Size = size;
         InputPorts = Array.AsReadOnly(inputs);
         OutputPorts = Array.AsReadOnly(outputs);
@@ -128,7 +135,7 @@ public sealed class BuildingDefinition
 
     public bool Accepts(ItemDefinition item)
     {
-        if (ProcessingLevel is int level && Math.Abs(item.ProcessingDifficulty - level) > MaxAcceptedLevelGap)
+        if (Kind != BuildingKind.Market && ProcessingLevel is int level && Math.Abs(item.ProcessingDifficulty - level) > MaxAcceptedLevelGap)
             return false;
         if (ProcessingLevel.HasValue)
         {
@@ -179,9 +186,11 @@ public static class BuildingCatalog
     }
 
     private static BuildingDefinition Source(BuildingKind kind, string itemId) =>
-        new(kind, ItemManager.Instance.GetInfo(itemId).Name + "资源箱", 10, Vector2I.One,
+        new(kind, ItemManager.Instance.GetInfo(itemId).Name + "资源箱", 0, Vector2I.One,
             Array.Empty<BuildingPort>(), new[] { Port(Vector2I.Right) }, Array.Empty<string>(), sourceItemId: itemId,
-            recipes: Array.AsReadOnly(new[] { RecipeManager.Instance.GetInfo(RecipeManager.SourceId(itemId)) }));
+            recipes: Array.AsReadOnly(new[] { RecipeManager.Instance.GetInfo(RecipeManager.SourceId(itemId)) }),
+            inputBufferSlots: [new(itemId)], outputBufferSlots: [new(itemId)],
+            initialItems: [new(itemId, PlacedBuilding.ResourceBoxCapacity)]);
 
     private static BuildingDefinition Machine(BuildingKind kind, string name, int price, int level, IReadOnlyList<Recipe> recipes) =>
         new(kind, name, price, Vector2I.One, new[] { Port(Vector2I.Left) }, new[] { Port(Vector2I.Right) },
@@ -219,11 +228,13 @@ public static class BuildingCatalog
         Machine(BuildingKind.Cutter, "锯木机", 30, 1, SawmillRecipes),
         new(BuildingKind.Market, "出售站", 15, Vector2I.One,
             new[] { Port(Vector2I.Left) }, Array.Empty<BuildingPort>(), ItemManager.Instance.ItemIds,
-            recipes: PerItemRecipes(RecipeManager.SaleId)),
+            processingLevel: 1, recipes: PerItemRecipes(RecipeManager.SaleId), inputBufferSlots: [new(ItemManager.Instance.ItemIds)]),
         new(BuildingKind.Warehouse, "仓库", 40, Vector2I.One,
             WarehousePorts, WarehousePorts, ItemManager.Instance.ItemIds, allowsConcurrentInputs: true),
         new(BuildingKind.Buyer, "采购站", 20, Vector2I.One,
-            Array.Empty<BuildingPort>(), new[] { Port(Vector2I.Right) }, ItemManager.Instance.ItemIds),
+            Array.Empty<BuildingPort>(), new[] { Port(Vector2I.Right) }, processingLevel: 1,
+            recipes: RecipeManager.Instance.PurchaseRecipes, inputBufferSlots: [new(Array.Empty<string>())],
+            outputBufferSlots: [new(ItemManager.Instance.ItemIds)]),
         Source(BuildingKind.CopperSource, ItemManager.CopperOreId),
         Source(BuildingKind.IronSource, ItemManager.IronOreId),
         Furnace(BuildingKind.Furnace, "熔炉", 30, 1),

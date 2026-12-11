@@ -79,6 +79,8 @@ public partial class Workshop : Node2D
 		_board.World = _world;
 		_floor = _board.GetNode<TileMapLayer>("Floor");
 		_hud.RebuildCategoryCards();
+		_hud.StockWorld = _world;
+		_hud.StockSold += RefreshWorld;
 		_hud.BuildSelected += Select;
 		_hud.ModeRequested += requested => SetMode(requested switch
 		{
@@ -142,7 +144,7 @@ public partial class Workshop : Node2D
 
 	private void OnBoxBlueprintSelected(PlacedBuilding box, BoxBlueprint? blueprint)
 	{
-		_world.AssignBoxBlueprint(box, blueprint);
+		if (!_world.AssignBoxBlueprint(box, blueprint)) _hud.PulseInsufficientFunds();
 		RefreshWorld();
 	}
 
@@ -379,7 +381,7 @@ public partial class Workshop : Node2D
 		var def = BuildingCatalog.Get(kind);
 		if (def.Locked) return;
 		// Junction prices depend on whether the target cell contains a belt.
-		if (kind is not (BuildingKind.Crossing or BuildingKind.Splitter) && !FactoryWorld.CanAffordPlacement(_world.Money, def.Price))
+		if (kind is not (BuildingKind.Crossing or BuildingKind.Splitter) && !FactoryWorld.CanAffordPlacement(_world.Money, def.PlacementPrice))
 			_hud.PulseInsufficientFunds();
 		_selected = _board.Selected = kind;
 		_board.RotationSteps = _rotation = 0;

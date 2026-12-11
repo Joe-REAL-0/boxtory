@@ -141,7 +141,7 @@ public partial class BuildCard : Button
 			DrawString(
 				StyleManager.Instance.MonoBoldFont,
 				new Vector2(priceRect.Position.X, priceRect.Position.Y + 13f),
-				$"¥{def.Price}",
+				$"¥{def.PlacementPrice}",
 				HorizontalAlignment.Center,
 				priceRect.Size.X,
 				StyleManager.Instance.SizeMicroTag,
@@ -155,7 +155,7 @@ public partial class BuildCard : Button
 			DrawString(
 				StyleManager.Instance.MonoBoldFont,
 				new Vector2(priceRect.Position.X, priceRect.Position.Y + 13f),
-				$"¥{def.Price}",
+				$"¥{def.PlacementPrice}",
 				HorizontalAlignment.Center,
 				priceRect.Size.X,
 				StyleManager.Instance.SizeMicroTag,

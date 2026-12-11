@@ -70,7 +70,7 @@ internal sealed class ProcessingCore
 			var recipes = new HashSet<string>(StringComparer.Ordinal);
 			foreach (var (_, stage) in stages)
 				foreach (var recipe in stage.Recipes)
-					if (!recipes.Add(recipe.Recipe.Id)) throw new ArgumentException($"Duplicate recipe '{recipe.Recipe.Id}' in core '{id}'.");
+					if (recipe.Enabled && !recipes.Add(recipe.Recipe.Id)) throw new ArgumentException($"Duplicate recipe '{recipe.Recipe.Id}' in core '{id}'.");
 		}
 		Id = id;
 		Stages = stages;
@@ -105,13 +105,16 @@ internal sealed class ProcessOption
 	internal int DurationTicks { get; set; }
 	internal int ElapsedTicks { get; set; }
 	internal bool Active { get; set; }
+	private readonly ProcessingStage _stage;
+	internal bool Enabled => _stage.IsEnabled(this);
 	internal readonly Claim[] Inputs;
 	internal readonly Claim[] Outputs;
 	internal readonly int FundsCost;
 	internal readonly int FundsYield;
 
-	internal ProcessOption(Recipe recipe, Claim[] inputs, Claim[] outputs, int fundsCost, int fundsYield)
+	internal ProcessOption(ProcessingStage stage, Recipe recipe, Claim[] inputs, Claim[] outputs, int fundsCost, int fundsYield)
 	{
+		_stage = stage;
 		Recipe = recipe;
 		Inputs = inputs;
 		Outputs = outputs;
@@ -137,6 +140,7 @@ internal sealed class ProcessingStage
 	private readonly Slot[] _inputs;
 	private readonly Slot[] _outputs;
 	private readonly ProcessOption[] _recipes;
+	private readonly IReadOnlyList<string>[] _inputAcceptedItemIds;
 	private int _activeJobs;
 	private int _runningJobs; // Excludes finished jobs whose outputs cannot settle yet.
 	private int _jobFunds;
@@ -169,6 +173,9 @@ internal sealed class ProcessingStage
 		Definition = definition;
 		_inputs = definition.InputBufferSlots.Count == 0 ? Array.Empty<Slot>() : new Slot[definition.InputBufferSlots.Count];
 		_outputs = definition.OutputBufferSlots.Count == 0 ? Array.Empty<Slot>() : new Slot[definition.OutputBufferSlots.Count];
+		_inputAcceptedItemIds = new IReadOnlyList<string>[_inputs.Length];
+		for (int i = 0; i < _inputs.Length; i++)
+			_inputAcceptedItemIds[i] = Array.AsReadOnly(System.Linq.Enumerable.ToArray(definition.InputBufferSlots[i].AcceptedItemIds));
 		var recipes = new ProcessOption[definition.Recipes.Count];
 		int count = 0;
 		foreach (var recipe in definition.Recipes)
@@ -189,7 +196,7 @@ internal sealed class ProcessingStage
 			int fundsYield = 0;
 			var outputs = recipe.StudyItemId != null ? Array.Empty<ProcessOption.Claim>() :
 				BindClaims(recipe.Outputs, definition.OutputBufferSlots, PlacedBuilding.MachineOutputCapacity, out fundsYield);
-			recipes[count++] = new(recipe, inputs, outputs, fundsCost, fundsYield);
+			recipes[count++] = new(this, recipe, inputs, outputs, fundsCost, fundsYield);
 		}
 		if (count != recipes.Length) Array.Resize(ref recipes, count);
 		_recipes = recipes;
@@ -240,8 +247,48 @@ internal sealed class ProcessingStage
 	}
 
 	internal BufferSlot GetInputSlot(int index) => _inputs[index].ForDisplay;
+	internal IReadOnlyList<string> GetInputSlotAcceptedItemIds(int index) => _inputAcceptedItemIds[index];
+
+	internal void SetInputSlotAcceptedItemIds(int index, IReadOnlyList<string> itemIds)
+	{
+		if ((uint)index >= _inputs.Length) throw new ArgumentOutOfRangeException(nameof(index));
+		ArgumentNullException.ThrowIfNull(itemIds);
+		var copy = new List<string>(itemIds.Count);
+		foreach (string id in itemIds)
+		{
+			bool supported = Definition.Kind == BuildingKind.Buyer
+				? RecipeManager.Instance.FindPurchaseForItem(id) != null : Definition.InputBufferSlots[index].Accepts(id);
+			if (!supported) throw new ArgumentException($"Item '{id}' is not supported by this input slot.", nameof(itemIds));
+			if (!copy.Contains(id)) copy.Add(id);
+		}
+		_inputAcceptedItemIds[index] = copy.AsReadOnly();
+	}
+
+	private bool InputSlotAccepts(int index, string id)
+	{
+		foreach (string accepted in _inputAcceptedItemIds[index])
+			if (accepted == id) return true;
+		return false;
+	}
+
+	internal bool IsEnabled(ProcessOption option)
+	{
+		if (Definition.Kind == BuildingKind.Buyer)
+			return InputSlotAccepts(0, option.Recipe.Outputs[0].ResourceId);
+		foreach (var claim in option.Inputs)
+			if (!InputSlotAccepts(claim.Slot, claim.Item.Id)) return false;
+		return true;
+	}
 	internal BufferSlot GetOutputSlot(int index) => _outputs[index].ForDisplay;
 	internal ItemDefinition? GetBufferedOutput(int index) => _outputs[index].Count != 0 ? _outputs[index].Item : null;
+
+	internal void RemoveSoldStock(bool input, int index, int quantity)
+	{
+		ref var slot = ref (input ? ref _inputs[index] : ref _outputs[index]);
+		slot.Count -= quantity;
+		if (input) InputCount -= quantity;
+		else OutputCount -= quantity;
+	}
 
 	private bool CanFitInput(in Slot slot, string id, int amount) =>
 		(slot.Count == 0 && slot.Reserved == 0 || slot.Item?.Id == id) &&
@@ -253,7 +300,7 @@ internal sealed class ProcessingStage
 		{
 			foreach (var option in _recipes)
 				foreach (var claim in option.Inputs)
-					if (CanFitInput(in _inputs[claim.Slot], claim.Item.Id, 1)) return true;
+					if (InputSlotAccepts(claim.Slot, claim.Item.Id) && CanFitInput(in _inputs[claim.Slot], claim.Item.Id, 1)) return true;
 			return false;
 		}
 	}
@@ -261,13 +308,13 @@ internal sealed class ProcessingStage
 	internal bool CanAccept(string resource)
 	{
 		int index = InputSlotFor(resource);
-		return index >= 0 && CanFitInput(in _inputs[index], resource, 1);
+		return index >= 0 && InputSlotAccepts(index, resource) && CanFitInput(in _inputs[index], resource, 1);
 	}
 
 	internal bool Accept(string id, int amount = 1)
 	{
 		int index = InputSlotFor(id);
-		if (amount <= 0 || index < 0 || !CanFitInput(in _inputs[index], id, amount)) return false;
+		if (amount <= 0 || index < 0 || !InputSlotAccepts(index, id) || !CanFitInput(in _inputs[index], id, amount)) return false;
 		_inputs[index].Item = ItemManager.Instance.GetInfo(id);
 		_inputs[index].Count += amount;
 		InputCount += amount;
@@ -345,13 +392,16 @@ internal sealed class ProcessingStage
 		if (_activeJobs == _recipes.Length) return;
 		foreach (var option in _recipes)
 		{
-			if (option.Active || (option.Recipe.StudyItemId != null && ResearchManager.Instance.Queue.Count == 0) ||
-				(option.FundsCost != 0 && option.FundsCost > funds) ||
-				!InputsReady(option) || !CanClaimOutputs(option, includeBuffered: true) ||
-				option.FundsYield > int.MaxValue - _pendingFunds - _jobFunds) continue;
-			funds -= option.FundsCost;
-			Claim(option, 0, option.Recipe.DurationTicks);
-			if (option.DurationTicks == 0 && OutputCanSettle(option)) Complete(option);
+			while (option.Enabled && !option.Active && (option.Recipe.StudyItemId == null || ResearchManager.Instance.Queue.Count != 0) &&
+				(option.FundsCost == 0 || option.FundsCost <= funds) &&
+				InputsReady(option) && CanClaimOutputs(option, includeBuffered: true) &&
+				option.FundsYield <= int.MaxValue - _pendingFunds - _jobFunds)
+			{
+				funds -= option.FundsCost;
+				Claim(option, 0, option.Recipe.DurationTicks);
+				if (option.DurationTicks != 0 || !OutputCanSettle(option)) break;
+				Complete(option);
+			}
 		}
 	}
 

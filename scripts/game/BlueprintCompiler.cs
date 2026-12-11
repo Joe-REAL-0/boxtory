@@ -94,23 +94,16 @@ public static class BlueprintCompiler
 				{
 					foreach (var option in machine.Recipes)
 					{
+						if (!option.Enabled) continue;
 						var step = AddStep(id, ItemResources(option.Inputs), ItemResources(option.Outputs));
 						for (int input = 0; input < building.InputPorts.Count; input++) Bind(Inputs, step, input, step.Inputs);
 						for (int output = 0; output < building.OutputPorts.Count; output++) Bind(Outputs, step, output, step.Outputs);
 					}
 				}
-				else if ((building.Definition.SourceItemId ?? building.PurchaseRecipe?.Outputs[0].ResourceId) is string supply)
+				else if (building.Definition.SourceItemId is string supply)
 				{
 					var step = AddStep(id, Array.Empty<string>(), new[] { supply }, isSupply: true);
 					Bind(Outputs, step, 0, step.Outputs);
-				}
-				else if (building.Kind == BuildingKind.Market)
-				{
-					foreach (string item in itemIds)
-					{
-						var step = AddStep(id, new[] { item }, Array.Empty<string>());
-						Bind(Inputs, step, 0, step.Inputs);
-					}
 				}
 				else if (building.Definition.IsTransport || building.Kind == BuildingKind.Warehouse)
 				{
@@ -171,10 +164,12 @@ public static class BlueprintCompiler
 		if (world.Buildings.Count == 0) return Fail("蓝图为空，请先放置建筑。", 0);
 
 		var graph = new LayoutGraph();
+		int installationCost = 0;
 		var checkedReferences = new HashSet<string>(StringComparer.Ordinal);
 		// Preserve placement order for same-tick arbitration, while IDs depend only on positions.
 		foreach (var building in world.Buildings)
 		{
+			installationCost += building.Definition.PlacementPrice;
 			string id = string.Create(CultureInfo.InvariantCulture, $"{building.Cell.X},{building.Cell.Y}");
 			if (!building.Definition.IsBox)
 			{
@@ -190,6 +185,7 @@ public static class BlueprintCompiler
 			if (child.Level != building.Definition.BoxLevel || !TryLoadChild(child, out var devices))
 				return Fail($"盒子 ({id}) 的子蓝图「{child.Name}」没有有效的编译产线，请检查并重新保存子蓝图。", world.Buildings.Count);
 			graph.AddChild(id, building, child.Compiled, devices);
+			installationCost += child.Compiled.InstallationCost;
 		}
 		graph.ConnectPorts();
 
@@ -201,35 +197,60 @@ public static class BlueprintCompiler
 		var sinks = flow.Steps.Where(step => step.Outputs.Length == 0 && step.Inputs.Length != 0).ToArray();
 		var activeInputs = candidatesIn;
 		var internalAvailability = FindAvailableSteps(flow.Steps, Array.Empty<BoundaryResource>());
-		List<BoundaryResource> activeOutputs;
+		var pendingOutputs = new HashSet<BoundaryResource>(candidatesOut);
+		var reachedOutputs = new HashSet<BoundaryResource>();
+		var allSteps = flow.Steps.ToHashSet();
+		var processingInputs = candidatesIn.Where(input => Reach(input.Steps, allSteps, forward: true)
+			.Any(step => graph.Buildings[step.DeviceId].Machine != null || sinks.Contains(step)))
+			.Select(input => input.Index).ToHashSet();
+		var processingOutputs = candidatesOut.Where(output => Reach(output.Steps, allSteps, forward: false)
+			.Any(step => graph.Buildings[step.DeviceId].Machine != null || step.IsSupply))
+			.Select(output => output.Index).ToHashSet();
 		HashSet<Step> available;
-		// A co-ingredient may no longer be available after its inlet was found ineffective.
+		// Processing paths retain their resource restrictions. An exposed transport or
+		// storage endpoint also remains usable when its line has no processing stage.
 		do
 		{
+			reachedOutputs.Clear();
 			available = FindAvailableSteps(flow.Steps, activeInputs);
-			var toSinks = Reach(sinks, available, forward: false);
 			var effectiveInputs = new List<BoundaryResource>();
-			var effectiveOutputs = new HashSet<BoundaryResource>(candidatesOut.Where(port => port.Steps.Any(internalAvailability.Contains)));
 			foreach (var input in activeInputs)
 			{
+				var topology = Reach(input.Steps, allSteps, forward: true);
+				bool useful = !processingInputs.Contains(input.Index) ||
+					topology.Any(step => graph.Buildings[step.DeviceId].Machine != null || sinks.Contains(step));
 				var reached = Reach(input.Steps, available, forward: true);
-				bool useful = input.Steps.Any(toSinks.Contains);
 				foreach (var output in candidatesOut)
 				{
 					if ((input.Index == output.Index && input.Port.ResourceId == output.Port.ResourceId) ||
 						!output.Steps.Any(reached.Contains)) continue;
-					effectiveOutputs.Add(output);
+					reachedOutputs.Add(output);
 					useful = true;
 				}
 				if (useful) effectiveInputs.Add(input);
 			}
 			if (effectiveInputs.Count == activeInputs.Count)
 			{
-				activeOutputs = candidatesOut.Where(effectiveOutputs.Contains).ToList();
+				activeInputs = effectiveInputs;
 				break;
 			}
 			activeInputs = effectiveInputs;
 		} while (true);
+
+		var activeOutputSet = new HashSet<BoundaryResource>(reachedOutputs);
+		activeOutputSet.UnionWith(candidatesOut.Where(port => port.Steps.Any(internalAvailability.Contains)));
+		pendingOutputs.ExceptWith(activeOutputSet);
+		// Scan exits left by the forward pass, including exposed transport and storage.
+		var exitAvailable = new HashSet<Step>(available);
+		foreach (var output in pendingOutputs)
+		{
+			var upstream = Reach(output.Steps, allSteps, forward: false);
+			if (processingOutputs.Contains(output.Index) &&
+				!upstream.Any(step => graph.Buildings[step.DeviceId].Machine != null || step.IsSupply)) continue;
+			activeOutputSet.Add(output);
+			exitAvailable.UnionWith(upstream);
+		}
+		var activeOutputs = candidatesOut.Where(activeOutputSet.Contains).ToList();
 
 		int total = world.Buildings.Count;
 		if (activeInputs.Count == 0 && activeOutputs.Count == 0)
@@ -247,7 +268,7 @@ public static class BlueprintCompiler
 		for (int i = 0; i < cores.Count; i++)
 			if (cores[i].StageIds.Any(internallyFed.Contains)) cores[i] = cores[i] with { HasInternalSupply = true };
 
-		int connected = CountConnectedBuildings(activeInputs, activeOutputs, sinks, available);
+		int connected = CountConnectedBuildings(activeInputs, activeOutputs, allSteps);
 		var compiled = new CompiledBoxData
 		{
 			Version = CompiledBoxData.CurrentVersion,
@@ -255,14 +276,15 @@ public static class BlueprintCompiler
 			Edges = graph.Edges,
 			Cores = cores,
 			EntryRoutes = BuildEntryRoutes(graph, flow.Inputs, inputs, stageCores),
-			ExitRoutes = BuildExitRoutes(graph, flow.Outputs, activeOutputs, stageCores, available),
+			ExitRoutes = BuildExitRoutes(graph, flow.Outputs, activeOutputs, stageCores, exitAvailable),
 			Inputs = inputs,
 			Outputs = outputs,
 			ActiveInputPorts = inputs.Select(binding => binding.PortIndex).ToList(),
 			ActiveOutputPorts = outputs.Select(binding => binding.PortIndex).ToList(),
 			ConnectedBuildingCount = connected,
 			TotalBuildingCount = total,
-			Summary = $"连通 {connected}/{total} 建筑 · {inputs.Count} 入口 / {outputs.Count} 出口 · {cores.Count} 加工核心",
+			InstallationCost = installationCost,
+			Summary = $"连通 {connected}/{total} 建筑 · {inputs.Count} 入口 / {outputs.Count} 出口 · {cores.Count} 加工核心 · 安装 ¥{installationCost}",
 		};
 		compiled.Revision = ComputeRevision(compiled);
 		return new(true, $"扫描成功：{compiled.Summary}", compiled);
@@ -341,7 +363,7 @@ public static class BlueprintCompiler
 				if (!stageIds.Add(id) || !devices.TryGetValue(id, out var building) || building.Machine is not { } stage)
 					return false;
 				foreach (var option in stage.Recipes)
-					if (!recipes.Add(option.Recipe.Id)) return false;
+					if (option.Enabled && !recipes.Add(option.Recipe.Id)) return false;
 			}
 		}
 		return stageIds.Count == devices.Values.Count(building => building.Machine != null) &&
@@ -431,12 +453,11 @@ public static class BlueprintCompiler
 		return reached;
 	}
 
-	private static int CountConnectedBuildings(List<BoundaryResource> inputs, List<BoundaryResource> outputs, Step[] sinks,
-		HashSet<Step> available)
+	private static int CountConnectedBuildings(List<BoundaryResource> inputs, List<BoundaryResource> outputs, HashSet<Step> steps)
 	{
-		var reachable = Reach(inputs.SelectMany(port => port.Steps), available, forward: true);
-		var usable = Reach(outputs.SelectMany(port => port.Steps).Concat(sinks.Where(reachable.Contains)), available, forward: false);
-		return usable.Select(step => TopLevelId(step.DeviceId)).Distinct(StringComparer.Ordinal).Count();
+		var reachable = Reach(inputs.SelectMany(port => port.Steps), steps, forward: true);
+		reachable.UnionWith(Reach(outputs.SelectMany(port => port.Steps), steps, forward: false));
+		return reachable.Select(step => TopLevelId(step.DeviceId)).Distinct(StringComparer.Ordinal).Count();
 
 		static string TopLevelId(string id)
 		{
@@ -498,7 +519,7 @@ public static class BlueprintCompiler
 		string? Follow(string id)
 		{
 			var visited = new HashSet<CoreNode>();
-			var items = graph.Buildings[id].Machine!.Recipes.SelectMany(option => option.Outputs)
+			var items = graph.Buildings[id].Machine!.Recipes.Where(option => option.Enabled).SelectMany(option => option.Outputs)
 				.Select(output => output.Item.Id).ToHashSet(StringComparer.Ordinal);
 			int input = -1;
 			var node = GetNode(new(id, 0));
@@ -528,9 +549,10 @@ public static class BlueprintCompiler
 			while (stageId != null && assigned.Add(stageId))
 			{
 				var stageRecipes = graph.Buildings[stageId].Machine!.Recipes;
-				if (stageRecipes.Any(option => recipes.Contains(option.Recipe.Id))) FinishCore();
+				if (stageRecipes.Any(option => option.Enabled && recipes.Contains(option.Recipe.Id))) FinishCore();
 				chain.Add(stageId);
-				foreach (var option in stageRecipes) recipes.Add(option.Recipe.Id);
+				foreach (var option in stageRecipes)
+					if (option.Enabled) recipes.Add(option.Recipe.Id);
 				nextStage.TryGetValue(stageId, out stageId);
 			}
 			FinishCore();
@@ -651,16 +673,34 @@ public static class BlueprintCompiler
 	}
 
 	// Exit routes are a derived readout: adding them must not invalidate running box instances.
-	private static string ComputeRevision(CompiledBoxData data, IReadOnlyList<CoreBoundaryRoute>? entryRoutes = null) =>
-		Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+	private static string ComputeRevision(CompiledBoxData data, IReadOnlyList<CoreBoundaryRoute>? entryRoutes = null,
+		bool legacyPurchaseSelection = false)
+	{
+		var payload = JsonSerializer.SerializeToNode(new
 		{
 			data.Version, data.Devices, data.Edges, data.Inputs, data.Outputs, data.Cores, EntryRoutes = entryRoutes ?? data.EntryRoutes,
-		})));
+		})!;
+		if (legacyPurchaseSelection)
+			foreach (var device in payload["Devices"]!.AsArray())
+			{
+				var layout = device!["Layout"]!.AsObject();
+				var selection = layout["InputSlotAcceptedItemIds"];
+				if (layout["Kind"]!.GetValue<int>() == (int)BuildingKind.Buyer &&
+					selection is System.Text.Json.Nodes.JsonArray slots && slots.Count != 0 &&
+					slots[0] is System.Text.Json.Nodes.JsonArray items && items.Count > 1) return "";
+				layout.Remove("InputSlotAcceptedItemIds");
+				if (selection is System.Text.Json.Nodes.JsonArray accepted && accepted.Count != 0 &&
+					accepted[0] is System.Text.Json.Nodes.JsonArray selected && selected.Count == 1 &&
+					device["Layout"]!["Kind"]!.GetValue<int>() == (int)BuildingKind.Buyer)
+					layout["PurchaseItemId"] = selected[0]!.DeepClone();
+			}
+		return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(payload)));
+	}
 
-	// Recompiling an unchanged pre-merge layout changes only iron's furnace inlet slot (1 → 0).
-	// Authenticate the previous layout hash before allowing those saved devices and shipments back.
-	internal static bool MatchesPreviousFurnaceRevision(CompiledBoxData data, string revision)
+	// Authenticate historical selection and furnace-slot hashes before restoring saved devices and shipments.
+	internal static bool MatchesPreviousRevision(CompiledBoxData data, string revision)
 	{
+		if (ComputeRevision(data, legacyPurchaseSelection: true) == revision) return true;
 		var furnaces = data.Devices.Where(d => d.Layout.Kind is BuildingKind.Furnace or BuildingKind.FurnaceMkII)
 			.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
 		CoreBoundaryRoute[]? previous = null;
@@ -671,6 +711,7 @@ public static class BlueprintCompiler
 			previous ??= data.EntryRoutes.ToArray();
 			previous[i] = route with { SlotIndex = 1 };
 		}
-		return previous != null && ComputeRevision(data, previous) == revision;
+		return previous != null && (ComputeRevision(data, previous) == revision ||
+			ComputeRevision(data, previous, legacyPurchaseSelection: true) == revision);
 	}
 }

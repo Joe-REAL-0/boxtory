@@ -67,25 +67,15 @@ public sealed class BuildingManager
 			int unlocks = research.UnlockCount;
 			bool queued = research.Queue.Count != 0;
 			bool sourceDue = CurrentTick % RecipeManager.SourceSupplyTicks == 0;
+			changed |= world.AdvanceMachines(queued);
 			foreach (var building in _production)
 			{
-				if (building.Machine is { } machine)
-				{
-					bool wasProducing = machine.IsProducing;
-					changed |= machine.AdvanceTicks(1, queued);
-					changed |= wasProducing != machine.IsProducing;
-					world.CollectIncome(machine.DrainFunds());
-				}
-				else
-				{
-					bool wasProducing = building.IsProducing;
-					int income = building.Process(sourceDue);
-					world.CollectIncome(income);
-					changed |= income != 0 || wasProducing != building.IsProducing;
-				}
+				if (building.Definition.SourceItemId == null) continue;
+				bool wasProducing = building.IsProducing;
+				building.Process(sourceDue);
+				changed |= wasProducing != building.IsProducing;
 			}
 			if (unlocks != research.UnlockCount) world.RefreshUnlockedTopology();
-			changed |= world.RunPurchases();
 			changed |= world.StartMachines();
 			changed |= world.ScheduleDeliveries();
 		}
