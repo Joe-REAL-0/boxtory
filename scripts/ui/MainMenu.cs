@@ -152,7 +152,7 @@ public sealed partial class MainMenu : Control
 		var rect = new Rect2(Vector2.Zero, Size);
 		DrawRect(rect, sm.BgCanvas);
 
-		// Subtle blueprint grid background matching FactoryPlot aesthetic
+		// Subtle blueprint grid background
 		const float step = 48f;
 		var gridCol = new Color(sm.BoardGridLine, 0.35f);
 		for (float x = (Size.X % step) * 0.5f; x < Size.X; x += step)

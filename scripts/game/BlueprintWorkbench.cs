@@ -17,7 +17,6 @@ public partial class BlueprintWorkbench : Node2D
 	private static readonly Vector2I Outside = new(-1, -1);
 
 	private FactoryWorld _world = null!;
-	private FactoryPlot _plot = null!;
 	private FactoryBoard _board = null!;
 	private Marker2D _viewAnchor = null!;
 	private Camera2D _camera = null!;
@@ -58,7 +57,6 @@ public partial class BlueprintWorkbench : Node2D
 
 	public override void _Ready()
 	{
-		_plot = GetNode<FactoryPlot>("World");
 		_board = GetNode<FactoryBoard>("World/FactoryBoard");
 		_viewAnchor = GetNode<Marker2D>("World/ViewAnchor");
 		_camera = GetNode<Camera2D>("World/Camera2D");
@@ -226,7 +224,6 @@ public partial class BlueprintWorkbench : Node2D
 
 	private void ApplyWorldToBoard()
 	{
-		_plot.SetBoardSize(_world.Width, _world.Height);
 		_board.BlueprintBoxLevel = _boxLevel;
 		_board.World = _world;
 		_camera.Position = _viewAnchor.Position = ClampViewPosition(_board.Position + _board.Size * 0.5f);
