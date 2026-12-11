@@ -60,6 +60,8 @@ public sealed class PlacedBuilding
 	internal BoxRuntime? Box => _box;
 
 	internal bool BlueprintLocked { get; private set; }
+	public bool PendingPurchase => PendingPurchasePrice.HasValue;
+	internal int? PendingPurchasePrice { get; set; }
 
 	internal BoxRuntime? PrepareBlueprint(BoxBlueprint? blueprint, bool researchLocked)
 	{
@@ -135,12 +137,14 @@ public sealed class PlacedBuilding
 
 	public bool IsInputPortActive(int portIndex)
 	{
+		if (PendingPurchase) return false;
 		if (!Definition.IsBox) return (uint)portIndex < InputPorts.Count;
 		return _box?.Definition.ActiveInputPorts.Contains(portIndex) == true;
 	}
 
 	public bool IsOutputPortActive(int portIndex)
 	{
+		if (PendingPurchase) return false;
 		if (!Definition.IsBox) return (uint)portIndex < OutputPorts.Count;
 		return _box?.Definition.ActiveOutputPorts.Contains(portIndex) == true;
 	}
@@ -712,6 +716,8 @@ public sealed class PlacedBuilding
 			OutputFilters = (string?[])_outputFilters.Clone(),
 			InputSlotAcceptedItemIds = SerializeInputSlotAcceptedItemIds(),
 			BlueprintId = _blueprint?.Id,
+			PendingPurchase = PendingPurchase,
+			PendingPurchasePrice = PendingPurchasePrice,
 			Processing = _machine?.Serialize(),
 			Box = _box?.Serialize(),
 		};
@@ -728,6 +734,7 @@ public sealed class PlacedBuilding
 		var building = new PlacedBuilding(definition, new Vector2I(data.CellX, data.CellY), data.Rotation, data.Mirrored, insideBox, preload: false)
 		{
 			_isProducing = !definition.IsBox && !definition.ProcessingLevel.HasValue && data.IsProducing,
+			PendingPurchasePrice = data.PendingPurchase ? data.PendingPurchasePrice ?? definition.PlacementPrice : null,
 			_legacyWarehousePorts = data.Kind == BuildingKind.Warehouse && data.OutputSlots == null,
 			_priorityOutputPort = data.Kind == BuildingKind.Splitter ? data.PriorityOutputPort : null,
 			NextInputPort = definition.InputPorts.Count > 0 ? Math.Clamp(data.NextInputPort, 0, definition.InputPorts.Count - 1) : 0,

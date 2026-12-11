@@ -69,6 +69,7 @@ public sealed class BlueprintBuildingData
 	public bool WarehouseFiltersUseWorldDirections { get; set; }
 	public int? PriorityOutputPort { get; set; }
 	public string? BlueprintId { get; set; }
+	internal BoxBlueprint? StampBlueprint { get; private set; }
 
 	internal static BlueprintBuildingData Snapshot(PlacedBuilding building) => new()
 	{
@@ -84,6 +85,7 @@ public sealed class BlueprintBuildingData
 		WarehouseFiltersUseWorldDirections = building.Kind == BuildingKind.Warehouse,
 		PriorityOutputPort = building.Kind == BuildingKind.Splitter ? building.PriorityOutputPort : null,
 		BlueprintId = building.BlueprintId,
+		StampBlueprint = building.Blueprint,
 	};
 	public IReadOnlyList<string> GetInputSlotAcceptedItemIds(int index)
 	{
