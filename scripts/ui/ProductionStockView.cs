@@ -1,7 +1,6 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Text;
 using Godot;
@@ -26,8 +25,6 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	private readonly int _outputColumns;
 	private Label? _emptyProcesses;
 	private int _selected = -1;
-	private ProcessingCore? _selectedCore;
-	private double _shownTravel = double.NaN;
 
 	internal ProductionStockView(PlacedBuilding building)
 	{
@@ -113,12 +110,10 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			_tabs[index].Active = true;
 		}
 		_selected = index;
-		_selectedCore = core;
 		Clear(_runtime!);
 		_slots.Clear();
 		_processes.Clear();
 		_research.Clear();
-		_shownTravel = double.NaN;
 
 		var row = new HBoxContainer { Name = "CoreRuntime" };
 		row.AddThemeConstantOverride("separation", 12);
@@ -143,7 +138,6 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		_scroll!.ScrollVertical = 0;
 		Refresh();
 		RefreshDelays(core);
-		if (IsNodeReady()) UpdateDelayProcessing();
 	}
 
 	private static void Clear(Control container)
@@ -254,24 +248,13 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		return label;
 	}
 
-	// Godot enables an overridden _Process before _Ready, including for empty views.
-	public override void _Ready() => UpdateDelayProcessing();
-
-	private void UpdateDelayProcessing() => SetProcess(_building.Definition.IsBox &&
-		_selectedCore is { } core && (core.EntryRoutes.Count != 0 || core.ExitRoutes.Count != 0));
-
-	public override void _Process(double delta) => RefreshDelays(_selectedCore!);
-
 	private void RefreshDelays(ProcessingCore core)
 	{
-		double travel = GameManager.Instance.TravelDurationSeconds;
-		if (_shownTravel == travel) return;
-		_shownTravel = travel;
-		SetDelay(_inputDelay!, core.EntryRoutes, travel, input: true, empty: core.HasInternalSupply ? "内部供料" : "无外部路线");
-		SetDelay(_outputDelay!, core.ExitRoutes, travel, input: false, empty: "无外部路线");
+		SetDelay(_inputDelay!, core.EntryRoutes, input: true, empty: core.HasInternalSupply ? "内部供料" : "无外部路线");
+		SetDelay(_outputDelay!, core.ExitRoutes, input: false, empty: "无外部路线");
 	}
 
-	private void SetDelay(Label label, IReadOnlyList<CoreBoundaryRoute> routes, double travel, bool input, string empty)
+	private void SetDelay(Label label, IReadOnlyList<CoreBoundaryRoute> routes, bool input, string empty)
 	{
 		string heading = input ? "输入延迟" : "输出延迟";
 		if (routes.Count == 0)
@@ -281,11 +264,11 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			return;
 		}
 
-		double min = double.PositiveInfinity, max = 0;
+		int min = int.MaxValue, max = 0;
 		var tooltip = _building.Definition.IsBox ? new StringBuilder() : null;
 		foreach (var route in routes)
 		{
-			double delay = route.DelaySeconds(travel);
+			int delay = route.DelayTicks;
 			min = Math.Min(min, delay);
 			max = Math.Max(max, delay);
 			if (tooltip == null) continue;
@@ -296,9 +279,9 @@ internal sealed partial class ProductionStockView : VBoxContainer
 				$"{edge.From.DeviceId}(出{edge.From.Port + 1}) → {edge.To.DeviceId}(入{edge.To.Port + 1})"));
 			string target = input ? $"{port} · {item} → {slot}" : $"{slot} → {port} · {item}";
 			if (tooltip.Length > 0) tooltip.Append('\n');
-			tooltip.Append(target).Append(" · ").Append(Seconds(delay)).Append('\n').Append(path);
+			tooltip.Append(target).Append(" · ").Append(delay).Append(" 刻\n").Append(path);
 		}
-		string summary = min == max ? Seconds(min) : $"{FormatTime(min)}–{Seconds(max)}";
+		string summary = min == max ? $"{min} 刻" : $"{min}–{max} 刻";
 		label.Text = $"{heading} · {summary}";
 		InfoManager.Instance.Register(label, tooltip == null ? "" : $"{heading} · 蓝图路线", tooltip?.ToString() ?? "");
 	}
@@ -317,8 +300,6 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		return label;
 	}
 
-	private static string FormatTime(double seconds) => seconds.ToString("0.###", CultureInfo.InvariantCulture);
-	private static string Seconds(double seconds) => FormatTime(seconds) + " s";
 
 	internal void Refresh()
 	{
@@ -384,10 +365,10 @@ internal sealed partial class ProductionStockView : VBoxContainer
 
 		internal bool Refresh()
 		{
-			int value = !option.Active ? -1 : option.Elapsed >= option.Duration ? 100 :
-				Math.Clamp((int)(100 * option.Elapsed / option.Duration), 0, 99);
-			if (option.Active) study?.RefreshStudy(option.Duration);
-			double duration = option.Active ? option.Duration : -1;
+			int value = !option.Active ? -1 : option.ElapsedTicks >= option.DurationTicks ? 100 :
+				Math.Clamp((int)(100.0 * option.ElapsedTicks / option.DurationTicks), 0, 99);
+			if (option.Active) study?.RefreshStudy(option.DurationTicks);
+			double duration = option.Active ? option.DurationTicks : -1;
 			bool durationChanged = duration != _shownDuration;
 			bool paused = option.Active && study != null && ResearchManager.Instance.CurrentProject == null;
 			bool pauseChanged = paused != _shownPaused;
@@ -405,7 +386,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			{
 				var style = StyleManager.Instance;
 				status.AddThemeColorOverride("font_color", paused || value == 100 ? style.SignalAmber : style.SignalCyan);
-				string timing = $"{detail}\n耗时 {Seconds(duration)}";
+				string timing = $"{detail}\n耗时 {duration} 刻";
 				InfoManager.Instance.Register(status, "加工进程", paused ? $"{timing}\n队列为空，暂停研究" : value == 100 ? $"{timing}\n已完成，等待输出" : timing);
 			}
 			return true;

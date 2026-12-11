@@ -94,8 +94,8 @@ public sealed class PlacedBuilding
 	public bool Mirrored { get; }
 	public Vector2I Size => Definition.RotatedSize(Rotation);
 	public int RemainingStock { get; private set; }
-	public double ProcessingElapsedSeconds => _machine?.FirstActive?.Elapsed ?? 0;
-	public double ProcessingDurationSeconds => _machine?.FirstActive?.Duration ?? 0;
+	public int ProcessingElapsedTicks => _machine?.FirstActive?.ElapsedTicks ?? 0;
+	public int ProcessingDurationTicks => _machine?.FirstActive?.DurationTicks ?? 0;
 	private bool _isProducing;
 	public bool IsProducing
 	{
@@ -327,33 +327,36 @@ public sealed class PlacedBuilding
 		return empty;
 	}
 
-	internal void PrepareTransportOutput()
+	internal bool PrepareTransportOutput()
 	{
 		if (Kind == BuildingKind.Crossing)
 		{
+			bool moved = false;
 			for (int route = 0; route < _crossingInputs.Length; route++)
 			{
 				if (_crossingOutputs[route] != null || _crossingInputs[route] == null) continue;
 				_crossingOutputs[route] = _crossingInputs[route];
 				_crossingInputs[route] = null;
+				moved = true;
 			}
-			return;
+			return moved;
 		}
-		if (_output.Count != 0) return;
+		if (_output.Count != 0) return false;
 		if (Kind == BuildingKind.Splitter)
 		{
-			if (_input.Count == 0) return;
+			if (_input.Count == 0) return false;
 			_output.Add(_input[0]);
 			_input.Clear();
-			return;
+			return true;
 		}
 		for (int i = 0; i < _beltInputs.Length; i++)
 		{
 			if (_beltInputs[i] is not ItemDefinition item) continue;
 			_output.Add(item);
 			_beltInputs[i] = null;
-			return;
+			return true;
 		}
+		return false;
 	}
 
 	internal bool CanAcceptAt(int inputPort, ItemDefinition item)
@@ -395,16 +398,17 @@ public sealed class PlacedBuilding
 
 	internal int NextWarehouseOutput(string itemId) => _nextOutputByItem!.GetValueOrDefault(itemId);
 
-	internal void StageWarehouseOutput(int port)
+	internal bool StageWarehouseOutput(int port)
 	{
-		if ((_sendingRoutes & (1 << port)) != 0 || _warehouseOutputs[port].Count != 0) return;
-		if (_outputFilters[port] is not string id) return;
+		if ((_sendingRoutes & (1 << port)) != 0 || _warehouseOutputs[port].Count != 0) return false;
+		if (_outputFilters[port] is not string id) return false;
 		int source = FindWarehouseStock(id);
-		if (source < 0) return;
+		if (source < 0) return false;
 		ref var stock = ref _warehouseStock[source];
 		_warehouseOutputSources[port] = source;
 		_warehouseOutputs[port] = new(stock.Item, 1);
 		stock = stock.WithCounts(stock.Count - 1, stock.Reserved + 1);
+		return true;
 	}
 
 	private void ReleaseWarehouseOutput(int port, bool returnItem)
@@ -492,7 +496,7 @@ public sealed class PlacedBuilding
 	}
 
 	// A blocked output retains its item. Return sale income for this tick.
-	internal int Process()
+	internal int Process(bool sourceDue)
 	{
 		if (_machine != null || Definition.IsBox || Definition.IsTransport) return 0;
 		_isProducing = false;
@@ -500,7 +504,7 @@ public sealed class PlacedBuilding
 		if (_output.Count != 0) return 0;
 		if (Definition.SourceItemId != null)
 		{
-			if (RemainingStock <= 0) return 0;
+			if (!sourceDue || RemainingStock <= 0) return 0;
 			_output.Add(ItemManager.Instance.Create(Definition.Recipes[0].Outputs[0].ResourceId));
 			_isProducing = true;
 			return 0;
@@ -754,7 +758,7 @@ public sealed class PlacedBuilding
 			{
 				if (ingredient.ResourceId != activeItem) continue;
 				state.Jobs.Add(new() { RecipeId = option.Recipe.Id,
-					ElapsedSeconds = Math.Max(0, data.ProcessingElapsedSeconds) });
+					ElapsedSeconds = Math.Max(0, data.ProcessingElapsedSeconds), DurationSeconds = data.ProcessingDurationSeconds });
 				return state;
 			}
 		}

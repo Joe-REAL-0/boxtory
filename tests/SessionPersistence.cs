@@ -14,8 +14,6 @@ public partial class SessionPersistence : Node
         {
             saves.SaveDirectoryPath = directory.FullName;
             var gm = GameManager.Instance;
-            gm.TickDurationSeconds = 1.0;
-            gm.TravelDurationSeconds = 0.20;
             var defaults = JsonSerializer.Deserialize<GameSettingsData>("{}", SaveManager.JsonOptions)!;
             Require(defaults.ShowProductionLights, "Legacy settings without a light preference should enable it");
             gm.ApplySettings(new GameSettingsData { MasterVolume = 0.40, ShowProductionLights = false }, persist: false);
@@ -28,13 +26,15 @@ public partial class SessionPersistence : Node
                 Require(defaults.ShowsProductionLight(building) == production && !preferences.ShowsProductionLight(building),
                     $"Incorrect light eligibility for {kind} without a blueprint");
             }
-            Require(gm.TickDurationSeconds == 1.0 && gm.TravelDurationSeconds == 0.20, "Applying player preferences changed the simulation timing");
+            Require(Engine.PhysicsTicksPerSecond == BuildingManager.TicksPerSecond && Engine.PhysicsTicksPerSecond == 20,
+                "Physics and simulation must use the same fixed rate");
 
             gm.StartingFunds = 123;
             Require(saves.TryStartNewSavedSession(1, "Original"), "Could not start saved session");
             var world = gm.ActiveWorld!;
             var fresh = saves.ReadSaveDocument(1)!;
-            Require(world.Money == 123 && fresh.World.Money == 123 && fresh.World.RemainingToNextTickSeconds == 1.0, "New save did not use the configured start state");
+            Require(world.Money == 123 && fresh.World.Money == 123 && fresh.World.WorldTick == 0 && fresh.PlayTimeTicks == 0,
+                "New save did not use the configured start state");
             var research = ResearchManager.Instance;
             Require(research.TryEnqueue(ResearchManager.AutoPurchase), "Could not queue buyer research");
             research.ApplyData(5000);
@@ -42,8 +42,9 @@ public partial class SessionPersistence : Node
             research.ApplyData(123);
             research.SetResearchValue(ItemManager.WoodId, 91);
             Require(world.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place buyer");
-            gm.SetPlayTimeSeconds(17.5);
+            gm.AdvancePlayTime(350);
             gm.IsPaused = true;
+            gm.AdvancePlayTime(1);
             var oldBytes = File.ReadAllBytes(saves.GetSlotFilePath(1));
 
             // The destination is a directory: the temporary file can be written but cannot replace the slot.
@@ -51,7 +52,7 @@ public partial class SessionPersistence : Node
             Directory.CreateDirectory(blockedTarget);
             Require(!saves.TrySaveCurrentGameAs(2, "Failed save-as"), "Failed write reported save-as success");
             Require(!saves.TryStartNewSavedSession(2, "Failed restart"), "Failed write reported new session success");
-            Require(gm.CurrentSaveSlot == 1 && gm.CurrentSaveName == "Original" && gm.ActiveWorld == world && gm.Funds == world.Money && gm.PlayTimeSeconds == 17.5 && gm.IsPaused, "Write failure changed the active session");
+            Require(gm.CurrentSaveSlot == 1 && gm.CurrentSaveName == "Original" && gm.ActiveWorld == world && gm.Funds == world.Money && gm.PlayTimeTicks == 350 && gm.IsPaused, "Write failure changed the active session");
             Require(!BuildingCatalog.Get(BuildingKind.Buyer).Locked && research.CurrentProject?.Id == ResearchManager.Smelting &&
                 research.Queue.Count == 2 && research.Queue[1] == ResearchManager.Warehousing && research.CurrentData == 123 &&
                 research.GetResearchValue(ItemManager.WoodId) == 91, "Failed restart lost the active session's research state");
@@ -59,20 +60,35 @@ public partial class SessionPersistence : Node
             Directory.Delete(blockedTarget);
             Require(saves.TrySaveCurrentGameAs(2, "Renamed") && gm.IsPaused && gm.ActiveWorld == world, "Retry did not preserve paused world");
             var committed = saves.ReadSaveDocument(2)!;
-            Require(gm.CurrentSaveSlot == 2 && committed.SaveName == "Renamed" && committed.PlayTimeSeconds == 17.5 && committed.World.Money == world.Money, "Save-as retry wrote the wrong session");
+            Require(gm.CurrentSaveSlot == 2 && committed.SaveName == "Renamed" && committed.PlayTimeTicks == 350 && committed.World.Money == world.Money, "Save-as retry wrote the wrong session");
 
             var buyer = committed.World.Buildings[0];
             buyer.PurchaseItemId = "unknown-item";
             var restored = FactoryWorld.Deserialize(committed.World);
-            restored.Advance(1.01);
+            restored.AdvanceTicks(13);
             Require(restored.Money == world.Money && restored.At(Vector2I.Zero)!.PurchaseRecipe == null, "Unknown item charged the buyer");
             buyer.PurchaseItemId = ItemManager.PlankId;
             restored = FactoryWorld.Deserialize(committed.World);
-            restored.Advance(1.01);
+            Require(restored.Money == world.Money, "Loading a selected purchase charged the buyer before the first tick");
+            restored.AdvanceTicks(1);
             Require(restored.Money == world.Money - ItemManager.Instance.GetInfo(ItemManager.PlankId).Value &&
                 restored.At(Vector2I.Zero)!.DisplayOutput()?.Id == ItemManager.PlankId, "Valid purchase was not restored");
 
-            GD.Print("Session persistence: independent timing, failed write, save-as retry and restored buyer ticks passed.");
+            File.WriteAllText(saves.GetSlotFilePath(3), """
+                {"version":4,"playTimeSeconds":17.5,"tickDurationSeconds":2,"travelDurationSeconds":1,
+                 "world":{"worldTime":1.25,"remainingToNextTickSeconds":0.1,"money":90}}
+                """);
+            Require(saves.GetSlotSummary(3).PlayTimeTicks == 350 && saves.TryLoadGame(3, out var migrated) &&
+                gm.PlayTimeTicks == 350 && migrated!.CurrentTick == 25, "Legacy clocks were not converted to ticks");
+            Require(saves.SaveCurrentGame(), "Could not rewrite a migrated session");
+            using var json = JsonDocument.Parse(File.ReadAllBytes(saves.GetSlotFilePath(3)));
+            var root = json.RootElement;
+            var board = root.GetProperty("world");
+            Require(root.GetProperty("playTimeTicks").GetInt64() == 350 && board.GetProperty("worldTick").GetInt64() == 25 &&
+                !root.TryGetProperty("playTimeSeconds", out _) && !root.TryGetProperty("tickDurationSeconds", out _) &&
+                !root.TryGetProperty("travelDurationSeconds", out _) && !board.TryGetProperty("worldTime", out _) &&
+                !board.TryGetProperty("remainingToNextTickSeconds", out _), "Rewritten session retained legacy clocks");
+            GD.Print("Session persistence: fixed ticks, failed writes, restored buyer cadence and legacy migration passed.");
             GetTree().Quit();
         }
         catch (Exception error)

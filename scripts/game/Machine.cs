@@ -6,7 +6,7 @@ public sealed class MachineJobState
 {
 	public int RecipeIndex { get; set; }
 	public string? RecipeId { get; set; }
-	public double ElapsedSeconds { get; set; }
+	public double ElapsedSeconds { get; set; } // Legacy save field.
 }
 
 // Read-only legacy shape: old saves stored pooled recipe groups and shipment counts.
@@ -36,7 +36,11 @@ public sealed class ProcessingSlotSaveData
 public sealed class ProcessingJobSaveData
 {
 	public string RecipeId { get; set; } = "";
-	public double ElapsedSeconds { get; set; }
+	public int ElapsedTicks { get; set; }
+	public int? DurationTicks { get; set; }
+	[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+	public double? ElapsedSeconds { get; set; }
+	[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
 	public double? DurationSeconds { get; set; }
 }
 
@@ -90,37 +94,6 @@ internal sealed class ProcessingCore
 					exits.Add(new(port, item, id, id, slot, Array.Empty<CompiledEdge>()));
 		return new(id, [(id, stage)], entries, exits);
 	}
-
-	internal double DeadlineRemaining()
-	{
-		double remaining = double.PositiveInfinity;
-		foreach (var (_, stage) in Stages) remaining = Math.Min(remaining, stage.DeadlineRemaining());
-		return remaining;
-	}
-
-	internal bool Advance(double delta, bool researchWasQueued, ref bool activityChanged)
-	{
-		bool completed = false;
-		foreach (var (_, stage) in Stages)
-		{
-			bool wasProducing = stage.IsProducing;
-			completed |= stage.Advance(delta, researchWasQueued);
-			activityChanged |= wasProducing != stage.IsProducing;
-		}
-		return completed;
-	}
-
-	internal int DrainFunds()
-	{
-		int funds = 0;
-		foreach (var (_, stage) in Stages) funds += stage.DrainFunds();
-		return funds;
-	}
-
-	internal void Start(ref int funds)
-	{
-		foreach (var (_, stage) in Stages) stage.Start(ref funds);
-	}
 }
 
 // A preallocated process for one recipe. Active jobs hold stage-local claims until settlement.
@@ -129,8 +102,8 @@ internal sealed class ProcessOption
 	internal readonly record struct Claim(int Slot, ItemDefinition Item, int Amount);
 
 	internal Recipe Recipe { get; }
-	internal double Duration { get; set; }
-	internal double Elapsed { get; set; }
+	internal int DurationTicks { get; set; }
+	internal int ElapsedTicks { get; set; }
 	internal bool Active { get; set; }
 	internal readonly Claim[] Inputs;
 	internal readonly Claim[] Outputs;
@@ -377,7 +350,8 @@ internal sealed class ProcessingStage
 				!InputsReady(option) || !CanClaimOutputs(option, includeBuffered: true) ||
 				option.FundsYield > int.MaxValue - _pendingFunds - _jobFunds) continue;
 			funds -= option.FundsCost;
-			Claim(option, 0, option.Recipe.DurationSeconds);
+			Claim(option, 0, option.Recipe.DurationTicks);
+			if (option.DurationTicks == 0 && OutputCanSettle(option)) Complete(option);
 		}
 	}
 
@@ -398,7 +372,7 @@ internal sealed class ProcessingStage
 		return true;
 	}
 
-	private void Claim(ProcessOption option, double elapsed, double duration)
+	private void Claim(ProcessOption option, int elapsedTicks, int durationTicks)
 	{
 		foreach (var (index, _, amount) in option.Inputs) _inputs[index].Occupied += amount;
 		foreach (var (index, item, amount) in option.Outputs)
@@ -408,10 +382,10 @@ internal sealed class ProcessingStage
 		}
 		_jobFunds += option.FundsYield;
 		option.Active = true;
-		option.Duration = duration;
-		option.Elapsed = elapsed;
+		option.DurationTicks = durationTicks;
+		option.ElapsedTicks = elapsedTicks;
 		_activeJobs++;
-		if (elapsed < option.Duration) _runningJobs++;
+		if (elapsedTicks < option.DurationTicks) _runningJobs++;
 	}
 
 	// An in-flight item frees the processing buffer but not the final output slot.
@@ -422,67 +396,56 @@ internal sealed class ProcessingStage
 		return true;
 	}
 
-	internal bool Advance(double delta) => Advance(delta, ResearchManager.Instance.Queue.Count != 0);
-
-	internal bool Advance(double delta, bool researchWasQueued)
+	private void Complete(ProcessOption option)
 	{
-		if (!double.IsFinite(delta) || delta < 0) throw new ArgumentOutOfRangeException(nameof(delta));
+		foreach (var (index, _, amount) in option.Inputs)
+		{
+			_inputs[index].Occupied -= amount;
+			_inputs[index].Count -= amount;
+			InputCount -= amount;
+		}
+		foreach (var (index, item, amount) in option.Outputs)
+		{
+			_outputs[index].Occupied -= amount;
+			_outputs[index].Item = item;
+			_outputs[index].ClaimedItem = null;
+			_outputs[index].Count += amount;
+			OutputCount += amount;
+		}
+		_pendingFunds += option.FundsYield;
+		_jobFunds -= option.FundsYield;
+		option.Active = false;
+		option.ElapsedTicks = 0;
+		_activeJobs--;
+	}
+
+	internal bool AdvanceTicks(int ticks) => AdvanceTicks(ticks, ResearchManager.Instance.Queue.Count != 0);
+
+	internal bool AdvanceTicks(int ticks, bool researchWasQueued)
+	{
+		if (ticks < 0) throw new ArgumentOutOfRangeException(nameof(ticks));
 		if (_activeJobs == 0) return false;
 		bool completed = false;
 		foreach (var option in _recipes)
 		{
 			if (!option.Active || (option.Recipe.StudyItemId != null && !researchWasQueued)) continue;
-			bool wasRunning = option.Elapsed < option.Duration;
-			option.Elapsed = Math.Min(option.Elapsed + delta, option.Duration);
-			// Converting absolute deadlines to a delta may round the final increment.
-			if (option.Duration - option.Elapsed > Math.Min(1e-9, option.Duration * 1e-9)) continue;
-			option.Elapsed = option.Duration;
+			bool wasRunning = option.ElapsedTicks < option.DurationTicks;
+			option.ElapsedTicks += Math.Min(ticks, option.DurationTicks - option.ElapsedTicks);
+			if (option.ElapsedTicks < option.DurationTicks) continue;
 			if (wasRunning) _runningJobs--;
 			if (!OutputCanSettle(option)) continue;
 			if (option.Recipe.StudyItemId is string studyItem)
 			{
-				// Other labs may already have completed the last project at this same deadline.
 				var research = ResearchManager.Instance;
 				if (research.Queue.Count == 0) continue;
 				int data = option.Recipe.Outputs[0].Amount;
 				research.ApplyData(data);
 				research.SetResearchValue(studyItem, Math.Max(1, data - 1));
 			}
-			foreach (var (index, _, amount) in option.Inputs)
-			{
-				_inputs[index].Occupied -= amount;
-				_inputs[index].Count -= amount;
-				InputCount -= amount;
-			}
-			foreach (var (index, item, amount) in option.Outputs)
-			{
-				_outputs[index].Occupied -= amount;
-				_outputs[index].Item = item;
-				_outputs[index].ClaimedItem = null;
-				_outputs[index].Count += amount;
-				OutputCount += amount;
-			}
-			_pendingFunds += option.FundsYield;
-			_jobFunds -= option.FundsYield;
-			option.Active = false;
-			option.Elapsed = 0;
-			_activeJobs--;
+			Complete(option);
 			completed = true;
 		}
 		return completed;
-	}
-
-	internal double DeadlineRemaining()
-	{
-		double remaining = double.PositiveInfinity;
-		if (_activeJobs != 0)
-			foreach (var option in _recipes)
-			{
-				if (!option.Active || (option.Recipe.StudyItemId != null && ResearchManager.Instance.Queue.Count == 0)) continue;
-				double left = option.Duration - option.Elapsed;
-				if (left > 0 || OutputCanSettle(option)) remaining = Math.Min(remaining, left);
-			}
-		return remaining;
 	}
 
 	internal int DrainFunds()
@@ -499,7 +462,7 @@ internal sealed class ProcessingStage
 		SaveSlots(_outputs, state.Outputs, saveReserved: true);
 		foreach (var option in _recipes)
 			if (option.Active)
-				state.Jobs.Add(new() { RecipeId = option.Recipe.Id, ElapsedSeconds = option.Elapsed, DurationSeconds = option.Duration });
+				state.Jobs.Add(new() { RecipeId = option.Recipe.Id, ElapsedTicks = option.ElapsedTicks, DurationTicks = option.DurationTicks });
 		return state;
 	}
 
@@ -516,8 +479,6 @@ internal sealed class ProcessingStage
 	internal void Restore(ProcessingStageSaveData state, bool legacyBuffers = false)
 	{
 		if (state.PendingFunds < 0 || state.Jobs == null) throw InvalidState();
-		// Before the furnace used a shared input, both ores (and both jobs) could be present.
-		// Keep the active ingredient first; for outputs, an in-flight shipment owns the slot.
 		string? activeIngredient = state.Jobs.Count > 0 && state.Jobs[0] is { } first &&
 			FindRecipe(first.RecipeId) is { Inputs.Length: > 0 } active ? active.Inputs[0].Item.Id : null;
 		InputCount = RestoreSlots(state.Inputs, _inputs, InputStackLimit, output: false, activeIngredient, legacyBuffers);
@@ -527,17 +488,21 @@ internal sealed class ProcessingStage
 		foreach (var option in _recipes)
 		{
 			option.Active = false;
-			option.Elapsed = 0;
+			option.ElapsedTicks = 0;
 		}
-		// A cancelled shipment may have returned to an already claimed slot before saving.
 		foreach (var job in state.Jobs)
 		{
-			if (job == null || FindRecipe(job.RecipeId) is not { } option || option.Active ||
-				!double.IsFinite(job.ElapsedSeconds) || job.ElapsedSeconds < 0) throw InvalidState();
-			// Old jobs saved only elapsed time. Their level-scaled duration could exceed the
-			// current recipe time; keep the job and let it settle at the next eligible deadline.
-			double duration = job.DurationSeconds ?? option.Recipe.DurationSeconds;
-			if (!double.IsFinite(duration) || duration <= 0 || (job.DurationSeconds.HasValue && job.ElapsedSeconds > duration))
+			if (job == null || FindRecipe(job.RecipeId) is not { } option || option.Active) throw InvalidState();
+			int duration = job.DurationTicks ?? option.Recipe.DurationTicks;
+			int elapsed = job.ElapsedTicks;
+			if (!job.DurationTicks.HasValue)
+			{
+				if (job.DurationSeconds is double durationSeconds)
+					duration = Math.Max(1, LegacyTicks(durationSeconds));
+				if (job.ElapsedSeconds is double elapsedSeconds)
+					elapsed = LegacyTicks(elapsedSeconds);
+			}
+			if (duration < 0 || elapsed < 0 || ((job.DurationTicks.HasValue || job.DurationSeconds.HasValue) && elapsed > duration))
 				throw InvalidState();
 			bool displaced = false;
 			foreach (var claim in option.Inputs)
@@ -545,12 +510,17 @@ internal sealed class ProcessingStage
 			if (displaced) continue;
 			if (!InputsReady(option) || !CanClaimOutputs(option, includeBuffered: false) ||
 				option.FundsYield > int.MaxValue - _pendingFunds - _jobFunds) throw InvalidState();
-			Claim(option, Math.Min(job.ElapsedSeconds, duration), duration);
+			Claim(option, Math.Min(elapsed, duration), duration);
 		}
-		// The oldest saves removed active ingredients from stock; those jobs may be restored
-		// with the active batch and a full waiting batch in the same slot.
 		foreach (ref readonly var slot in _inputs.AsSpan())
 			if (slot.Count - slot.Occupied > InputStackLimit) throw InvalidState();
+	}
+
+	private static int LegacyTicks(double seconds)
+	{
+		double ticks = Math.Round(seconds * BuildingManager.TicksPerSecond, MidpointRounding.AwayFromZero);
+		if (!double.IsFinite(seconds) || seconds < 0 || ticks > int.MaxValue) throw InvalidState();
+		return (int)ticks;
 	}
 
 	private int RestoreSlots(List<ProcessingSlotSaveData> saved, Slot[] slots, int capacity, bool output,
@@ -575,7 +545,7 @@ internal sealed class ProcessingStage
 				ref var slot = ref slots[index];
 				if (slot.Item != null)
 				{
-					if (slot.Item.Id == entry.ItemId) throw InvalidState(); // Duplicate stack, not a legacy alternative.
+					if (slot.Item.Id == entry.ItemId) throw InvalidState();
 					continue;
 				}
 				slot.Item = ItemManager.Instance.GetInfo(entry.ItemId);
@@ -627,3 +597,4 @@ internal sealed class ProcessingStage
 
 	private static ArgumentException InvalidState() => new("Invalid saved processing slots or jobs.", "state");
 }
+

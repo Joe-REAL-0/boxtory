@@ -15,32 +15,23 @@ public sealed class GameSettingsData
 
 /// <summary>
 /// Global game state singleton managing economy (funds &amp; cumulative earnings),
-/// total playtime, tick/travel timing, active save slot, and runtime settings.
+/// total playtime, active save slot, and runtime settings.
 /// </summary>
 public partial class GameManager : Node
 {
 	public const int DefaultStartingFunds = 100;
-	public const double DefaultTickDurationSeconds = 0.65;
-	public const double DefaultTravelDurationSeconds = 0.45;
-	public const double MinTickDurationSeconds = 0.15;
-	public const double MaxTickDurationSeconds = 3.0;
-	public const double DefaultSimulationSpeed = 1.0;
 
 	private static GameManager? _instance;
 	public static GameManager Instance => _instance ??= CreateFallbackInstance();
 
 	public event Action<int, int>? EconomyChanged;
-	public event Action<double>? PlayTimeChanged;
-	public event Action<double>? TickDurationChanged;
+	public event Action<long>? PlayTimeChanged;
 	public event Action<bool>? PauseChanged;
 	public event Action? SettingsChanged;
 
 	private int _funds = DefaultStartingFunds;
 	private int _totalEarned;
-	private double _playTimeSeconds;
-	private double _tickDurationSeconds = DefaultTickDurationSeconds;
-	private double _travelDurationSeconds = DefaultTravelDurationSeconds;
-	private double _simulationSpeed = DefaultSimulationSpeed;
+	private long _playTimeTicks;
 	private bool _isPaused;
 	private bool _isInSession;
 	private int _currentSaveSlot = 1;
@@ -72,37 +63,7 @@ public partial class GameManager : Node
 		}
 	}
 
-	public double PlayTimeSeconds => _playTimeSeconds;
-
-	public double TickDurationSeconds
-	{
-		get => _tickDurationSeconds;
-		set
-		{
-			double clamped = Math.Clamp(value, MinTickDurationSeconds, MaxTickDurationSeconds);
-			if (Math.Abs(_tickDurationSeconds - clamped) < 1e-6) return;
-			_tickDurationSeconds = clamped;
-			_travelDurationSeconds = Math.Round(clamped * (DefaultTravelDurationSeconds / DefaultTickDurationSeconds), 3);
-			TickDurationChanged?.Invoke(_tickDurationSeconds);
-		}
-	}
-
-	public double TravelDurationSeconds
-	{
-		get => _travelDurationSeconds;
-		set
-		{
-			double clamped = Math.Clamp(value, 0.05, Math.Max(0.05, _tickDurationSeconds));
-			if (Math.Abs(_travelDurationSeconds - clamped) < 1e-6) return;
-			_travelDurationSeconds = clamped;
-		}
-	}
-
-	public double SimulationSpeed
-	{
-		get => _simulationSpeed;
-		set => _simulationSpeed = Math.Clamp(value, 0.25, 4.0);
-	}
+	public long PlayTimeTicks => _playTimeTicks;
 
 	public bool IsPaused
 	{
@@ -178,27 +139,14 @@ public partial class GameManager : Node
 		if (changed) EconomyChanged?.Invoke(_funds, _totalEarned);
 	}
 
-	public void AdvancePlayTime(double deltaSeconds)
+	public void AdvancePlayTime(int ticks)
 	{
-		if (deltaSeconds <= 0 || _isPaused) return;
-		_playTimeSeconds += deltaSeconds;
-		PlayTimeChanged?.Invoke(_playTimeSeconds);
+		if (ticks <= 0 || _isPaused) return;
+		_playTimeTicks = checked(_playTimeTicks + ticks);
+		PlayTimeChanged?.Invoke(_playTimeTicks);
 	}
 
-	public void SetPlayTimeSeconds(double seconds)
-	{
-		_playTimeSeconds = Math.Max(0.0, seconds);
-		PlayTimeChanged?.Invoke(_playTimeSeconds);
-	}
-
-	public static string FormatPlayTime(double totalSeconds)
-	{
-		int whole = Math.Max(0, (int)Math.Floor(totalSeconds));
-		int hours = whole / 3600;
-		int minutes = (whole % 3600) / 60;
-		int seconds = whole % 60;
-		return hours > 0 ? $"{hours:00}:{minutes:00}:{seconds:00}" : $"{minutes:00}:{seconds:00}";
-	}
+	public static string FormatPlayTime(long totalTicks) => $"{totalTicks} 刻";
 
 	internal void SetSaveIdentity(int slotIndex, string saveName)
 	{
@@ -206,16 +154,16 @@ public partial class GameManager : Node
 		CurrentSaveName = saveName ?? $"存档 {_currentSaveSlot:00}";
 	}
 
-	internal void AttachSession(int slotIndex, string saveName, double playTimeSeconds, FactoryWorld world)
+	internal void AttachSession(int slotIndex, string saveName, long playTimeTicks, FactoryWorld world)
 	{
 		ActiveWorld?.BindToGameManager(false);
 		SetSaveIdentity(slotIndex, saveName);
-		_playTimeSeconds = Math.Max(0.0, playTimeSeconds);
+		_playTimeTicks = Math.Max(0, playTimeTicks);
 		IsPaused = false;
 		_isInSession = true;
 		ActiveWorld = world;
 		world.BindToGameManager(true);
-		PlayTimeChanged?.Invoke(_playTimeSeconds);
+		PlayTimeChanged?.Invoke(_playTimeTicks);
 	}
 
 	public void EndSession()
