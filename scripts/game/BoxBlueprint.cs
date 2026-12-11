@@ -2,6 +2,7 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 using Godot;
 
 /// <summary>
@@ -68,6 +69,14 @@ public sealed class BlueprintBuildingData
 	public string?[]? WarehouseFilters { get; set; }
 	public bool WarehouseFiltersUseWorldDirections { get; set; }
 	public int? PriorityOutputPort { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int DisabledOutputMask { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public string?[]? SplitterFilters { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public string[]?[]? SplitterAllowlists { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public bool LogisticsInputOnly { get; set; }
 	public string? BlueprintId { get; set; }
 	internal BoxBlueprint? StampBlueprint { get; private set; }
 
@@ -84,6 +93,11 @@ public sealed class BlueprintBuildingData
 			? Enumerable.Range(0, building.OutputPorts.Count).Select(building.GetOutputFilter).ToArray() : null,
 		WarehouseFiltersUseWorldDirections = building.Kind == BuildingKind.Warehouse,
 		PriorityOutputPort = building.Kind == BuildingKind.Splitter ? building.PriorityOutputPort : null,
+		DisabledOutputMask = building.Kind is BuildingKind.Splitter or BuildingKind.Warehouse
+			? Enumerable.Range(0, building.OutputPorts.Count).Aggregate(0, (mask, port) => building.IsOutputEnabled(port) ? mask : mask | (1 << port)) : 0,
+		SplitterAllowlists = building.Kind == BuildingKind.Splitter && Enumerable.Range(0, building.OutputPorts.Count).Any(port => building.GetOutputAllowlist(port) != null)
+			? Enumerable.Range(0, building.OutputPorts.Count).Select(port => building.GetOutputAllowlist(port)?.ToArray()).ToArray() : null,
+		LogisticsInputOnly = building.LogisticsInputOnly,
 		BlueprintId = building.BlueprintId,
 		StampBlueprint = building.Blueprint,
 	};
@@ -111,7 +125,18 @@ public sealed class BlueprintBuildingData
 			for (int port = 0; port < System.Math.Min(building.OutputPorts.Count, WarehouseFilters.Length); port++)
 				building.SetOutputFilter(WarehouseFiltersUseWorldDirections ? port :
 					BuildingCatalog.RestoreWarehouseDirection(port, Rotation, Mirrored), WarehouseFilters[port]);
-		if (Kind == BuildingKind.Splitter) building.PriorityOutputPort = PriorityOutputPort;
+		if (Kind is BuildingKind.Splitter or BuildingKind.Warehouse)
+			for (int port = 0; port < building.OutputPorts.Count; port++)
+				building.SetOutputEnabled(port, (DisabledOutputMask & (1 << port)) == 0);
+		if (Kind == BuildingKind.Splitter)
+		{
+			building.PriorityOutputPort = PriorityOutputPort;
+			for (int port = 0; port < building.OutputPorts.Count; port++)
+				building.SetOutputAllowlist(port, SplitterAllowlists != null && port < SplitterAllowlists.Length
+					? SplitterAllowlists[port] : SplitterFilters != null && port < SplitterFilters.Length && SplitterFilters[port] is string legacy
+						? new[] { legacy } : null);
+		}
+		if (Kind == BuildingKind.Belt) building.LogisticsInputOnly = LogisticsInputOnly;
 	}
 }
 
@@ -121,6 +146,8 @@ public sealed class MachinePortBinding
 	public int PortIndex { get; set; }
 	public CompiledEndpoint Endpoint { get; set; }
 	public List<string> ResourceIds { get; set; } = new();
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public bool ExplicitAdmission { get; set; }
 }
 
 public sealed record CompiledDevice(string Id, BlueprintBuildingData Layout);
@@ -167,5 +194,7 @@ public sealed class BoxBlueprint
 	public string Name { get; set; } = "";
 	public int Level { get; set; } = 1; // 1 => 3x3 -> 1x1; 2 => 5x5 -> 2x2
 	public List<BlueprintBuildingData> Buildings { get; set; } = new();
+	/// <summary>Explicit accepted resource IDs by interior input boundary index; absent indexes use inference.</summary>
+	public Dictionary<int, string[]> AdmissionOverrides { get; set; } = new();
 	public CompiledBoxData Compiled { get; set; } = new();
 }

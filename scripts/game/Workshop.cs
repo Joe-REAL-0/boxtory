@@ -12,7 +12,7 @@ public partial class Workshop : Node2D
 	private static readonly Vector2I Outside = new(-1, -1);
 	private static PackedScene? _researchScene;
 	private FactoryWorld _world = null!;
-	private FactoryPlot _plot = null!;
+	private Node2D _factoryRoot = null!;
 	private FactoryBoard _board = null!;
 	private TileMapLayer _floor = null!;
 	private Marker2D _viewAnchor = null!;
@@ -58,7 +58,7 @@ public partial class Workshop : Node2D
 
 	public override void _Ready()
 	{
-		_plot = GetNode<FactoryPlot>("World");
+		_factoryRoot = GetNode<Node2D>("World");
 		_board = GetNode<FactoryBoard>("World/FactoryBoard");
 		_viewAnchor = GetNode<Marker2D>("World/ViewAnchor");
 		_camera = GetNode<Camera2D>("World/Camera2D");
@@ -76,7 +76,6 @@ public partial class Workshop : Node2D
 			_world = FactoryWorld.CreateForSession(manager);
 			manager.AttachSession(manager.CurrentSaveSlot, manager.CurrentSaveName, 0, _world);
 		}
-		_plot.SetBoardSize(_world.Width, _world.Height);
 		_board.World = _world;
 		_floor = _board.GetNode<TileMapLayer>("Floor");
 		_editor = new MapEditor(_board, p => IsWorldPointer(p) ? CellAt(p) : Outside,
@@ -84,6 +83,7 @@ public partial class Workshop : Node2D
 		_hud.RebuildCategoryCards();
 		_hud.StockWorld = _world;
 		_hud.StockSold += RefreshWorld;
+		_hud.ConfigurationChanged += RefreshWorld;
 		_hud.BuildSelected += Select;
 		_hud.ModeRequested += requested => SetMode(requested switch
 		{
@@ -134,7 +134,7 @@ public partial class Workshop : Node2D
 		_editor.Clear();
 		_editingBlueprint = blueprints;
 		_sessionUi.SetActiveWorkspace(blueprints ? WorkspaceKind.Blueprints : WorkspaceKind.Factory);
-		_plot.Visible = _factoryUi.Visible = _camera.Enabled = !blueprints;
+		_factoryRoot.Visible = _factoryUi.Visible = _camera.Enabled = !blueprints;
 		_blueprints.SetActive(blueprints);
 
 		ActiveHud.SetPlayTime(GameManager.Instance.PlayTimeTicks);

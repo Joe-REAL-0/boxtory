@@ -145,6 +145,8 @@ internal sealed class ProcessingStage
 	private int _runningJobs; // Excludes finished jobs whose outputs cannot settle yet.
 	private int _jobFunds;
 	private int _pendingFunds;
+	internal bool IsPreview { get; set; }
+	private bool ResearchAvailable => IsPreview || ResearchManager.Instance.Queue.Count != 0;
 
 	internal BuildingDefinition Definition { get; }
 	internal IReadOnlyList<ProcessOption> Recipes => _recipes;
@@ -156,7 +158,7 @@ internal sealed class ProcessingStage
 	internal int InputCapacity => InputSlotCount * InputStackLimit;
 	internal int OutputCapacity => OutputSlotCount * PlacedBuilding.MachineOutputCapacity;
 	internal bool IsProducing => _runningJobs != 0 &&
-		(Definition.Kind != BuildingKind.ResearchLab || ResearchManager.Instance.Queue.Count != 0);
+		(Definition.Kind != BuildingKind.ResearchLab || ResearchAvailable);
 	internal ProcessOption? FirstActive
 	{
 		get
@@ -392,12 +394,12 @@ internal sealed class ProcessingStage
 		if (_activeJobs == _recipes.Length) return;
 		foreach (var option in _recipes)
 		{
-			while (option.Enabled && !option.Active && (option.Recipe.StudyItemId == null || ResearchManager.Instance.Queue.Count != 0) &&
-				(option.FundsCost == 0 || option.FundsCost <= funds) &&
+			while (option.Enabled && !option.Active && (option.Recipe.StudyItemId == null || ResearchAvailable) &&
+				(IsPreview || option.FundsCost == 0 || option.FundsCost <= funds) &&
 				InputsReady(option) && CanClaimOutputs(option, includeBuffered: true) &&
 				option.FundsYield <= int.MaxValue - _pendingFunds - _jobFunds)
 			{
-				funds -= option.FundsCost;
+				if (!IsPreview) funds -= option.FundsCost;
 				Claim(option, 0, option.Recipe.DurationTicks);
 				if (option.DurationTicks != 0 || !OutputCanSettle(option)) break;
 				Complete(option);
@@ -478,13 +480,13 @@ internal sealed class ProcessingStage
 		bool completed = false;
 		foreach (var option in _recipes)
 		{
-			if (!option.Active || (option.Recipe.StudyItemId != null && !researchWasQueued)) continue;
+			if (!option.Active || (option.Recipe.StudyItemId != null && !IsPreview && !researchWasQueued)) continue;
 			bool wasRunning = option.ElapsedTicks < option.DurationTicks;
 			option.ElapsedTicks += Math.Min(ticks, option.DurationTicks - option.ElapsedTicks);
 			if (option.ElapsedTicks < option.DurationTicks) continue;
 			if (wasRunning) _runningJobs--;
 			if (!OutputCanSettle(option)) continue;
-			if (option.Recipe.StudyItemId is string studyItem)
+			if (!IsPreview && option.Recipe.StudyItemId is string studyItem)
 			{
 				var research = ResearchManager.Instance;
 				if (research.Queue.Count == 0) continue;
@@ -503,6 +505,18 @@ internal sealed class ProcessingStage
 		int funds = _pendingFunds;
 		_pendingFunds = 0;
 		return funds;
+	}
+
+	internal void ClearItems()
+	{
+		Array.Clear(_inputs);
+		Array.Clear(_outputs);
+		InputCount = OutputCount = _activeJobs = _runningJobs = _jobFunds = _pendingFunds = 0;
+		foreach (var option in _recipes)
+		{
+			option.Active = false;
+			option.ElapsedTicks = option.DurationTicks = 0;
+		}
 	}
 
 	internal ProcessingStageSaveData Serialize()

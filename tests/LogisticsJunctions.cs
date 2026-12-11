@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 public partial class LogisticsJunctions : Node
@@ -21,9 +22,14 @@ public partial class LogisticsJunctions : Node
             SplitterPriority();
             SaturatedPriority();
             ReopenedSplitters();
+            SplitterControls();
+            LogisticsOnlyBelt();
+            LogisticsOnlyBoxBoundary();
             ReplaceActiveBelt(BuildingKind.Crossing, -1);
             ReplaceActiveBelt(BuildingKind.Splitter, 2);
             ReplaceOnBudget();
+            BlueprintPreviewFlow();
+            BlueprintPreviewEconomy();
             GD.Print("Logistics: 12 crossing layouts, belt merge, isolated cancellation/backpressure, splitter rotation, priority/fallback/recovery passed.");
             GetTree().Quit();
         }
@@ -43,6 +49,67 @@ public partial class LogisticsJunctions : Node
     {
         Require(world.TryPlace(kind, cell, rotation, variant), $"Cannot place {kind} at {cell}");
         return world.At(cell)!;
+    }
+
+    private static void BlueprintPreviewFlow()
+    {
+        var world = new FactoryWorld(3, 3, freeBuild: true);
+        var blocked = Place(world, BuildingKind.Belt, new(0, 1), 0);
+        blocked.LogisticsInputOnly = true;
+        Place(world, BuildingKind.Belt, new(1, 0), 1);
+        var exit = Place(world, BuildingKind.Belt, new(1, 2), 1);
+        var source = Place(world, BuildingKind.Source, new(2, 0), 0);
+        var cutter = Place(world, BuildingKind.Cutter, new(1, 1), 1);
+        var preview = new BlueprintPreview(world, 1);
+        Require(!preview.AdvanceTicks(10) && !world.HasMovingItems, "Idle preview advanced");
+        Require(preview.TrySetInput(0, ItemManager.CopperOreId) && preview.TrySetInput(1, ItemManager.WoodId), "Preview rejected physical inputs");
+        int departures = 0;
+        bool moving = false;
+        for (int tick = 0; tick < 20 * BuildingManager.TicksPerSecond; tick++)
+        {
+            preview.AdvanceTicks(1);
+            bool next = world.TryGetDelivery(exit, 0, out var item, out _);
+            if (next && !moving && item.Id == ItemManager.PlankId) departures++;
+            moving = next;
+        }
+        Require(departures >= 3 && cutter.InputCount > 0, "Continuous feed or exterior output stalled");
+        Require(blocked.DisplayOutput()?.Id == ItemManager.CopperOreId && !preview.TryGetIncoming(0, out _, out _),
+            "Blocked lane overfilled or interfered with another inlet");
+        Require(world.EditRemove([blocked]), "Could not remove the loaded preview belt");
+        preview.Stop();
+        Require(world.UndoEdit() && blocked.DisplayOutput() == null, "Undo restored cargo from a stopped preview");
+        Require(!preview.Playing && !preview.IsPlaying(1) && !preview.AdvanceTicks(10) && !world.HasMovingItems &&
+                world.Buildings.All(b => b.StoredItemValue == 0 && !b.IsProducing) && source.RemainingStock == 0 &&
+                world.At(source.Cell) == source && world.At(blocked.Cell) == blocked && blocked.LogisticsInputOnly,
+            "Stop did not clear every item or retain configured layout");
+        Require(preview.TrySetInput(1, ItemManager.WoodId), "Could not restart preview");
+        preview.AdvanceTicks(1);
+        Require(world.HasMovingItems && !preview.IsPlaying(0), "Restart reused a stale feed or reservation");
+    }
+
+    private static void BlueprintPreviewEconomy()
+    {
+        var world = new FactoryWorld(3, 3, freeBuild: true);
+        var lab = Place(world, BuildingKind.ResearchLab, new(0, 1), 0);
+        var buyer = Place(world, BuildingKind.Buyer, new(1, 0), 0);
+        buyer.SetInputSlotAcceptedItemIds(0, new[] { ItemManager.CopperOreId });
+        Place(world, BuildingKind.Market, new(2, 0), 0);
+        var preview = new BlueprintPreview(world, 1);
+        // The lab should complete work even with an empty queue, without contributing session data.
+        var research = ResearchManager.Instance;
+        int researchValue = research.GetResearchValue(ItemManager.WoodId);
+        int researchData = research.CurrentData;
+        int money = world.Money, earned = world.Earned;
+        int credits = 0;
+        world.FundsGained += (_, _) => credits++;
+        Require(preview.TrySetInput(0, ItemManager.WoodId), "Could not start lab preview");
+        preview.AdvanceTicks(1 + BuildingManager.TravelTicks);
+        Require(lab.IsProducing, "Preview lab did not start");
+        preview.AdvanceTicks(12 * BuildingManager.TicksPerSecond);
+        Require(money == world.Money && earned == world.Earned && credits == 0 &&
+                researchData == research.CurrentData && researchValue == research.GetResearchValue(ItemManager.WoodId),
+            "Preview changed economy or research");
+        preview.Stop();
     }
 
     private static void ReverseChain()
@@ -260,5 +327,97 @@ public partial class LogisticsJunctions : Node
         Require(world.Earned == committedSales && preferred.Machine!.OutputCount == 1 &&
             preferred.InputCount + preferred.Machine.OutputCount + world.Earned == PlacedBuilding.ResourceBoxCapacity,
             $"Preference did not recover: input={preferred.InputCount}, output={preferred.Machine!.OutputCount}, sold={world.Earned}");
+    }
+
+    private static void SplitterControls()
+    {
+        for (int rotation = 0; rotation < 4; rotation++)
+        {
+            var world = new FactoryWorld();
+            var splitter = Place(world, BuildingKind.Splitter, Center, rotation);
+            Place(world, BuildingKind.Source, Center - Directions[rotation], rotation);
+            for (int port = 0; port < splitter.OutputPorts.Count; port++)
+            {
+                var facing = splitter.OutputPorts[port].Facing;
+                Place(world, BuildingKind.Market, Center + facing, Array.IndexOf(Directions, facing));
+            }
+            splitter.PriorityOutputPort = 0;
+            splitter.SetOutputEnabled(0, false);
+            string[] ores = [ItemManager.CopperOreId, ItemManager.IronOreId];
+            splitter.SetOutputAllowlist(1, ores);
+            splitter.SetOutputAllowlist(2, [ItemManager.WoodId, ItemManager.CopperOreId]);
+            Require(!splitter.IsOutputPortActive(0) && splitter.IsOutputPortActive(1), "Disabled splitter output remained active");
+            var restored = PlacedBuilding.Deserialize(splitter.Serialize());
+            Require(!restored.IsOutputEnabled(0) && restored.GetOutputAllowlist(1)!.SequenceEqual(ores) &&
+                restored.PriorityOutputPort == 0, "Splitter settings did not survive serialization");
+            var legacy = splitter.Serialize();
+            legacy.OutputAllowlists = null;
+            legacy.OutputFilters = [null, ItemManager.IronOreId, null];
+            var migrated = PlacedBuilding.Deserialize(legacy);
+            Require(migrated.GetOutputAllowlist(0) == null && migrated.GetOutputAllowlist(1)!.SequenceEqual([ItemManager.IronOreId]),
+                "Legacy singleton or unrestricted splitter filter changed");
+            restored.SetOutputAllowlist(1, []);
+            Require(PlacedBuilding.Deserialize(restored.Serialize()).GetOutputAllowlist(1) is { Count: 0 },
+                "An empty allowlist became unrestricted on reload");
+            world.AdvanceTicks(RecipeManager.SourceSupplyTicks + BuildingManager.TravelTicks);
+            Require(world.TryGetDelivery(splitter, 2, out var item, out _) && item.Id == ItemManager.WoodId,
+                $"Disabled or filtered splitter output received cargo at rotation {rotation}");
+            splitter.SetOutputEnabled(0, true);
+            world.AdvanceTicks(2 * RecipeManager.SourceSupplyTicks);
+            Require(world.TryGetDelivery(splitter, 0, out _, out _), "Re-enabled priority output did not resume");
+        }
+    }
+
+    private static void LogisticsOnlyBelt()
+    {
+        var world = new FactoryWorld();
+        Place(world, BuildingKind.Source, Center + Vector2I.Left, 0);
+        var belt = Place(world, BuildingKind.Belt, Center, 0);
+        Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
+        belt.LogisticsInputOnly = true;
+        Require(PlacedBuilding.Deserialize(belt.Serialize()).LogisticsInputOnly, "Belt setting did not survive serialization");
+        world.AdvanceTicks(3 * BuildingManager.TicksPerSecond);
+        Require(belt.InputCount == 0 && belt.OutputBuffer.Count == 0 && world.Earned == 0,
+            "Logistics-only belt accepted a direct source");
+        belt.LogisticsInputOnly = false;
+        world.AdvanceTicks(3 * BuildingManager.TicksPerSecond);
+        Require(world.Earned > 0, "Reopened belt did not accept its source");
+
+        var chain = new FactoryWorld();
+        Place(chain, BuildingKind.Source, new Vector2I(0, 2), 0);
+        Place(chain, BuildingKind.Belt, new Vector2I(1, 2), 0);
+        var restricted = Place(chain, BuildingKind.Belt, Center, 0);
+        restricted.LogisticsInputOnly = true;
+        Place(chain, BuildingKind.Market, Center + Vector2I.Right, 0);
+        chain.AdvanceTicks(5 * BuildingManager.TicksPerSecond);
+        Require(chain.Earned > 0, "Logistics-only belt rejected a transport sender");
+    }
+
+    private static void LogisticsOnlyBoxBoundary()
+    {
+        var layout = new FactoryWorld(3, 3, freeBuild: true);
+        var first = Place(layout, BuildingKind.Belt, new Vector2I(0, 1), 0);
+        first.LogisticsInputOnly = true;
+        Place(layout, BuildingKind.Belt, new Vector2I(1, 1), 0);
+        Place(layout, BuildingKind.Belt, new Vector2I(2, 1), 0);
+        var result = BlueprintCompiler.Compile(layout, 1, _ => null);
+        Require(result.Ok, result.Message);
+        var blueprint = new BoxBlueprint { Id = "logistics-boundary", Level = 1, Compiled = result.Compiled };
+        var runtime = new BoxRuntime(result.Compiled);
+        var restored = new BoxRuntime(result.Compiled, runtime.Serialize());
+        Require(restored.Devices["0,1"].LogisticsInputOnly, "Box belt setting did not survive serialization");
+
+        var world = new FactoryWorld(freeBuild: true);
+        var source = Place(world, BuildingKind.Source, Center + Vector2I.Left, 0);
+        var box = Place(world, BuildingKind.BoxLv1, Center, 0);
+        Require(world.AssignBoxBlueprint(box, blueprint), "Could not assign transport blueprint");
+        Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
+        world.AdvanceTicks(3 * BuildingManager.TicksPerSecond);
+        Require(world.Earned == 0 && box.InputCount == 0, "Box boundary admitted a direct physical source");
+        Require(world.TryRemove(source.Cell), "Could not replace box source");
+        Place(world, BuildingKind.Source, new Vector2I(0, 2), 0);
+        Place(world, BuildingKind.Belt, new Vector2I(1, 2), 0);
+        world.AdvanceTicks(8 * BuildingManager.TicksPerSecond);
+        Require(world.Earned > 0, "Box boundary lost valid logistics hops");
     }
 }

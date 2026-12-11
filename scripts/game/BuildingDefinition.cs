@@ -56,7 +56,7 @@ public sealed class BuildingDefinition
     {
         BuildingKind.Source or BuildingKind.CopperSource or BuildingKind.IronSource =>
             $"供应{ItemManager.Instance.GetInfo(SourceItemId!).Name}（{PlacedBuilding.ResourceBoxCapacity} 单位）",
-        BuildingKind.Belt => "单格定向输送物品",
+        BuildingKind.Belt => "单格定向输送物品 · 可设为仅接收物流设备输入（默认关闭）",
         BuildingKind.Cutter => "将木材切割加工为木板",
         BuildingKind.Market => "接收并出售物品换取资金",
         BuildingKind.Warehouse => $"四向输入，可按出口筛选物品 · {PlacedBuilding.WarehouseInputSlots} 个通用槽，每槽 {PlacedBuilding.WarehouseInputCapacity} 件",
@@ -64,7 +64,7 @@ public sealed class BuildingDefinition
         BuildingKind.Furnace => "将铜矿石或铁矿石冶炼为对应的金属锭",
         BuildingKind.FurnaceMkII => "以更高加工等级冶炼铜矿石或铁矿石",
         BuildingKind.Crossing => "两条独立线路交错输送 · Tab 切换线路 · 可免费替换传送带",
-        BuildingKind.Splitter => "单向输入，向三个出口分流 · 可设优先出口 · 可直接替换传送带",
+        BuildingKind.Splitter => "单向输入，向三个出口分流 · 各出口可开关、筛选物品并设置优先级 · 可直接替换传送带",
         BuildingKind.ResearchLab => "消耗物品生成科研数据，直接投入队首研究项目；队列为空时暂停",
         BuildingKind.BoxLv1 or BuildingKind.BoxLv2 => $"部署 Lv.{BoxLevel} 蓝图，按蓝图端口收发物品",
         _ => throw new ArgumentOutOfRangeException(nameof(Kind))

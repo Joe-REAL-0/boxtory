@@ -132,6 +132,13 @@ public partial class WarehouseInputs : Node
         for (int port = 0; port < 4; port++)
             if (warehouse.GetOutputSlot(port).Item?.Id != ItemManager.WoodId || warehouse.GetOutputSlot(port).Count != 1)
                 throw new Exception($"Disconnected port {port} did not stage wood");
+        warehouse.SetOutputEnabled(0, false);
+        world.AdvanceTicks(RecipeManager.SourceSupplyTicks);
+        if (warehouse.GetOutputSlot(0).Count != 0 || Stock(warehouse, ItemManager.WoodId) != 7 ||
+            warehouse.GetOutputFilter(0) != ItemManager.WoodId || warehouse.IsOutputPortActive(0))
+            throw new Exception("A closed warehouse port held stock, cleared its selection, or remained active");
+        warehouse.SetOutputEnabled(0, true);
+        world.AdvanceTicks(RecipeManager.SourceSupplyTicks);
         warehouse.SetOutputFilter(1, ItemManager.CopperOreId);
         if (warehouse.GetOutputSlot(1).Count != 0 || Stock(warehouse, ItemManager.WoodId) != 7)
             throw new Exception("Changing a filter did not return the staged item");
@@ -149,9 +156,12 @@ public partial class WarehouseInputs : Node
         if (world.RemovalRefund(warehouse) != 30)
             throw new Exception("Warehouse demolition failed to include its four outbound shipments");
         warehouse.SetOutputFilter(1, ItemManager.CopperOreId);
+        warehouse.SetOutputEnabled(0, false); // Already-dispatched wood must survive the switch and reload.
         var snapshot = JsonSerializer.Serialize(world.Serialize(), SaveManager.JsonOptions);
         world = FactoryWorld.Deserialize(JsonSerializer.Deserialize<FactoryWorldSaveData>(snapshot, SaveManager.JsonOptions)!);
         warehouse = world.At(Center)!;
+        if (warehouse.IsOutputEnabled(0) || !world.TryGetDelivery(warehouse, 0, out _, out _))
+            throw new Exception("Warehouse switch or existing shipment was lost in the save");
         world.TryRemove(Center + warehouse.OutputPorts[1].Facing);
         world.TryRemove(Center + warehouse.OutputPorts[2].Facing);
         world.AdvanceTicks(60);
@@ -262,13 +272,15 @@ public partial class WarehouseInputs : Node
             ],
         };
         var world = BlueprintManager.Instance.InstantiateBlueprintWorld(blueprint);
+        world.At(Center)!.SetOutputEnabled(2, false);
         var placement = BlueprintManager.ExportWorldBuildings(world)[0];
         if (!placement.WarehouseFiltersUseWorldDirections ||
             placement.WarehouseFilters is not [null, ItemManager.CopperOreId, ItemManager.WoodId, null])
             throw new Exception("Blueprint export did not migrate warehouse filters to world directions");
         blueprint.Buildings = [placement];
         var warehouse = BlueprintManager.Instance.InstantiateBlueprintWorld(blueprint).At(Center)!;
-        if (warehouse.GetOutputFilter(1) != ItemManager.CopperOreId || warehouse.GetOutputFilter(2) != ItemManager.WoodId)
+        if (warehouse.GetOutputFilter(1) != ItemManager.CopperOreId || warehouse.GetOutputFilter(2) != ItemManager.WoodId ||
+            warehouse.IsOutputEnabled(2) || !warehouse.IsOutputEnabled(1))
             throw new Exception("Blueprint reload changed world-facing warehouse filters");
     }
 

@@ -1,0 +1,22 @@
+[gd_resource type="Theme" format=3]
+
+[sub_resource type="DPITexture" id="On"]
+_source = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><path fill='#8fa3b8' d='M0 0h16v16H0z'/><path fill='#0a0f15' d='M2 2h12v12H2z'/><path fill='#499dff' d='M4 4h8v8H4z'/></svg>"
+
+[sub_resource type="DPITexture" id="Off"]
+_source = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><path fill='#8fa3b8' d='M0 0h16v16H0z'/><path fill='#0a0f15' d='M2 2h12v12H2z'/></svg>"
+
+[resource]
+CheckBox/constants/h_separation = 6
+CheckBox/icons/checked = SubResource("On")
+CheckBox/icons/unchecked = SubResource("Off")
+CheckBox/icons/checked_disabled = SubResource("On")
+CheckBox/icons/unchecked_disabled = SubResource("Off")
+CheckButton/icons/checked = SubResource("On")
+CheckButton/icons/unchecked = SubResource("Off")
+CheckButton/icons/checked_disabled = SubResource("On")
+CheckButton/icons/unchecked_disabled = SubResource("Off")
+CheckButton/icons/checked_mirrored = SubResource("On")
+CheckButton/icons/unchecked_mirrored = SubResource("Off")
+CheckButton/icons/checked_disabled_mirrored = SubResource("On")
+CheckButton/icons/unchecked_disabled_mirrored = SubResource("Off")

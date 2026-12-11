@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -11,9 +12,13 @@ public partial class BoxMachines : Node
     {
         try
         {
+			AdmissionOverrides();
             EntryDelays();
             ExitDelays();
             ExitRouteIsolation();
+            FilteredBoxRoutes();
+            LogisticsContentionWarnings();
+            DiagnosticRegistration();
             ExpandedComparison();
             SplitterBackpressure();
             CrossingAndEmptyLoop();
@@ -124,6 +129,202 @@ public partial class BoxMachines : Node
         routes = Compile(crossing, "crossed-exits").Compiled.ExitRoutes;
         Require(routes.Select(route => (route.PortIndex, route.StageId)).SequenceEqual(new[] { (1, "1,2"), (2, "0,1") }),
             "Same-item outputs crossed between independent lanes");
+    }
+
+    private static void AdmissionOverrides()
+    {
+        var layout = new FactoryWorld(3, 3, freeBuild: true);
+        Place(layout, BuildingKind.Belt, 0, 1);
+        Place(layout, BuildingKind.Cutter, 1, 1);
+        Require(Compile(layout, "automatic").Compiled.Inputs.Single().ResourceIds.SequenceEqual([ItemManager.WoodId]),
+            "Cutter intake did not infer wood");
+        var policy = new Dictionary<int, string[]> { [0] = [ItemManager.CopperOreId] };
+        var compiled = BlueprintCompiler.Compile(layout, 1, null, admissionOverrides: policy);
+        Require(compiled.Ok && compiled.Compiled.Inputs.Single().ResourceIds.SequenceEqual(policy[0]),
+            "Explicit copper intake was intersected with the cutter's inferred wood intake");
+
+        var nested = new FactoryWorld(3, 3, freeBuild: true);
+        var child = new BoxBlueprint { Id = "explicit-copper", Compiled = compiled.Compiled, AdmissionOverrides = policy };
+        Require(nested.AssignBoxBlueprint(Place(nested, BuildingKind.BoxLv1, 0, 1), child), "Could not install nested intake");
+        Require(Compile(nested, "inherited").Compiled.Inputs.Single().ResourceIds.SequenceEqual(policy[0]),
+            "An outer blueprint discarded its nested inlet's explicit policy");
+        var blocked = BlueprintCompiler.Compile(nested, 1, null, admissionOverrides: new Dictionary<int, string[]> { [0] = [] });
+        Require(blocked.Ok && blocked.Compiled.Inputs.Single().ResourceIds.Count == 0,
+            "Explicit deny-all did not override the nested intake");
+    }
+
+    private static void FilteredBoxRoutes()
+    {
+        var layout = new FactoryWorld(3, 3, freeBuild: true);
+        Place(layout, BuildingKind.Belt, 0, 1).LogisticsInputOnly = true;
+        var splitter = Place(layout, BuildingKind.Splitter, 1, 1);
+        Place(layout, BuildingKind.Belt, 2, 1);
+        Place(layout, BuildingKind.Belt, 1, 2, rotation: 1);
+        string[] ores = [ItemManager.CopperOreId, ItemManager.IronOreId];
+        splitter.SetOutputAllowlist(0, ores);
+        splitter.SetOutputEnabled(1, false);
+        splitter.PriorityOutputPort = 1;
+        var child = Compile(layout, "restricted-junction");
+        var data = child.Compiled;
+        Require(!data.Edges.Any(edge => edge.From == new CompiledEndpoint("1,1", 1)) &&
+            data.Edges.Single(edge => edge.From == new CompiledEndpoint("1,1", 0)).ResourceIds!.ToHashSet().SetEquals(ores),
+            "A closed or filtered splitter port compiled as an unrestricted link");
+        Require(data.Inputs.Single().ResourceIds.ToHashSet().SetEquals(ores) &&
+            data.Outputs.Single() is { PortIndex: 2 } right && right.ResourceIds.ToHashSet().SetEquals(ores),
+            "Exposed belts advertised cargo that could not traverse a filtered or closed splitter outlet");
+        var runtime = new BoxRuntime(data);
+        var saved = JsonSerializer.Deserialize<BoxInstanceSaveData>(JsonSerializer.Serialize(runtime.Serialize()))!;
+        var resumedSplitter = new BoxRuntime(data, saved).Devices["1,1"];
+        Require(resumedSplitter.GetOutputAllowlist(0)!.SequenceEqual(ores) && !resumedSplitter.IsOutputEnabled(1),
+            "Compiled splitter lost an allowlist or disabled outlet on reload");
+
+        // Connect to the native endpoint through a transformed shell. Its belt accepts
+        // a splitter but not the adjacent furnace; the shell itself is neither sender.
+        var parent = new FactoryWorld(5, 5, freeBuild: true);
+        Place(parent, BuildingKind.Furnace, 1, 3, rotation: 3);
+        var shell = Place(parent, BuildingKind.BoxLv1, 1, 2, rotation: 3);
+        Require(parent.AssignBoxBlueprint(shell, child), "Could not install a restricted child layout");
+        var parentExit = Place(parent, BuildingKind.Belt, 1, 1, rotation: 3);
+        Place(parent, BuildingKind.Belt, 1, 0, rotation: 3);
+        Place(parent, BuildingKind.Belt, 0, 3); // Independent inlet keeps the intentionally blocked graph inspectable.
+        parentExit.LogisticsInputOnly = true;
+        var parentGraph = Compile(parent, "restricted-child", 2).Compiled;
+        Require(!parentGraph.Edges.Any(edge => edge.From.DeviceId == "1,3" && edge.To.DeviceId.StartsWith("1,2/")) &&
+            parentGraph.Edges.Any(edge => edge.From.DeviceId == "1,2/2,1" && edge.To.DeviceId == "1,1"),
+            "Logistics-only policy used shell kind instead of the physical sender");
+        var filtered = new FactoryWorld(3, 3, freeBuild: true);
+        var edgeSplitter = Place(filtered, BuildingKind.Splitter, 2, 1, rotation: 1, mirrored: true);
+        int edgePort = Enumerable.Range(0, edgeSplitter.OutputPorts.Count).Single(i => edgeSplitter.OutputPorts[i].Facing == Vector2I.Right);
+        edgeSplitter.SetOutputAllowlist(edgePort, [ItemManager.IronOreId]);
+        var filteredBinding = Compile(filtered, "rotated-splitter").Compiled.Outputs.Single();
+        Require(filteredBinding.ResourceIds.SequenceEqual([ItemManager.IronOreId]) && filteredBinding.Endpoint.Port == edgePort,
+            "A rotated splitter lost its local-port filter at the blueprint boundary");
+        var legacyLayout = new BlueprintBuildingData { Kind = BuildingKind.Splitter, SplitterFilters = [null, ItemManager.WoodId, null] };
+        var migrated = legacyLayout.Instantiate();
+        Require(migrated.GetOutputAllowlist(0) == null && migrated.GetOutputAllowlist(1)!.SequenceEqual([ItemManager.WoodId]),
+            "Legacy blueprint singleton filter was not migrated");
+        edgeSplitter.SetOutputAllowlist(edgePort, []);
+        Require(!BlueprintCompiler.Compile(filtered, 1, null).Ok, "An empty allowlist advertised an exterior output");
+        edgeSplitter.SetOutputAllowlist(edgePort, null);
+        edgeSplitter.SetOutputEnabled(edgePort, false);
+        Require(!BlueprintCompiler.Compile(filtered, 1, null).Ok, "Closing the only exterior port still produced a usable blueprint");
+    }
+
+    private static void LogisticsContentionWarnings()
+    {
+        var layout = new FactoryWorld(5, 5, freeBuild: true);
+        var upper = Place(layout, BuildingKind.Splitter, 0, 1);
+        var lower = Place(layout, BuildingKind.Splitter, 0, 3);
+        Place(layout, BuildingKind.Furnace, 1, 1);
+        Place(layout, BuildingKind.Belt, 0, 2);
+        Place(layout, BuildingKind.Furnace, 1, 2);
+        Place(layout, BuildingKind.Cutter, 1, 3);
+        var mixed = BlueprintCompiler.Compile(layout, 2, null);
+        Require(mixed.Ok && mixed.Diagnostics.Any(d => d.Severity == BlueprintDiagnosticSeverity.Warning &&
+            d.Cells.Count > 0 && d.Cells[0] == new Vector2I(0, 2) && d.Cells.Contains(new Vector2I(0, 3)) && d.Cells.Contains(new Vector2I(1, 2))),
+            "Wood from the second inlet could block the shared furnace belt without warning");
+        var unbound = Place(layout, BuildingKind.BoxLv1, 4, 4);
+        var partial = BlueprintCompiler.Compile(layout, 2, null);
+        Require(!partial.Ok && partial.Compiled.Devices.Count == 0 &&
+            partial.Diagnostics.Any(d => d.Severity == BlueprintDiagnosticSeverity.Warning && d.Cells.Contains(new Vector2I(0, 2))) &&
+            partial.Diagnostics.Any(d => d.Severity == BlueprintDiagnosticSeverity.Error && d.Cells.SequenceEqual(new[] { unbound.Cell })),
+            "An unrelated unbound box suppressed an otherwise diagnosable logistics conflict");
+        Require(layout.TryRemove(unbound.Cell), "Could not remove the unbound box");
+        lower.SetOutputEnabled(2, false);
+        var closed = BlueprintCompiler.Compile(layout, 2, null);
+        Require(closed.Ok && !closed.Diagnostics.Any(d => d.Message.Contains("A3")) &&
+            !closed.Compiled.EntryRoutes.Any(route => route.PortIndex == 1 && route.StageId == "1,2"),
+            "Closing the upper outlet on A4 did not isolate the A3 merge");
+        lower.SetOutputEnabled(2, true);
+        lower.SetOutputAllowlist(2, [ItemManager.IronOreId]);
+        var sorted = BlueprintCompiler.Compile(layout, 2, null);
+        Require(sorted.Ok && !sorted.Diagnostics.Any(d => d.Message.Contains("A3")) && sorted.Compiled.EntryRoutes
+            .Where(route => route.PortIndex == 1 && route.StageId == "1,2").Select(route => route.ResourceId).SequenceEqual([ItemManager.IronOreId]),
+            "A filtered ore-only branch was still treated as an unrestricted wood path");
+        var recovered = Compile(layout, "sorted-furnace", level: 2);
+        var world = new FactoryWorld(5, 5, freeBuild: true);
+        Place(world, BuildingKind.Source, 0, 2);
+        var installed = Place(world, BuildingKind.BoxLv2, 1, 1);
+        Require(world.AssignBoxBlueprint(installed, recovered), "Could not bind the sorted blueprint");
+        world.AdvanceTicks(10 * BuildingManager.TicksPerSecond); // Feed only wood through 左2 before introducing iron through 左1.
+        Require(installed.Box!.Devices["1,3"].DisplayOutput()?.Id == ItemManager.PlankId &&
+            installed.Box.Devices["0,2"].InputCount == 0 && installed.Box.Devices["0,2"].OutputCount == 0,
+            "Wood from the second inlet still got diverted onto A3");
+        Place(world, BuildingKind.IronSource, 0, 1);
+        world.AdvanceTicks(15 * BuildingManager.TicksPerSecond);
+        Require(installed.Box.Devices["1,2"].DisplayOutput()?.Id == ItemManager.IronIngotId,
+            "The lower furnace failed to receive iron after the sorted wood inlet filled");
+        // Independent mirrored copy: closing the left conflict must not silence the right one.
+        Place(layout, BuildingKind.Splitter, 4, 1, mirrored: true);
+        Place(layout, BuildingKind.Splitter, 4, 3, mirrored: true);
+        Place(layout, BuildingKind.Belt, 4, 2, mirrored: true);
+        Place(layout, BuildingKind.Furnace, 3, 1, mirrored: true);
+        Place(layout, BuildingKind.Furnace, 3, 2, mirrored: true);
+        Place(layout, BuildingKind.Cutter, 3, 3, mirrored: true);
+        lower.SetOutputAllowlist(2, null);
+        var both = BlueprintCompiler.Compile(layout, 2, null);
+        Require(both.Ok && both.Diagnostics.Count == 2 && both.Diagnostics.Any(d => d.Message.StartsWith("A3")) &&
+            both.Diagnostics.Any(d => d.Message.StartsWith("E3")), "Separate merge hazards were missing or duplicated");
+        upper.SetOutputEnabled(1, false);
+        lower.SetOutputEnabled(2, false);
+        Require(BlueprintCompiler.Compile(layout, 2, null).Diagnostics.Single().Message.StartsWith("E3"),
+            "Resolving one merge did not isolate the other warning");
+
+        var adjacent = new FactoryWorld(5, 5, freeBuild: true);
+        Place(adjacent, BuildingKind.Belt, 0, 1);
+        Place(adjacent, BuildingKind.Cutter, 1, 1, rotation: 1);
+        Place(adjacent, BuildingKind.Belt, 1, 0, rotation: 1);
+        var merge = Place(adjacent, BuildingKind.Belt, 1, 2);
+        Place(adjacent, BuildingKind.Furnace, 2, 2);
+        Place(adjacent, BuildingKind.Belt, 1, 3, rotation: 3);
+        Place(adjacent, BuildingKind.Belt, 0, 3);
+        Require(BlueprintCompiler.Compile(adjacent, 2, null).Diagnostics.Any(d => d.Message.Contains("B3")),
+            "Incompatible saw outputs spilling into the furnace's logistics lane were not detected");
+        merge.LogisticsInputOnly = true;
+        Require(BlueprintCompiler.Compile(adjacent, 2, null).Diagnostics.Count == 0,
+            "A logistics-only belt still reported spilling from a machine output");
+    }
+
+    private sealed class RejectBuyers : IBlueprintDiagnosticRule
+    {
+        public IEnumerable<BlueprintDiagnostic> Evaluate(BlueprintDiagnosticContext context)
+        {
+            foreach (var building in context.World.Buildings)
+                if (building.Kind == BuildingKind.Buyer) yield return new(BlueprintDiagnosticSeverity.Error, $"Rejected buyer at {building.Cell}");
+        }
+    }
+
+    private static void DiagnosticRegistration()
+    {
+        var layout = new FactoryWorld(3, 3, freeBuild: true);
+        Place(layout, BuildingKind.Buyer, 0, 0);
+        Place(layout, BuildingKind.Buyer, 2, 2);
+        var invalid = BlueprintCompiler.Compile(layout, 1, null);
+        Require(!invalid.Ok && invalid.Diagnostics.Count(d => d.Severity == BlueprintDiagnosticSeverity.Warning) == 2 &&
+            invalid.Diagnostics.Count(d => d.Severity == BlueprintDiagnosticSeverity.Error) == 1,
+            "Structural failure hid individual unconfigured buyer warnings");
+        Place(layout, BuildingKind.Belt, 0, 1);
+        var child = Compile(layout, "two-buyers");
+        var parent = new FactoryWorld(3, 3, freeBuild: true);
+        Require(parent.AssignBoxBlueprint(Place(parent, BuildingKind.BoxLv1, 0, 1), child), "Could not install warning-only child");
+        var nested = BlueprintCompiler.Compile(parent, 1, null);
+        Require(nested.Ok && nested.Diagnostics.Count == 2 && nested.Diagnostics.All(d => d.Cells.SequenceEqual(new[] { new Vector2I(0, 1) })), 
+            "Nested diagnostics did not identify every instance-relative buyer location");
+        var rule = new RejectBuyers();
+        Require(BlueprintDiagnostics.Register(rule) && !BlueprintDiagnostics.Register(rule), "Registered the same rule twice");
+        try
+        {
+            var blocked = BlueprintManager.Instance.SaveFromWorld(null, "rejected", 1, layout, out var saved, savePath: null);
+            Require(!blocked.Ok && saved == null && blocked.Diagnostics.Count(d => d.Severity == BlueprintDiagnosticSeverity.Error) == 2 &&
+                blocked.Diagnostics.Count(d => d.Severity == BlueprintDiagnosticSeverity.Warning) == 2,
+                "Registered errors did not preserve all findings and gate saving");
+        }
+        finally { BlueprintDiagnostics.Unregister(rule); }
+        Require(BlueprintCompiler.Compile(layout, 1, null).Ok, "Unregistering the error rule did not clear the save gate");
+        Place(layout, BuildingKind.BoxLv1, 0, 2);
+        Place(layout, BuildingKind.BoxLv1, 2, 0);
+        Require(BlueprintCompiler.Compile(layout, 1, null).Diagnostics.Count(d => d.Severity == BlueprintDiagnosticSeverity.Error) == 2,
+            "Multiple unbound boxes were collapsed into a single error");
     }
 
     private static void ExpandedComparison()
@@ -680,6 +881,8 @@ public partial class BoxMachines : Node
         Place(layout, BuildingKind.Splitter, 1, 1);
         Place(layout, BuildingKind.Cutter, 2, 1);
         Place(layout, BuildingKind.Cutter, 1, 2, rotation: 1);
+        Require(BlueprintCompiler.Compile(layout, 1, null).Diagnostics.Count == 0,
+            "Two compatible cores sharing a splitter were flagged as a blockage");
         var blueprint = Compile(layout, "split-inlet-cores");
         var data = blueprint.Compiled;
         Require(data.ActiveInputPorts.SequenceEqual(new[] { 0 }) && data.ActiveOutputPorts.SequenceEqual(new[] { 2, 3 }) &&
@@ -883,6 +1086,8 @@ public partial class BoxMachines : Node
         Place(layout, BuildingKind.Belt, 2, 3);
         Place(layout, BuildingKind.Cutter, 3, 3);
         Place(layout, BuildingKind.Belt, 4, 3);
+        Require(BlueprintCompiler.Compile(layout, 2, null).Diagnostics.Count == 0,
+            "Independent parallel production lanes were flagged as a blockage");
 
         var blueprint = Compile(layout, "parallel", level: 2);
         var world = new FactoryWorld(5, 5, freeBuild: true);

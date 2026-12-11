@@ -31,6 +31,7 @@ public partial class StyleManager : Node
 	public Color BevelDark { get; } = new("080C11");
 
 	// 3.3 Signal Accents & Ink
+	public Color ToggleBlue { get; } = new("499DFF");
 	public Color SignalCyan { get; } = new("3CE2C0");
 	public Color SignalCyanBacking { get; } = new("123532");
 	public Color SignalAmber { get; } = new("F5B942");

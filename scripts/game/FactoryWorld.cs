@@ -19,6 +19,7 @@ public sealed partial class FactoryWorld
 	private readonly List<PlacedBuilding> _buildings = new();
 	private readonly BuildingManager _buildingManager = new();
 	private bool _boundToGameManager;
+	private BlueprintPreview? _preview;
 	private readonly record struct Inlet(PlacedBuilding Receiver, int Port);
 	private readonly record struct Outlet(PlacedBuilding Sender, int Port);
 	private readonly record struct DispatchLink(Outlet Outlet, Inlet Inlet, List<string>? Resources);
@@ -127,8 +128,32 @@ public sealed partial class FactoryWorld
 		_money = game.StartingFunds,
 	};
 
+	internal void AttachPreview(BlueprintPreview preview)
+	{
+		if (!FreeBuild || _boundToGameManager || _preview != null)
+			throw new InvalidOperationException("A blueprint preview requires its own unbound free-build world.");
+		_preview = preview;
+		_topologyDirty = true;
+	}
+
+	internal void InvalidatePreviewConnections() => _topologyDirty = true;
+
+	internal void ClearPreviewItems()
+	{
+		_inFlight.Clear();
+		_arrivals.Clear();
+		foreach (var building in _buildings) building.ClearItems();
+		// Undo restores these building instances, including any cargo they held at removal.
+		foreach (var edit in _editHistory)
+			foreach (var removed in edit.Removed) removed.ClearItems();
+		_deliverySequence = 0;
+		_buildingManager.CurrentTick = 0;
+		_releasedProcessingOutput = false;
+	}
+
 	public void BindToGameManager(bool bound)
 	{
+		if (bound && _preview != null) throw new InvalidOperationException("A blueprint preview cannot bind to session funds.");
 		_boundToGameManager = bound;
 		if (_boundToGameManager)
 			GameManager.Instance.SetEconomyState(_money, _earned);
@@ -187,7 +212,7 @@ public sealed partial class FactoryWorld
 	private void CreditFunds(PlacedBuilding building, int sale, int bodyRefund = 0)
 	{
 		int total = sale + bodyRefund;
-		if (total == 0) return;
+		if (total == 0 || _preview != null) return;
 		Money += total;
 		Earned += sale;
 		FundsGained?.Invoke(building, total);
@@ -377,7 +402,25 @@ public sealed partial class FactoryWorld
 				}
 			}
 		}
+		if (_preview != null)
+		{
+			foreach (var device in _devices)
+				if (device.Machine is { } stage) stage.IsPreview = true;
+			_preview.ConnectBelts();
+		}
 		_buildingManager.Rebuild(this, _devices);
+	}
+
+	internal void ConnectPreviewBelt(PlacedBuilding belt, BlueprintBoundary boundary, bool input, bool overrideAdmission)
+	{
+		if (boundary.Owner.ResolveMachinePort(boundary.Port, input) is not { } binding) return;
+		if (input)
+			AddLink(new(belt, 0), new(binding.Device, binding.Port), overrideAdmission ? null : binding.ResourceIds);
+		else
+		{
+			_devices.Add(belt); // The exterior drain requests output like any other downstream belt.
+			AddLink(new(binding.Device, binding.Port), new(belt, 0), binding.ResourceIds);
+		}
 	}
 
 	private static List<string>? IntersectResources(List<string>? a, List<string>? b) =>
@@ -397,7 +440,7 @@ public sealed partial class FactoryWorld
 				_cells[x, y] = occupant;
 	}
 
-	public bool AdvanceTicks(int ticks) => _buildingManager.AdvanceTicks(this, ticks);
+	public bool AdvanceTicks(int ticks) => _preview is not { Playing: false } && _buildingManager.AdvanceTicks(this, ticks);
 
 	internal PlacedBuilding? UpstreamTransport(PlacedBuilding receiver, int port) =>
 		_incoming.TryGetValue(new Inlet(receiver, port), out var link) && link.Outlet.Sender.Definition.IsTransport
@@ -469,7 +512,7 @@ public sealed partial class FactoryWorld
 			_inFlight.Remove(outlet, out var delivery);
 			var sender = outlet.Sender;
 			sender.DeliverTo(outlet.Port, delivery.Inlet.Receiver, delivery.Inlet.Port, delivery.Item);
-			if (sender.Definition.SourceItemId != null && sender.RemainingStock == 0 && !_owners.ContainsKey(sender))
+			if (_preview == null && sender.Definition.SourceItemId != null && sender.RemainingStock == 0 && !_owners.ContainsKey(sender))
 			{
 				FillFootprint(sender, null);
 				_buildings.Remove(sender);
@@ -484,6 +527,7 @@ public sealed partial class FactoryWorld
 
 	internal bool ScheduleDeliveries()
 	{
+		_preview?.PrepareBelts();
 		long before = _deliverySequence;
 		bool changed = false;
 		foreach (var building in _buildingManager.ProductionBuildings)
@@ -584,7 +628,7 @@ public sealed partial class FactoryWorld
 	{
 		chosen = default;
 		if (!_examinedOutlets.Add(outlet)) return false; // A closed transport loop has no demand of its own.
-		if (!_outgoing.TryGetValue(outlet, out var link)) return false;
+		if (!_outgoing.TryGetValue(outlet, out var link) || DispatchItem(link) == null) return false;
 		var (next, input) = link.Inlet;
 		if (_splitterRequests.ContainsKey(outlet) && next.CanReceiveAt(input) && DispatchItem(link) != null)
 		{

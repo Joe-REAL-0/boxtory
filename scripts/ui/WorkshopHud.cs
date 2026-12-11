@@ -23,6 +23,7 @@ public partial class WorkshopHud : Control
 	public event Action<PlacedBuilding, BoxBlueprint?>? BoxBlueprintSelected;
 	public event Action? MenuRequested;
 	public event Action? PauseToggleRequested;
+	internal event Action? ConfigurationChanged;
 
 	private const int CardGap = 14;
 	private const int VisibleCardCount = 7;
@@ -81,10 +82,11 @@ public partial class WorkshopHud : Control
 	private StockSalePanel _stockSale = null!;
 	internal FactoryWorld? StockWorld { get; set; }
 	internal event Action? StockSold;
-	public bool IsPickerOpen => _openPicker != null || (_stockSale?.Visible ?? false);
+	public bool IsPickerOpen => _openPicker != null || _splitterView?.MenuVisible == true || (_stockSale?.Visible ?? false);
 	private InspectorStockView? _stockView;
 	private ProductionStockView? _productionView;
 	private WarehouseView? _warehouseView;
+	private SplitterView? _splitterView;
 	private int _warehouseInputMask;
 
 	// Module E: Bottom-Right Telemetry & Keybind Legend
@@ -380,6 +382,7 @@ public partial class WorkshopHud : Control
 
 		_openPicker?.Close(restoreFocus: false);
 		_stockSale.Hide();
+		_splitterView?.CloseMenu();
 		bool wasVisible = _inspectorAnchor.Visible;
 		_inspected = building;
 
@@ -394,6 +397,19 @@ public partial class WorkshopHud : Control
 
 		if (!wasVisible)
 			AnimateAnchorIn(_inspectorAnchor, ref _inspectorTween, -280f, 66f, -16f, 66f, new Vector2(8f, 0f));
+	}
+
+	internal void ShowBlueprintInlet(string portLabel, Control settings)
+	{
+		SetInspection(null, 0);
+		ClearInspectorContent();
+		_inspectTitle.Text = "蓝图输入口";
+		_inspectFacingBadge.Text = portLabel;
+		_inspectStatusDot.Hide();
+		_inspectorContent.AddChild(settings);
+		_inspectorDynamic.Add(settings);
+		_inspector.ResetSize();
+		AnimateAnchorIn(_inspectorAnchor, ref _inspectorTween, -280f, 66f, -16f, 66f, new Vector2(8f, 0f));
 	}
 
 	public bool BlocksWorld(Vector2 viewportPosition) =>
@@ -681,13 +697,8 @@ public partial class WorkshopHud : Control
 		_inspectorContent.AddChild(MakeHorizontalDivider());
 	}
 
-	private void RebuildInspectorContent(PlacedBuilding building)
+	private void ClearInspectorContent()
 	{
-		_stockSale.Hide();
-		_inspectTitle.Text = building.Definition.Name;
-		_inspectFacingBadge.Text = FacingLabel(building.Rotation, building.Mirrored);
-		RefreshProductionLight();
-
 		foreach (var node in _inspectorDynamic)
 		{
 			_inspectorContent.RemoveChild(node);
@@ -697,12 +708,23 @@ public partial class WorkshopHud : Control
 		_stockView = null;
 		_productionView = null;
 		_warehouseView = null;
+		_splitterView = null;
+	}
+
+	private void RebuildInspectorContent(PlacedBuilding building)
+	{
+		_stockSale.Hide();
+		_inspectTitle.Text = building.Definition.Name;
+		_inspectFacingBadge.Text = FacingLabel(building.Rotation, building.Mirrored);
+		RefreshProductionLight();
+		ClearInspectorContent();
+
 		_inspectedBlueprint = building.Blueprint;
 		_inspectedCompiledBox = building.CompiledBox;
 		_inspectedBox = building.Box;
 		_boxBlueprintOptionsDirty = false;
 
-		if (building.ProcessingCores.Length <= 1)
+		if (building.ProcessingCores.Length <= 1 && building.Kind != BuildingKind.Splitter)
 		{
 			var stockLabel = MakeLabel(StockHeading(building), StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
 			_inspectorContent.AddChild(stockLabel);
@@ -713,10 +735,10 @@ public partial class WorkshopHud : Control
 		if (building.Definition.ProcessingLevel.HasValue || building.Definition.IsBox)
 			stock = _productionView = new ProductionStockView(building, OpenStockSale);
 		else if (building.Kind == BuildingKind.Warehouse)
-		{
-			stock = _warehouseView = new WarehouseView(building, i => CreateItemSelector(
-				"WarehouseOutput" + i, building.GetOutputFilter(i), building, id => building.SetOutputFilter(i, id)), OpenStockSale);
-		}
+			stock = _warehouseView = new WarehouseView(building, TrackPicker, OpenStockSale, () => ConfigurationChanged?.Invoke());
+		else if (building.Kind == BuildingKind.Splitter)
+			stock = _splitterView = new SplitterView(building, TrackPicker, OpenStockSale, StockWorld,
+				() => ConfigurationChanged?.Invoke());
 		else
 			stock = _stockView = new InspectorStockView(building, OpenStockSale);
 		_inspectorContent.AddChild(stock);
@@ -739,51 +761,41 @@ public partial class WorkshopHud : Control
 			_inspectorContent.AddChild(option);
 			_inspectorDynamic.Add(option);
 		}
-		else if (building.Kind == BuildingKind.Splitter)
+		else if (building.Kind == BuildingKind.Belt)
 		{
-			var header = new HBoxContainer();
-			var heading = MakeLabel("优先出口", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
-			heading.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-			header.AddChild(heading);
-			_inspectorContent.AddChild(header);
-			_inspectorDynamic.Add(header);
-
-			var group = new ButtonGroup();
-			TactileTabButton Choice(string name, string label, int? port, bool disabled = false)
+			var inputOnly = new SquareToggle
 			{
-				var button = new TactileTabButton
-				{
-					Name = name, LabelText = label, Disabled = disabled, SizeFlagsVertical = SizeFlags.ShrinkCenter
-				};
-				if (!disabled)
-				{
-					button.ToggleMode = true;
-					button.ButtonGroup = group;
-					button.Toggled += selected =>
-					{
-						button.Active = selected;
-						if (selected) building.PriorityOutputPort = port;
-					};
-					button.ButtonPressed = building.PriorityOutputPort == port;
-				}
-				return button;
-			}
-
-			header.AddChild(Choice("SplitterPriorityAuto", "自动", null));
-			var diagram = PortDiagram.Create(building, "SplitterPriority", (facing, port) => port < 0
-				? Choice("SplitterInput", "输入", null, disabled: true)
-				: Choice($"SplitterPriority{port}", PortSide(facing), port));
-			_inspectorContent.AddChild(diagram);
-			_inspectorDynamic.Add(diagram);
+				Name = "LogisticsInputOnly",
+				Text = "仅接收物流设备输入",
+				ButtonPressed = building.LogisticsInputOnly
+			};
+			InfoManager.Instance.Register(inputOnly, "仅接收物流设备输入",
+				"开启后仅接收传送带、交叉带和分流器的物品。默认关闭，可直接接收生产设备等建筑的输出。");
+			inputOnly.Toggled += enabled =>
+			{
+				if (_inspected != building) return;
+				building.LogisticsInputOnly = enabled;
+				ConfigurationChanged?.Invoke();
+			};
+			_inspectorContent.AddChild(inputOnly);
+			_inspectorDynamic.Add(inputOnly);
 		}
 	}
 
 	private void OpenStockSale(ItemInfo slot, StockLocation location)
 	{
-		if (StockWorld is not { FreeBuild: false } world || slot.ItemId is not { } itemId) return;
+		if (slot.ItemId is { } item) OpenStockSale(slot, location, item, checkDisplayedItem: true);
+	}
+
+	private void OpenStockSale(ItemInfo slot, StockLocation location, string itemId) =>
+		OpenStockSale(slot, location, itemId, checkDisplayedItem: false);
+
+	private void OpenStockSale(ItemInfo slot, StockLocation location, string itemId, bool checkDisplayedItem)
+	{
+		if (StockWorld is not { FreeBuild: false } world) return;
 		_openPicker?.Close(restoreFocus: false);
 		_stockSale.Open(slot, itemId,
-			() => slot.ItemId == itemId && _inspected == location.Owner
+			() => _inspected == location.Owner && (!checkDisplayedItem || slot.ItemId == itemId)
 				? world.AvailableForSale(location, itemId) : 0,
 			quantity =>
 			{
@@ -920,6 +932,7 @@ public partial class WorkshopHud : Control
 		_productionView?.Refresh();
 		_stockView?.Refresh(building);
 		_warehouseView?.Refresh(building, _warehouseInputMask);
+		_splitterView?.Refresh();
 		_inspector.ResetSize();
 	}
 
@@ -1189,34 +1202,6 @@ public partial class WorkshopHud : Control
 	// Helpers & Blueprint Sub-Controls
 	// -------------------------------------------------------------------------
 
-	private ItemInfo CreateItemSelector(string name, string? selectedId, PlacedBuilding building, Action<string?> setFilter)
-	{
-		var slot = ItemInfo.Create();
-		slot.Name = name;
-		slot.SetItem(selectedId);
-		var picker = SearchDropdown.Create(menu =>
-		{
-			AddItem(null);
-			foreach (var id in ItemManager.Instance.ItemIds) AddItem(id);
-
-			void AddItem(string? id)
-			{
-				var choice = ItemInfo.Create();
-				choice.Name = id ?? "Clear";
-				choice.SetItem(id);
-				menu.AddOption(choice, () =>
-				{
-					if (_inspected != building) return;
-					setFilter(id);
-					slot.SetItem(id);
-					UpdateInspectionReadouts(building);
-				}, id == null ? null : ItemManager.Instance.GetInfo(id).Name, id);
-			}
-		}, 4, "搜索物品名称或 ID");
-		MountPicker(slot, picker);
-		return slot;
-	}
-
 	private BlueprintActionButton CreatePurchaseSelector(PlacedBuilding building)
 	{
 		static string Caption(IReadOnlyList<string> items) => items.Count switch
@@ -1241,6 +1226,7 @@ public partial class WorkshopHud : Control
 			anchor.LabelText = Caption(building.GetInputSlotAcceptedItemIds(0));
 			foreach (var (id, row) in choices) row.SetPressedNoSignal(items.Contains(id));
 			UpdateInspectionReadouts(building);
+			ConfigurationChanged?.Invoke();
 		}
 		var picker = SearchDropdown.Create(menu =>
 		{
@@ -1248,12 +1234,13 @@ public partial class WorkshopHud : Control
 			foreach (var recipe in RecipeManager.Instance.PurchaseRecipes)
 			{
 				var product = ItemManager.Instance.GetInfo(recipe.Outputs[0].ResourceId);
-				var row = new Button { Name = product.Id, CustomMinimumSize = new Vector2(192, 42),
-					ToggleMode = true, ButtonPressed = building.GetInputSlotAcceptedItemIds(0).Contains(product.Id) };
+				var row = new SquareToggle { Name = product.Id, CustomMinimumSize = new Vector2(192, 42),
+					ButtonPressed = building.GetInputSlotAcceptedItemIds(0).Contains(product.Id) };
 				choices.Add(product.Id, row);
 				var flow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = MouseFilterEnum.Ignore };
 				row.AddChild(flow);
 				flow.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+				flow.OffsetLeft = SquareToggle.IndicatorGutter;
 				var strip = RecipeInfo.Create(recipe);
 				strip.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
 				strip.SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -1262,15 +1249,13 @@ public partial class WorkshopHud : Control
 				menu.AddOption(row, () => Select(recipe), product.Name, recipe.Id);
 			}
 		}, 1, "搜索品名、物品或配方 ID");
-		MountPicker(anchor, picker);
+		TrackPicker(picker);
+		anchor.AddChild(picker);
 		return anchor;
 	}
 
-	private void MountPicker(BaseButton anchor, SearchDropdown picker)
-	{
+	internal void TrackPicker(SearchDropdown picker) =>
 		picker.OpenChanged += open => _openPicker = open ? picker : null;
-		anchor.AddChild(picker);
-	}
 
 	private static bool ContainsPoint(Control control, Vector2 point) =>
 		control.IsVisibleInTree() &&

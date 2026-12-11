@@ -5,13 +5,14 @@ using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Godot;
 
 /// <summary>Compiles physical blueprint connections into native devices, cores, and boundary bindings.</summary>
 public static class BlueprintCompiler
 {
-	public sealed record CompileResult(bool Ok, string Message, CompiledBoxData Compiled);
+	public sealed record CompileResult(bool Ok, string Message, CompiledBoxData Compiled, IReadOnlyList<BlueprintDiagnostic> Diagnostics);
 
-	private readonly record struct MappedPort(CompiledEndpoint Endpoint, List<string>? ResourceIds);
+	private readonly record struct MappedPort(CompiledEndpoint Endpoint, List<string>? ResourceIds, bool HasRoutingPolicy = false, bool ExplicitAdmission = false);
 	private readonly record struct ResourcePort(CompiledEndpoint Endpoint, string ResourceId);
 	private sealed record BoundaryResource(int Index, ResourcePort Port, List<Step> Steps);
 	private readonly record struct Link(Step Step, string ResourceId);
@@ -36,6 +37,11 @@ public static class BlueprintCompiler
 		public Dictionary<string, PlacedBuilding> Buildings { get; } = new(StringComparer.Ordinal);
 		public Dictionary<BuildingPort, MappedPort> Inputs { get; } = new();
 		public Dictionary<BuildingPort, MappedPort> Outputs { get; } = new();
+		// Standalone legacy belts may expose either end. Don't apply that fallback
+		// across a configured junction or physically denied sender.
+		private readonly HashSet<BuildingPort> _closedOutputs = new();
+		private readonly HashSet<CompiledEndpoint> _restrictedOutlets = new();
+		private readonly HashSet<CompiledEndpoint> _restrictedInlets = new();
 
 		public void AddDevice(string id, PlacedBuilding building)
 		{
@@ -47,12 +53,26 @@ public static class BlueprintCompiler
 		{
 			AddDevice(id, building);
 			for (int i = 0; i < building.InputPorts.Count; i++) Inputs.Add(building.InputPorts[i], new(new(id, i), null));
-			for (int i = 0; i < building.OutputPorts.Count; i++) Outputs.Add(building.OutputPorts[i], new(new(id, i), null));
+			for (int i = 0; i < building.OutputPorts.Count; i++)
+			{
+				var endpoint = new CompiledEndpoint(id, i);
+				if (!building.IsOutputEnabled(i))
+				{
+					_closedOutputs.Add(building.OutputPorts[i]);
+					_restrictedOutlets.Add(endpoint);
+					continue;
+				}
+				var allowlist = building.Kind == BuildingKind.Splitter ? building.GetOutputAllowlist(i) : null;
+				Outputs.Add(building.OutputPorts[i], new(endpoint, allowlist?.ToList(), allowlist != null));
+				if (allowlist != null) _restrictedOutlets.Add(endpoint);
+			}
 		}
 
 		public void AddChild(string id, PlacedBuilding box, CompiledBoxData child, Dictionary<string, PlacedBuilding> buildings)
 		{
 			string prefix = id + "/";
+			bool configured = child.Devices.Any(device => device.Layout.DisabledOutputMask != 0 ||
+				device.Layout.SplitterFilters != null || device.Layout.SplitterAllowlists != null || device.Layout.LogisticsInputOnly);
 			foreach (var device in child.Devices) AddDevice(prefix + device.Id, buildings[device.Id]);
 			foreach (var edge in child.Edges)
 				Edges.Add(new(Prefix(edge.From), Prefix(edge.To), edge.ResourceIds == null ? null : new(edge.ResourceIds)));
@@ -60,24 +80,55 @@ public static class BlueprintCompiler
 				ChildCores.Add(new(prefix + core.Id, core.StageIds.Select(stage => prefix + stage).ToList()));
 			// Port index is in the child's untransformed order. Port geometry on the box is already transformed.
 			foreach (var binding in child.Inputs)
-				Inputs.Add(box.InputPorts[binding.PortIndex], new(Prefix(binding.Endpoint), binding.ResourceIds));
+				Inputs.Add(box.InputPorts[binding.PortIndex], new(Prefix(binding.Endpoint), binding.ResourceIds,
+					configured || binding.ExplicitAdmission, binding.ExplicitAdmission));
 			foreach (var binding in child.Outputs)
-				Outputs.Add(box.OutputPorts[binding.PortIndex], new(Prefix(binding.Endpoint), binding.ResourceIds));
+				Outputs.Add(box.OutputPorts[binding.PortIndex], new(Prefix(binding.Endpoint), binding.ResourceIds, configured));
 
 			CompiledEndpoint Prefix(CompiledEndpoint endpoint) => new(prefix + endpoint.DeviceId, endpoint.Port);
 		}
 
 		public void ConnectPorts()
 		{
+			foreach (var geometry in _closedOutputs)
+				if (Inputs.TryGetValue(geometry.Opposite, out var denied)) _restrictedInlets.Add(denied.Endpoint);
 			foreach (var (geometry, output) in Outputs)
 			{
 				if (!Inputs.TryGetValue(geometry.Opposite, out var input)) continue;
+				if (!AcceptsSender(Buildings[input.Endpoint.DeviceId], Buildings[output.Endpoint.DeviceId]))
+				{
+					_restrictedOutlets.Add(output.Endpoint);
+					_restrictedInlets.Add(input.Endpoint);
+					continue;
+				}
+				// A nested binding can also restrict transit into an otherwise plain belt.
+				if (output.HasRoutingPolicy && output.ResourceIds!.Count != ItemManager.Instance.ItemIds.Count) _restrictedInlets.Add(input.Endpoint);
+				if (input.HasRoutingPolicy && input.ResourceIds!.Count != ItemManager.Instance.ItemIds.Count) _restrictedOutlets.Add(output.Endpoint);
 				var ids = output.ResourceIds ?? input.ResourceIds;
 				Edges.Add(new(output.Endpoint, input.Endpoint, ids == null ? null : ids
 					.Where(id => output.ResourceIds == null || input.ResourceIds == null || input.ResourceIds.Contains(id))
 					.ToList()));
 			}
 		}
+
+		public HashSet<CompiledEndpoint> PolicyLimitedLanes(bool forward)
+		{
+			var pending = new Stack<CompiledEndpoint>(forward ? _restrictedInlets : _restrictedOutlets);
+			var reached = new HashSet<CompiledEndpoint>();
+			if (pending.Count == 0) return reached;
+			var connections = Edges.ToLookup(edge => Lane(forward ? edge.From : edge.To));
+			while (pending.TryPop(out var port))
+			{
+				var building = Buildings[port.DeviceId];
+				if (!building.Definition.IsTransport && building.Kind != BuildingKind.Warehouse) continue;
+				var lane = Lane(port);
+				if (!reached.Add(lane)) continue;
+				foreach (var edge in connections[lane]) pending.Push(forward ? edge.To : edge.From);
+			}
+			return reached;
+		}
+
+		public CompiledEndpoint Lane(CompiledEndpoint port) => TransitState(Buildings[port.DeviceId], port);
 	}
 
 	private sealed class AvailabilityGraph
@@ -155,13 +206,30 @@ public static class BlueprintCompiler
 	}
 
 	public static CompileResult Compile(FactoryWorld world, int boxLevel, Func<string, BoxBlueprint?>? blueprintResolver,
-		string? selfBlueprintId = null)
+		string? selfBlueprintId = null, IReadOnlyDictionary<int, string[]>? admissionOverrides = null)
+	{
+		var diagnostics = new List<BlueprintDiagnostic>();
+		var context = new BlueprintDiagnosticContext(world, boxLevel, blueprintResolver);
+		var compiled = Scan(world, boxLevel, blueprintResolver, selfBlueprintId, admissionOverrides, diagnostics, context);
+		context.Compiled = compiled;
+		diagnostics.AddRange(BlueprintDiagnostics.Evaluate(context));
+		var error = diagnostics.FirstOrDefault(diagnostic => diagnostic.Severity == BlueprintDiagnosticSeverity.Error);
+		if (error == null) return new(true, $"扫描成功：{compiled!.Summary}", compiled, diagnostics);
+		return new(false, error.Message, new()
+		{
+			TotalBuildingCount = world.Buildings.Count,
+			Summary = $"已放置 {world.Buildings.Count} 个建筑，蓝图未通过扫描",
+		}, diagnostics);
+	}
+
+	private static CompiledBoxData? Scan(FactoryWorld world, int boxLevel, Func<string, BoxBlueprint?>? blueprintResolver,
+		string? selfBlueprintId, IReadOnlyDictionary<int, string[]>? admissionOverrides, List<BlueprintDiagnostic> diagnostics, BlueprintDiagnosticContext context)
 	{
 		int expectedSize = BoxGeometry.InteriorSize(boxLevel);
-		if (boxLevel is not (1 or 2)) return Fail($"不支持 Lv.{boxLevel} 蓝图。", world.Buildings.Count);
+		if (boxLevel is not (1 or 2)) return Fail($"不支持 Lv.{boxLevel} 蓝图。");
 		if (world.Width != expectedSize || world.Height != expectedSize)
-			return Fail($"蓝图尺寸不匹配：期望 {expectedSize}×{expectedSize}。", world.Buildings.Count);
-		if (world.Buildings.Count == 0) return Fail("蓝图为空，请先放置建筑。", 0);
+			return Fail($"蓝图尺寸不匹配：期望 {expectedSize}×{expectedSize}。");
+		if (world.Buildings.Count == 0) return Fail("蓝图为空，请先放置建筑。");
 
 		var graph = new LayoutGraph();
 		int installationCost = 0;
@@ -177,13 +245,19 @@ public static class BlueprintCompiler
 				continue;
 			}
 			if (building.Blueprint is not { } child)
-				return Fail($"盒子 ({id}) 未绑定有效蓝图。", world.Buildings.Count);
-
-			string? error = CheckChildReferences(child, blueprintResolver, selfBlueprintId,
-				new HashSet<string>(StringComparer.Ordinal), checkedReferences, blueprintResolver?.Invoke(child.Id) != null);
-			if (error != null) return Fail($"盒子 ({id})：{error}", world.Buildings.Count);
+			{
+				Fail($"盒子 {BlueprintDiagnostics.Location(id)} 未绑定有效蓝图。", building.Cell);
+				continue;
+			}
+			int before = diagnostics.Count;
+			CheckChildReferences(child, BlueprintDiagnostics.Location(id), building.Cell, blueprintResolver, selfBlueprintId,
+				new HashSet<string>(StringComparer.Ordinal), checkedReferences, blueprintResolver?.Invoke(child.Id) != null, diagnostics);
+			if (before != diagnostics.Count) continue;
 			if (child.Level != building.Definition.BoxLevel || !TryLoadChild(child, out var devices))
-				return Fail($"盒子 ({id}) 的子蓝图「{child.Name}」没有有效的编译产线，请检查并重新保存子蓝图。", world.Buildings.Count);
+			{
+				Fail($"盒子 {BlueprintDiagnostics.Location(id)} 的子蓝图「{child.Name}」没有有效的编译产线。", building.Cell);
+				continue;
+			}
 			graph.AddChild(id, building, child.Compiled, devices);
 			installationCost += child.Compiled.InstallationCost;
 		}
@@ -192,7 +266,7 @@ public static class BlueprintCompiler
 		var itemIds = ItemManager.Instance.ItemIds.OrderBy(id => id, StringComparer.Ordinal).ToArray();
 		var flow = new AvailabilityGraph(graph, itemIds);
 		var boundary = BoxGeometry.InteriorPorts(boxLevel);
-		var candidatesIn = CollectBoundaryPorts(boundary, graph.Inputs, flow.Inputs, itemIds);
+		var candidatesIn = CollectBoundaryPorts(boundary, graph.Inputs, flow.Inputs, itemIds, admissionOverrides);
 		var candidatesOut = CollectBoundaryPorts(boundary, graph.Outputs, flow.Outputs, itemIds);
 		var sinks = flow.Steps.Where(step => step.Outputs.Length == 0 && step.Inputs.Length != 0).ToArray();
 		var activeInputs = candidatesIn;
@@ -207,6 +281,8 @@ public static class BlueprintCompiler
 			.Any(step => graph.Buildings[step.DeviceId].Machine != null || step.IsSupply))
 			.Select(output => output.Index).ToHashSet();
 		HashSet<Step> available;
+		var limitedInlets = graph.PolicyLimitedLanes(forward: false);
+		var limitedOutlets = graph.PolicyLimitedLanes(forward: true);
 		// Processing paths retain their resource restrictions. An exposed transport or
 		// storage endpoint also remains usable when its line has no processing stage.
 		do
@@ -217,7 +293,7 @@ public static class BlueprintCompiler
 			foreach (var input in activeInputs)
 			{
 				var topology = Reach(input.Steps, allSteps, forward: true);
-				bool useful = !processingInputs.Contains(input.Index) ||
+				bool useful = !processingInputs.Contains(input.Index) && !limitedInlets.Contains(graph.Lane(input.Port.Endpoint)) ||
 					topology.Any(step => graph.Buildings[step.DeviceId].Machine != null || sinks.Contains(step));
 				var reached = Reach(input.Steps, available, forward: true);
 				foreach (var output in candidatesOut)
@@ -245,7 +321,7 @@ public static class BlueprintCompiler
 		foreach (var output in pendingOutputs)
 		{
 			var upstream = Reach(output.Steps, allSteps, forward: false);
-			if (processingOutputs.Contains(output.Index) &&
+			if ((processingOutputs.Contains(output.Index) || limitedOutlets.Contains(graph.Lane(output.Port.Endpoint))) &&
 				!upstream.Any(step => graph.Buildings[step.DeviceId].Machine != null || step.IsSupply)) continue;
 			activeOutputSet.Add(output);
 			exitAvailable.UnionWith(upstream);
@@ -253,12 +329,28 @@ public static class BlueprintCompiler
 		var activeOutputs = candidatesOut.Where(activeOutputSet.Contains).ToList();
 
 		int total = world.Buildings.Count;
-		if (activeInputs.Count == 0 && activeOutputs.Count == 0)
-			return Fail(DescribeBoundaryFailure(world, boxLevel, boundary, graph, candidatesIn, candidatesOut), total);
-
 		var inputs = ToBindings(activeInputs);
+		// A valid boundary can admit cargo even if the interior has no route to consume it.
+		for (int i = 0; i < boundary.Length; i++)
+		{
+			if (!graph.Inputs.TryGetValue(boundary[i], out var port)) continue;
+			List<string> ids;
+			if (admissionOverrides != null && admissionOverrides.TryGetValue(i, out var configured))
+				ids = itemIds.Where(configured.Contains).ToList();
+			else if (port.ExplicitAdmission) ids = new(port.ResourceIds!);
+			else continue;
+			var binding = inputs.Find(b => b.PortIndex == i);
+			if (binding == null) inputs.Add(binding = new() { PortIndex = i, Endpoint = port.Endpoint });
+			binding.ResourceIds = ids;
+			binding.ExplicitAdmission = true;
+		}
+		inputs.Sort((a, b) => a.PortIndex.CompareTo(b.PortIndex));
 		var outputs = ToBindings(activeOutputs);
+		if (inputs.Count == 0 && outputs.Count == 0 && diagnostics.Count == 0)
+			Fail(DescribeBoundaryFailure(world, boxLevel, boundary, graph, candidatesIn, candidatesOut), boundary.Select(port => port.Cell).ToArray());
 		var cores = BuildCores(graph, flow, inputs, outputs);
+		if (cores.Count > 1) context.LogisticsConflicts = FindLogisticsConflicts(graph, flow, activeInputs, activeOutputs, available, boxLevel);
+		if (diagnostics.Count != 0) return null;
 		var stageCores = new Dictionary<string, string>(StringComparer.Ordinal);
 		foreach (var core in cores)
 			foreach (string stage in core.StageIds) stageCores.Add(stage, core.Id);
@@ -287,45 +379,145 @@ public static class BlueprintCompiler
 			Summary = $"连通 {connected}/{total} 建筑 · {inputs.Count} 入口 / {outputs.Count} 出口 · {cores.Count} 加工核心 · 安装 ¥{installationCost}",
 		};
 		compiled.Revision = ComputeRevision(compiled);
-		return new(true, $"扫描成功：{compiled.Summary}", compiled);
+		return compiled;
+
+		CompiledBoxData? Fail(string message, params Vector2I[] cells)
+		{
+			diagnostics.Add(new(BlueprintDiagnosticSeverity.Error, message) { Cells = cells });
+			return null;
+		}
 	}
 
-	private static CompileResult Fail(string message, int total) => new(false, message, new()
+	// Successful core routes alone cannot reveal a jam: wood diverted onto the furnace
+	// belt never forms a valid route *to* that furnace. Trace both actual cargo arrivals
+	// and item-specific drains, stopping at every recipe (which changes the cargo).
+	private static IEnumerable<LogisticsConflict> FindLogisticsConflicts(LayoutGraph graph, AvailabilityGraph flow,
+		List<BoundaryResource> inputs, List<BoundaryResource> outputs, HashSet<Step> available, int level)
 	{
-		TotalBuildingCount = total,
-		Summary = $"已放置 {total} 个建筑，无有效连通产线",
-	});
+		var origins = new Dictionary<Step, List<(string Label, Vector2I Cell)>>();
+		var ports = BoxGeometry.InteriorPorts(level);
+		foreach (var inlet in inputs.GroupBy(input => input.Index))
+			Trace(inlet.SelectMany(input => input.Steps), forward: true, step =>
+				Add(origins, step, (BoxGeometry.PortLabel(level, inlet.Key), ports[inlet.Key].Cell)));
+		foreach (var producer in available.Where(step => !IsTransit(step) && step.Outputs.Length != 0).GroupBy(step => step.DeviceId))
+			Trace(producer.SelectMany(step => step.Next.Select(link => link.Step)), forward: true, step =>
+				Add(origins, step, (BlueprintDiagnostics.Location(producer.Key), BoardCell(producer.Key))));
 
-	private static string? CheckChildReferences(BoxBlueprint child, Func<string, BoxBlueprint?>? resolver,
-		string? selfId, HashSet<string> stack, HashSet<string> validated, bool checkMissing)
+		var targets = new Dictionary<Step, List<string>>();
+		foreach (var stage in flow.Steps.Where(step => !IsTransit(step) && step.Inputs.Length != 0).GroupBy(step => step.DeviceId))
+			Trace(stage.SelectMany(step => step.Previous.Select(link => link.Step)), forward: false, step =>
+				Add(targets, step, stage.Key));
+		var drains = new HashSet<Step>(targets.Keys);
+		Trace(outputs.SelectMany(output => output.Steps).Concat(flow.Steps.Where(step => graph.Buildings[step.DeviceId].Kind == BuildingKind.Warehouse)),
+			forward: false, step => drains.Add(step));
+
+		// A belt's three inlets share its output, but each crossing lane is independent.
+		var incoming = flow.Inputs.Where(pair => graph.Buildings[pair.Key.Endpoint.DeviceId].Definition.IsTransport)
+			.GroupBy(pair => TransitState(graph.Buildings[pair.Key.Endpoint.DeviceId], pair.Key.Endpoint));
+		foreach (var lane in incoming)
+		{
+			var blocked = new SortedSet<string>(StringComparer.Ordinal);
+			var blockedOrigins = new SortedSet<string>(StringComparer.Ordinal);
+			var originCells = new HashSet<Vector2I>();
+			var consumers = new SortedSet<string>(StringComparer.Ordinal);
+			var usedInputs = new HashSet<int>();
+			bool atDivergence = false;
+			foreach (var (resourcePort, steps) in lane)
+				foreach (var step in steps)
+				{
+					if (!origins.TryGetValue(step, out var feeds)) continue;
+					usedInputs.Add(resourcePort.Endpoint.Port);
+					if (targets.TryGetValue(step, out var stages)) consumers.UnionWith(stages);
+					if (drains.Contains(step)) continue;
+					blocked.Add(ItemManager.Instance.GetInfo(resourcePort.ResourceId).Name);
+					foreach (var feed in feeds)
+					{
+						blockedOrigins.Add(feed.Label);
+						originCells.Add(feed.Cell);
+					}
+					// The first unsafe hop after a viable branch is actionable. Don't report
+					// every downstream belt in a straight line for the same diverted item.
+					atDivergence |= step.Previous.Any(link => drains.Contains(link.Step) && origins.ContainsKey(link.Step));
+				}
+			if (blocked.Count == 0 || consumers.Count == 0 || usedInputs.Count < 2 && !atDivergence) continue;
+			string location = BlueprintDiagnostics.Location(lane.Key.DeviceId);
+			if (lane.Key.Port >= 0) location += $"（通道 {lane.Key.Port + 1}）";
+			yield return new(location, string.Join("、", blockedOrigins), string.Join("、", blocked),
+				string.Join("、", consumers.Select(BlueprintDiagnostics.Location)),
+				consumers.Select(BoardCell).Concat(originCells).Prepend(BoardCell(lane.Key.DeviceId)).Distinct().ToArray());
+		}
+
+		// The first component of a compiled device ID is always the placement on this board.
+		static Vector2I BoardCell(string id)
+		{
+			int slash = id.IndexOf('/');
+			var root = id.AsSpan(0, slash < 0 ? id.Length : slash);
+			int comma = root.IndexOf(',');
+			return new(int.Parse(root[..comma], CultureInfo.InvariantCulture), int.Parse(root[(comma + 1)..], CultureInfo.InvariantCulture));
+		}
+
+		bool IsTransit(Step step) => graph.Buildings[step.DeviceId].Definition.IsTransport || graph.Buildings[step.DeviceId].Kind == BuildingKind.Warehouse;
+
+		void Trace(IEnumerable<Step> roots, bool forward, Action<Step> visit)
+		{
+			var seen = new HashSet<Step>();
+			var queue = new Stack<Step>(roots);
+			while (queue.TryPop(out var step))
+			{
+				if (!IsTransit(step) || !seen.Add(step)) continue;
+				visit(step);
+				foreach (var link in forward ? step.Next : step.Previous) queue.Push(link.Step);
+			}
+		}
+
+		static void Add<T>(Dictionary<Step, List<T>> map, Step step, T value)
+		{
+			if (!map.TryGetValue(step, out var list)) map.Add(step, list = new());
+			list.Add(value);
+		}
+	}
+
+	private static void CheckChildReferences(BoxBlueprint child, string location, Vector2I boardCell, Func<string, BoxBlueprint?>? resolver,
+		string? selfId, HashSet<string> stack, HashSet<string> validated, bool checkMissing, List<BlueprintDiagnostic> diagnostics)
 	{
-		if (child.Id == selfId || !stack.Add(child.Id)) return "检测到循环嵌套蓝图，无法保存。";
+		if (child.Id == selfId || !stack.Add(child.Id))
+		{
+			Error(location, "检测到循环嵌套蓝图，无法保存。");
+			return;
+		}
 		if (!validated.Contains(child.Id))
 		{
+			int before = diagnostics.Count;
 			foreach (var building in child.Buildings)
 			{
 				if (building.Kind is not (BuildingKind.BoxLv1 or BuildingKind.BoxLv2)) continue;
+				string cell = string.Create(CultureInfo.InvariantCulture, $"{building.X},{building.Y}");
+				string path = $"{location}/{BlueprintDiagnostics.Location(cell)}";
 				string? id = building.BlueprintId;
-				if (id != null && (id == selfId || stack.Contains(id))) return "检测到循环嵌套蓝图，无法保存。";
+				if (id != null && (id == selfId || stack.Contains(id)))
+				{
+					Error(path, "检测到循环嵌套蓝图，无法保存。");
+					continue;
+				}
 				var next = string.IsNullOrEmpty(id) ? null : resolver?.Invoke(id);
 				if (next == null)
 				{
 					// A directly assigned graph can stand alone if it already contains this nested placement.
-					string prefix = string.Create(CultureInfo.InvariantCulture, $"{building.X},{building.Y}/");
+					string prefix = cell + "/";
 					if (checkMissing || string.IsNullOrEmpty(id) || !child.Compiled.Devices.Any(device => device.Id.StartsWith(prefix, StringComparison.Ordinal)))
-						return $"子蓝图「{child.Name}」中 ({building.X},{building.Y}) 引用的蓝图「{id ?? "未绑定"}」不存在。";
+						Error(path, $"引用的蓝图「{id ?? "未绑定"}」不存在。");
 					continue;
 				}
-				if (next.Id != id) return $"子蓝图「{child.Name}」中的引用「{id}」返回了不匹配的蓝图标识。";
-				if (CheckChildReferences(next, resolver, selfId, stack, validated, checkMissing: true) is string error) return error;
-				if (next.Level != (building.Kind == BuildingKind.BoxLv1 ? 1 : 2) ||
-					next.Compiled.Version != CompiledBoxData.CurrentVersion)
-					return $"子蓝图「{child.Name}」中 ({building.X},{building.Y}) 的蓝图「{next.Name}」未有效编译或与盒子等级不符。";
+				if (next.Id != id) Error(path, $"引用「{id}」返回了不匹配的蓝图标识。");
+				else if (next.Level != (building.Kind == BuildingKind.BoxLv1 ? 1 : 2) || next.Compiled.Version != CompiledBoxData.CurrentVersion)
+					Error(path, $"蓝图「{next.Name}」未有效编译或与盒子等级不符。");
+				else CheckChildReferences(next, path, boardCell, resolver, selfId, stack, validated, checkMissing: true, diagnostics);
 			}
-			if (checkMissing) validated.Add(child.Id);
+			if (checkMissing && diagnostics.Count == before) validated.Add(child.Id);
 		}
 		stack.Remove(child.Id);
-		return null;
+
+		void Error(string path, string message) => diagnostics.Add(new(BlueprintDiagnosticSeverity.Error, $"盒子 {path}：{message}") { Cells = [boardCell] });
 	}
 
 	private static bool TryLoadChild(BoxBlueprint child, out Dictionary<string, PlacedBuilding> devices)
@@ -342,6 +534,7 @@ public static class BlueprintCompiler
 				(uint)device.Layout.Variant >= BuildingCatalog.VariantCount(device.Layout.Kind, freeBuild: true) ||
 				device.Layout.Kind == BuildingKind.Splitter && device.Layout.PriorityOutputPort is int priority &&
 					(uint)priority >= BuildingCatalog.Get(BuildingKind.Splitter).OutputPorts.Count ||
+				!ValidTransportSettings(device.Layout) ||
 				!devices.TryAdd(device.Id, device.Layout.Instantiate())) return false;
 		}
 
@@ -349,6 +542,8 @@ public static class BlueprintCompiler
 		var outputs = new HashSet<CompiledEndpoint>();
 		foreach (var edge in compiled.Edges)
 			if (!ValidEndpoint(devices, edge.From, false) || !ValidEndpoint(devices, edge.To, true) ||
+				!AcceptsSender(devices[edge.To.DeviceId], devices[edge.From.DeviceId]) ||
+				!AllowsOutputItems(devices[edge.From.DeviceId], edge.From.Port, edge.ResourceIds) ||
 				!outputs.Add(edge.From) || !inputs.Add(edge.To) ||
 				edge.ResourceIds != null && edge.ResourceIds.Any(id => !ItemManager.Instance.TryGetInfo(id, out _))) return false;
 
@@ -378,33 +573,59 @@ public static class BlueprintCompiler
 		foreach (var binding in bindings)
 			if ((uint)binding.PortIndex >= 4 * level || !indexes.Add(binding.PortIndex) ||
 				!ValidEndpoint(devices, binding.Endpoint, input) || !connected.Add(binding.Endpoint) ||
-				binding.ResourceIds.Count == 0 || binding.ResourceIds.Any(id => !ItemManager.Instance.TryGetInfo(id, out _))) return false;
+				!input && !AllowsOutputItems(devices[binding.Endpoint.DeviceId], binding.Endpoint.Port, binding.ResourceIds) ||
+				!input && binding.ResourceIds.Count == 0 || binding.ResourceIds.Any(id => !ItemManager.Instance.TryGetInfo(id, out _))) return false;
 		return activePorts.Count == indexes.Count && indexes.SetEquals(activePorts);
 	}
 
 	private static bool ValidEndpoint(Dictionary<string, PlacedBuilding> devices, CompiledEndpoint endpoint, bool input) =>
 		!string.IsNullOrEmpty(endpoint.DeviceId) && devices.TryGetValue(endpoint.DeviceId, out var building) &&
-		(uint)endpoint.Port < (input ? building.InputPorts.Count : building.OutputPorts.Count);
+		(uint)endpoint.Port < (input ? building.InputPorts.Count : building.OutputPorts.Count) && (input || building.IsOutputEnabled(endpoint.Port));
+
+	private static bool ValidTransportSettings(BlueprintBuildingData layout)
+	{
+		if (layout.LogisticsInputOnly && layout.Kind != BuildingKind.Belt) return false;
+		if (layout.Kind is not (BuildingKind.Splitter or BuildingKind.Warehouse))
+			return layout.DisabledOutputMask == 0 && layout.SplitterFilters == null && layout.SplitterAllowlists == null;
+		int count = BuildingCatalog.Get(layout.Kind).OutputPorts.Count;
+		if ((layout.DisabledOutputMask >> count) != 0) return false;
+		if (layout.Kind == BuildingKind.Warehouse) return layout.SplitterFilters == null && layout.SplitterAllowlists == null;
+		return (layout.SplitterFilters == null || layout.SplitterFilters.Length == count &&
+			layout.SplitterFilters.All(id => id == null || ItemManager.Instance.TryGetInfo(id, out _))) &&
+			(layout.SplitterAllowlists == null || layout.SplitterAllowlists.Length == count &&
+				layout.SplitterAllowlists.All(items => items == null || items.All(id => ItemManager.Instance.TryGetInfo(id, out _))));
+	}
+
+	private static bool AcceptsSender(PlacedBuilding receiver, PlacedBuilding sender) =>
+		!receiver.LogisticsInputOnly || sender.Definition.IsTransport;
+
+	private static bool AllowsOutputItems(PlacedBuilding sender, int port, List<string>? items) =>
+		sender.Kind != BuildingKind.Splitter || sender.GetOutputAllowlist(port) is not { } allowlist ||
+		items != null && items.All(allowlist.Contains);
 
 	private static bool CanTransit(PlacedBuilding building, int input, int output, string item) => building.Kind switch
 	{
-		BuildingKind.Belt or BuildingKind.Splitter => true,
+		BuildingKind.Belt => true,
+		BuildingKind.Splitter => building.IsOutputEnabled(output) && building.AllowsOutputItem(output, item),
 		BuildingKind.Crossing => input == output,
-		BuildingKind.Warehouse => building.GetOutputFilter(output) == item,
+		BuildingKind.Warehouse => building.IsOutputEnabled(output) && building.GetOutputFilter(output) == item,
 		_ => false,
 	};
 
 	private static List<BoundaryResource> CollectBoundaryPorts(BuildingPort[] boundary, Dictionary<BuildingPort, MappedPort> geometry,
-		Dictionary<ResourcePort, List<Step>> flow, string[] itemIds)
+		Dictionary<ResourcePort, List<Step>> flow, string[] itemIds, IReadOnlyDictionary<int, string[]>? admissionOverrides = null)
 	{
 		var result = new List<BoundaryResource>();
 		for (int i = 0; i < boundary.Length; i++)
 		{
 			if (!geometry.TryGetValue(boundary[i], out var port)) continue;
+			string[]? configured = null;
+			admissionOverrides?.TryGetValue(i, out configured);
 			foreach (string item in itemIds)
 			{
 				var key = new ResourcePort(port.Endpoint, item);
-				if ((port.ResourceIds == null || port.ResourceIds.Contains(item)) && flow.TryGetValue(key, out var steps))
+				if (flow.TryGetValue(key, out var steps) && (configured != null
+					? configured.Contains(item) : port.ResourceIds == null || port.ResourceIds.Contains(item)))
 					result.Add(new(i, key, steps));
 			}
 		}
@@ -482,6 +703,7 @@ public static class BlueprintCompiler
 		foreach (var edge in graph.Edges)
 		{
 			var from = GetNode(edge.From);
+			if (edge.ResourceIds is { Count: 0 }) continue;
 			from.Outputs++;
 			from.Next = edge;
 			GetNode(edge.To).Inputs++;
@@ -680,6 +902,18 @@ public static class BlueprintCompiler
 		{
 			data.Version, data.Devices, data.Edges, data.Inputs, data.Outputs, data.Cores, EntryRoutes = entryRoutes ?? data.EntryRoutes,
 		})!;
+		// Keep the original revision for semantically identical old singleton filters, including property order.
+		foreach (var device in payload["Devices"]!.AsArray())
+		{
+			var layout = device!["Layout"]!.AsObject();
+			if (layout["SplitterAllowlists"] is not System.Text.Json.Nodes.JsonArray lists ||
+				lists.Any(list => list != null && list.AsArray().Count != 1)) continue;
+			var filters = new System.Text.Json.Nodes.JsonArray();
+			foreach (var list in lists) filters.Add(list?[0]?.DeepClone());
+			int index = layout.IndexOf("SplitterAllowlists");
+			layout.Remove("SplitterAllowlists");
+			layout.Insert(index, "SplitterFilters", filters);
+		}
 		if (legacyPurchaseSelection)
 			foreach (var device in payload["Devices"]!.AsArray())
 			{

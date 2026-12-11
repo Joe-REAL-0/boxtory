@@ -150,7 +150,14 @@ public partial class ItemInfo : BaseButton
 	public override void _Draw()
 	{
 		var rect = new Rect2(Vector2.Zero, Size);
-		DrawRect(rect, StyleManager.Instance.SurfaceRecessed);
-		DrawRect(rect.Grow(-0.5f), IsHovered() || HasFocus() ? StyleManager.Instance.SignalCyan : StyleManager.Instance.BorderStruct, false);
+		var style = StyleManager.Instance;
+		if (ToggleMode && ButtonPressed)
+		{
+			DrawRect(rect, style.SignalCyanBacking);
+			DrawRect(rect.Grow(-1), style.SignalCyan, false, 2);
+			return;
+		}
+		DrawRect(rect, style.SurfaceRecessed);
+		DrawRect(rect.Grow(-0.5f), IsHovered() || HasFocus() ? style.SignalCyan : style.BorderStruct, false);
 	}
 }

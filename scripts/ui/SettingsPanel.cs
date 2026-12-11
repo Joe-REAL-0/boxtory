@@ -12,14 +12,10 @@ public sealed partial class SettingsPanel : Control
 
 	private HSlider _volumeSlider = null!;
 	private Label _volumeValueLabel = null!;
-	private BlueprintActionButton _fullscreenToggleBtn = null!;
-	private BlueprintActionButton _autoSaveToggleBtn = null!;
-	private BlueprintActionButton _productionLightsToggleBtn = null!;
+	private SquareToggle _fullscreenToggle = null!;
+	private SquareToggle _autoSaveToggle = null!;
+	private SquareToggle _productionLightsToggle = null!;
 	private Label _statusFeedbackLabel = null!;
-
-	private bool _draftFullscreen;
-	private bool _draftAutoSave;
-	private bool _draftProductionLights;
 
 	public override void _Ready()
 	{
@@ -109,35 +105,12 @@ public sealed partial class SettingsPanel : Control
 		toggleGrid.AddThemeConstantOverride("separation", 10);
 		rootCol.AddChild(toggleGrid);
 
-		_fullscreenToggleBtn = new BlueprintActionButton("显示: 窗口化", BlueprintActionButton.AccentKind.Neutral, new Vector2(0, 36))
-		{
-			SizeFlagsHorizontal = SizeFlags.ExpandFill
-		};
-		_fullscreenToggleBtn.Pressed += () =>
-		{
-			_draftFullscreen = !_draftFullscreen;
-			RefreshToggleLabels();
-		};
-		toggleGrid.AddChild(_fullscreenToggleBtn);
-
-		_autoSaveToggleBtn = new BlueprintActionButton("退出自动保存: 开", BlueprintActionButton.AccentKind.Neutral, new Vector2(0, 36))
-		{
-			SizeFlagsHorizontal = SizeFlags.ExpandFill
-		};
-		_autoSaveToggleBtn.Pressed += () =>
-		{
-			_draftAutoSave = !_draftAutoSave;
-			RefreshToggleLabels();
-		};
-		toggleGrid.AddChild(_autoSaveToggleBtn);
-
-		_productionLightsToggleBtn = new BlueprintActionButton("生产指示灯", BlueprintActionButton.AccentKind.Neutral, new Vector2(0, 36));
-		_productionLightsToggleBtn.Pressed += () =>
-		{
-			_draftProductionLights = !_draftProductionLights;
-			RefreshToggleLabels();
-		};
-		rootCol.AddChild(_productionLightsToggleBtn);
+		_fullscreenToggle = new SquareToggle { Text = "全屏模式", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+		toggleGrid.AddChild(_fullscreenToggle);
+		_autoSaveToggle = new SquareToggle { Text = "退出时自动保存", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+		toggleGrid.AddChild(_autoSaveToggle);
+		_productionLightsToggle = new SquareToggle { Text = "显示生产指示灯" };
+		rootCol.AddChild(_productionLightsToggle);
 
 		_statusFeedbackLabel = sm.ApplyLabelStyle(
 			new Label { Text = "", HorizontalAlignment = HorizontalAlignment.Right },
@@ -184,22 +157,9 @@ public sealed partial class SettingsPanel : Control
 	{
 		_volumeSlider.Value = settings.MasterVolume;
 		_volumeValueLabel.Text = $"{Mathf.RoundToInt((float)settings.MasterVolume * 100f)}%";
-		_draftFullscreen = settings.Fullscreen;
-		_draftAutoSave = settings.AutoSaveOnExit;
-		_draftProductionLights = settings.ShowProductionLights;
-		RefreshToggleLabels();
-	}
-
-	private void RefreshToggleLabels()
-	{
-		_fullscreenToggleBtn.LabelText = _draftFullscreen ? "显示: 全屏模式" : "显示: 窗口模式";
-		_fullscreenToggleBtn.Accent = _draftFullscreen ? BlueprintActionButton.AccentKind.Primary : BlueprintActionButton.AccentKind.Neutral;
-
-		_autoSaveToggleBtn.LabelText = _draftAutoSave ? "退出自动保存: 开启" : "退出自动保存: 关闭";
-		_autoSaveToggleBtn.Accent = _draftAutoSave ? BlueprintActionButton.AccentKind.Primary : BlueprintActionButton.AccentKind.Neutral;
-
-		_productionLightsToggleBtn.LabelText = _draftProductionLights ? "生产指示灯: 开启" : "生产指示灯: 关闭";
-		_productionLightsToggleBtn.Accent = _draftProductionLights ? BlueprintActionButton.AccentKind.Primary : BlueprintActionButton.AccentKind.Neutral;
+		_fullscreenToggle.SetPressedNoSignal(settings.Fullscreen);
+		_autoSaveToggle.SetPressedNoSignal(settings.AutoSaveOnExit);
+		_productionLightsToggle.SetPressedNoSignal(settings.ShowProductionLights);
 	}
 
 	private void ResetDefaults()
@@ -213,9 +173,9 @@ public sealed partial class SettingsPanel : Control
 		var data = new GameSettingsData
 		{
 			MasterVolume = Math.Round(_volumeSlider.Value, 2),
-			Fullscreen = _draftFullscreen,
-			AutoSaveOnExit = _draftAutoSave,
-			ShowProductionLights = _draftProductionLights
+			Fullscreen = _fullscreenToggle.ButtonPressed,
+			AutoSaveOnExit = _autoSaveToggle.ButtonPressed,
+			ShowProductionLights = _productionLightsToggle.ButtonPressed
 		};
 		GameManager.Instance.ApplySettings(data, persist: true);
 		_statusFeedbackLabel.Text = "已应用设置";

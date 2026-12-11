@@ -26,6 +26,7 @@ theme_override_constants/separation = 6
 [node name="Search" type="LineEdit" parent="Backdrop/Dropdown/Content"]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 28)
+placeholder_text = "搜索物品名称或 ID"
 
 [node name="Scroll" type="ScrollContainer" parent="Backdrop/Dropdown/Content"]
 layout_mode = 2
@@ -35,5 +36,6 @@ follow_focus = true
 
 [node name="Options" type="GridContainer" parent="Backdrop/Dropdown/Content/Scroll"]
 layout_mode = 2
+columns = 4
 theme_override_constants/h_separation = 4
 theme_override_constants/v_separation = 4

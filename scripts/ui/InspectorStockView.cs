@@ -100,11 +100,6 @@ internal sealed partial class InspectorStockView : VBoxContainer
 				ShowItem(building.CrossingOutputSlots[lane]?.Id, 1, _crossingCaptions[2 * lane + 1], StockArea.Output, lane);
 			}
 		}
-		else if (building.Kind == BuildingKind.Splitter)
-		{
-			ShowItem(building.InputBuffer.Count == 0 ? null : building.InputBuffer[0].Id, 1, "输入缓存", StockArea.Input);
-			ShowItem(building.OutputBuffer.Count == 0 ? null : building.OutputBuffer[0].Id, 1, "输出缓存", StockArea.Output);
-		}
 
 		for (int i = _used; i < previouslyUsed; i++) _cells[i].Cell.Visible = false;
 		_grid.Visible = _used != 0;

@@ -48,6 +48,8 @@ public sealed class BuildingSaveData
 	public ItemSaveData?[] CrossingOutputs { get; set; } = Array.Empty<ItemSaveData?>();
 
 	public int? PriorityOutputPort { get; set; }
+	public int DisabledOutputMask { get; set; }
+	public bool LogisticsInputOnly { get; set; }
 	public int NextInputPort { get; set; }
 	public int NextSplitterOutputPort { get; set; }
 
@@ -55,6 +57,8 @@ public sealed class BuildingSaveData
 	public Dictionary<string, int>? Inventory { get; set; } // Legacy warehouse stock.
 	public Dictionary<string, int>? NextOutputByItem { get; set; }
 	public string?[] OutputFilters { get; set; } = Array.Empty<string?>();
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public string[]?[]? OutputAllowlists { get; set; }
 	public string[][]? InputSlotAcceptedItemIds { get; set; }
 	public string? PurchaseItemId { get; set; }
 	public string? BlueprintId { get; set; }
