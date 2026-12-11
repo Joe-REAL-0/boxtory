@@ -20,40 +20,18 @@ internal sealed partial class WarehouseView : VBoxContainer
 		}
 
 		AddChild(Caption("输出筛选 · 点击选择物品"));
-		var diagram = new GridContainer { Name = "WarehousePorts", Columns = 3, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
-		diagram.AddThemeConstantOverride("h_separation", 6);
-		diagram.AddThemeConstantOverride("v_separation", 6);
-		AddChild(diagram);
-		for (int y = -1; y <= 1; y++)
-		for (int x = -1; x <= 1; x++)
+		AddChild(PortDiagram.Create(warehouse, "WarehousePorts", (_, i) =>
 		{
-			if (x == 0 && y == 0)
+			var selector = _ports[i] = createSelector(i);
+			var label = _inputLabels[i] = StyleManager.Instance.ApplyLabelStyle(new Label
 			{
-				var sprite = new MachineThumbControl { Name = "WarehouseSprite", CustomMinimumSize = new Vector2(56, 56) };
-				sprite.Configure(BuildingKind.Warehouse, warehouse.Rotation, mirrored: warehouse.Mirrored);
-				diagram.AddChild(sprite);
-			}
-			else if (x != 0 && y != 0)
-				diagram.AddChild(new Control { MouseFilter = MouseFilterEnum.Ignore });
-			else
-			{
-				var facing = new Vector2I(x, y);
-				for (int i = 0; i < warehouse.OutputPorts.Count; i++)
-				{
-					if (warehouse.OutputPorts[i].Facing != facing) continue;
-					var selector = _ports[i] = createSelector(i);
-					diagram.AddChild(selector);
-					var label = _inputLabels[i] = StyleManager.Instance.ApplyLabelStyle(new Label
-					{
-						Text = "输入", Visible = false, HorizontalAlignment = HorizontalAlignment.Center,
-						VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore
-					}, StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.SignalAmber);
-					selector.AddChild(label);
-					label.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-					break;
-				}
-			}
-		}
+				Text = "输入", Visible = false, HorizontalAlignment = HorizontalAlignment.Center,
+				VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore
+			}, StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.SignalAmber);
+			selector.AddChild(label);
+			label.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+			return selector;
+		}));
 	}
 
 	private static Label Caption(string text) => StyleManager.Instance.ApplyLabelStyle(new Label

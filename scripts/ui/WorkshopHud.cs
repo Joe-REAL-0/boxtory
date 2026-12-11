@@ -733,29 +733,40 @@ public partial class WorkshopHud : Control
 		}
 		else if (building.Kind == BuildingKind.Splitter)
 		{
-			var heading = MakeLabel("优先出口 · 选择方向", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
-			_inspectorContent.AddChild(heading);
-			_inspectorDynamic.Add(heading);
-			var row = new HBoxContainer { Name = "SplitterPriority" };
-			row.AddThemeConstantOverride("separation", 2);
-			_inspectorContent.AddChild(row);
-			_inspectorDynamic.Add(row);
-			var choices = new TactileTabButton[1 + building.OutputPorts.Count];
-			for (int i = 0; i < choices.Length; i++)
+			var header = new HBoxContainer();
+			var heading = MakeLabel("优先出口", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+			heading.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+			header.AddChild(heading);
+			_inspectorContent.AddChild(header);
+			_inspectorDynamic.Add(header);
+
+			var group = new ButtonGroup();
+			TactileTabButton Choice(string name, string label, int? port, bool disabled = false)
 			{
-				int? port = i == 0 ? null : i - 1;
-				var button = choices[i] = new TactileTabButton
+				var button = new TactileTabButton
 				{
-					LabelText = port.HasValue ? PortSide(building.OutputPorts[port.Value].Facing) : "自动",
-					Active = building.PriorityOutputPort == port
+					Name = name, LabelText = label, Disabled = disabled, SizeFlagsVertical = SizeFlags.ShrinkCenter
 				};
-				button.Pressed += () =>
+				if (!disabled)
 				{
-					building.PriorityOutputPort = port;
-					foreach (var choice in choices) choice.Active = choice == button;
-				};
-				row.AddChild(button);
+					button.ToggleMode = true;
+					button.ButtonGroup = group;
+					button.Toggled += selected =>
+					{
+						button.Active = selected;
+						if (selected) building.PriorityOutputPort = port;
+					};
+					button.ButtonPressed = building.PriorityOutputPort == port;
+				}
+				return button;
 			}
+
+			header.AddChild(Choice("SplitterPriorityAuto", "自动", null));
+			var diagram = PortDiagram.Create(building, "SplitterPriority", (facing, port) => port < 0
+				? Choice("SplitterInput", "输入", null, disabled: true)
+				: Choice($"SplitterPriority{port}", PortSide(facing), port));
+			_inspectorContent.AddChild(diagram);
+			_inspectorDynamic.Add(diagram);
 		}
 	}
 
