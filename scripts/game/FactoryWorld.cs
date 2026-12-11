@@ -143,6 +143,9 @@ public sealed partial class FactoryWorld
 		_inFlight.Clear();
 		_arrivals.Clear();
 		foreach (var building in _buildings) building.ClearItems();
+		// Undo restores these building instances, including any cargo they held at removal.
+		foreach (var edit in _editHistory)
+			foreach (var removed in edit.Removed) removed.ClearItems();
 		_deliverySequence = 0;
 		_buildingManager.CurrentTick = 0;
 		_releasedProcessingOutput = false;
@@ -437,12 +440,7 @@ public sealed partial class FactoryWorld
 				_cells[x, y] = occupant;
 	}
 
-	public bool AdvanceTicks(int ticks)
-	{
-		if (_preview is { Playing: false }) return false;
-		RefreshTopology();
-		return _buildingManager.AdvanceTicks(this, ticks);
-	}
+	public bool AdvanceTicks(int ticks) => _preview is not { Playing: false } && _buildingManager.AdvanceTicks(this, ticks);
 
 	internal PlacedBuilding? UpstreamTransport(PlacedBuilding receiver, int port) =>
 		_incoming.TryGetValue(new Inlet(receiver, port), out var link) && link.Outlet.Sender.Definition.IsTransport

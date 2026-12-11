@@ -75,7 +75,9 @@ public partial class LogisticsJunctions : Node
         Require(departures >= 3 && cutter.InputCount > 0, "Continuous feed or exterior output stalled");
         Require(blocked.DisplayOutput()?.Id == ItemManager.CopperOreId && !preview.TryGetIncoming(0, out _, out _),
             "Blocked lane overfilled or interfered with another inlet");
+        Require(world.EditRemove([blocked]), "Could not remove the loaded preview belt");
         preview.Stop();
+        Require(world.UndoEdit() && blocked.DisplayOutput() == null, "Undo restored cargo from a stopped preview");
         Require(!preview.Playing && !preview.IsPlaying(1) && !preview.AdvanceTicks(10) && !world.HasMovingItems &&
                 world.Buildings.All(b => b.StoredItemValue == 0 && !b.IsProducing) && source.RemainingStock == 0 &&
                 world.At(source.Cell) == source && world.At(blocked.Cell) == blocked && blocked.LogisticsInputOnly,
