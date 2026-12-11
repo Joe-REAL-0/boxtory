@@ -11,6 +11,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	private const int BufferColumns = 4;
 	private const int BufferSlotSize = 36;
 	private const int SlotGap = 3;
+	private const int PercentWidth = 52;
 	private readonly PlacedBuilding _building;
 	private readonly TactileTabButton[] _tabs;
 	private readonly List<SlotReadout> _slots = new();
@@ -194,30 +195,56 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		_emptyProcesses = Caption("暂无加工进程", StyleManager.Instance.InkMuted);
 		column.AddChild(_emptyProcesses);
 		var style = StyleManager.Instance;
-		var background = style.MakeFlatBox(style.SurfaceRecessed, style.BorderStruct, 1, 0, 0);
-		var fill = style.MakeFlatBox(style.SignalCyan, style.SignalCyan, 0, 0, 0);
 		foreach (var (id, stage) in core.Stages)
 			foreach (var option in stage.Recipes)
 			{
 				var entry = new VBoxContainer { Name = $"Process_{option.Recipe.Id}", Visible = false };
 				entry.AddThemeConstantOverride("separation", 2);
 				column.AddChild(entry);
-				var top = new HBoxContainer();
+				var top = new Control { MouseFilter = MouseFilterEnum.Ignore };
 				entry.AddChild(top);
-				var recipe = RecipeInfo.Create(option.Recipe);
-				recipe.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-				top.AddChild(recipe);
-				var study = option.Recipe.StudyItemId != null ? recipe : null;
+				var target = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+				target.AddChild(Caption("生产:"));
+				target.AddChild(CreateTargetIcon(option.Recipe.Outputs[0].ResourceId));
+				top.AddChild(target);
+				target.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+				target.OffsetRight = -PercentWidth - SlotGap;
 				var status = Caption("", style.SignalCyan);
+				status.HorizontalAlignment = HorizontalAlignment.Right;
 				status.MouseFilter = MouseFilterEnum.Pass;
 				top.AddChild(status);
-				var bar = new ProgressBar { ShowPercentage = false, CustomMinimumSize = new Vector2(0, 5) };
-				bar.AddThemeStyleboxOverride("background", background);
-				bar.AddThemeStyleboxOverride("fill", fill);
+				status.SetAnchorsAndOffsetsPreset(LayoutPreset.RightWide);
+				status.OffsetLeft = -PercentWidth;
+				top.CustomMinimumSize = new Vector2(0, BufferSlotSize);
+				var bar = new ProcessTickBar();
 				entry.AddChild(bar);
 				string detail = _building.Definition.IsBox ? $"阶段 {id} · {stage.Definition.Name}" : $"加工等级 {stage.Definition.ProcessingLevel}";
-				_processes.Add(new(option, entry, bar, status, detail, study));
+				_processes.Add(new(option, entry, bar, status, detail));
 			}
+	}
+
+	private static Control CreateTargetIcon(string outputId)
+	{
+		if (outputId is RecipeManager.ResearchDataId or RecipeManager.FundsId)
+		{
+			bool data = outputId == RecipeManager.ResearchDataId;
+			var icon = new TextureRect
+			{
+				Texture = GD.Load<Texture2D>(data ? "res://assets/research_data.svg" : "res://assets/funds.svg"),
+				CustomMinimumSize = new Vector2(BufferSlotSize, BufferSlotSize),
+				StretchMode = TextureRect.StretchModeEnum.KeepCentered,
+				MouseFilter = MouseFilterEnum.Pass
+			};
+			InfoManager.Instance.Register(icon, data ? "研究数据" : "资金");
+			return icon;
+		}
+
+		var item = ItemInfo.Create();
+		item.Disabled = true;
+		item.MouseFilter = MouseFilterEnum.Pass;
+		item.CustomMinimumSize = new Vector2(BufferSlotSize, BufferSlotSize);
+		item.SetItem(outputId);
+		return item;
 	}
 
 	private void AddRecipeCatalog(VBoxContainer content, ReadOnlySpan<ProcessingCore> cores)
@@ -356,40 +383,87 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		}
 	}
 
-
-	private sealed class ProcessReadout(ProcessOption option, Control entry, ProgressBar bar, Label status, string detail, RecipeInfo? study)
+	private sealed class ProcessReadout(ProcessOption option, Control entry, ProcessTickBar bar, Label status, string detail)
 	{
-		private int _shown = -1;
-		private double _shownDuration = -1;
+		private int _shownElapsed = -1;
+		private int _shownDuration = -1;
 		private bool _shownPaused;
 
 		internal bool Refresh()
 		{
-			int value = !option.Active ? -1 : option.ElapsedTicks >= option.DurationTicks ? 100 :
-				Math.Clamp((int)(100.0 * option.ElapsedTicks / option.DurationTicks), 0, 99);
-			if (option.Active) study?.RefreshStudy(option.DurationTicks);
-			double duration = option.Active ? option.DurationTicks : -1;
-			bool durationChanged = duration != _shownDuration;
-			bool paused = option.Active && study != null && ResearchManager.Instance.CurrentProject == null;
+			int elapsed = option.Active ? option.ElapsedTicks : -1;
+			int duration = option.Active ? option.DurationTicks : -1;
+			bool paused = option.Active && option.Recipe.StudyItemId != null && ResearchManager.Instance.CurrentProject == null;
 			bool pauseChanged = paused != _shownPaused;
-			if (_shown == value && !durationChanged && !pauseChanged) return option.Active;
+			bool durationChanged = duration != _shownDuration;
+			if (_shownElapsed == elapsed && !durationChanged && !pauseChanged) return option.Active;
 			_shownPaused = paused;
+			bool previouslyFinished = _shownElapsed >= 0 && _shownElapsed == _shownDuration;
 			_shownDuration = duration;
-			int previous = _shown;
-			_shown = value;
+			_shownElapsed = elapsed;
 			entry.Visible = option.Active;
 			if (!option.Active) return false;
 
-			bar.Value = value;
-			status.Text = paused ? $"暂停 · {value}%" : $"{value}%";
-			if (durationChanged || pauseChanged || previous < 0 || (previous == 100) != (value == 100))
+			bool finished = elapsed == duration;
+			bar.SetProgress(elapsed, duration);
+			double percent = duration == 0 ? 100 : 100.0 * elapsed / duration;
+			status.Text = $"{percent:0.##}%";
+			if (durationChanged || pauseChanged || previouslyFinished != finished)
 			{
 				var style = StyleManager.Instance;
-				status.AddThemeColorOverride("font_color", paused || value == 100 ? style.SignalAmber : style.SignalCyan);
-				string timing = $"{detail}\n耗时 {duration} 刻";
-				InfoManager.Instance.Register(status, "加工进程", paused ? $"{timing}\n队列为空，暂停研究" : value == 100 ? $"{timing}\n已完成，等待输出" : timing);
+				status.AddThemeColorOverride("font_color", paused || finished ? style.SignalAmber : style.SignalCyan);
+				string timing = $"{detail}\n耗时 {option.DurationTicks} 刻";
+				InfoManager.Instance.Register(status, "加工进程", paused ? $"{timing}\n队列为空，暂停研究" : finished ? $"{timing}\n已完成，等待输出" : timing);
 			}
 			return true;
+		}
+	}
+}
+
+internal sealed partial class ProcessTickBar : Control
+{
+	private const int BlockHeight = 5, Gap = 1, MinimumPitch = 3;
+	private int _elapsed, _duration;
+	private int Columns => Math.Min(_duration, Math.Max(1, (int)(Size.X + Gap) / MinimumPitch));
+
+	public ProcessTickBar()
+	{
+		MouseFilter = MouseFilterEnum.Ignore;
+		Resized += Relayout;
+	}
+
+	internal void SetProgress(int elapsed, int duration)
+	{
+		_elapsed = elapsed;
+		if (_duration == duration) QueueRedraw();
+		else
+		{
+			_duration = duration;
+			Relayout();
+		}
+	}
+
+	private void Relayout()
+	{
+		// Before the parent assigns a width, reserve a single row.
+		int rows = _duration > 0 && Size.X > 0 ? 1 + (_duration - 1) / Columns : 1;
+		CustomMinimumSize = new Vector2(0, rows * (float)(BlockHeight + Gap) - Gap);
+		QueueRedraw();
+	}
+
+	public override void _Draw()
+	{
+		if (_duration == 0 || Size.X <= 0) return;
+		int columns = Columns;
+		float pitch = (Size.X + Gap) / columns;
+		var style = StyleManager.Instance;
+		for (int i = 0; i < _duration; i++)
+		{
+			int col = i % columns;
+			float x = Mathf.Floor(col * pitch);
+			float width = Mathf.Floor((col + 1) * pitch) - Gap - x;
+			DrawRect(new Rect2(x, i / columns * (float)(BlockHeight + Gap), width, BlockHeight),
+				i < _elapsed ? style.SignalCyan : style.BorderStruct);
 		}
 	}
 }
