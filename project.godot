@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="boxtory"
-config/description="在 5×5 地块上用 100 金钱建造工厂。按 B 打开建筑目录，选择设备后左键连续放置，R 旋转，F 左右镜像，右键返回当前分类；未选择设备时右键退出建造模式。X 拆除，Esc 返回查看模式。点击建筑查看运行信息，设置仓库各端口的输出物品，或搜索并勾选多种采购品，采购选择保存在各实例的输入槽接受物品列表中。采购开始时支付资金，清空选择后已支付的订单仍会完成，出售物品立即获得资金。WASD 移动视角，滚轮缩放。"
+config/description="在 5×5 地块上用 100 金钱建造工厂。按 B 打开建筑目录，选择设备后单击左键放置，按住 Shift 可连续放置，R 旋转，F 左右镜像，右键返回当前分类；未选择设备时右键退出建造模式。X 拆除，Esc 返回查看模式。点击建筑查看运行信息，设置仓库各端口的输出物品，或搜索并勾选多种采购品，采购选择保存在各实例的输入槽接受物品列表中。采购开始时支付资金，清空选择后已支付的订单仍会完成，出售物品立即获得资金。WASD 移动视角，滚轮缩放。"
 run/main_scene="res://scene/main.tscn"
 config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
 config/icon="res://icon.svg"
