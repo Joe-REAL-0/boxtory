@@ -192,7 +192,7 @@ public sealed partial class SaveSelectPanel : Control
 
 		widgets.FundsValueLabel = AddMetricRow(metricsCol, "持有资金", "¥100", sm.SignalAmber);
 		widgets.EarnedValueLabel = AddMetricRow(metricsCol, "累计收益", "+¥0", sm.InkPrimary);
-		widgets.PlayTimeValueLabel = AddMetricRow(metricsCol, "游玩时长", "00:00", sm.SignalCyan);
+		widgets.PlayTimeValueLabel = AddMetricRow(metricsCol, "游玩时长", GameManager.FormatPlayTime(0), sm.SignalCyan);
 		widgets.BuildingsValueLabel = AddMetricRow(metricsCol, "建筑数量", "0 座", sm.InkSecondary);
 
 		// Action Buttons
@@ -304,14 +304,14 @@ public sealed partial class SaveSelectPanel : Control
 			{
 				card.FundsValueLabel.Text = $"¥{summary.Funds}";
 				card.EarnedValueLabel.Text = $"+¥{summary.TotalEarned}";
-				card.PlayTimeValueLabel.Text = GameManager.FormatPlayTime(summary.PlayTimeSeconds);
+				card.PlayTimeValueLabel.Text = GameManager.FormatPlayTime(summary.PlayTimeTicks);
 				card.BuildingsValueLabel.Text = $"{summary.BuildingCount} 座";
 			}
 			else
 			{
 				card.FundsValueLabel.Text = $"¥{gm.StartingFunds} (初始)";
 				card.EarnedValueLabel.Text = "—";
-				card.PlayTimeValueLabel.Text = "00:00";
+				card.PlayTimeValueLabel.Text = GameManager.FormatPlayTime(0);
 				card.BuildingsValueLabel.Text = "0 座";
 			}
 

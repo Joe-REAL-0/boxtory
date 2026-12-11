@@ -106,7 +106,7 @@ public partial class MapEdits : Node
 			Check(draft.Buildings.Count == 2 && draft.At(Vector2I.One)?.Kind == BuildingKind.Cutter, "Blueprint stamp failed");
 			KeyPress(Key.Z, true);
 			Check(draft.Buildings.Count == 1 && world.Money == 2, "Draft undo leaked into factory");
-			world.Advance(.1);
+			world.AdvanceTicks(2);
 			workshop.ShowWorkspace(blueprints: false);
 			KeyPress(Key.Z, true);
 			Check(ghost is { PendingPurchase: true } && world.Money == 17 && world.At(new(1, 1))?.Kind == BuildingKind.Cutter,
@@ -115,7 +115,7 @@ public partial class MapEdits : Node
 			var journal = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 15 });
 			Check(journal.EditPlace(new BlueprintBuildingData { Kind = BuildingKind.Market }, Vector2I.Right), "Cannot place sale station");
 			Check(journal.EditPlace(new BlueprintBuildingData { Kind = BuildingKind.Source }, Vector2I.Zero), "Cannot plan wood source");
-			journal.Advance(12);
+			journal.AdvanceTicks(12 * BuildingManager.TicksPerSecond);
 			Check(journal.Money == 0 && journal.At(Vector2I.Zero) is { PendingPurchase: true, RemainingStock: 10 }, "Unpaid source delivered or sold stock");
 			Check(journal.EditRemove([journal.At(Vector2I.Zero)!]) && journal.Money == 0, "Cancelled plan minted stock or cash");
 			Check(journal.UndoEdit() && journal.At(Vector2I.Zero) is { PendingPurchase: true }, "Undo did not restore the plan");

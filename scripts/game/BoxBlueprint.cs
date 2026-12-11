@@ -137,7 +137,8 @@ public sealed record CompiledCore(string Id, List<string> StageIds)
 public sealed record CoreBoundaryRoute(int PortIndex, string ResourceId, string CoreId, string StageId, int SlotIndex, IReadOnlyList<CompiledEdge> Edges)
 {
 	public int TransportUnits => Edges.Count;
-	internal double DelaySeconds(double travelSeconds) => TransportUnits * travelSeconds;
+	[System.Text.Json.Serialization.JsonIgnore]
+	internal int DelayTicks => TransportUnits * BuildingManager.TravelTicks;
 }
 
 public sealed class CompiledBoxData

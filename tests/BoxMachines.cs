@@ -61,19 +61,18 @@ public partial class BoxMachines : Node
             var outer = Place(world, level == 1 ? BuildingKind.BoxLv1 : BuildingKind.BoxLv2, 1, 1);
             world.AssignBoxBlueprint(outer, blueprint);
             var stage = outer.Box!.Devices[route.StageId];
-            double arrival = FactoryWorld.DefaultTickSeconds + (1 + hops) * FactoryWorld.DefaultTravelSeconds;
-            world.Advance(arrival - 0.00001);
+			int arrival = RecipeManager.SourceSupplyTicks + (1 + hops) * BuildingManager.TravelTicks;
+            world.AdvanceTicks(arrival - 1);
             Require(!outer.IsProducing, "Internal transport before the first job must not signal production");
             Require(!stage.IsProducing && stage.InputCount == 0, $"{hops} hops arrived before their deadline");
-            world.Advance(0.00002);
-            Require(stage.IsProducing && stage.InputCount == 1 && stage.ProcessingElapsedSeconds < 0.00002,
+            world.AdvanceTicks(1);
+            Require(stage.IsProducing && stage.InputCount == 1 && stage.ProcessingElapsedTicks == 0,
                 $"{hops} hops did not enter and start at the deadline");
         }
     }
 
     private static void ExitDelays()
     {
-        const double epsilon = 0.00001;
         foreach (int hops in new[] { 0, 1, 3 })
         {
             int level = hops == 3 ? 2 : 1;
@@ -94,11 +93,11 @@ public partial class BoxMachines : Node
                 route.SlotIndex == 0 && route.ResourceId == ItemManager.PlankId && route.TransportUnits == hops,
                 $"Wrong compiled outlet for {hops} hops");
 
-            double finished = FactoryWorld.DefaultTickSeconds + (1 + stageX) * FactoryWorld.DefaultTravelSeconds + 2;
-            double boundary = finished + route.DelaySeconds(FactoryWorld.DefaultTravelSeconds);
-            world.Advance(boundary - epsilon);
+			int finished = RecipeManager.SourceSupplyTicks + (1 + stageX) * BuildingManager.TravelTicks + 40;
+            int boundary = finished + route.DelayTicks;
+            world.AdvanceTicks(boundary - 1);
             Require(!world.TryGetDelivery(box, route.PortIndex, out _, out _), $"{hops}-hop outlet sent before its deadline");
-            world.Advance(2 * epsilon);
+            world.AdvanceTicks(1);
             Require(world.TryGetDelivery(box, route.PortIndex, out var item, out _) && item.Id == ItemManager.PlankId,
                 $"{hops}-hop product did not reach the external interface at its deadline");
         }
@@ -163,8 +162,8 @@ public partial class BoxMachines : Node
                 Place(packed, BuildingKind.Market, 2, 1);
             }
 
-            expanded.Advance(0.05);
-            packed.Advance(0.05);
+            expanded.AdvanceTicks(1);
+            packed.AdvanceTicks(1);
             bool feeding = expanded.TryGetDelivery(expandedBuyer, 0, out var looseFeed, out var looseFeedOffset);
             bool boxedFeeding = packed.TryGetDelivery(packedBuyer, 0, out var boxFeed, out var boxFeedOffset);
             Require(feeding == boxedFeeding && (!feeding || looseFeed.Id == boxFeed.Id && looseFeedOffset.IsEqualApprox(boxFeedOffset)),
@@ -195,28 +194,28 @@ public partial class BoxMachines : Node
         world.AssignBoxBlueprint(box, blueprint);
         var saw = box.Box!.Devices["1,2"];
         var sorter = box.Box.Devices["1,1"];
-        world.Advance(2.3);
+        world.AdvanceTicks(1 + RecipeManager.SourceSupplyTicks + 2 * BuildingManager.TravelTicks);
         var shipment = world.Serialize().InFlightDeliveries.Single(d => d.SenderDevice == "1,1");
         Require(shipment.SenderPort == 1 && shipment.ReceiverDevice == "1,2" &&
             saw.GetInputSlot(0).Reserved == 1 && saw.InputCount == 0, "Preferred branch did not reserve the saw without delivering early");
 
-        world.Advance(25);
+        world.AdvanceTicks(500);
         Require(!world.HasMovingItems && saw.InputCount == 10 && saw.OutputCount == 1 && sorter.OutputCount == 1,
             "Fully blocked branches did not retain their cargo and propagate backpressure");
         int cursor = sorter.NextSplitterOutputPort;
         int balance = world.Money;
-        world.Advance(2);
+        world.AdvanceTicks(40);
         Require(sorter.NextSplitterOutputPort == cursor && world.Money == balance, "A blocked splitter consumed its turn or pulled more supply");
 
         Place(world, BuildingKind.Market, 3, 2);
-        world.Advance(5);
+        world.AdvanceTicks(100);
         Require(world.Earned > 0 && saw.InputCount == 10, "Blocked priority did not fall back to external wood sales");
         Place(world, BuildingKind.Market, 2, 3, rotation: 1);
         bool routedToSaw = false;
         bool exportedPlanks = false;
         for (int i = 0; i < 160 && !(routedToSaw && exportedPlanks); i++)
         {
-            world.Advance(0.05);
+            world.AdvanceTicks(1);
             routedToSaw |= world.TryGetDelivery(sorter, 1, out var wood, out _) && wood.Id == ItemManager.WoodId;
             exportedPlanks |= world.TryGetDelivery(box, 3, out var plank, out _) && plank.Id == ItemManager.PlankId;
         }
@@ -238,10 +237,10 @@ public partial class BoxMachines : Node
         world.AssignBoxBlueprint(box, blueprint);
         Require(!new GameSettingsData().ShowsProductionLight(box), "A box containing only logistics must not show a production light");
         Place(world, BuildingKind.Market, 2, 1, rotation: 3);
-        world.Advance(12);
+        world.AdvanceTicks(240);
         Require(world.Earned == 0 && !world.HasMovingItems, "Wood escaped through the crossing's unrelated output");
         Place(world, BuildingKind.Market, 3, 2);
-        world.Advance(20);
+        world.AdvanceTicks(400);
         Require(world.Earned == 10, "Reopening the correct crossing lane lost or duplicated wood");
 
         var withLoop = new FactoryWorld(5, 5, freeBuild: true);
@@ -255,7 +254,7 @@ public partial class BoxMachines : Node
         Place(withCargo, BuildingKind.Source, 0, 2);
         withCargo.AssignBoxBlueprint(Place(withCargo, BuildingKind.BoxLv2, 1, 1), tunnel);
         Place(withCargo, BuildingKind.Market, 3, 2);
-        withCargo.Advance(40);
+        withCargo.AdvanceTicks(800);
         Require(withCargo.Earned == 10 && !withCargo.HasMovingItems, "An empty logistics loop created or obstructed tunnel cargo");
     }
 
@@ -291,7 +290,7 @@ public partial class BoxMachines : Node
         var stage = box.Box!.Devices["1,1/2,1"];
         var junction = box.Box.Devices[$"1,1/{splitter.Cell.X},{splitter.Cell.Y}"];
         for (int i = 0; i < 200 && !(stage.IsProducing && junction.NextSplitterOutputPort != 0 && world.HasMovingItems); i++)
-            world.Advance(0.05);
+            world.AdvanceTicks(1);
         Require(stage.IsProducing && junction.NextSplitterOutputPort != 0 && world.HasMovingItems,
             "The save point did not exercise an active job, a reservation and a noninitial cursor");
         var saved = JsonSerializer.Deserialize<FactoryWorldSaveData>(JsonSerializer.Serialize(world.Serialize()))!;
@@ -302,11 +301,11 @@ public partial class BoxMachines : Node
         var resumedJunction = resumedBox.Devices["1,1/1,1"];
         for (int i = 0; i < 600; i++)
         {
-            world.Advance(0.05);
-            resumed.Advance(0.05);
+            world.AdvanceTicks(1);
+            resumed.AdvanceTicks(1);
             Require(world.Money == resumed.Money && world.Earned == resumed.Earned &&
                 stage.GetInputSlot(0) == resumedStage.GetInputSlot(0) && stage.GetOutputSlot(0) == resumedStage.GetOutputSlot(0) &&
-                Math.Abs(stage.ProcessingElapsedSeconds - resumedStage.ProcessingElapsedSeconds) < 1e-7 &&
+                stage.ProcessingElapsedTicks == resumedStage.ProcessingElapsedTicks &&
                 junction.NextSplitterOutputPort == resumedJunction.NextSplitterOutputPort, $"Resumed nested line diverged at step {i}");
             var expected = world.Serialize().InFlightDeliveries;
             var actual = resumed.Serialize().InFlightDeliveries;
@@ -315,7 +314,7 @@ public partial class BoxMachines : Node
                 Require(expected[j].SenderDevice == actual[j].SenderDevice && expected[j].SenderPort == actual[j].SenderPort &&
                     expected[j].ReceiverDevice == actual[j].ReceiverDevice && expected[j].ReceiverInputPort == actual[j].ReceiverInputPort &&
                     expected[j].Item.Id == actual[j].Item.Id &&
-                    Math.Abs(expected[j].RemainingArrivalSeconds - actual[j].RemainingArrivalSeconds) < 1e-7,
+                    expected[j].RemainingArrivalTicks == actual[j].RemainingArrivalTicks,
                     $"Restoring the nested line changed shipment order, routing or timing at step {i}");
         }
         Require(resumed.Earned > 15, "Restored nested line did not continue trading");
@@ -333,7 +332,7 @@ public partial class BoxMachines : Node
         var box = Place(world, BuildingKind.BoxLv1, 1, 1);
         Place(world, BuildingKind.Market, 2, 1);
         world.AssignBoxBlueprint(box, original);
-        world.Advance(0.8);
+        world.AdvanceTicks(16);
         Require(world.HasMovingItems && box.Box!.Devices["0,1"].GetInputSlot(0).Reserved == 1,
             "The save point did not reserve an input from outside the box");
         var saved = world.Serialize();
@@ -351,8 +350,8 @@ public partial class BoxMachines : Node
         Require(!world.HasMovingItems && !loaded.HasMovingItems && loaded.LoadWarnings.Count == 1 &&
             source.RemainingStock == 10 && loaded.At(source.Cell)!.RemainingStock == 10,
             "Rebinding or loading a changed graph did not cancel the old reservation and retain supplier stock");
-        world.Advance(20);
-        loaded.Advance(20);
+        world.AdvanceTicks(400);
+        loaded.AdvanceTicks(400);
         Require(world.Earned == 10 && loaded.Earned == 10, "The replacement graph lost or duplicated cancelled cargo");
     }
 
@@ -374,7 +373,7 @@ public partial class BoxMachines : Node
             else throw new InvalidOperationException("Receipt appeared over an unrelated building");
         };
         Require(world.AssignBoxBlueprint(box, original) && world.Money == 15, "Initial blueprint stock was not charged");
-        world.Advance(0.8);
+        world.AdvanceTicks(RecipeManager.SourceSupplyTicks);
         Require(world.HasMovingItems && world.RemovalRefund(box) == 40 && world.RemovalRefund(market) == 7,
             "In-flight wood must count exactly once, at its sender");
         var runtime = box.Box;
@@ -387,7 +386,7 @@ public partial class BoxMachines : Node
             proceeds == 0 && world.Money == 15, "An unaffordable switch altered the current shipment or balance");
         Require(world.AssignBoxBlueprint(box, copy) && box.Box != runtime && !world.HasMovingItems &&
             proceeds == 10 && world.Money == 15, "Switching between identical layouts lost or duplicated cargo");
-        world.Advance(1.01);
+        world.AdvanceTicks(RecipeManager.SourceSupplyTicks + BuildingManager.TravelTicks);
         Require(world.RemovalRefund(box) == 39 && world.RemovalRefund(market) == 7 && marketProceeds == 1,
             "The delivered wood must pay the market immediately and leave only its body refund");
         Require(world.AssignBoxBlueprint(box, null) && proceeds == 19 && world.Money == 25,
@@ -468,7 +467,7 @@ public partial class BoxMachines : Node
             migrated.At(boxCell)!.Box!.Devices["0,1"].InputCount == 0 &&
             migrated.At(new Vector2I(0, 1))!.RemainingStock == 7 && migrated.Money == 70 && migrated.Earned == 8,
             "Unattributable shared stock did not reset only the affected box and cancel its delivery");
-        migrated.Advance(40);
+        migrated.AdvanceTicks(800);
         Require(migrated.Earned == 22, "Reset did not retain the cancelled source shipment exactly once");
 
         save.Buildings[1].InputBuffer.Clear();
@@ -481,13 +480,13 @@ public partial class BoxMachines : Node
         var saw = recovered.At(boxCell)!.Box!.Devices["0,1"];
         Require(recovered.LoadWarnings.Count == 0 && recovered.HasMovingItems && saw.InputCount == 2 && saw.IsProducing,
             "Uniquely owned pooled inputs and the in-flight delivery were not recovered");
-        recovered.Advance(0.49);
+        recovered.AdvanceTicks(9);
         Require(saw.OutputCount == 0, "The recovered job finished ahead of its saved deadline");
-        recovered.Advance(0.02);
+        recovered.AdvanceTicks(1);
         Require(saw.InputCount == 2 && recovered.Serialize().InFlightDeliveries.Any(delivery =>
             delivery.SenderDevice == "0,1" && delivery.Item.Id == ItemManager.PlankId),
             "The recovered job did not finish once at its saved deadline");
-        recovered.Advance(40);
+        recovered.AdvanceTicks(800);
         Require(recovered.Earned == 26, "Pooled stock, the active job, or the original source shipment was lost or duplicated");
     }
 
@@ -512,11 +511,9 @@ public partial class BoxMachines : Node
         var buyerBox = Place(oneSidedWorld, BuildingKind.BoxLv1, 1, 2);
         oneSidedWorld.AssignBoxBlueprint(buyerBox, buyer);
         Place(oneSidedWorld, BuildingKind.Market, 2, 2);
-        double firstArrival = FactoryWorld.DefaultTickSeconds +
-            RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId)).DurationSeconds + FactoryWorld.DefaultTravelSeconds;
-        oneSidedWorld.Advance(firstArrival - 0.00001);
+        oneSidedWorld.AdvanceTicks(RecipeManager.SourceSupplyTicks + BuildingManager.TravelTicks);
         Require(oneSidedWorld.Earned == 0 && oneSidedWorld.HasMovingItems, "Sale settled before the purchase arrived");
-        oneSidedWorld.Advance(0.00002);
+        oneSidedWorld.AdvanceTicks(1);
         Require(oneSidedWorld.Earned == 1,
             "An output-only buyer failed to sell through its active output port");
 
@@ -524,14 +521,14 @@ public partial class BoxMachines : Node
         var sellerBox = Place(sellerWorld, BuildingKind.BoxLv1, 1, 2);
         sellerWorld.AssignBoxBlueprint(sellerBox, seller);
         Place(sellerWorld, BuildingKind.Source, 0, 2);
-        sellerWorld.Advance(12);
+        sellerWorld.AdvanceTicks(PlacedBuilding.ResourceBoxCapacity * (BuildingManager.TravelTicks + RecipeManager.SourceSupplyTicks));
         Require(sellerWorld.Earned == PlacedBuilding.ResourceBoxCapacity && !sellerWorld.HasMovingItems,
             "An input-only seller failed to sell each supplied item exactly once");
 
         var world = new FactoryWorld(5, 5, freeBuild: true);
         world.AssignBoxBlueprint(Place(world, BuildingKind.BoxLv1, 1, 2), buyer);
         world.AssignBoxBlueprint(Place(world, BuildingKind.BoxLv1, 2, 2), seller);
-        world.Advance(0.8);
+        world.AdvanceTicks(1);
         var saved = JsonSerializer.Deserialize<FactoryWorldSaveData>(JsonSerializer.Serialize(world.Serialize()))!;
         var restored = FactoryWorld.Deserialize(saved, blueprintResolver: id => id == buyer.Id ? buyer : seller);
         Require(restored.Money == 99 && restored.Earned == 0, "Purchase did not debit its recipe before completion, or double-charged at load");
@@ -541,12 +538,16 @@ public partial class BoxMachines : Node
             Require(owner == restored.At(new Vector2I(2, 2)), "Internal sale receipt was not attributed to its factory box");
             receipt += value;
         };
-        restored.Advance(0.6);
+        restored.AdvanceTicks(RecipeManager.SourceSupplyTicks);
         Require(restored.Earned == 0 && restored.HasMovingItems, "Restored purchase did not dispatch at its saved deadline");
         var inFlight = JsonSerializer.Deserialize<FactoryWorldSaveData>(JsonSerializer.Serialize(restored.Serialize()))!;
         var resumed = FactoryWorld.Deserialize(inFlight, blueprintResolver: id => id == buyer.Id ? buyer : seller);
-        restored.Advance(5);
-        resumed.Advance(5);
+        restored.AdvanceTicks(BuildingManager.TravelTicks);
+        resumed.AdvanceTicks(BuildingManager.TravelTicks);
+        Require(restored.Earned == 1 && receipt == 1 && resumed.Earned == 1,
+            "Restored buyer did not produce exactly one settled sale");
+        restored.AdvanceTicks(100);
+        resumed.AdvanceTicks(100);
         Require(resumed.Earned == restored.Earned && resumed.Money == restored.Money, "Save and load changed subsequent trade results");
         Require(resumed.Earned > 0, "Restored buyer never settled its completed purchases");
         var nestedLayout = new FactoryWorld(3, 3, freeBuild: true);
@@ -555,7 +556,7 @@ public partial class BoxMachines : Node
         var nestedWorld = new FactoryWorld(3, 3, freeBuild: true);
         var nestedBox = Place(nestedWorld, BuildingKind.BoxLv1, 1, 1);
         nestedWorld.AssignBoxBlueprint(nestedBox, nestedBuyer);
-        nestedWorld.Advance(0.8);
+        nestedWorld.AdvanceTicks(1);
         var nestedSave = JsonSerializer.Deserialize<FactoryWorldSaveData>(JsonSerializer.Serialize(nestedWorld.Serialize()))!;
         var nestedDevice = nestedSave.Buildings.Single(building => building.Kind == BuildingKind.BoxLv1).Box!.Devices["2,1"];
         nestedDevice.Processing = null;
@@ -564,14 +565,14 @@ public partial class BoxMachines : Node
             Inputs = new(),
             Outputs = new(),
             ReservedOutputs = new(),
-            Jobs = new() { new MachineJobState { RecipeId = RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId)).Id, ElapsedSeconds = 0.2 } },
+            Jobs = new() { new MachineJobState { RecipeId = RecipeManager.PurchaseId(ItemManager.WoodId), ElapsedSeconds = 0.2 } },
             KeepsActiveInputs = true,
         };
         var nestedRestored = FactoryWorld.Deserialize(nestedSave, blueprintResolver: id => id == nestedBuyer.Id ? nestedBuyer : null);
         var restoredNestedBox = nestedRestored.At(nestedBox.Cell)!.Box!;
         Require(nestedRestored.LoadWarnings.Count == 0 && restoredNestedBox.Devices["2,1"].IsProducing,
             "Legacy nested buyer job was not restored");
-        nestedRestored.Advance(0.5);
+        nestedRestored.AdvanceTicks(RecipeManager.SourceSupplyTicks - 4);
         Require(restoredNestedBox.Devices["2,1"].DisplayOutput()?.Id == ItemManager.WoodId,
             "Legacy nested buyer purchase did not complete");
     }
@@ -595,7 +596,7 @@ public partial class BoxMachines : Node
         inputWorld.AssignBoxBlueprint(inputBox, inputOnly);
         Require(inputBox.ResolveMachinePort(0, input: true)?.Cores.Select(core => core.Id).SequenceEqual(new[] { "0,1" }) == true &&
             inputBox.ResolveMachinePort(2, input: false) == null, "The inlet-only box exposed incorrect core bindings");
-        inputWorld.Advance(40);
+        inputWorld.AdvanceTicks(800);
         var blocked = inputBox.Box!.Devices["0,1"];
         Require(blocked.DisplayOutput()?.Id == ItemManager.PlankId &&
             blocked.InputCount == PlacedBuilding.MachineInputCapacity && !blocked.IsProducing && inputWorld.Earned == 0,
@@ -617,14 +618,14 @@ public partial class BoxMachines : Node
         Place(outputWorld, BuildingKind.Market, 2, 1);
         Require(outputBox.ResolveMachinePort(2, input: false)?.Cores.Select(core => core.Id).SequenceEqual(new[] { "2,1" }) == true &&
             outputBox.ResolveMachinePort(0, input: true) == null, "The outlet-only box exposed incorrect core bindings");
-        outputWorld.Advance(5);
+        outputWorld.AdvanceTicks(100);
         Require(outputWorld.Earned == 0 && !outputBox.Box!.Devices["2,1"].IsProducing,
             "An outlet-only saw produced without ingredients");
         outputBox.Box!.Devices["2,1"].Machine!.Restore(new ProcessingStageSaveData
         {
             Inputs = [new() { ItemId = ItemManager.WoodId, Count = 1 }]
         });
-        outputWorld.Advance(10);
+        outputWorld.AdvanceTicks(200);
         Require(outputWorld.Earned == 2 && outputBox.Box!.Devices["2,1"].InputCount == 0 &&
             outputBox.Box.Devices["2,1"].OutputCount == 0, "An outlet-only saw failed to ship its existing stock exactly once");
 
@@ -666,7 +667,7 @@ public partial class BoxMachines : Node
         Require(box.ResolveMachinePort(0, input: true)?.Cores.Select(core => core.Id).SequenceEqual(new[] { "1,1" }) == true &&
             box.ResolveMachinePort(5, input: false)?.Cores.Select(core => core.Id).SequenceEqual(new[] { "3,3" }) == true,
             "Forward and reverse runtime bindings selected a sibling core");
-        world.Advance(40);
+        world.AdvanceTicks(800);
         Require(world.Earned == 2 && box.Box.Devices["1,1"].DisplayOutput()?.Id == ItemManager.PlankId &&
             box.Box.Devices["3,3"].InputCount == 0 && box.Box.Devices["3,3"].OutputCount == 0,
             "Forward and reverse components shared stock or duplicated production");
@@ -705,7 +706,7 @@ public partial class BoxMachines : Node
         bool downSent = false;
         for (int i = 0; i < 1600; i++)
         {
-            world.Advance(0.05);
+            world.AdvanceTicks(1);
             rightSent |= world.TryGetDelivery(box, 2, out var right, out _) && right.Id == ItemManager.PlankId;
             downSent |= world.TryGetDelivery(box, 3, out var down, out _) && down.Id == ItemManager.PlankId;
         }
@@ -729,7 +730,7 @@ public partial class BoxMachines : Node
         var world = new FactoryWorld(5, 5, freeBuild: true);
         world.AssignBoxBlueprint(Place(world, BuildingKind.BoxLv1, 1, 2), blueprint);
         Place(world, BuildingKind.Market, 2, 2);
-        world.Advance(80);
+        world.AdvanceTicks(1600);
         Require(world.Earned == 20, "A compiled finite source produced the wrong total of planks");
     }
 
@@ -774,7 +775,7 @@ public partial class BoxMachines : Node
         world.AssignBoxBlueprint(box, blueprint);
         var furnace = box.Box!.Devices["2,1"];
         warehouse.SetOutputFilter(1, ItemManager.CopperOreId);
-        world.Advance(2.1);
+        world.AdvanceTicks(1 + 3 * BuildingManager.TravelTicks + 5);
         Require(furnace.IsProducing && furnace.DisplayInput()?.Id == ItemManager.CopperOreId &&
             furnace.InputSlotCount == 1 && furnace.OutputSlotCount == 1 && furnace.InputCapacity == 10 && furnace.OutputCapacity == 1,
             $"Boxed {kind} did not start copper in its shared slot");
@@ -785,19 +786,19 @@ public partial class BoxMachines : Node
         var saved = world.Serialize();
         saved.Buildings.Single(b => b.Kind == BuildingKind.BoxLv1).Box!.Revision = Convert.ToHexString(SHA256.HashData(
             JsonSerializer.SerializeToUtf8Bytes(new { data.Version, data.Devices, data.Edges, data.Inputs, data.Outputs, data.Cores, EntryRoutes = oldEntries })));
-        double elapsed = furnace.ProcessingElapsedSeconds;
+        int elapsed = furnace.ProcessingElapsedTicks;
         world = FactoryWorld.Deserialize(saved, blueprintResolver: id => id == blueprint.Id ? blueprint : null);
         warehouse = world.At(warehouse.Cell)!;
         furnace = world.At(box.Cell)!.Box!.Devices["2,1"];
         Require(world.LoadWarnings.Count == 0 && furnace.IsProducing && furnace.DisplayInput()?.Id == ItemManager.CopperOreId &&
-            furnace.ProcessingElapsedSeconds == elapsed, $"Legacy box revision reset active {kind} production");
+            furnace.ProcessingElapsedTicks == elapsed, $"Legacy box revision reset active {kind} production");
 
         warehouse.SetOutputFilter(1, ItemManager.IronOreId);
-        world.Advance(12);
+        world.AdvanceTicks(240);
         Require(!furnace.IsProducing && furnace.GetInputSlot(0).Item?.Id == ItemManager.IronOreId && furnace.InputCount == 1 &&
             furnace.DisplayOutput()?.Id == ItemManager.CopperIngotId, $"Boxed {kind} bypassed output backpressure");
         var belt = Place(world, BuildingKind.Belt, 2, 1);
-        world.Advance(8);
+        world.AdvanceTicks(160);
         Require(belt.DisplayOutput()?.Id == ItemManager.CopperIngotId && furnace.InputCount == 0 &&
             furnace.DisplayOutput()?.Id == ItemManager.IronIngotId, $"Boxed {kind} did not resume the iron recipe");
     }
@@ -815,18 +816,18 @@ public partial class BoxMachines : Node
         Place(world, BuildingKind.Source, 0, 1);
         world.AssignBoxBlueprint(Place(world, BuildingKind.BoxLv1, 1, 1), blueprint);
         Place(world, BuildingKind.Market, 2, 1);
-        world.Advance(0.7);
+        world.AdvanceTicks(14);
         var inbound = world.Serialize().InFlightDeliveries!.Single();
         Require(inbound.ReceiverDevice == "0,1" && inbound.WarehouseDestinationSlot == 0,
             "Shipment into the box did not reserve the warehouse stock slot");
         var resumed = RoundTrip(world);
 
-        resumed.Advance(0.45);
+        resumed.AdvanceTicks(BuildingManager.TravelTicks);
         var outbound = resumed.Serialize().InFlightDeliveries!.Single();
         Require(outbound.SenderDevice == "0,1" && outbound.WarehouseSourceSlot == 0,
             "Restored input did not reach the warehouse and ship from its stock slot");
         resumed = RoundTrip(resumed);
-        resumed.Advance(30);
+        resumed.AdvanceTicks(600);
         Require(resumed.Earned == 10 && !resumed.HasMovingItems && resumed.LoadWarnings.Count == 0,
             "Boxed warehouse save lost or duplicated a load");
 
@@ -851,20 +852,20 @@ public partial class BoxMachines : Node
         var box = Place(world, BuildingKind.BoxLv1, 1, 1);
         world.AssignBoxBlueprint(box, blueprint);
         var lab = box.Box!.Devices["0,1"];
-        world.Advance(3);
+        world.AdvanceTicks(60);
         Require(!lab.IsProducing && lab.InputCount == 1 && research.GetResearchValue(ItemManager.WoodId) == 100,
             "Boxed study did not respect an empty global queue");
         Require(research.TryEnqueue(ResearchManager.Smelting), "Could not queue boxed research");
-        for (int i = 0; i < 100 && !lab.IsProducing; i++) world.Advance(0.01);
-        Require(lab.IsProducing && Math.Abs(lab.ProcessingDurationSeconds - 1) < 1e-6, "Boxed lab failed to start buffered study");
-        world.Advance(0.25);
-        double elapsed = lab.ProcessingElapsedSeconds;
+        world.AdvanceTicks(1);
+        Require(lab.IsProducing && lab.ProcessingDurationTicks == 40, "Boxed lab failed to start buffered study");
+        world.AdvanceTicks(5);
+        int elapsed = lab.ProcessingElapsedTicks;
         research.SetResearchValue(ItemManager.WoodId, 36);
         world = FactoryWorld.Deserialize(world.Serialize(), blueprintResolver: id => id == blueprint.Id ? blueprint : null);
         lab = world.At(box.Cell)!.Box!.Devices["0,1"];
-        Require(world.LoadWarnings.Count == 0 && lab.IsProducing && Math.Abs(lab.ProcessingDurationSeconds - 1) < 1e-6 &&
-            Math.Abs(lab.ProcessingElapsedSeconds - elapsed) < 1e-6, "Boxed study was reset or retimed on reload");
-        world.Advance(1 - elapsed + 0.001);
+        Require(world.LoadWarnings.Count == 0 && lab.IsProducing && lab.ProcessingDurationTicks == 40 &&
+            lab.ProcessingElapsedTicks == elapsed, "Boxed study was reset or retimed on reload");
+        world.AdvanceTicks(lab.ProcessingDurationTicks - elapsed);
         Require(research.CurrentData == 36 && research.GetResearchValue(ItemManager.WoodId) == 35 && lab.OutputCount == 0,
             "Boxed study did not settle globally with the completion-time value");
     }
@@ -898,19 +899,19 @@ public partial class BoxMachines : Node
         var first = packed.Box!.Devices["3,1"];
         var second = packed.Box.Devices["3,3"];
         Require(new GameSettingsData().ShowsProductionLight(packed) && !packed.IsProducing, "An idle multicore box should show an idle production light");
-        double elapsed = 0;
-        while (!second.IsProducing && elapsed < 10) { world.Advance(0.05); elapsed += 0.05; }
+        int elapsed = 0;
+        while (!second.IsProducing && elapsed < 200) { world.AdvanceTicks(1); elapsed++; }
         Require(!first.IsProducing && second.IsProducing && packed.IsProducing, "The box must signal production even when only its second core runs");
-        world.Advance(25 - elapsed);
+        world.AdvanceTicks(500 - elapsed);
         Require(second.GetInputSlot(0).Count == PlacedBuilding.MachineInputCapacity && !world.HasMovingItems &&
             first.InputCount == 0 && first.OutputCount == 0 && world.Earned == 0,
             "A full wood slot consumed capacity or leaked cargo into the disconnected sibling slot");
 
         Place(world, BuildingKind.Source, 0, 1);
         Place(world, BuildingKind.Market, 3, 2);
-        for (int i = 0; i < 120 && !(first.IsProducing && second.IsProducing); i++) world.Advance(0.05);
+        for (int i = 0; i < 120 && !(first.IsProducing && second.IsProducing); i++) world.AdvanceTicks(1);
         Require(first.IsProducing && second.IsProducing, "Independent cores could not run the same recipe concurrently");
-        world.Advance(40);
+        world.AdvanceTicks(800);
         Require(world.Earned > 40, "The two branches did not recover sustained sales");
     }
 

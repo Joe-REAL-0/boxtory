@@ -31,6 +31,8 @@ public partial class Workshop : Node2D
 	private Mode _mode;
 	private PlacedBuilding? _inspected;
 	private bool _timePaused;
+	private bool _worldChanged;
+	private long _lastRenderedTick = -1;
 	private MapEditor _editor = null!;
 
 	public int GetMoney() => _world.Money;
@@ -110,7 +112,7 @@ public partial class Workshop : Node2D
 		SetMode(Mode.Inspect);
 		RefreshWorld();
 		_timePaused = GameManager.Instance.IsPaused;
-		_hud.SetPlayTime(GameManager.Instance.PlayTimeSeconds);
+		_hud.SetPlayTime(GameManager.Instance.PlayTimeTicks);
 		_hud.SetTimePaused(_timePaused);
 		_hud.ShowLoadWarnings(_world.LoadWarnings);
 	}
@@ -135,7 +137,7 @@ public partial class Workshop : Node2D
 		_plot.Visible = _factoryUi.Visible = _camera.Enabled = !blueprints;
 		_blueprints.SetActive(blueprints);
 
-		ActiveHud.SetPlayTime(GameManager.Instance.PlayTimeSeconds);
+		ActiveHud.SetPlayTime(GameManager.Instance.PlayTimeTicks);
 		ActiveHud.SetTimePaused(_timePaused);
 		if (blueprints) return;
 
@@ -150,20 +152,26 @@ public partial class Workshop : Node2D
 		RefreshWorld();
 	}
 
+	public override void _PhysicsProcess(double delta)
+	{
+		var game = GameManager.Instance;
+		if (_escapeMenu.Visible || _timePaused || game.IsPaused) return;
+		_worldChanged |= _world.AdvanceTicks(1);
+		if (game.IsInSession) game.AdvancePlayTime(1);
+	}
+
 	public override void _Process(double delta)
 	{
 		if (_escapeMenu.Visible) return;
 		if (!_editingBlueprint) UpdateFactoryView(delta);
-		if (_timePaused || GameManager.Instance.IsPaused) return;
-		if (GameManager.Instance.IsInSession)
-		{
-			GameManager.Instance.AdvancePlayTime(delta);
-			ActiveHud.SetPlayTime(GameManager.Instance.PlayTimeSeconds);
-		}
-		bool changed = _world.Advance(delta);
+		if (_lastRenderedTick == _world.CurrentTick) return;
+		_lastRenderedTick = _world.CurrentTick;
+		ActiveHud.SetPlayTime(GameManager.Instance.PlayTimeTicks);
+		bool changed = _worldChanged;
+		_worldChanged = false;
 		if (_editingBlueprint)
 		{
-			if (changed) _blueprints.Hud.RefreshProcessingProgress();
+			_blueprints.Hud.RefreshProcessingProgress();
 			return;
 		}
 		if (changed) RefreshWorld();

@@ -111,7 +111,7 @@ public partial class WorkshopHud : Control
 	private Control? _econRow;
 	private Control? _econDivider;
 	public Func<BoxBlueprint, bool>? BlueprintFilter { get; set; }
-	private double _lastPlayTimeSeconds;
+	private long _lastPlayTimeSeconds = -1;
 	private bool _timePaused;
 	private int _catalogUnlockCount;
 
@@ -161,7 +161,7 @@ public partial class WorkshopHud : Control
 		AddChild(_placementCostLabel);
 
 		SetEconomy(FactoryWorld.StartingMoney, animate: false);
-		SetPlayTime(GameManager.Instance.PlayTimeSeconds);
+		SetPlayTime(GameManager.Instance.PlayTimeTicks);
 		SetTimePaused(GameManager.Instance.IsPaused);
 		SetCursorTelemetry(new Vector2I(-1, -1), null, 0);
 		SetHudMode(HudMode.Inspect, animate: false);
@@ -323,9 +323,11 @@ public partial class WorkshopHud : Control
 		}
 	}
 
-	public void SetPlayTime(double playTimeSeconds)
+	public void SetPlayTime(long playTimeTicks)
 	{
-		_lastPlayTimeSeconds = playTimeSeconds;
+		long seconds = playTimeTicks / BuildingManager.TicksPerSecond;
+		if (seconds == _lastPlayTimeSeconds) return;
+		_lastPlayTimeSeconds = seconds;
 		RefreshTimeReadout();
 	}
 
@@ -343,7 +345,8 @@ public partial class WorkshopHud : Control
 	private void RefreshTimeReadout()
 	{
 		if (_playTimeLabel == null) return;
-		_playTimeLabel.Text = $"{(_timePaused ? "⏸" : "⏱")} {GameManager.FormatPlayTime(_lastPlayTimeSeconds)}";
+		long seconds = _lastPlayTimeSeconds;
+		_playTimeLabel.Text = $"{(_timePaused ? "⏸" : "⏱")} {seconds / 3600:00}:{seconds / 60 % 60:00}:{seconds % 60:00}";
 		_playTimeLabel.AddThemeColorOverride(
 			"font_color",
 			_timePaused ? StyleManager.Instance.SignalAmber : StyleManager.Instance.InkSecondary);
@@ -738,29 +741,40 @@ public partial class WorkshopHud : Control
 		}
 		else if (building.Kind == BuildingKind.Splitter)
 		{
-			var heading = MakeLabel("优先出口 · 选择方向", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
-			_inspectorContent.AddChild(heading);
-			_inspectorDynamic.Add(heading);
-			var row = new HBoxContainer { Name = "SplitterPriority" };
-			row.AddThemeConstantOverride("separation", 2);
-			_inspectorContent.AddChild(row);
-			_inspectorDynamic.Add(row);
-			var choices = new TactileTabButton[1 + building.OutputPorts.Count];
-			for (int i = 0; i < choices.Length; i++)
+			var header = new HBoxContainer();
+			var heading = MakeLabel("优先出口", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+			heading.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+			header.AddChild(heading);
+			_inspectorContent.AddChild(header);
+			_inspectorDynamic.Add(header);
+
+			var group = new ButtonGroup();
+			TactileTabButton Choice(string name, string label, int? port, bool disabled = false)
 			{
-				int? port = i == 0 ? null : i - 1;
-				var button = choices[i] = new TactileTabButton
+				var button = new TactileTabButton
 				{
-					LabelText = port.HasValue ? PortSide(building.OutputPorts[port.Value].Facing) : "自动",
-					Active = building.PriorityOutputPort == port
+					Name = name, LabelText = label, Disabled = disabled, SizeFlagsVertical = SizeFlags.ShrinkCenter
 				};
-				button.Pressed += () =>
+				if (!disabled)
 				{
-					building.PriorityOutputPort = port;
-					foreach (var choice in choices) choice.Active = choice == button;
-				};
-				row.AddChild(button);
+					button.ToggleMode = true;
+					button.ButtonGroup = group;
+					button.Toggled += selected =>
+					{
+						button.Active = selected;
+						if (selected) building.PriorityOutputPort = port;
+					};
+					button.ButtonPressed = building.PriorityOutputPort == port;
+				}
+				return button;
 			}
+
+			header.AddChild(Choice("SplitterPriorityAuto", "自动", null));
+			var diagram = PortDiagram.Create(building, "SplitterPriority", (facing, port) => port < 0
+				? Choice("SplitterInput", "输入", null, disabled: true)
+				: Choice($"SplitterPriority{port}", PortSide(facing), port));
+			_inspectorContent.AddChild(diagram);
+			_inspectorDynamic.Add(diagram);
 		}
 	}
 
@@ -995,7 +1009,7 @@ public partial class WorkshopHud : Control
 
 		telemetryRow.AddChild(MakeVerticalDivider());
 
-		_playTimeLabel = MakeLabel("⏱ 00:00", StyleManager.Instance.MonoFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+		_playTimeLabel = MakeLabel("", StyleManager.Instance.MonoFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
 		telemetryRow.AddChild(_playTimeLabel);
 
 		_pauseKeyChip = new KeycapActionChip("SPACE", "暂停", clickable: true);

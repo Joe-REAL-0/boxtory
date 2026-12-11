@@ -1,5 +1,4 @@
 #nullable enable
-using System.Globalization;
 using System.Collections.Generic;
 using Godot;
 
@@ -13,7 +12,7 @@ public partial class RecipeInfo : PanelContainer
 	private Label? _arrow;
 	private Label? _studyOutput;
 	private int _studyAmount = -1;
-	private double _studyDuration = -1;
+	private int _studyDuration = -1;
 
 	public static RecipeInfo Create(Recipe recipe)
 	{
@@ -51,15 +50,15 @@ public partial class RecipeInfo : PanelContainer
 		RefreshStudy();
 	}
 
-	internal void RefreshStudy(double? duration = null)
+	internal void RefreshStudy(int? duration = null)
 	{
 		if (_studyOutput == null || _recipe?.StudyItemId == null) return;
 		int amount = _recipe.Outputs[0].Amount;
-		double seconds = duration ?? _recipe.DurationSeconds;
-		if (_studyAmount == amount && _studyDuration == seconds) return;
+		int ticks = duration ?? _recipe.DurationTicks;
+		if (_studyAmount == amount && _studyDuration == ticks) return;
 		_studyAmount = amount;
-		_studyDuration = seconds;
-		_studyOutput.Text = $"{amount} 研究数据 · {seconds.ToString("0.###", CultureInfo.InvariantCulture)} s";
+		_studyDuration = ticks;
+		_studyOutput.Text = $"{amount} 研究数据 · {ticks} 刻";
 	}
 
 	private void ShowResources(HBoxContainer side, IReadOnlyList<ResourceAmount> resources)
