@@ -9,6 +9,7 @@ public partial class FactoryBoard : Control
 	private int BoardHeight => _world?.Height ?? FactoryWorld.DefaultHeight;
 	private TileMapLayer? _floor;
 	private int _blueprintBoxLevel;
+	internal BlueprintPreview? Preview { get; set; }
 	public int BlueprintBoxLevel
 	{
 		get => _blueprintBoxLevel;
@@ -267,6 +268,9 @@ public partial class FactoryBoard : Control
 	private void DrawItems()
 	{
 		if (_world == null) return;
+		if (Preview is { Playing: true } preview)
+			for (int port = 0; port < _blueprintBoxLevel * 4; port++)
+				if (preview.TryGetIncoming(port, out var item, out var position)) DrawItem(_items!, item, position);
 		foreach (var building in _world.Buildings)
 		{
 			var center = (Vector2)building.Cell + (Vector2)building.Size * 0.5f;

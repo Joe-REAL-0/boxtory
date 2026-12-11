@@ -531,6 +531,35 @@ public sealed class PlacedBuilding
 		return empty;
 	}
 
+	// An in-flight belt item remains in its output until arrival, even if the inlet selection changes.
+	internal void SetPreviewSupply(ItemDefinition? item)
+	{
+		if (_sendingRoutes != 0) return;
+		_output.Clear();
+		if (item != null) _output.Add(item);
+	}
+
+	internal void DiscardPreviewArrival() => _beltInputs[0] = null;
+
+	internal void ClearItems()
+	{
+		_input.Clear();
+		_output.Clear();
+		Array.Clear(_reservedInputs);
+		Array.Clear(_beltInputs);
+		Array.Clear(_crossingInputs);
+		Array.Clear(_crossingOutputs);
+		Array.Clear(_warehouseStock);
+		Array.Clear(_warehouseOutputs);
+		Array.Clear(_warehouseOutputSources);
+		_nextOutputByItem?.Clear();
+		_sendingRoutes = NextInputPort = NextSplitterOutputPort = 0;
+		_isProducing = false;
+		_machine?.ClearItems();
+		if (_box != null)
+			foreach (var device in _box.Devices.Values) device.ClearItems();
+	}
+
 	internal void PrepareTransportOutput()
 	{
 		if (Kind == BuildingKind.Crossing)

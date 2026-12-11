@@ -21,6 +21,7 @@ public sealed class FactoryWorld
 	private double _time;
 	private double _nextTick;
 	private bool _boundToGameManager;
+	private BlueprintPreview? _preview;
 	private double CurrentTickSeconds => _boundToGameManager ? GameManager.Instance.TickDurationSeconds : DefaultTickSeconds;
 	private double CurrentTravelSeconds => _boundToGameManager ? GameManager.Instance.TravelDurationSeconds : DefaultTravelSeconds;
 	private readonly record struct Inlet(PlacedBuilding Receiver, int Port);
@@ -132,8 +133,30 @@ public sealed class FactoryWorld
 		_nextTick = game.TickDurationSeconds,
 	};
 
+	internal void AttachPreview(BlueprintPreview preview)
+	{
+		if (!FreeBuild || _boundToGameManager || _preview != null)
+			throw new InvalidOperationException("A blueprint preview requires its own unbound free-build world.");
+		_preview = preview;
+		_topologyDirty = true;
+	}
+
+	internal void InvalidatePreviewConnections() => _topologyDirty = true;
+
+	internal void ClearPreviewItems()
+	{
+		_inFlight.Clear();
+		_arrivals.Clear();
+		foreach (var building in _buildings) building.ClearItems();
+		_deliverySequence = 0;
+		_time = 0;
+		_nextTick = CurrentTickSeconds;
+		_releasedProcessingOutput = false;
+	}
+
 	public void BindToGameManager(bool bound)
 	{
+		if (bound && _preview != null) throw new InvalidOperationException("A blueprint preview cannot bind to session funds.");
 		_boundToGameManager = bound;
 		if (_boundToGameManager)
 			GameManager.Instance.SetEconomyState(_money, _earned);
@@ -193,7 +216,7 @@ public sealed class FactoryWorld
 	private void CreditFunds(PlacedBuilding building, int sale, int bodyRefund = 0)
 	{
 		int total = sale + bodyRefund;
-		if (total == 0) return;
+		if (total == 0 || _preview != null) return;
 		Money += total;
 		Earned += sale;
 		FundsGained?.Invoke(building, total);
@@ -393,6 +416,24 @@ public sealed class FactoryWorld
 				}
 			}
 		}
+		if (_preview != null)
+		{
+			foreach (var device in _devices)
+				if (device.Machine is { } stage) stage.IsPreview = true;
+			_preview.ConnectBelts();
+		}
+	}
+
+	internal void ConnectPreviewBelt(PlacedBuilding belt, BlueprintBoundary boundary, bool input, bool overrideAdmission)
+	{
+		if (boundary.Owner.ResolveMachinePort(boundary.Port, input) is not { } binding) return;
+		if (input)
+			AddLink(new(belt, 0), new(binding.Device, binding.Port), overrideAdmission ? null : binding.ResourceIds);
+		else
+		{
+			_devices.Add(belt); // The exterior drain requests output like any other downstream belt.
+			AddLink(new(binding.Device, binding.Port), new(belt, 0), binding.ResourceIds);
+		}
 	}
 
 	private static List<string>? IntersectResources(List<string>? a, List<string>? b) =>
@@ -415,10 +456,10 @@ public sealed class FactoryWorld
 	// Transport and processing use their own deadlines; finite supply and storage run on ticks.
 	public bool Advance(double delta)
 	{
-		if (delta <= 0) return false;
+		if (delta <= 0 || _preview is { Playing: false }) return false;
 		RefreshTopology();
 		// Opening the queue is a machine event: a buffered study needn't wait for the supply tick.
-		bool changed = !_hadResearchProject && ResearchManager.Instance.Queue.Count != 0;
+		bool changed = _preview == null && !_hadResearchProject && ResearchManager.Instance.Queue.Count != 0;
 		if (changed)
 		{
 			int balance = Money;
@@ -457,7 +498,7 @@ public sealed class FactoryWorld
 				changed = true;
 			}
 		}
-		_hadResearchProject = ResearchManager.Instance.Queue.Count != 0;
+		_hadResearchProject = _preview == null && ResearchManager.Instance.Queue.Count != 0;
 		return changed;
 	}
 
@@ -501,7 +542,7 @@ public sealed class FactoryWorld
 			_inFlight.Remove(outlet, out var delivery);
 			var sender = outlet.Sender;
 			sender.DeliverTo(outlet.Port, delivery.Inlet.Receiver, delivery.Inlet.Port, delivery.Item);
-			if (sender.Definition.SourceItemId != null && sender.RemainingStock == 0 && !_owners.ContainsKey(sender))
+			if (_preview == null && sender.Definition.SourceItemId != null && sender.RemainingStock == 0 && !_owners.ContainsKey(sender))
 			{
 				FillFootprint(sender, null);
 				_buildings.Remove(sender);
@@ -521,6 +562,7 @@ public sealed class FactoryWorld
 
 	private void ScheduleDeliveries(bool tickDue)
 	{
+		_preview?.PrepareBelts();
 		foreach (var building in _devices)
 		{
 			if (building.InputPorts.Count == 0) continue;

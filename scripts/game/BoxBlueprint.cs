@@ -144,6 +144,8 @@ public sealed class MachinePortBinding
 	public int PortIndex { get; set; }
 	public CompiledEndpoint Endpoint { get; set; }
 	public List<string> ResourceIds { get; set; } = new();
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public bool ExplicitAdmission { get; set; }
 }
 
 public sealed record CompiledDevice(string Id, BlueprintBuildingData Layout);
@@ -189,5 +191,7 @@ public sealed class BoxBlueprint
 	public string Name { get; set; } = "";
 	public int Level { get; set; } = 1; // 1 => 3x3 -> 1x1; 2 => 5x5 -> 2x2
 	public List<BlueprintBuildingData> Buildings { get; set; } = new();
+	/// <summary>Explicit accepted resource IDs by interior input boundary index; absent indexes use inference.</summary>
+	public Dictionary<int, string[]> AdmissionOverrides { get; set; } = new();
 	public CompiledBoxData Compiled { get; set; } = new();
 }

@@ -396,6 +396,19 @@ public partial class WorkshopHud : Control
 			AnimateAnchorIn(_inspectorAnchor, ref _inspectorTween, -280f, 66f, -16f, 66f, new Vector2(8f, 0f));
 	}
 
+	internal void ShowBlueprintInlet(string portLabel, Control settings)
+	{
+		SetInspection(null, 0);
+		ClearInspectorContent();
+		_inspectTitle.Text = "蓝图输入口";
+		_inspectFacingBadge.Text = portLabel;
+		_inspectStatusDot.Hide();
+		_inspectorContent.AddChild(settings);
+		_inspectorDynamic.Add(settings);
+		_inspector.ResetSize();
+		AnimateAnchorIn(_inspectorAnchor, ref _inspectorTween, -280f, 66f, -16f, 66f, new Vector2(8f, 0f));
+	}
+
 	public bool BlocksWorld(Vector2 viewportPosition) =>
 		IsVisibleInTree() &&
 		ContainsPoint(this, viewportPosition) &&

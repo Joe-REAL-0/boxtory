@@ -172,6 +172,8 @@ internal sealed class ProcessingStage
 	private int _runningJobs; // Excludes finished jobs whose outputs cannot settle yet.
 	private int _jobFunds;
 	private int _pendingFunds;
+	internal bool IsPreview { get; set; }
+	private bool ResearchAvailable => IsPreview || ResearchManager.Instance.Queue.Count != 0;
 
 	internal BuildingDefinition Definition { get; }
 	internal IReadOnlyList<ProcessOption> Recipes => _recipes;
@@ -183,7 +185,7 @@ internal sealed class ProcessingStage
 	internal int InputCapacity => InputSlotCount * InputStackLimit;
 	internal int OutputCapacity => OutputSlotCount * PlacedBuilding.MachineOutputCapacity;
 	internal bool IsProducing => _runningJobs != 0 &&
-		(Definition.Kind != BuildingKind.ResearchLab || ResearchManager.Instance.Queue.Count != 0);
+		(Definition.Kind != BuildingKind.ResearchLab || ResearchAvailable);
 	internal ProcessOption? FirstActive
 	{
 		get
@@ -419,14 +421,14 @@ internal sealed class ProcessingStage
 		if (_activeJobs == _recipes.Length) return;
 		foreach (var option in _recipes)
 		{
-			while (option.Enabled && !option.Active && (option.Recipe.StudyItemId == null || ResearchManager.Instance.Queue.Count != 0) &&
-				(option.FundsCost == 0 || option.FundsCost <= funds) &&
+			while (option.Enabled && !option.Active && (option.Recipe.StudyItemId == null || ResearchAvailable) &&
+				(IsPreview || option.FundsCost == 0 || option.FundsCost <= funds) &&
 				InputsReady(option) && CanClaimOutputs(option, includeBuffered: true) &&
 				option.FundsYield <= int.MaxValue - _pendingFunds - _jobFunds)
 			{
-				funds -= option.FundsCost;
+				if (!IsPreview) funds -= option.FundsCost;
 				Claim(option, 0, option.Recipe.DurationSeconds);
-				if (option.Duration > 0 || !Advance(0, ResearchManager.Instance.Queue.Count != 0)) break;
+				if (option.Duration > 0 || !Advance(0, ResearchAvailable)) break;
 			}
 		}
 	}
@@ -472,7 +474,7 @@ internal sealed class ProcessingStage
 		return true;
 	}
 
-	internal bool Advance(double delta) => Advance(delta, ResearchManager.Instance.Queue.Count != 0);
+	internal bool Advance(double delta) => Advance(delta, ResearchAvailable);
 
 	internal bool Advance(double delta, bool researchWasQueued)
 	{
@@ -481,7 +483,7 @@ internal sealed class ProcessingStage
 		bool completed = false;
 		foreach (var option in _recipes)
 		{
-			if (!option.Active || (option.Recipe.StudyItemId != null && !researchWasQueued)) continue;
+			if (!option.Active || (option.Recipe.StudyItemId != null && !IsPreview && !researchWasQueued)) continue;
 			bool wasRunning = option.Elapsed < option.Duration;
 			option.Elapsed = Math.Min(option.Elapsed + delta, option.Duration);
 			// Converting absolute deadlines to a delta may round the final increment.
@@ -489,7 +491,7 @@ internal sealed class ProcessingStage
 			option.Elapsed = option.Duration;
 			if (wasRunning) _runningJobs--;
 			if (!OutputCanSettle(option)) continue;
-			if (option.Recipe.StudyItemId is string studyItem)
+			if (!IsPreview && option.Recipe.StudyItemId is string studyItem)
 			{
 				// Other labs may already have completed the last project at this same deadline.
 				var research = ResearchManager.Instance;
@@ -528,7 +530,7 @@ internal sealed class ProcessingStage
 		if (_activeJobs != 0)
 			foreach (var option in _recipes)
 			{
-				if (!option.Active || (option.Recipe.StudyItemId != null && ResearchManager.Instance.Queue.Count == 0)) continue;
+				if (!option.Active || (option.Recipe.StudyItemId != null && !ResearchAvailable)) continue;
 				double left = option.Duration - option.Elapsed;
 				if (left > 0 || OutputCanSettle(option)) remaining = Math.Min(remaining, left);
 			}
@@ -540,6 +542,18 @@ internal sealed class ProcessingStage
 		int funds = _pendingFunds;
 		_pendingFunds = 0;
 		return funds;
+	}
+
+	internal void ClearItems()
+	{
+		Array.Clear(_inputs);
+		Array.Clear(_outputs);
+		InputCount = OutputCount = _activeJobs = _runningJobs = _jobFunds = _pendingFunds = 0;
+		foreach (var option in _recipes)
+		{
+			option.Active = false;
+			option.Elapsed = option.Duration = 0;
+		}
 	}
 
 	internal ProcessingStageSaveData Serialize()

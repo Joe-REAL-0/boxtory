@@ -13,6 +13,7 @@ public sealed partial class BlueprintActionButton : Button
 	private string _labelText = string.Empty;
 	private string _shortcutTag = string.Empty;
 	private AccentKind _accent = AccentKind.Neutral;
+	internal bool SquareStyle { get; init; }
 
 	public string LabelText
 	{
@@ -118,27 +119,35 @@ public sealed partial class BlueprintActionButton : Button
 			}
 		}
 
-		sm.DrawKeycap(this, rect, fill, border, topBevel, sm.BevelDark, topRightCut: 6f, pressed: pressed);
-
-		if (spineCol is Color spine)
+		if (SquareStyle)
+		{
+			DrawRect(rect, fill);
+			DrawRect(new Rect2(0.5f, 0.5f, Mathf.Max(0, Size.X - 1), Mathf.Max(0, Size.Y - 1)), border, false, 1f);
+		}
+		else
+			sm.DrawKeycap(this, rect, fill, border, topBevel, sm.BevelDark, topRightCut: 6f, pressed: pressed);
+		if (!SquareStyle && spineCol is Color spine)
 		{
 			float yOff = pressed ? 2f : 0f;
 			DrawRect(new Rect2(1f, 3f + yOff, 3f, Mathf.Max(4f, Size.Y - 6f - yOff)), spine);
 		}
 
-		if (_accent == AccentKind.Danger && !Disabled)
+		if (!SquareStyle && _accent == AccentKind.Danger && !Disabled)
 		{
 			sm.DrawHazardHatching(this, rect.Grow(-2f), new Color(sm.SignalCoral, 0.14f), 10f, 2f);
 		}
 
-		float baselineY = Mathf.Round(Size.Y * 0.5f + 5f) + (pressed ? 2f : 0f);
+		int fontSize = SquareStyle ? Math.Min(sm.SizeTitlePanel, Mathf.RoundToInt(Mathf.Min(Size.X, Size.Y) * 0.5f)) : sm.SizeTitlePanel;
+		float baselineY = SquareStyle
+			? Mathf.Round((Size.Y + sm.UiBoldFont.GetAscent(fontSize) - sm.UiBoldFont.GetDescent(fontSize)) * 0.5f)
+			: Mathf.Round(Size.Y * 0.5f + 5f) + (pressed ? 2f : 0f);
 		DrawString(
 			sm.UiBoldFont,
 			new Vector2(0, baselineY),
 			_labelText,
 			HorizontalAlignment.Center,
 			Size.X,
-			sm.SizeTitlePanel,
+			fontSize,
 			textCol);
 
 		if (!string.IsNullOrEmpty(_shortcutTag))
@@ -153,7 +162,7 @@ public sealed partial class BlueprintActionButton : Button
 				Disabled ? sm.InkMuted : new Color(textCol, 0.75f));
 		}
 
-		if (HasFocus() && !Disabled)
+		if (!SquareStyle && HasFocus() && !Disabled)
 			sm.DrawCornerBrackets(this, rect.Grow(-4f), sm.InkPrimary, 7f, 2f);
 	}
 }

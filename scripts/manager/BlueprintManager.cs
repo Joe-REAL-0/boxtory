@@ -59,7 +59,7 @@ public partial class BlueprintManager : Node
 
 	public BlueprintCompiler.CompileResult SaveFromWorld(
 		string? existingId, string name, int boxLevel, FactoryWorld workbenchWorld, out BoxBlueprint? savedBlueprint) =>
-		SaveFromWorld(existingId, name, boxLevel, workbenchWorld, out savedBlueprint, GameDataPaths.Blueprints);
+		SaveFromWorld(existingId, name, boxLevel, workbenchWorld, out savedBlueprint, GameDataPaths.Blueprints, null);
 
 	public BlueprintCompiler.CompileResult SaveFromWorld(
 		string? existingId,
@@ -67,13 +67,14 @@ public partial class BlueprintManager : Node
 		int boxLevel,
 		FactoryWorld workbenchWorld,
 		out BoxBlueprint? savedBlueprint,
-		string? savePath)
+		string? savePath,
+		IReadOnlyDictionary<int, string[]>? admissionOverrides = null)
 	{
 		savedBlueprint = null;
 		string trimmed = string.IsNullOrWhiteSpace(name) ? $"Lv.{boxLevel} 蓝图 {_order.Count + 1}" : name.Trim();
 		string id = string.IsNullOrEmpty(existingId) ? Guid.NewGuid().ToString("N")[..12] : existingId;
 
-		var result = BlueprintCompiler.Compile(workbenchWorld, boxLevel, Get, id);
+		var result = BlueprintCompiler.Compile(workbenchWorld, boxLevel, Get, id, admissionOverrides);
 		if (!result.Ok) return result;
 
 		var snapshot = ExportWorldBuildings(workbenchWorld);
@@ -83,6 +84,7 @@ public partial class BlueprintManager : Node
 			Name = trimmed,
 			Level = boxLevel,
 			Buildings = snapshot,
+			AdmissionOverrides = CloneAdmissionOverrides(admissionOverrides),
 			Compiled = result.Compiled
 		};
 
@@ -159,7 +161,7 @@ public partial class BlueprintManager : Node
 			foreach (var placement in blueprint.Buildings)
 				if (Get(placement.BlueprintId) is { } child) Recompile(child);
 			blueprint.Compiled = blueprint.Level is 1 or 2
-				? BlueprintCompiler.Compile(InstantiateBlueprintWorld(blueprint), blueprint.Level, Get, blueprint.Id).Compiled
+				? BlueprintCompiler.Compile(InstantiateBlueprintWorld(blueprint), blueprint.Level, Get, blueprint.Id, blueprint.AdmissionOverrides).Compiled
 				: new CompiledBoxData();
 			visiting.Remove(blueprint.Id);
 			compiled.Add(blueprint.Id);
@@ -193,7 +195,7 @@ public partial class BlueprintManager : Node
 		if (list == null) return;
 		foreach (var bp in list)
 		{
-			if (string.IsNullOrEmpty(bp.Id)) continue;
+			if (bp.AdmissionOverrides == null) bp.AdmissionOverrides = new();
 			if (_blueprints.TryAdd(bp.Id, bp)) _order.Add(bp.Id);
 		}
 
@@ -235,5 +237,12 @@ public partial class BlueprintManager : Node
 		{
 			GD.PushWarning($"BlueprintManager: failed to load blueprints from {path}: {ex.Message}");
 		}
+	}
+	private static Dictionary<int, string[]> CloneAdmissionOverrides(IReadOnlyDictionary<int, string[]>? overrides)
+	{
+		var copy = new Dictionary<int, string[]>();
+		if (overrides != null)
+			foreach (var (port, ids) in overrides) copy[port] = ids.ToArray();
+		return copy;
 	}
 }
