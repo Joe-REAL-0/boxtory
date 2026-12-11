@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 
-public sealed class FactoryWorld
+public sealed partial class FactoryWorld
 {
 	public const int DefaultWidth = 5;
 	public const int DefaultHeight = 5;
@@ -13,6 +13,7 @@ public sealed class FactoryWorld
 	public int Width { get; }
 	public int Height { get; }
 	public bool FreeBuild { get; }
+
 
 	private readonly PlacedBuilding?[,] _cells;
 	private readonly List<PlacedBuilding> _buildings = new();
@@ -47,6 +48,7 @@ public sealed class FactoryWorld
 
 	public bool HasMovingItems => _inFlight.Count != 0;
 	public event Action<PlacedBuilding, int>? FundsGained;
+	public event Action<PlacedBuilding>? PurchaseCompleted;
 
 	public bool TryGetDelivery(PlacedBuilding sender, int port, out ItemDefinition item, out Vector2 offset)
 	{
@@ -96,8 +98,7 @@ public sealed class FactoryWorld
 		{
 			if (_money == value) return;
 			_money = value;
-			if (_boundToGameManager)
-				GameManager.Instance.SetEconomyState(_money, _earned);
+			if (_boundToGameManager) GameManager.Instance.SetEconomyState(_money, _earned);
 		}
 	}
 	public int Earned
@@ -164,20 +165,19 @@ public sealed class FactoryWorld
 	}
 
 	public bool CanPlace(BuildingKind kind, Vector2I cell, int rotation, int variant = 0) =>
-		CanPlace(BuildingCatalog.Get(kind, variant), cell, rotation, out _, out _);
+		CanPlace(BuildingCatalog.Get(kind, variant), cell, rotation);
 
 	internal int PlacementCost(BuildingDefinition definition, Vector2I cell, out PlacedBuilding? replaced)
 	{
-		replaced = definition.Size == Vector2I.One && definition.Kind is BuildingKind.Crossing or BuildingKind.Splitter &&
-			At(cell) is { Kind: BuildingKind.Belt } belt ? belt : null;
+		replaced = ReplaceableBelt(definition, cell);
 		if (FreeBuild) return 0;
-		if (replaced == null) return definition.PlacementPrice;
+		if (replaced == null || replaced.PendingPurchase) return definition.PlacementPrice;
 		// A crossing exchanges the belt body at full price; its cargo is still sold.
 		int exchangeCredit = definition.Kind == BuildingKind.Crossing ? replaced.Definition.Price : replaced.Definition.Price / 2;
 		return definition.PlacementPrice - exchangeCredit - InventorySaleValue(replaced);
 	}
 
-	internal int RemovalRefund(PlacedBuilding building) => FreeBuild ? 0 : building.Definition.Price / 2 + InventorySaleValue(building);
+	internal int RemovalRefund(PlacedBuilding building) => FreeBuild || building.PendingPurchase ? 0 : building.Definition.Price / 2 + InventorySaleValue(building);
 
 	private int InventorySaleValue(PlacedBuilding building)
 	{
@@ -197,6 +197,7 @@ public sealed class FactoryWorld
 		Money += total;
 		Earned += sale;
 		FundsGained?.Invoke(building, total);
+		SettlePendingPurchases();
 	}
 
 	internal static bool CanAffordPlacement(int funds, int cost)
@@ -207,40 +208,27 @@ public sealed class FactoryWorld
 		return funds >= cost;
 	}
 
-	private bool CanPlace(BuildingDefinition definition, Vector2I cell, int rotation, out PlacedBuilding? replaced, out int cost)
+	private PlacedBuilding? ReplaceableBelt(BuildingDefinition definition, Vector2I cell) =>
+		definition.Size == Vector2I.One && definition.Kind is BuildingKind.Crossing or BuildingKind.Splitter &&
+		At(cell) is { Kind: BuildingKind.Belt } belt ? belt : null;
+
+	private bool CanPlace(BuildingDefinition definition, Vector2I cell, int rotation)
 	{
-		cost = PlacementCost(definition, cell, out replaced);
 		if (!FreeBuild && definition.Locked) return false;
 		var size = definition.RotatedSize(rotation);
-		if (cell.X < 0 || cell.Y < 0 ||
-			cell.X > Width - size.X || cell.Y > Height - size.Y)
-			return false;
-		if (!CanAffordPlacement(Money, cost)) return false;
-		if (replaced != null) return true;
+		if (cell.X < 0 || cell.Y < 0 || cell.X > Width - size.X || cell.Y > Height - size.Y) return false;
+		if (ReplaceableBelt(definition, cell) != null) return true;
 		for (int x = cell.X; x < cell.X + size.X; x++)
-			for (int y = cell.Y; y < cell.Y + size.Y; y++)
-				if (_cells[x, y] != null)
-					return false;
+			for (int y = cell.Y; y < cell.Y + size.Y; y++) if (_cells[x, y] != null) return false;
 		return true;
 	}
 
 	public bool TryPlace(BuildingKind kind, Vector2I cell, int rotation, int variant = 0, bool mirrored = false)
 	{
 		var definition = BuildingCatalog.Get(kind, variant);
-		if (!CanPlace(definition, cell, rotation, out var replaced, out int cost))
-			return false;
-		var building = new PlacedBuilding(definition, cell, rotation, mirrored);
-		if (replaced != null)
-		{
-			int sale = FreeBuild ? 0 : InventorySaleValue(replaced);
-			Remove(replaced);
-			cost += sale; // PlacementCost already applied the sale to the price preview.
-			CreditFunds(replaced, sale);
-		}
-		FillFootprint(building, building);
-		_buildings.Add(building);
-		_topologyDirty = true;
-		Money -= cost;
+		if (!CanPlace(definition, cell, rotation)) return false;
+		ApplyPlacement(new PlacedBuilding(definition, cell, rotation, mirrored), edit: null);
+		SettlePendingPurchases();
 		return true;
 	}
 
@@ -249,9 +237,9 @@ public sealed class FactoryWorld
 		var building = At(cell);
 		if (building == null)
 			return false;
-		int sale = FreeBuild ? 0 : InventorySaleValue(building);
+		int sale = FreeBuild || building.PendingPurchase ? 0 : InventorySaleValue(building);
 		Remove(building);
-		CreditFunds(building, sale, FreeBuild ? 0 : building.Definition.Price / 2);
+		CreditFunds(building, sale, FreeBuild || building.PendingPurchase ? 0 : building.Definition.Price / 2);
 		return true;
 	}
 
@@ -282,7 +270,7 @@ public sealed class FactoryWorld
 
 	private bool IsLiveStockLocation(StockLocation location)
 	{
-		if (location.Owner is not { } owner || location.Device is not { } device ||
+		if (location.Owner is not { PendingPurchase: false } owner || location.Device is not { } device ||
 			At(owner.Cell) != owner || !_buildings.Contains(owner)) return false;
 		if (device == owner) return !owner.Definition.IsBox;
 		if (owner.Box is not { } box) return false;
@@ -301,7 +289,7 @@ public sealed class FactoryWorld
 
 	public bool AssignBoxBlueprint(PlacedBuilding box, BoxBlueprint? blueprint)
 	{
-		if (!box.Definition.IsBox || At(box.Cell) != box) return false;
+		if (!box.Definition.IsBox || box.PendingPurchase || At(box.Cell) != box) return false;
 		bool locked = blueprint != null && !FreeBuild && ResearchManager.Instance.IsBlueprintLocked(blueprint);
 		var next = box.PrepareBlueprint(blueprint, locked);
 		if (next == box.Box)
@@ -315,8 +303,8 @@ public sealed class FactoryWorld
 		CancelDeliveriesFor(box);
 		box.SetBlueprint(blueprint, locked, next);
 		_topologyDirty = true;
-		CreditFunds(box, sale);
 		Money -= installationCost;
+		CreditFunds(box, sale);
 		return true;
 	}
 
@@ -334,7 +322,7 @@ public sealed class FactoryWorld
 		foreach (var outlet in _arrivals)
 		{
 			_inFlight.Remove(outlet, out var delivery);
-			if (!BelongsTo(outlet.Sender, building)) outlet.Sender.CancelDelivery(outlet.Port, delivery.Item);
+			outlet.Sender.CancelDelivery(outlet.Port, delivery.Item);
 			delivery.Inlet.Receiver.CancelInput(delivery.Inlet.Port);
 		}
 
@@ -364,6 +352,7 @@ public sealed class FactoryWorld
 		_outgoing.Clear();
 		foreach (var building in _buildings)
 		{
+			if (building.PendingPurchase) continue;
 			if (!building.Definition.IsBox) _devices.Add(building);
 			foreach (var core in building.ProcessingCores) _processingCores.Add((core, building));
 			if (building.Box is not { } box) continue;
@@ -378,11 +367,12 @@ public sealed class FactoryWorld
 		}
 		foreach (var building in _buildings)
 		{
+			if (building.PendingPurchase) continue;
 			for (int port = 0; port < building.OutputPorts.Count; port++)
 			{
 				if (!TryResolvePort(building, port, input: false, out var sender, out int output, out var sendItems)) continue;
 				var opposite = building.OutputPorts[port].Opposite;
-				if (At(opposite.Cell) is not { } neighbor || neighbor == building) continue;
+				if (At(opposite.Cell) is not { PendingPurchase: false } neighbor || neighbor == building) continue;
 				for (int candidate = 0; candidate < neighbor.InputPorts.Count; candidate++)
 				{
 					if (neighbor.InputPorts[candidate] != opposite ||
@@ -827,7 +817,7 @@ public sealed class FactoryWorld
 		{
 			device = null!;
 			port = savedPort;
-			if (address == null || resetBoxes.Contains(address)) return false;
+			if (address is not { PendingPurchase: false } || resetBoxes.Contains(address)) return false;
 			if (deviceId != null)
 			{
 				if (address.Box is not { } box || !box.Devices.TryGetValue(deviceId, out var leaf)) return false;

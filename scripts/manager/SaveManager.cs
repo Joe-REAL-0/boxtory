@@ -62,6 +62,9 @@ public sealed class BuildingSaveData
 	public List<List<ItemSaveData>>? BoxInputs { get; set; }
 	public ItemSaveData?[]? BoxOutputs { get; set; }
 	public int PendingBoxSaleIncome { get; set; }
+	public bool PendingPurchase { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public int? PendingPurchasePrice { get; set; }
 }
 
 public sealed class BoxInstanceSaveData

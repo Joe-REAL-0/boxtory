@@ -31,6 +31,7 @@ public partial class BlueprintWorkbench : Node2D
 	private int _rotation;
 	private Mode _mode;
 	private PlacedBuilding? _inspected;
+	private MapEditor _editor = null!;
 
 	// Left-side Blueprint Management Panel
 	private ChamferPanelContainer _panel = null!;
@@ -53,8 +54,11 @@ public partial class BlueprintWorkbench : Node2D
 		_camera.ForceUpdateScroll();
 	}
 
-	internal void SetInteractive(bool interactive) =>
+	internal void SetInteractive(bool interactive)
+	{
+		if (!interactive) _editor.Clear();
 		ProcessMode = interactive ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
+	}
 
 	public override void _Ready()
 	{
@@ -229,6 +233,7 @@ public partial class BlueprintWorkbench : Node2D
 		_plot.SetBoardSize(_world.Width, _world.Height);
 		_board.BlueprintBoxLevel = _boxLevel;
 		_board.World = _world;
+		_editor = new MapEditor(_board, CellAt, () => SetMode(Mode.Inspect), RefreshLayout);
 		_camera.Position = _viewAnchor.Position = ClampViewPosition(_board.Position + _board.Size * 0.5f);
 		_camera.ForceUpdateScroll();
 		SetMode(Mode.Inspect);
@@ -425,6 +430,11 @@ public partial class BlueprintWorkbench : Node2D
 			}
 			return;
 		}
+		if (GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit) && _editor.Handle(e))
+		{
+			GetViewport().SetInputAsHandled();
+			return;
+		}
 		if (e is InputEventKey { Keycode: Key.Tab } tab && _selected is BuildingKind kind && BuildingCatalog.VariantCount(kind, freeBuild: true) > 1)
 		{
 			if (tab.Pressed && !tab.Echo)
@@ -474,15 +484,11 @@ public partial class BlueprintWorkbench : Node2D
 				Inspect(_world.At(cell));
 			else if (cell != Outside && _mode == Mode.Demolish)
 			{
-				if (_world.TryRemove(cell))
-				{
-					RefreshWorld();
-					UpdateCompilePreview();
-				}
+				if (_world.At(cell) is { } target && _world.EditRemove([target])) RefreshLayout();
 			}
 			else if (cell != Outside && _selected is BuildingKind kind)
 			{
-				Place(kind, cell);
+				if (Place(kind, cell) && !button.ShiftPressed) ClearBuildSelection();
 			}
 			GetViewport().SetInputAsHandled();
 			return;
@@ -527,6 +533,7 @@ public partial class BlueprintWorkbench : Node2D
 	private void Select(BuildingKind kind)
 	{
 		if (_mode != Mode.Build) return;
+		_editor.Clear();
 		_selected = _board.Selected = kind;
 		_board.RotationSteps = _rotation = 0;
 		_board.PlacementVariant = 0;
@@ -544,6 +551,7 @@ public partial class BlueprintWorkbench : Node2D
 
 	private void SetMode(Mode mode)
 	{
+		_editor.Clear();
 		_mode = mode;
 		ClearBuildSelection();
 		Inspect(null);
@@ -563,10 +571,17 @@ public partial class BlueprintWorkbench : Node2D
 		_hud.SetInspection(building, _world.WarehouseInputMask(building));
 	}
 
-	private void Place(BuildingKind kind, Vector2I cell)
+	private bool Place(BuildingKind kind, Vector2I cell)
 	{
-		if (!_world.TryPlace(kind, cell, _rotation, _board.PlacementVariant, _board.PlacementMirrored))
-			return;
+		var layout = new BlueprintBuildingData { Kind = kind, Rotation = _rotation,
+			Variant = _board.PlacementVariant, Mirrored = _board.PlacementMirrored };
+		if (!_world.EditPlace(layout, cell)) return false;
+		RefreshLayout();
+		return true;
+	}
+
+	private void RefreshLayout()
+	{
 		RefreshWorld();
 		UpdateCompilePreview();
 	}

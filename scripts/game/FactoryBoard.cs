@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using Godot;
 
 public partial class FactoryBoard : Control
@@ -57,6 +58,15 @@ public partial class FactoryBoard : Control
 		set { if (_inspected != value) { _inspected = value; Refresh(); } }
 	}
 
+	private readonly Dictionary<PlacedBuilding, Node2D> _ghosts = new();
+	private readonly HashSet<PlacedBuilding> _fadingPurchases = new();
+	private readonly List<PlacedBuilding> _removedGhosts = new();
+	private IReadOnlyList<PlacedBuilding> _groupSelection = Array.Empty<PlacedBuilding>();
+	private Rect2I? _selectionBox;
+	private IReadOnlyList<BlueprintBuildingData>? _placementGroup;
+	internal IReadOnlyList<PlacedBuilding> GroupSelection { get => _groupSelection; set { _groupSelection = value; _overlay?.QueueRedraw(); } }
+	internal Rect2I? SelectionBox { get => _selectionBox; set { _selectionBox = value; _overlay?.QueueRedraw(); } }
+	internal IReadOnlyList<BlueprintBuildingData>? PlacementGroup { get => _placementGroup; set { _placementGroup = value; _overlay?.QueueRedraw(); } }
 	public static Texture2D GetItemTexture(string itemId) => itemId switch
 	{
 		ItemManager.WoodId => _woodTexture ??= CreateItemTexture(new Color("c98b50")),
@@ -132,10 +142,11 @@ public partial class FactoryBoard : Control
 			bool sizeChanged = _world == null || _world.Width != value.Width || _world.Height != value.Height;
 			if (_world != value)
 			{
-				if (IsInsideTree() && _world != null) _world.FundsGained -= OnFundsGained;
+				if (IsInsideTree() && _world != null) { _world.FundsGained -= OnFundsGained; _world.PurchaseCompleted -= OnPurchaseCompleted; }
 				ClearIncomeLabels();
+				ClearPurchaseTweens();
 				_world = value;
-				if (IsInsideTree()) _world.FundsGained += OnFundsGained;
+				if (IsInsideTree()) { _world.FundsGained += OnFundsGained; _world.PurchaseCompleted += OnPurchaseCompleted; }
 			}
 			if (IsNodeReady() && sizeChanged) RebuildFloor();
 			Refresh();
@@ -166,13 +177,13 @@ public partial class FactoryBoard : Control
 	public override void _EnterTree()
 	{
 		GameManager.Instance.SettingsChanged += RefreshProductionLights;
-		if (_world != null) _world.FundsGained += OnFundsGained;
+		if (_world != null) { _world.FundsGained += OnFundsGained; _world.PurchaseCompleted += OnPurchaseCompleted; }
 	}
-
 	public override void _ExitTree()
 	{
 		GameManager.Instance.SettingsChanged -= RefreshProductionLights;
-		if (_world != null) _world.FundsGained -= OnFundsGained;
+		if (_world != null) { _world.FundsGained -= OnFundsGained; _world.PurchaseCompleted -= OnPurchaseCompleted; }
+		ClearPurchaseTweens();
 		ClearIncomeLabels();
 	}
 
@@ -216,6 +227,47 @@ public partial class FactoryBoard : Control
 		tween.TweenProperty(label, "modulate:a", 0.0, 1.0);
 		tween.Chain().TweenCallback(Callable.From(label.QueueFree));
 	}
+	private Node2D Ghost(PlacedBuilding building)
+	{
+		if (_ghosts.TryGetValue(building, out var node)) return node;
+		node = new Node2D { ZIndex = 4, Modulate = new Color(0.30f, 0.68f, 1f, 0.54f) };
+		node.Draw += () => {
+			var rect = Footprint(building.Cell, building.Size);
+			if (building.Kind == BuildingKind.Belt) DrawBelt(node, rect, BeltMask(building.Cell, building.Rotation, building.Mirrored), building.Rotation, building.Mirrored);
+			else DrawMachine(node, building.Kind, rect, building.Rotation, variant: building.Definition.Variant, mirrored: building.Mirrored);
+		};
+		_ghosts.Add(building, node);
+		AddChild(node);
+		return node;
+	}
+	private void OnPurchaseCompleted(PlacedBuilding building)
+	{
+		if (_world?.At(building.Cell) != building) return;
+		var node = Ghost(building);
+		_fadingPurchases.Add(building);
+		var tween = node.CreateTween();
+		tween.TweenProperty(node, "modulate", Colors.White, 0.65).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
+		tween.TweenCallback(Callable.From(() => {
+			if (_ghosts.GetValueOrDefault(building) != node) return;
+			RemoveGhost(building);
+			Refresh();
+		}));
+		Refresh();
+	}
+	private void RemoveGhost(PlacedBuilding building)
+	{
+		if (!_ghosts.Remove(building, out var node)) return;
+		_fadingPurchases.Remove(building);
+		node.Hide();
+		node.QueueFree();
+	}
+	private void ClearPurchaseTweens()
+	{
+		foreach (var node in _ghosts.Values) { node.Hide(); node.QueueFree(); }
+		_ghosts.Clear();
+		_fadingPurchases.Clear();
+	}
+
 
 	private void RefreshProductionLights() => _machinery?.QueueRedraw();
 
@@ -257,6 +309,16 @@ public partial class FactoryBoard : Control
 
 	public void Refresh()
 	{
+		if (_world != null && IsInsideTree())
+		{
+			foreach (var entry in _ghosts)
+				if (_world.At(entry.Key.Cell) != entry.Key || (entry.Key.PendingPurchase && _fadingPurchases.Contains(entry.Key)))
+					_removedGhosts.Add(entry.Key);
+			foreach (var removed in _removedGhosts) RemoveGhost(removed);
+			_removedGhosts.Clear();
+			for (int i = 0; i < _world.Buildings.Count; i++)
+				if (_world.Buildings[i].PendingPurchase) Ghost(_world.Buildings[i]).QueueRedraw();
+		}
 		_belts?.QueueRedraw();
 		_machinery?.QueueRedraw();
 		_overlay?.QueueRedraw();
@@ -269,6 +331,7 @@ public partial class FactoryBoard : Control
 		if (_world == null) return;
 		foreach (var building in _world.Buildings)
 		{
+			if (building.PendingPurchase || _ghosts.ContainsKey(building)) continue;
 			var center = (Vector2)building.Cell + (Vector2)building.Size * 0.5f;
 			if (building.Kind == BuildingKind.Belt)
 			{
@@ -404,10 +467,9 @@ public partial class FactoryBoard : Control
 		for (int i = 0; i < _world.Buildings.Count; i++)
 		{
 			var belt = _world.Buildings[i];
-			if (!belt.Definition.IsTransport) continue;
+			if (!belt.Definition.IsTransport || belt.PendingPurchase || _ghosts.ContainsKey(belt)) continue;
 			var rect = Footprint(belt.Cell, belt.Size);
-			if (belt.Kind == BuildingKind.Belt)
-				DrawBelt(_belts!, rect, BeltMask(belt.Cell, belt.Rotation, belt.Mirrored), belt.Rotation, belt.Mirrored);
+			if (belt.Kind == BuildingKind.Belt) DrawBelt(_belts!, rect, BeltMask(belt.Cell, belt.Rotation, belt.Mirrored), belt.Rotation, belt.Mirrored);
 			else DrawMachine(_belts!, belt.Kind, rect, belt.Rotation, variant: belt.Definition.Variant, mirrored: belt.Mirrored);
 		}
 	}
@@ -428,6 +490,7 @@ public partial class FactoryBoard : Control
 			{
 				var building = _world.Buildings[i];
 				if (building.Definition.IsTransport) continue;
+				if (building.PendingPurchase || _ghosts.ContainsKey(building)) continue;
 				var rect = Footprint(building.Cell, building.Size);
 				bool producing = building.IsProducing;
 				DrawMachine(canvas, building.Kind, rect, building.Rotation, producing, mirrored: building.Mirrored);
@@ -466,6 +529,16 @@ public partial class FactoryBoard : Control
 		if (_blueprintBoxLevel > 0)
 			DrawBlueprintBoundaryPorts(canvas, _blueprintBoxLevel);
 
+		var selectionColor = DeleteMode ? StyleManager.Instance.SignalCoral : StyleManager.Instance.SignalCyan;
+		foreach (var building in GroupSelection)
+			StyleManager.Instance.DrawCornerBrackets(canvas, Footprint(building.Cell, building.Size).Grow(-2), selectionColor, 10f, 2f);
+		if (SelectionBox is Rect2I selection)
+		{
+			var rect = new Rect2(selection.Position * CellSize, selection.Size * CellSize).Grow(-1);
+			canvas.DrawRect(rect, new Color(selectionColor, 0.20f));
+			StyleManager.Instance.DrawCornerBrackets(canvas, rect, selectionColor, 10f, 2f);
+			return; // The marquee replaces the normal pointer highlight and demolition preview.
+		}
 		if (_inspected != null && _world?.At(_inspected.Cell) == _inspected)
 		{
 			var inspectedRect = Footprint(_inspected.Cell, _inspected.Size);
@@ -475,6 +548,21 @@ public partial class FactoryBoard : Control
 		}
 		if (_hover == Outside) return;
 
+		if (PlacementGroup is { Count: > 0 } group)
+		{
+			bool groupValid = _world?.CanEditPlace(group, _hover) == true;
+			for (int i = 0; i < group.Count; i++)
+			{
+				var item = group[i];
+				var cell = _hover + new Vector2I(item.X, item.Y);
+				var rect = Footprint(cell, BuildingCatalog.Get(item.Kind, item.Variant).RotatedSize(item.Rotation));
+				DrawMachine(canvas, item.Kind, rect, item.Rotation, variant: item.Variant, mirrored: item.Mirrored);
+				var color = groupValid ? StyleManager.Instance.SignalCyan : StyleManager.Instance.SignalCoral;
+				canvas.DrawRect(rect, new Color(color, 0.35f));
+				StyleManager.Instance.DrawCornerBrackets(canvas, rect.Grow(-2), color, 10f, 2f);
+			}
+			return;
+		}
 		if (DeleteMode)
 		{
 			var target = _world?.At(_hover);
@@ -483,6 +571,11 @@ public partial class FactoryBoard : Control
 			canvas.DrawRect(inner, new Color(StyleManager.Instance.SignalCoralBacking, 0.55f));
 			StyleManager.Instance.DrawHazardHatching(canvas, inner, new Color(StyleManager.Instance.SignalCoral, 0.35f), 8f, 2f);
 			StyleManager.Instance.DrawCornerBrackets(canvas, inner, StyleManager.Instance.SignalCoral, 10f, 2f);
+			if (target != null && target.PendingPurchase)
+			{
+				StyleManager.Instance.DrawCornerBrackets(canvas, inner, StyleManager.Instance.SignalCyan, 10f, 2f);
+				return;
+			}
 			if (target != null && _world != null)
 			{
 				string text = $"+¥{_world.RemovalRefund(target)}";
@@ -490,8 +583,7 @@ public partial class FactoryBoard : Control
 				var textSize = font.GetStringSize(text, HorizontalAlignment.Left, -1, 14);
 				var position = canvas.GetLocalMousePosition() + new Vector2(16, 16);
 				canvas.DrawRect(new Rect2(position - new Vector2(4, 2), textSize + new Vector2(8, 4)), StyleManager.Instance.OutlineHard);
-				canvas.DrawString(font, position + new Vector2(0, font.GetAscent(14)), text,
-					HorizontalAlignment.Left, -1, 14, StyleManager.Instance.SignalAmber);
+				canvas.DrawString(font, position + new Vector2(0, font.GetAscent(14)), text, HorizontalAlignment.Left, -1, 14, StyleManager.Instance.SignalAmber);
 			}
 			return;
 		}
@@ -549,13 +641,8 @@ public partial class FactoryBoard : Control
 			DrawBelt(canvas, rect, 0, rotation, mirrored);
 			return;
 		}
-
-		// Art is authored on a per-building canvas: footprint cells for normal machines, a 2x1
-		// block for the research lab, and a fixed 3x3 drawing scale for the warehouse.
 		var rotatedSize = BuildingCatalog.Get(kind, variant).RotatedSize(rotation);
-		Vector2 artExtent = kind == BuildingKind.Warehouse
-			? new Vector2(CellSize * 3, CellSize * 3)
-			: (Vector2)rotatedSize * CellSize;
+		Vector2 artExtent = kind == BuildingKind.Warehouse ? new Vector2(CellSize * 3, CellSize * 3) : (Vector2)rotatedSize * CellSize;
 		float scale = Mathf.Min(rect.Size.X / artExtent.X, rect.Size.Y / artExtent.Y);
 		if (scale <= 0) return;
 

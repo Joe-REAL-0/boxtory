@@ -100,12 +100,12 @@ public partial class LogisticsJunctions : Node
         Place(world, BuildingKind.Cutter, Vector2I.Right, 0);
         Place(world, BuildingKind.Belt, Vector2I.Down, 0);
         Place(world, BuildingKind.Source, Vector2I.One, 0);
-        Require(world.Money == 0 && !world.TryPlace(BuildingKind.Crossing, Center + Vector2I.Right, 0), "Built on empty ground without funds");
+        var plannedCell = Center + Vector2I.Right;
+        Require(world.Money == 0 && world.TryPlace(BuildingKind.Crossing, plannedCell, 0) && world.At(plannedCell) is { PendingPurchase: true }, "Unfunded crossing did not reserve empty ground");
         Require(world.CanPlace(BuildingKind.Crossing, Center, 1, 2) && world.TryPlace(BuildingKind.Crossing, Center, 1, 2, mirrored: true), "Could not upgrade a belt with zero funds");
         var crossing = world.At(Center)!;
         Require(crossing.Kind == BuildingKind.Crossing && crossing.Mirrored && crossing.Rotation == 1 && crossing.Definition.Variant == 2 && world.Money == 0, "Free upgrade changed the selected layout or balance");
-        Require(world.TryRemove(Vector2I.One) && world.Money == 10, "Demolition did not return the value of ten wood");
-        Require(world.TryPlace(BuildingKind.Crossing, Center + Vector2I.Right, 0) && world.Money == 5, "New crossing on empty ground should cost ¥5");
+        Require(world.TryRemove(Vector2I.One) && world.Money == 5 && world.At(plannedCell) is { PendingPurchase: false }, "Ten wood should fund the reserved crossing for ¥5");
     }
 
     private static void Crossing(int variant, int rotation)

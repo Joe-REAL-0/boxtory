@@ -233,8 +233,8 @@ public partial class WorkshopHud : Control
 		bool affordable = FactoryWorld.CanAffordPlacement(_money, cost);
 		if (_displayedPrice == (cost, affordable)) return;
 		_displayedPrice = (cost, affordable);
-		_placementCostLabel.Text = affordable ? $"¥{cost}" : $"¥{cost} · 资金不足";
-		_placementCostLabel.AddThemeColorOverride("font_color", affordable ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCoral);
+		_placementCostLabel.Text = affordable ? $"¥{cost}" : $"¥{cost} · 放置待购虚影";
+		_placementCostLabel.AddThemeColorOverride("font_color", affordable ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan);
 		_placementCostLabel.ResetSize();
 	}
 
