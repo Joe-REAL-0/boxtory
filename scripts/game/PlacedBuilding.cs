@@ -38,12 +38,15 @@ public sealed class PlacedBuilding
 	private readonly ItemDefinition?[] _crossingOutputs;
 	private int _sendingRoutes;
 	private int? _priorityOutputPort;
-	private readonly List<ItemDefinition> _output = new(1);
-	// Staged and in-flight outputs reserve space in their original storage stack until delivery.
-	private readonly int[] _warehouseOutputSources;
-	private readonly Dictionary<string, int>? _nextOutputByItem;
-	private readonly string?[] _outputFilters;
-	internal const int ResourceBoxCapacity = 10;
+ 	private int _disabledOutputMask;
+ 	private bool _logisticsInputOnly;
+ 	private readonly List<ItemDefinition> _output = new(1);
+ 	// Staged and in-flight outputs reserve space in their original storage stack until delivery.
+ 	private readonly int[] _warehouseOutputSources;
+ 	private readonly Dictionary<string, int>? _nextOutputByItem;
+ 	private readonly string?[] _outputFilters;
+	private readonly BufferSlotDefinition?[] _outputAllowlists;
+ 	internal const int ResourceBoxCapacity = 10;
 	private BoxBlueprint? _blueprint;
 	private readonly ProcessingStage? _machine;
 	private readonly ProcessingCore[] _nativeCores = Array.Empty<ProcessingCore>();
@@ -141,8 +144,10 @@ public sealed class PlacedBuilding
 
 	public bool IsOutputPortActive(int portIndex)
 	{
-		if (!Definition.IsBox) return (uint)portIndex < OutputPorts.Count;
-		return _box?.Definition.ActiveOutputPorts.Contains(portIndex) == true;
+		if (!Definition.IsBox) return IsOutputEnabled(portIndex);
+		if (_box?.Definition.ActiveOutputPorts.Contains(portIndex) != true) return false;
+		var binding = ResolveMachinePort(portIndex, input: false);
+		return binding != null && binding.Device.IsOutputEnabled(binding.Port);
 	}
 
 	public BuildingKind Kind => Definition.Kind;
@@ -181,6 +186,28 @@ public sealed class PlacedBuilding
 				throw new ArgumentOutOfRangeException(nameof(value));
 			_priorityOutputPort = value;
 		}
+	}
+	public bool LogisticsInputOnly
+	{
+		get => _logisticsInputOnly;
+		set
+		{
+			if (Kind != BuildingKind.Belt) throw new InvalidOperationException("Only belts support logistics-only inputs.");
+			_logisticsInputOnly = value;
+		}
+	}
+
+	public bool IsOutputEnabled(int portIndex) => (uint)portIndex < OutputPorts.Count &&
+		(_disabledOutputMask & (1 << portIndex)) == 0;
+
+	public void SetOutputEnabled(int portIndex, bool enabled)
+	{
+		if (Kind is not (BuildingKind.Splitter or BuildingKind.Warehouse) || (uint)portIndex >= OutputPorts.Count)
+			throw new ArgumentOutOfRangeException(nameof(portIndex));
+		if (enabled) _disabledOutputMask &= ~(1 << portIndex);
+		else _disabledOutputMask |= 1 << portIndex;
+		if (!enabled && Kind == BuildingKind.Warehouse && _warehouseOutputs[portIndex].Count != 0)
+			ReleaseWarehouseOutput(portIndex, returnItem: true);
 	}
 	internal int StoredItemValue
 	{
@@ -241,11 +268,24 @@ public sealed class PlacedBuilding
 	public string? GetOutputFilter(int portIndex) => _outputFilters[portIndex];
 	public void SetOutputFilter(int portIndex, string? itemId)
 	{
-		if (Kind != BuildingKind.Warehouse || portIndex < 0 || portIndex >= OutputPorts.Count)
+		if (Kind != BuildingKind.Warehouse || (uint)portIndex >= OutputPorts.Count)
 			throw new ArgumentOutOfRangeException(nameof(portIndex));
 		if (_warehouseOutputs[portIndex].Count != 0 && _warehouseOutputs[portIndex].Item!.Id != itemId)
 			ReleaseWarehouseOutput(portIndex, returnItem: true);
 		_outputFilters[portIndex] = itemId;
+	}
+
+	public IReadOnlyList<string>? GetOutputAllowlist(int portIndex) => _outputAllowlists[portIndex]?.AcceptedItemIds;
+
+	internal bool AllowsOutputItem(int portIndex, string id) =>
+		Kind != BuildingKind.Splitter || _outputAllowlists[portIndex]?.Accepts(id) != false;
+
+	public void SetOutputAllowlist(int portIndex, IReadOnlyList<string>? itemIds)
+	{
+		if (Kind != BuildingKind.Splitter || (uint)portIndex >= OutputPorts.Count)
+			throw new ArgumentOutOfRangeException(nameof(portIndex));
+		var items = itemIds?.Distinct(StringComparer.Ordinal).Where(id => ItemManager.Instance.TryGetInfo(id, out _)).ToArray();
+		_outputAllowlists[portIndex] = items == null ? null : new BufferSlotDefinition(items);
 	}
 	public int InputCount
 	{
@@ -438,7 +478,8 @@ public sealed class PlacedBuilding
 		_warehouseStock = warehouse ? new BufferSlot[WarehouseInputSlots] : Array.Empty<BufferSlot>();
 		InputSlots = warehouse ? Array.AsReadOnly(_warehouseStock) : _warehouseStock;
 		_warehouseOutputs = warehouse ? new BufferSlot[WarehouseOutputSlots] : Array.Empty<BufferSlot>();
-		_outputFilters = warehouse ? new string?[WarehouseOutputSlots] : Array.Empty<string?>();
+		_outputFilters = warehouse ? new string?[OutputPorts.Count] : Array.Empty<string?>();
+		_outputAllowlists = Kind == BuildingKind.Splitter ? new BufferSlotDefinition?[OutputPorts.Count] : Array.Empty<BufferSlotDefinition?>();
 		_warehouseOutputSources = warehouse ? new int[WarehouseOutputSlots] : Array.Empty<int>();
 		_crossingInputs = Kind == BuildingKind.Crossing ? new ItemDefinition?[InputPorts.Count] : Array.Empty<ItemDefinition?>();
 		_crossingOutputs = Kind == BuildingKind.Crossing ? new ItemDefinition?[OutputPorts.Count] : Array.Empty<ItemDefinition?>();
@@ -548,7 +589,7 @@ public sealed class PlacedBuilding
 
 	internal void StageWarehouseOutput(int port)
 	{
-		if ((_sendingRoutes & (1 << port)) != 0 || _warehouseOutputs[port].Count != 0) return;
+		if (!IsOutputEnabled(port) || (_sendingRoutes & (1 << port)) != 0 || _warehouseOutputs[port].Count != 0) return;
 		if (_outputFilters[port] is not string id) return;
 		int source = FindWarehouseStock(id);
 		if (source < 0) return;
@@ -655,7 +696,7 @@ public sealed class PlacedBuilding
 
 	internal ItemDefinition? GetDispatchItem(int outputPort, PlacedBuilding receiver, int inputPort, List<string>? edgeResources)
 	{
-		if (Definition.IsBox || (uint)outputPort >= OutputPorts.Count) return null;
+		if (Definition.IsBox || !IsOutputEnabled(outputPort) || receiver.LogisticsInputOnly && !Definition.IsTransport) return null;
 		if (_machine is { } machine)
 		{
 			for (int i = 0; i < machine.OutputSlotCount; i++)
@@ -665,6 +706,7 @@ public sealed class PlacedBuilding
 		return OutputItem(outputPort) is { } item && Eligible(item) ? item : null;
 
 		bool Eligible(ItemDefinition item) =>
+			AllowsOutputItem(outputPort, item.Id) &&
 			(edgeResources == null || edgeResources.Contains(item.Id)) && receiver.CanAcceptAt(inputPort, item);
 	}
 
@@ -706,10 +748,13 @@ public sealed class PlacedBuilding
 			InputSlots = SerializeBufferSlots(_warehouseStock),
 			OutputSlots = SerializeBufferSlots(_warehouseOutputs, _warehouseOutputSources),
 			PriorityOutputPort = _priorityOutputPort,
+			DisabledOutputMask = _disabledOutputMask,
+			LogisticsInputOnly = _logisticsInputOnly,
 			NextInputPort = NextInputPort,
 			NextSplitterOutputPort = NextSplitterOutputPort,
 			NextOutputByItem = _nextOutputByItem != null ? new Dictionary<string, int>(_nextOutputByItem, StringComparer.Ordinal) : null,
 			OutputFilters = (string?[])_outputFilters.Clone(),
+			OutputAllowlists = Kind == BuildingKind.Splitter ? _outputAllowlists.Select(slot => slot?.AcceptedItemIds.ToArray()).ToArray() : null,
 			InputSlotAcceptedItemIds = SerializeInputSlotAcceptedItemIds(),
 			BlueprintId = _blueprint?.Id,
 			Processing = _machine?.Serialize(),
@@ -730,6 +775,8 @@ public sealed class PlacedBuilding
 			_isProducing = !definition.IsBox && !definition.ProcessingLevel.HasValue && data.IsProducing,
 			_legacyWarehousePorts = data.Kind == BuildingKind.Warehouse && data.OutputSlots == null,
 			_priorityOutputPort = data.Kind == BuildingKind.Splitter ? data.PriorityOutputPort : null,
+			_disabledOutputMask = data.Kind is BuildingKind.Splitter or BuildingKind.Warehouse ? data.DisabledOutputMask & ((1 << definition.OutputPorts.Count) - 1) : 0,
+			_logisticsInputOnly = data.Kind == BuildingKind.Belt && data.LogisticsInputOnly,
 			NextInputPort = definition.InputPorts.Count > 0 ? Math.Clamp(data.NextInputPort, 0, definition.InputPorts.Count - 1) : 0,
 			NextSplitterOutputPort = definition.OutputPorts.Count > 0 ? Math.Clamp(data.NextSplitterOutputPort, 0, definition.OutputPorts.Count - 1) : 0,
 		};
@@ -761,6 +808,14 @@ public sealed class PlacedBuilding
 		DeserializeSlotArray(data.CrossingOutputs, building._crossingOutputs);
 
 		if (building.Kind == BuildingKind.Warehouse) building.RestoreWarehouse(data);
+		else if (building.Kind == BuildingKind.Splitter)
+			for (int port = 0; port < building.OutputPorts.Count; port++)
+			{
+				if (data.OutputAllowlists != null && port < data.OutputAllowlists.Length)
+					building.SetOutputAllowlist(port, data.OutputAllowlists[port]);
+				else if (data.OutputFilters != null && port < data.OutputFilters.Length && data.OutputFilters[port] is string legacy)
+					building.SetOutputAllowlist(port, [legacy]);
+			}
 		if (definition.IsBox && !string.IsNullOrEmpty(data.BlueprintId))
 		{
 			var resolver = blueprintResolver ?? (id => BlueprintManager.Instance?.Get(id));
@@ -821,7 +876,7 @@ public sealed class PlacedBuilding
 		{
 			if (data.OutputSlots[port] is not { Count: > 0 } saved ||
 				!ItemManager.Instance.TryGetInfo(saved.ItemId, out var item)) continue;
-			if (saved.ItemId == _outputFilters[port] && RestoreWarehouseOutputReservation(port, item!, saved.WarehouseSourceSlot))
+			if (IsOutputEnabled(port) && saved.ItemId == _outputFilters[port] && RestoreWarehouseOutputReservation(port, item!, saved.WarehouseSourceSlot))
 				_warehouseOutputs[port] = new(item, 1);
 			else
 				RestoreWarehouseStock(saved.ItemId, saved.Count);

@@ -18,15 +18,57 @@ public partial class SearchDropdown : CanvasLayer
 
 	internal static SearchDropdown Create(Action<SearchDropdown> populate, int columns, string hint)
 	{
-		var picker = (_prefab ??= GD.Load<PackedScene>("res://scene/prefab/search_dropdown.tscn")).Instantiate<SearchDropdown>();
+		var picker = InstantiateGrid();
 		picker._populate = populate;
 		picker.GetNode<GridContainer>("Backdrop/Dropdown/Content/Scroll/Options").Columns = columns;
 		picker.GetNode<LineEdit>("Backdrop/Dropdown/Content/Search").PlaceholderText = hint;
 		return picker;
 	}
 
+	internal static SearchDropdown ItemGrid(Action<string?> choose, string clearHint, Func<string, bool> selected, bool closeOnSelect)
+	{
+		var picker = InstantiateGrid();
+		picker.BindItemGrid(choose, clearHint, selected, closeOnSelect);
+		return picker;
+	}
+
+	private static SearchDropdown InstantiateGrid() =>
+		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/search_dropdown.tscn")).Instantiate<SearchDropdown>();
+
+	internal void BindItemGrid(Action<string?> choose, string clearHint, Func<string, bool> isSelected, bool closeOnSelect)
+	{
+		_populate = menu =>
+		{
+			var clear = ItemInfo.Create();
+			clear.Name = "Clear";
+			clear.TooltipText = clearHint;
+			menu.AddOption(clear, () => { choose(null); RefreshSelection(); }, closeOnSelect: closeOnSelect);
+
+			foreach (string id in ItemManager.Instance.ItemIds)
+			{
+				var tile = ItemInfo.Create();
+				tile.Name = id;
+				tile.ToggleMode = true;
+				tile.SetItem(id);
+				menu.AddOption(tile, () => { choose(id); RefreshSelection(); }, ItemManager.Instance.GetInfo(id).Name, id,
+					closeOnSelect: closeOnSelect);
+			}
+
+			void RefreshSelection()
+			{
+				foreach (var (tile, _, id) in menu._searchable)
+					tile.SetPressedNoSignal(isSelected(id));
+			}
+
+			menu.OpenChanged += open => { if (open) RefreshSelection(); };
+		};
+	}
+
 	public override void _Ready()
 	{
+		SetProcess(false);
+		SetProcessInput(false);
+		if (_populate == null) return; // An input port has no picker actions.
 		_anchor = GetParent<BaseButton>();
 		var backdrop = GetNode<Control>("Backdrop");
 		_panel = backdrop.GetNode<PanelContainer>("Dropdown");
@@ -39,8 +81,6 @@ public partial class SearchDropdown : CanvasLayer
 		_anchor.VisibilityChanged += OnAnchorVisibilityChanged;
 		backdrop.GuiInput += OnBackdropInput;
 		_search.TextChanged += Filter;
-		SetProcess(false);
-		SetProcessInput(false);
 	}
 
 	private void Open()
@@ -70,7 +110,7 @@ public partial class SearchDropdown : CanvasLayer
 		OpenChanged?.Invoke(true);
 	}
 
-	internal void AddOption(BaseButton button, Action choose, string? name = null, string? id = null)
+	internal void AddOption(BaseButton button, Action choose, string? name = null, string? id = null, bool closeOnSelect = true)
 	{
 		button.FocusMode = Control.FocusModeEnum.All;
 		button.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
@@ -78,7 +118,7 @@ public partial class SearchDropdown : CanvasLayer
 		if (name != null && id != null) _searchable.Add((button, name, id));
 		button.Pressed += () =>
 		{
-			Close(restoreFocus: true);
+			if (closeOnSelect) Close(restoreFocus: true);
 			choose();
 		};
 	}
@@ -159,6 +199,7 @@ public partial class SearchDropdown : CanvasLayer
 
 	public override void _ExitTree()
 	{
+		if (_anchor == null) return;
 		Close(restoreFocus: false);
 		_anchor.Pressed -= Open;
 		_anchor.VisibilityChanged -= OnAnchorVisibilityChanged;

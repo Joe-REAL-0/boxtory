@@ -78,6 +78,7 @@ public partial class Workshop : Node2D
 		_hud.RebuildCategoryCards();
 		_hud.StockWorld = _world;
 		_hud.StockSold += RefreshWorld;
+		_hud.ConfigurationChanged += RefreshWorld;
 		_hud.BuildSelected += Select;
 		_hud.ModeRequested += requested => SetMode(requested switch
 		{

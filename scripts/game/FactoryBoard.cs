@@ -352,7 +352,7 @@ public partial class FactoryBoard : Control
 
 	private static Rect2 Footprint(Vector2I cell, Vector2I size) => new((Vector2)(cell * CellSize), (Vector2)(size * CellSize));
 
-	private int BeltMask(Vector2I cell, int rotation, bool mirrored)
+	private int BeltMask(Vector2I cell, int rotation, bool mirrored, bool logisticsInputOnly = false)
 	{
 		int mask = 0;
 		for (int i = 0; i < BeltSides.Length; i++)
@@ -360,19 +360,21 @@ public partial class FactoryBoard : Control
 			var side = new BuildingPort(Vector2I.Zero, BeltSides[i]).InWorld(cell, Vector2I.One, rotation, mirrored).Facing;
 			var neighbor = _world?.At(cell + side);
 			if (neighbor == null) continue;
-			bool connected = HasActivePort(neighbor, i == 0, cell + side, -side);
+			bool connected = HasActivePort(neighbor, i == 0, cell + side, -side, logisticsInputOnly);
 			if (connected) mask |= 1 << i;
 		}
 		return mask;
 	}
 
-	private static bool HasActivePort(PlacedBuilding building, bool wantInput, Vector2I cell, Vector2I facing)
+	private static bool HasActivePort(PlacedBuilding building, bool wantInput, Vector2I cell, Vector2I facing, bool logisticsInputOnly)
 	{
 		var ports = wantInput ? building.InputPorts : building.OutputPorts;
 		for (int i = 0; i < ports.Count; i++)
 		{
 			if (ports[i] != new BuildingPort(cell, facing)) continue;
-			if (wantInput ? building.IsInputPortActive(i) : building.IsOutputPortActive(i)) return true;
+			if (wantInput) return building.IsInputPortActive(i);
+			if (building.ResolveMachinePort(i, input: false) is not { } output) return false;
+			return output.Device.IsOutputEnabled(output.Port) && (!logisticsInputOnly || output.Device.Definition.IsTransport);
 		}
 		return false;
 	}
@@ -407,8 +409,13 @@ public partial class FactoryBoard : Control
 			if (!belt.Definition.IsTransport) continue;
 			var rect = Footprint(belt.Cell, belt.Size);
 			if (belt.Kind == BuildingKind.Belt)
-				DrawBelt(_belts!, rect, BeltMask(belt.Cell, belt.Rotation, belt.Mirrored), belt.Rotation, belt.Mirrored);
-			else DrawMachine(_belts!, belt.Kind, rect, belt.Rotation, variant: belt.Definition.Variant, mirrored: belt.Mirrored);
+				DrawBelt(_belts!, rect, BeltMask(belt.Cell, belt.Rotation, belt.Mirrored, belt.LogisticsInputOnly), belt.Rotation, belt.Mirrored);
+			else
+			{
+				_belts!.DrawSetTransform(rect.GetCenter(), belt.Rotation * Mathf.Pi / 2, new Vector2(belt.Mirrored ? -1 : 1, 1));
+				DrawJunction(_belts, belt.Definition, belt);
+				_belts.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+			}
 		}
 	}
 
@@ -588,7 +595,7 @@ public partial class FactoryBoard : Control
 		canvas.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
 	}
 
-	private static void DrawJunction(CanvasItem canvas, BuildingDefinition definition)
+	private static void DrawJunction(CanvasItem canvas, BuildingDefinition definition, PlacedBuilding? placed = null)
 	{
 		Panel(canvas, new Rect2(-24, -24, 48, 48), StyleManager.Instance.BorderStruct);
 		canvas.DrawRect(new Rect2(-20, -20, 40, 40), StyleManager.Instance.BgCanvas);
@@ -597,6 +604,13 @@ public partial class FactoryBoard : Control
 		{
 			var input = (Vector2)definition.InputPorts[crossing ? port : 0].Facing;
 			var output = (Vector2)definition.OutputPorts[port].Facing;
+			if (placed != null && !placed.IsOutputEnabled(port))
+			{
+				var end = output * 20;
+				var cap = output.Orthogonal() * 5;
+				canvas.DrawLine(end - cap, end + cap, StyleManager.Instance.InkMuted, 3);
+				continue;
+			}
 			var color = crossing && port == 1 ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan;
 			// Separate the two corner tracks; the outlined upper track bridges straight crossings.
 			var elbow = crossing ? (input + output) * 10 : Vector2.Zero;

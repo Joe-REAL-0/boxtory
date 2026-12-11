@@ -10,6 +10,10 @@ internal sealed class BoxRuntime
 	internal Dictionary<string, PlacedBuilding> Devices => _devices;
 	internal ProcessingCore[] Cores { get; }
 	internal CompiledBoxData Definition { get; }
+	private static string[]? SplitterAllowlist(string[]?[]? lists, string?[]? legacy, int port) =>
+		lists != null && port < lists.Length ? lists[port] :
+		legacy != null && port < legacy.Length && legacy[port] is string id ? [id] : null;
+
 
 	internal BoxRuntime(CompiledBoxData definition, BoxInstanceSaveData? state = null)
 	{
@@ -27,12 +31,21 @@ internal sealed class BoxRuntime
 			{
 				if (!state.Devices.TryGetValue(id, out var saved) || saved.Kind != layout.Kind || saved.Variant != layout.Variant ||
 					saved.CellX != layout.X || saved.CellY != layout.Y || saved.Rotation != layout.Rotation || saved.Mirrored != layout.Mirrored ||
-					saved.PriorityOutputPort != layout.PriorityOutputPort ||
+					saved.PriorityOutputPort != layout.PriorityOutputPort || saved.DisabledOutputMask != layout.DisabledOutputMask ||
+					saved.LogisticsInputOnly != layout.LogisticsInputOnly ||
 					(layout.WarehouseFilters != null && !layout.WarehouseFilters.SequenceEqual(saved.OutputFilters)))
 					throw new ArgumentException($"Box device binding changed: {id}.");
 				if (BuildingCatalog.Get(layout.Kind, layout.Variant).ProcessingLevel.HasValue && saved.Processing == null &&
 					layout.Kind is not (BuildingKind.Market or BuildingKind.Buyer))
 					throw new ArgumentException($"Missing processing state: {id}.");
+				if (layout.Kind == BuildingKind.Splitter)
+					for (int port = 0; port < BuildingCatalog.Get(layout.Kind, layout.Variant).OutputPorts.Count; port++)
+					{
+						var expected = SplitterAllowlist(layout.SplitterAllowlists, layout.SplitterFilters, port);
+						var actual = SplitterAllowlist(saved.OutputAllowlists, saved.OutputFilters, port);
+						if (expected == null ? actual != null : actual == null || !expected.SequenceEqual(actual))
+							throw new ArgumentException($"Box device output filter changed: {id}.");
+					}
 				device = PlacedBuilding.Deserialize(saved, blueprintResolver: null, insideBox: true);
 			}
 			_devices.Add(id, device);

@@ -614,7 +614,7 @@ public sealed class FactoryWorld
 	{
 		chosen = default;
 		if (!_examinedOutlets.Add(outlet)) return false; // A closed transport loop has no demand of its own.
-		if (!_outgoing.TryGetValue(outlet, out var link)) return false;
+		if (!_outgoing.TryGetValue(outlet, out var link) || DispatchItem(link) == null) return false;
 		var (next, input) = link.Inlet;
 		if (_splitterRequests.ContainsKey(outlet) && next.CanReceiveAt(input) && DispatchItem(link) != null)
 		{

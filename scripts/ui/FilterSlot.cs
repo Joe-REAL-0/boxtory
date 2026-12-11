@@ -1,0 +1,67 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+
+internal sealed partial class FilterSlot : HBoxContainer
+{
+	private static PackedScene? _prefab;
+	internal ItemInfo Item { get; private set; } = null!;
+	private VerticalSwitch _toggle = null!;
+	private SearchDropdown _picker = null!;
+	internal Panel PriorityOutline { get; private set; } = null!;
+
+	internal static FilterSlot Create(string name)
+	{
+		var slot = (_prefab ??= GD.Load<PackedScene>("res://scene/prefab/filter_slot.tscn")).Instantiate<FilterSlot>();
+		slot.Item = slot.GetNode<ItemInfo>("Item");
+		slot.PriorityOutline = slot.Item.GetNode<Panel>("PriorityOutline");
+		slot._picker = slot.Item.GetNode<SearchDropdown>("SearchDropdown");
+		slot.Item.Name = name;
+		slot._toggle = slot.GetNode<VerticalSwitch>("RightGutter/Enabled");
+		return slot;
+	}
+
+	internal void BindOutput(PlacedBuilding building, int port, Action<SearchDropdown> trackPicker, Action changed)
+	{
+		bool multi = building.Kind == BuildingKind.Splitter;
+		_picker.BindItemGrid(id =>
+		{
+			if (!multi) building.SetOutputFilter(port, id);
+			else if (id == null) building.SetOutputAllowlist(port, null);
+			else
+			{
+				var items = new List<string>(building.GetOutputAllowlist(port) ?? Array.Empty<string>());
+				if (!items.Remove(id)) items.Add(id);
+				building.SetOutputAllowlist(port, items);
+			}
+			RefreshOutput(building, port);
+			changed();
+		}, multi ? "不限物品（清除筛选）" : "清除该方向的输出物品",
+			id => multi ? building.GetOutputAllowlist(port)?.Contains(id) == true : building.GetOutputFilter(port) == id,
+			closeOnSelect: !multi);
+		trackPicker(_picker);
+		_toggle.TooltipText = WorkshopHud.PortSide(building.OutputPorts[port].Facing) + "侧出口开关";
+		_toggle.Toggled += enabled => { building.SetOutputEnabled(port, enabled); changed(); };
+		RefreshOutput(building, port);
+	}
+
+	internal void RefreshOutput(PlacedBuilding building, int port, bool incoming = false)
+	{
+		_toggle.Visible = !incoming;
+		_toggle.SetPressedNoSignal(building.IsOutputEnabled(port));
+		if (building.Kind == BuildingKind.Splitter) Item.SetAcceptedItems(building.GetOutputAllowlist(port));
+		else Item.SetItem(incoming ? null : building.GetOutputFilter(port));
+		if (Item.Disabled == incoming) return;
+		Item.Disabled = incoming;
+		Item.FocusMode = incoming ? FocusModeEnum.None : FocusModeEnum.All;
+		Item.MouseDefaultCursorShape = incoming ? CursorShape.Forbidden : CursorShape.PointingHand;
+		if (incoming)
+		{
+			_picker.Close(restoreFocus: false);
+			InfoManager.Instance.Register(Item, "输入端口", "不可配置输出物品");
+		}
+		else if (Item.ItemId == null) InfoManager.Instance.Register(Item, "");
+	}
+}
