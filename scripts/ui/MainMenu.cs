@@ -97,7 +97,7 @@ public sealed partial class MainMenu : Control
 			sm.MonoFont, sm.SizeMicroTag, sm.InkMuted));
 
 		footerRow.AddChild(sm.ApplyLabelStyle(
-			new Label { Text = $"TICK {GameManager.Instance.TickDurationSeconds:0.00}s" },
+			new Label { Text = $"{BuildingManager.TicksPerSecond} TICK/s" },
 			sm.MonoFont, sm.SizeMicroTag, sm.InkSecondary));
 
 		// Modal Overlays
@@ -143,7 +143,7 @@ public sealed partial class MainMenu : Control
 		{
 			if (summaries[i].Exists) used++;
 		}
-		_summaryBannerLabel.Text = $"存档槽状态: {used} / {SaveManager.MaxSlots} 已使用 · 单轮游戏刻 {GameManager.Instance.TickDurationSeconds:0.00}s";
+		_summaryBannerLabel.Text = $"存档槽状态: {used} / {SaveManager.MaxSlots} 已使用 · 每秒 {BuildingManager.TicksPerSecond} 刻";
 	}
 
 	public override void _Draw()

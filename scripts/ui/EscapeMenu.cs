@@ -80,7 +80,7 @@ public sealed partial class EscapeMenu : Control
 		col.AddChild(_slotInfoLabel);
 
 		_statsInfoLabel = sm.ApplyLabelStyle(
-			new Label { Text = "资金 ¥100 · 时长 00:00 · 刻周期 0.65s" },
+			new Label(),
 			sm.MonoFont, sm.SizeMicroTag, sm.InkSecondary);
 		col.AddChild(_statsInfoLabel);
 
@@ -178,7 +178,7 @@ public sealed partial class EscapeMenu : Control
 	{
 		var gm = GameManager.Instance;
 		_slotInfoLabel.Text = $"当前存档: 槽位 0{gm.CurrentSaveSlot} · {gm.CurrentSaveName}";
-		_statsInfoLabel.Text = $"资金 ¥{gm.Funds} · 时长 {GameManager.FormatPlayTime(gm.PlayTimeSeconds)} · 刻 {gm.TickDurationSeconds:0.00}s";
+		_statsInfoLabel.Text = $"资金 ¥{gm.Funds} · 时长 {GameManager.FormatPlayTime(gm.PlayTimeTicks)} · 每秒 {BuildingManager.TicksPerSecond} 刻";
 	}
 
 	private void QuickSave()

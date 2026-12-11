@@ -31,6 +31,9 @@ public partial class Workshop : Node2D
 	private Mode _mode;
 	private PlacedBuilding? _inspected;
 	private bool _timePaused;
+	private bool _worldChanged;
+	private long _lastRenderedTick = -1;
+	private MapEditor _editor = null!;
 
 	public int GetMoney() => _world.Money;
 	public int GetEarned() => _world.Earned;
@@ -75,6 +78,8 @@ public partial class Workshop : Node2D
 		}
 		_board.World = _world;
 		_floor = _board.GetNode<TileMapLayer>("Floor");
+		_editor = new MapEditor(_board, p => IsWorldPointer(p) ? CellAt(p) : Outside,
+			() => SetMode(Mode.Inspect), RefreshWorld);
 		_hud.RebuildCategoryCards();
 		_hud.StockWorld = _world;
 		_hud.StockSold += RefreshWorld;
@@ -107,7 +112,7 @@ public partial class Workshop : Node2D
 		SetMode(Mode.Inspect);
 		RefreshWorld();
 		_timePaused = GameManager.Instance.IsPaused;
-		_hud.SetPlayTime(GameManager.Instance.PlayTimeSeconds);
+		_hud.SetPlayTime(GameManager.Instance.PlayTimeTicks);
 		_hud.SetTimePaused(_timePaused);
 		_hud.ShowLoadWarnings(_world.LoadWarnings);
 	}
@@ -126,12 +131,13 @@ public partial class Workshop : Node2D
 	internal void ShowWorkspace(bool blueprints)
 	{
 		if (_editingBlueprint == blueprints || _escapeMenu.Visible) return;
+		_editor.Clear();
 		_editingBlueprint = blueprints;
 		_sessionUi.SetActiveWorkspace(blueprints ? WorkspaceKind.Blueprints : WorkspaceKind.Factory);
 		_factoryRoot.Visible = _factoryUi.Visible = _camera.Enabled = !blueprints;
 		_blueprints.SetActive(blueprints);
 
-		ActiveHud.SetPlayTime(GameManager.Instance.PlayTimeSeconds);
+		ActiveHud.SetPlayTime(GameManager.Instance.PlayTimeTicks);
 		ActiveHud.SetTimePaused(_timePaused);
 		if (blueprints) return;
 
@@ -146,20 +152,26 @@ public partial class Workshop : Node2D
 		RefreshWorld();
 	}
 
+	public override void _PhysicsProcess(double delta)
+	{
+		var game = GameManager.Instance;
+		if (_escapeMenu.Visible || _timePaused || game.IsPaused) return;
+		_worldChanged |= _world.AdvanceTicks(1);
+		if (game.IsInSession) game.AdvancePlayTime(1);
+	}
+
 	public override void _Process(double delta)
 	{
 		if (_escapeMenu.Visible) return;
 		if (!_editingBlueprint) UpdateFactoryView(delta);
-		if (_timePaused || GameManager.Instance.IsPaused) return;
-		if (GameManager.Instance.IsInSession)
-		{
-			GameManager.Instance.AdvancePlayTime(delta);
-			ActiveHud.SetPlayTime(GameManager.Instance.PlayTimeSeconds);
-		}
-		bool changed = _world.Advance(delta);
+		if (_lastRenderedTick == _world.CurrentTick) return;
+		_lastRenderedTick = _world.CurrentTick;
+		ActiveHud.SetPlayTime(GameManager.Instance.PlayTimeTicks);
+		bool changed = _worldChanged;
+		_worldChanged = false;
 		if (_editingBlueprint)
 		{
-			if (changed) _blueprints.Hud.RefreshProcessingProgress();
+			_blueprints.Hud.RefreshProcessingProgress();
 			return;
 		}
 		if (changed) RefreshWorld();
@@ -253,6 +265,11 @@ public partial class Workshop : Node2D
 			return;
 		}
 		if (_editingBlueprint) return;
+		if (GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit) && _editor.Handle(e))
+		{
+			GetViewport().SetInputAsHandled();
+			return;
+		}
 		// Handle placement variants before Tab can move UI focus.
 		if (e is InputEventKey { Keycode: Key.Tab } tab && _selected is BuildingKind kind && BuildingCatalog.VariantCount(kind) > 1)
 		{
@@ -313,15 +330,15 @@ public partial class Workshop : Node2D
 			}
 			if (button.ButtonIndex != MouseButton.Left) return;
 			if (_mode == Mode.Inspect)
-				Inspect(_world.At(cell));
+				Inspect(_world.At(cell) is { PendingPurchase: false } building ? building : null);
 			else if (cell != Outside && _mode == Mode.Demolish)
 			{
-				if (_world.TryRemove(cell))
+				if (_world.At(cell) is { } target && _world.EditRemove([target]))
 					RefreshWorld();
 			}
 			else if (cell != Outside && _selected is BuildingKind kind)
 			{
-				Place(kind, cell);
+				if (Place(kind, cell) && !button.ShiftPressed) ClearBuildSelection();
 			}
 			GetViewport().SetInputAsHandled();
 			return;
@@ -372,9 +389,7 @@ public partial class Workshop : Node2D
 		if (_mode != Mode.Build) return;
 		var def = BuildingCatalog.Get(kind);
 		if (def.Locked) return;
-		// Junction prices depend on whether the target cell contains a belt.
-		if (kind is not (BuildingKind.Crossing or BuildingKind.Splitter) && !FactoryWorld.CanAffordPlacement(_world.Money, def.PlacementPrice))
-			_hud.PulseInsufficientFunds();
+		_editor.Clear();
 		_selected = _board.Selected = kind;
 		_board.RotationSteps = _rotation = 0;
 		_board.PlacementVariant = 0;
@@ -403,6 +418,7 @@ public partial class Workshop : Node2D
 
 	private void SetMode(Mode mode)
 	{
+		_editor.Clear();
 		_mode = mode;
 		ClearBuildSelection();
 		Inspect(null);
@@ -422,17 +438,13 @@ public partial class Workshop : Node2D
 		_hud.SetInspection(building, _world.WarehouseInputMask(building));
 	}
 
-	private void Place(BuildingKind kind, Vector2I cell)
+	private bool Place(BuildingKind kind, Vector2I cell)
 	{
-		var def = BuildingCatalog.Get(kind, _board.PlacementVariant);
-		if (def.Locked) return;
-		if (!_world.TryPlace(kind, cell, _rotation, _board.PlacementVariant, _board.PlacementMirrored))
-		{
-			if (!FactoryWorld.CanAffordPlacement(_world.Money, _world.PlacementCost(def, cell, out _)))
-				_hud.PulseInsufficientFunds();
-			return;
-		}
+		var layout = new BlueprintBuildingData { Kind = kind, Rotation = _rotation,
+			Variant = _board.PlacementVariant, Mirrored = _board.PlacementMirrored };
+		if (!_world.EditPlace(layout, cell)) return false;
 		RefreshWorld();
+		return true;
 	}
 
 	private void UpdateHover(Vector2I cell)
@@ -541,6 +553,7 @@ public partial class Workshop : Node2D
 	public void OpenEscapeMenu()
 	{
 		if (_escapeMenu.Visible) return;
+		_editor.Clear();
 		_focusBeforeMenu = GetViewport().GuiGetFocusOwner();
 		if (_editingBlueprint) _blueprints.SetInteractive(false);
 		ActiveHud.FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Disabled;

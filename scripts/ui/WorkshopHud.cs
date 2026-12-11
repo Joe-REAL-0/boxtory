@@ -113,7 +113,7 @@ public partial class WorkshopHud : Control
 	private Control? _econRow;
 	private Control? _econDivider;
 	public Func<BoxBlueprint, bool>? BlueprintFilter { get; set; }
-	private double _lastPlayTimeSeconds;
+	private long _lastPlayTimeSeconds = -1;
 	private bool _timePaused;
 	private int _catalogUnlockCount;
 
@@ -163,7 +163,7 @@ public partial class WorkshopHud : Control
 		AddChild(_placementCostLabel);
 
 		SetEconomy(FactoryWorld.StartingMoney, animate: false);
-		SetPlayTime(GameManager.Instance.PlayTimeSeconds);
+		SetPlayTime(GameManager.Instance.PlayTimeTicks);
 		SetTimePaused(GameManager.Instance.IsPaused);
 		SetCursorTelemetry(new Vector2I(-1, -1), null, 0);
 		SetHudMode(HudMode.Inspect, animate: false);
@@ -235,8 +235,8 @@ public partial class WorkshopHud : Control
 		bool affordable = FactoryWorld.CanAffordPlacement(_money, cost);
 		if (_displayedPrice == (cost, affordable)) return;
 		_displayedPrice = (cost, affordable);
-		_placementCostLabel.Text = affordable ? $"¥{cost}" : $"¥{cost} · 资金不足";
-		_placementCostLabel.AddThemeColorOverride("font_color", affordable ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCoral);
+		_placementCostLabel.Text = affordable ? $"¥{cost}" : $"¥{cost} · 放置待购虚影";
+		_placementCostLabel.AddThemeColorOverride("font_color", affordable ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan);
 		_placementCostLabel.ResetSize();
 	}
 
@@ -325,9 +325,11 @@ public partial class WorkshopHud : Control
 		}
 	}
 
-	public void SetPlayTime(double playTimeSeconds)
+	public void SetPlayTime(long playTimeTicks)
 	{
-		_lastPlayTimeSeconds = playTimeSeconds;
+		long seconds = playTimeTicks / BuildingManager.TicksPerSecond;
+		if (seconds == _lastPlayTimeSeconds) return;
+		_lastPlayTimeSeconds = seconds;
 		RefreshTimeReadout();
 	}
 
@@ -345,7 +347,8 @@ public partial class WorkshopHud : Control
 	private void RefreshTimeReadout()
 	{
 		if (_playTimeLabel == null) return;
-		_playTimeLabel.Text = $"{(_timePaused ? "⏸" : "⏱")} {GameManager.FormatPlayTime(_lastPlayTimeSeconds)}";
+		long seconds = _lastPlayTimeSeconds;
+		_playTimeLabel.Text = $"{(_timePaused ? "⏸" : "⏱")} {seconds / 3600:00}:{seconds / 60 % 60:00}:{seconds % 60:00}";
 		_playTimeLabel.AddThemeColorOverride(
 			"font_color",
 			_timePaused ? StyleManager.Instance.SignalAmber : StyleManager.Instance.InkSecondary);
@@ -1019,7 +1022,7 @@ public partial class WorkshopHud : Control
 
 		telemetryRow.AddChild(MakeVerticalDivider());
 
-		_playTimeLabel = MakeLabel("⏱ 00:00", StyleManager.Instance.MonoFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+		_playTimeLabel = MakeLabel("", StyleManager.Instance.MonoFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
 		telemetryRow.AddChild(_playTimeLabel);
 
 		_pauseKeyChip = new KeycapActionChip("SPACE", "暂停", clickable: true);

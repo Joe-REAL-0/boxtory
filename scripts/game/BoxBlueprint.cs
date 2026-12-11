@@ -78,6 +78,7 @@ public sealed class BlueprintBuildingData
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public bool LogisticsInputOnly { get; set; }
 	public string? BlueprintId { get; set; }
+	internal BoxBlueprint? StampBlueprint { get; private set; }
 
 	internal static BlueprintBuildingData Snapshot(PlacedBuilding building) => new()
 	{
@@ -98,6 +99,7 @@ public sealed class BlueprintBuildingData
 			? Enumerable.Range(0, building.OutputPorts.Count).Select(port => building.GetOutputAllowlist(port)?.ToArray()).ToArray() : null,
 		LogisticsInputOnly = building.LogisticsInputOnly,
 		BlueprintId = building.BlueprintId,
+		StampBlueprint = building.Blueprint,
 	};
 	public IReadOnlyList<string> GetInputSlotAcceptedItemIds(int index)
 	{
@@ -162,7 +164,8 @@ public sealed record CompiledCore(string Id, List<string> StageIds)
 public sealed record CoreBoundaryRoute(int PortIndex, string ResourceId, string CoreId, string StageId, int SlotIndex, IReadOnlyList<CompiledEdge> Edges)
 {
 	public int TransportUnits => Edges.Count;
-	internal double DelaySeconds(double travelSeconds) => TransportUnits * travelSeconds;
+	[System.Text.Json.Serialization.JsonIgnore]
+	internal int DelayTicks => TransportUnits * BuildingManager.TravelTicks;
 }
 
 public sealed class CompiledBoxData

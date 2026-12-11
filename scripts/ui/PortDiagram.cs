@@ -5,7 +5,8 @@ using Godot;
 // Equal side gutters keep the item aligned to the machine axis even when its switch is hidden.
 internal sealed partial class PortDiagram : GridContainer
 {
-	internal PortDiagram(PlacedBuilding building, Func<Vector2I, Control> createPort)
+	// The selector receives the world-facing outlet index, or -1 on an input-only side.
+	internal PortDiagram(PlacedBuilding building, Func<Vector2I, int, Control> createPort)
 	{
 		Name = building.Kind + "Ports";
 		Columns = 3;
@@ -23,8 +24,13 @@ internal sealed partial class PortDiagram : GridContainer
 				AddChild(sprite);
 			}
 			else if (x != 0 && y != 0) AddChild(new Control { MouseFilter = MouseFilterEnum.Ignore });
-			else AddChild(createPort(new(x, y)));
+			else
+			{
+				var facing = new Vector2I(x, y);
+				int port = 0;
+				while (port < building.OutputPorts.Count && building.OutputPorts[port].Facing != facing) port++;
+				AddChild(createPort(facing, port < building.OutputPorts.Count ? port : -1));
+			}
 		}
 	}
-
 }

@@ -1,0 +1,230 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using Godot;
+
+public sealed partial class FactoryWorld
+{
+	private sealed record Addition(PlacedBuilding Building, int Price, BoxRuntime? InstalledBox);
+	private sealed record Settlement(PlacedBuilding Building, int Price, string State);
+	private sealed class LayoutEdit
+	{
+		internal readonly List<Addition> Added = new();
+		internal readonly List<PlacedBuilding> Removed = new();
+		internal readonly List<Settlement> Settled = new();
+		internal int Proceeds, Sales;
+	}
+	private readonly Stack<LayoutEdit> _editHistory = new();
+
+	internal bool CanEditPlace(BlueprintBuildingData layout, Vector2I cell) =>
+		CanPlace(BuildingCatalog.Get(layout.Kind, layout.Variant), cell, layout.Rotation) &&
+		(layout.BlueprintId == null || ResolveStampBlueprint(layout) is { } blueprint &&
+		 blueprint.Level == BuildingCatalog.Get(layout.Kind, layout.Variant).BoxLevel &&
+		 (FreeBuild || !ResearchManager.Instance.IsBlueprintLocked(blueprint)));
+
+	private static BoxBlueprint? ResolveStampBlueprint(BlueprintBuildingData layout) =>
+		BlueprintManager.Instance?.Get(layout.BlueprintId) ?? layout.StampBlueprint;
+
+	internal bool CanEditPlace(IReadOnlyList<BlueprintBuildingData> group, Vector2I anchor)
+	{
+		for (int i = 0; i < group.Count; i++)
+		{
+			var layout = group[i];
+			var cell = anchor + new Vector2I(layout.X, layout.Y);
+			if (!CanEditPlace(layout, cell)) return false;
+			var bounds = new Rect2I(cell, BuildingCatalog.Get(layout.Kind, layout.Variant).RotatedSize(layout.Rotation));
+			for (int j = 0; j < i; j++)
+			{
+				var other = group[j];
+				if (bounds.Intersects(new Rect2I(anchor + new Vector2I(other.X, other.Y),
+					BuildingCatalog.Get(other.Kind, other.Variant).RotatedSize(other.Rotation)))) return false;
+			}
+		}
+		return group.Count != 0;
+	}
+
+	internal bool EditPlace(BlueprintBuildingData layout, Vector2I cell)
+	{
+		if (!CanEditPlace(layout, cell)) return false;
+		var edit = new LayoutEdit();
+		ApplyPlacement(CreateFromLayout(layout, cell), edit);
+		_editHistory.Push(edit);
+		SettlePendingPurchases(edit);
+		return true;
+	}
+
+	internal bool EditPlaceGroup(IReadOnlyList<BlueprintBuildingData> group, Vector2I anchor)
+	{
+		if (!CanEditPlace(group, anchor)) return false;
+		var buildings = new PlacedBuilding[group.Count];
+		for (int i = 0; i < buildings.Length; i++)
+		{
+			var layout = group[i];
+			buildings[i] = CreateFromLayout(layout, anchor + new Vector2I(layout.X, layout.Y));
+		}
+		var edit = new LayoutEdit();
+		foreach (var building in buildings) ApplyPlacement(building, edit);
+		_editHistory.Push(edit);
+		SettlePendingPurchases(edit);
+		return true;
+	}
+
+	private static PlacedBuilding CreateFromLayout(BlueprintBuildingData layout, Vector2I cell)
+	{
+		var building = new PlacedBuilding(BuildingCatalog.Get(layout.Kind, layout.Variant), cell, layout.Rotation, layout.Mirrored);
+		layout.Configure(building);
+		if (layout.BlueprintId != null && ResolveStampBlueprint(layout) is { } blueprint)
+			building.SetBlueprint(blueprint, false, building.PrepareBlueprint(blueprint, false));
+		return building;
+	}
+
+	private void ApplyPlacement(PlacedBuilding building, LayoutEdit? edit)
+	{
+		int cost = PlacementCost(building.Definition, building.Cell, out var replaced);
+		if (!FreeBuild) cost += building.Box?.Definition.InstallationCost ?? 0;
+		if (replaced != null)
+		{
+			int sale = FreeBuild || replaced.PendingPurchase ? 0 : InventorySaleValue(replaced);
+			Remove(replaced);
+			edit?.Removed.Add(replaced);
+			// Trade-in credit stays tied to the new body, including when it is bought later.
+			cost += sale;
+			if (sale != 0)
+			{
+				Money += sale;
+				Earned += sale;
+				FundsGained?.Invoke(replaced, sale);
+				if (edit != null) { edit.Proceeds += sale; edit.Sales += sale; }
+			}
+		}
+		bool pending = !FreeBuild && !CanAffordPlacement(Money, cost);
+		building.PendingPurchasePrice = pending ? cost : null;
+		if (!pending) Money -= cost;
+		AddBuilding(building);
+		edit?.Added.Add(new(building, cost, building.Box));
+	}
+
+	private void AddBuilding(PlacedBuilding building)
+	{
+		FillFootprint(building, building);
+		_buildings.Add(building);
+		_topologyDirty = true;
+	}
+
+	private bool _settlingPurchases;
+	private void SettlePendingPurchases(LayoutEdit? edit = null)
+	{
+		if (_settlingPurchases) return;
+		_settlingPurchases = true;
+		try
+		{
+			for (int i = 0; i < _buildings.Count; i++)
+			{
+				var building = _buildings[i];
+				if (building.PendingPurchasePrice is not int cost || cost > Money) continue;
+				building.PendingPurchasePrice = null;
+				Money -= cost;
+				_topologyDirty = true;
+				if (edit != null && !ContainsAddition(edit, building))
+					edit.Settled.Add(new(building, cost, JsonSerializer.Serialize(building.Serialize())));
+				PurchaseCompleted?.Invoke(building);
+			}
+		}
+		finally { _settlingPurchases = false; }
+	}
+
+	private static bool ContainsAddition(LayoutEdit edit, PlacedBuilding building)
+	{
+		foreach (var added in edit.Added) if (added.Building == building) return true;
+		return false;
+	}
+
+	internal bool EditRemove(IReadOnlyList<PlacedBuilding> group)
+	{
+		if (group.Count == 0) return false;
+		var edit = new LayoutEdit();
+		foreach (var building in group)
+		{
+			if (At(building.Cell) != building || edit.Removed.Contains(building)) return false;
+			edit.Removed.Add(building);
+		}
+		foreach (var building in edit.Removed)
+		{
+			int sale = FreeBuild || building.PendingPurchase ? 0 : InventorySaleValue(building);
+			int refund = FreeBuild || building.PendingPurchase ? 0 : building.Definition.Price / 2;
+			Remove(building);
+			edit.Proceeds += sale + refund;
+			edit.Sales += sale;
+			if (sale + refund > 0) FundsGained?.Invoke(building, sale + refund);
+		}
+		Money += edit.Proceeds;
+		Earned += edit.Sales;
+		_editHistory.Push(edit);
+		SettlePendingPurchases(edit);
+		return true;
+	}
+
+	internal bool UndoEdit()
+	{
+		if (!_editHistory.TryPeek(out var edit)) return false;
+		int balance = Money - edit.Proceeds;
+		foreach (var added in edit.Added)
+		{
+			var building = added.Building;
+			if (At(building.Cell) != building)
+			{
+				// A fully consumed supply crate vanishes; its stock is no longer refundable.
+				if (building.Definition.SourceItemId != null && building.RemainingStock == 0) continue;
+				return false;
+			}
+			if (!building.PendingPurchase && !FreeBuild)
+			{
+				int refund = added.Price - UsedPreloadValue(building);
+				if (added.InstalledBox is { } box)
+				{
+					if (box != building.Box) refund -= box.Definition.InstallationCost;
+					else foreach (var device in box.Devices.Values) refund -= UsedPreloadValue(device);
+				}
+				balance += Math.Max(0, refund);
+			}
+		}
+		foreach (var building in edit.Removed)
+		{
+			var end = building.Cell + building.Size;
+			for (int x = building.Cell.X; x < end.X; x++)
+				for (int y = building.Cell.Y; y < end.Y; y++)
+					if (_cells[x, y] is { } occupant && !ContainsAddition(edit, occupant)) return false;
+		}
+		var reversals = new List<(PlacedBuilding Building, int Cost)>();
+		foreach (var settlement in edit.Settled)
+		{
+			var building = settlement.Building;
+			if (At(building.Cell) != building || HasLiveDelivery(building) ||
+				JsonSerializer.Serialize(building.Serialize()) != settlement.State) continue;
+			int cost = settlement.Price;
+			balance += cost;
+			reversals.Add((building, cost));
+		}
+		if (balance < 0 || Earned < edit.Sales) return false;
+		foreach (var added in edit.Added) if (At(added.Building.Cell) == added.Building) Remove(added.Building);
+		foreach (var building in edit.Removed) AddBuilding(building);
+		foreach (var (building, cost) in reversals) building.PendingPurchasePrice = cost;
+		Money = balance;
+		Earned -= edit.Sales;
+		_topologyDirty = true;
+		_editHistory.Pop();
+		SettlePendingPurchases();
+		return true;
+	}
+
+	private bool HasLiveDelivery(PlacedBuilding building)
+	{
+		foreach (var (outlet, delivery) in _inFlight)
+			if (BelongsTo(outlet.Sender, building) || BelongsTo(delivery.Inlet.Receiver, building)) return true;
+		return false;
+	}
+
+	private static int UsedPreloadValue(PlacedBuilding building) => building.Definition.SourceItemId != null
+		? Math.Max(0, building.Definition.PlacementPrice - building.Definition.Price - building.StoredItemValue) : 0;
+}

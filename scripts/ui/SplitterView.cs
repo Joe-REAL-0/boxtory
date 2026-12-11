@@ -10,6 +10,8 @@ internal sealed partial class SplitterView : VBoxContainer
 	private readonly Action<ItemInfo, StockLocation, string> _sell;
 	private readonly FilterSlot _input = FilterSlot.Create("SplitterInput");
 	private readonly FilterSlot[] _outputs;
+	private readonly TactileTabButton[] _priorities;
+	private readonly TactileTabButton _automatic = new() { Name = "SplitterPriorityAuto", LabelText = "自动", ToggleMode = true };
 	private readonly PopupMenu _menu = new() { Name = "PortMenu" };
 	private ItemInfo _menuSlot = null!;
 	private string? _menuItem;
@@ -25,24 +27,40 @@ internal sealed partial class SplitterView : VBoxContainer
 		_sell = sell;
 		_changed = changed;
 		_outputs = new FilterSlot[building.OutputPorts.Count];
+		_priorities = new TactileTabButton[_outputs.Length];
 		_input.Item.SetSlotDetails("输入端口 · 不可配置");
 		_input.Item.BindStock(Location(-1), (slot, location) => sell(slot, location, slot.ItemId!));
 		BindMenu(_input.Item, -1);
 		AddChild(_menu);
 		_menu.IdPressed += ChooseAction;
-		AddChild(new PortDiagram(building, facing =>
+		var header = new HBoxContainer();
+		header.AddChild(StyleManager.Instance.ApplyLabelStyle(new Label { Text = "优先出口", SizeFlagsHorizontal = SizeFlags.ExpandFill },
+			StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary));
+		_automatic.Pressed += () => SelectPriority(null);
+		header.AddChild(_automatic);
+		AddChild(header);
+		AddChild(new PortDiagram(building, (facing, port) =>
 		{
-			if (building.InputPorts[0].Facing == facing) return _input;
-			for (int i = 0; i < building.OutputPorts.Count; i++)
+			var side = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ShrinkCenter, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+			if (port < 0)
 			{
-				if (building.OutputPorts[i].Facing != facing) continue;
-				var slot = _outputs[i] = FilterSlot.Create("SplitterOutput" + i);
-				slot.Item.SetSlotDetails(WorkshopHud.PortSide(facing) + "侧出口 · 左键筛选，右键管理");
-				slot.BindOutput(building, i, trackPicker, changed);
-				BindMenu(slot.Item, i);
-				return slot;
+				side.AddChild(new TactileTabButton { LabelText = "输入", Disabled = true });
+				side.AddChild(_input);
+				return side;
 			}
-			throw new InvalidOperationException($"Missing splitter port: {facing}");
+			var priority = _priorities[port] = new TactileTabButton
+			{
+				Name = $"SplitterPriority{port}", LabelText = WorkshopHud.PortSide(facing), ToggleMode = true,
+				TooltipText = $"优先从{WorkshopHud.PortSide(facing)}侧发货"
+			};
+			priority.Pressed += () => SelectPriority(port);
+			side.AddChild(priority);
+			var slot = _outputs[port] = FilterSlot.Create("SplitterOutput" + port);
+			slot.Item.SetSlotDetails(WorkshopHud.PortSide(facing) + "侧出口 · 左键筛选，右键管理");
+			slot.BindOutput(building, port, trackPicker, changed);
+			BindMenu(slot.Item, port);
+			side.AddChild(slot);
+			return side;
 		}));
 		Refresh();
 	}
@@ -70,11 +88,15 @@ internal sealed partial class SplitterView : VBoxContainer
 	{
 		if (id == 0 && _menuItem != null) _sell(_menuSlot, Location(_menuPort), _menuItem);
 		else if (id == 1 && _menuPort >= 0)
-		{
-			_building.PriorityOutputPort = _building.PriorityOutputPort == _menuPort ? null : _menuPort;
-			RefreshPriority();
-			_changed();
-		}
+			SelectPriority(_building.PriorityOutputPort == _menuPort ? null : _menuPort);
+	}
+
+	private void SelectPriority(int? port)
+	{
+		bool changed = _building.PriorityOutputPort != port;
+		_building.PriorityOutputPort = port;
+		RefreshPriority();
+		if (changed) _changed();
 	}
 
 	internal void Refresh()
@@ -85,7 +107,12 @@ internal sealed partial class SplitterView : VBoxContainer
 
 	private void RefreshPriority()
 	{
+		_automatic.SetPressedNoSignal(_automatic.Active = _building.PriorityOutputPort == null);
 		for (int port = 0; port < _outputs.Length; port++)
-			_outputs[port].PriorityOutline.Visible = _building.PriorityOutputPort == port;
+		{
+			bool active = _building.PriorityOutputPort == port;
+			_outputs[port].PriorityOutline.Visible = active;
+			_priorities[port].SetPressedNoSignal(_priorities[port].Active = active);
+		}
 	}
 }

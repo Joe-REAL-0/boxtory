@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 
-public sealed class FactoryWorld
+public sealed partial class FactoryWorld
 {
 	public const int DefaultWidth = 5;
 	public const int DefaultHeight = 5;
@@ -14,25 +14,20 @@ public sealed class FactoryWorld
 	public int Height { get; }
 	public bool FreeBuild { get; }
 
+
 	private readonly PlacedBuilding?[,] _cells;
 	private readonly List<PlacedBuilding> _buildings = new();
-	public const double DefaultTickSeconds = 0.65;
-	public const double DefaultTravelSeconds = 0.45;
-	private double _time;
-	private double _nextTick;
+	private readonly BuildingManager _buildingManager = new();
 	private bool _boundToGameManager;
 	private BlueprintPreview? _preview;
-	private double CurrentTickSeconds => _boundToGameManager ? GameManager.Instance.TickDurationSeconds : DefaultTickSeconds;
-	private double CurrentTravelSeconds => _boundToGameManager ? GameManager.Instance.TravelDurationSeconds : DefaultTravelSeconds;
 	private readonly record struct Inlet(PlacedBuilding Receiver, int Port);
 	private readonly record struct Outlet(PlacedBuilding Sender, int Port);
 	private readonly record struct DispatchLink(Outlet Outlet, Inlet Inlet, List<string>? Resources);
-	private readonly record struct Delivery(Inlet Inlet, ItemDefinition Item, double Arrival, double Travel, long Sequence);
+	private readonly record struct Delivery(Inlet Inlet, ItemDefinition Item, long ArrivalTick, int TravelTicks, long Sequence);
 	private readonly Dictionary<Outlet, Delivery> _inFlight = new();
 	private long _deliverySequence;
 	private bool _topologyDirty = true;
 	private bool _releasedProcessingOutput;
-	private bool _hadResearchProject;
 	private readonly List<PlacedBuilding> _devices = new();
 	private readonly List<(ProcessingCore Core, PlacedBuilding Owner)> _processingCores = new();
 	private readonly Dictionary<Inlet, DispatchLink> _incoming = new();
@@ -46,8 +41,11 @@ public sealed class FactoryWorld
 	private readonly Dictionary<Outlet, byte> _splitterRequests = new();
 	private readonly HashSet<Outlet> _examinedOutlets = new();
 
+	public long CurrentTick => _buildingManager.CurrentTick;
+
 	public bool HasMovingItems => _inFlight.Count != 0;
 	public event Action<PlacedBuilding, int>? FundsGained;
+	public event Action<PlacedBuilding>? PurchaseCompleted;
 
 	public bool TryGetDelivery(PlacedBuilding sender, int port, out ItemDefinition item, out Vector2 offset)
 	{
@@ -79,7 +77,7 @@ public sealed class FactoryWorld
 		bool Display(Delivery shipment, out ItemDefinition cargo, out Vector2 position)
 		{
 			var start = sender.OutputPorts[port];
-			float progress = shipment.Travel > 1e-6 ? (float)Math.Clamp(1.0 - (shipment.Arrival - _time) / shipment.Travel, 0.0, 1.0) : 1f;
+			float progress = Math.Clamp(1f - (float)(shipment.ArrivalTick - CurrentTick) / shipment.TravelTicks, 0f, 1f);
 			position = (Vector2)(start.Cell - sender.Cell - sender.Size / 2) + (Vector2)start.Facing * progress;
 			cargo = shipment.Item;
 			return true;
@@ -97,8 +95,7 @@ public sealed class FactoryWorld
 		{
 			if (_money == value) return;
 			_money = value;
-			if (_boundToGameManager)
-				GameManager.Instance.SetEconomyState(_money, _earned);
+			if (_boundToGameManager) GameManager.Instance.SetEconomyState(_money, _earned);
 		}
 	}
 	public int Earned
@@ -122,7 +119,6 @@ public sealed class FactoryWorld
 		Buildings = _buildings.AsReadOnly();
 		LoadWarnings = _loadWarnings.AsReadOnly();
 		_money = bindToGameManager ? GameManager.Instance.StartingFunds : StartingMoney;
-		_nextTick = bindToGameManager ? GameManager.Instance.TickDurationSeconds : DefaultTickSeconds;
 		BindToGameManager(bindToGameManager);
 	}
 
@@ -130,7 +126,6 @@ public sealed class FactoryWorld
 	internal static FactoryWorld CreateForSession(GameManager game) => new()
 	{
 		_money = game.StartingFunds,
-		_nextTick = game.TickDurationSeconds,
 	};
 
 	internal void AttachPreview(BlueprintPreview preview)
@@ -149,8 +144,7 @@ public sealed class FactoryWorld
 		_arrivals.Clear();
 		foreach (var building in _buildings) building.ClearItems();
 		_deliverySequence = 0;
-		_time = 0;
-		_nextTick = CurrentTickSeconds;
+		_buildingManager.CurrentTick = 0;
 		_releasedProcessingOutput = false;
 	}
 
@@ -187,20 +181,19 @@ public sealed class FactoryWorld
 	}
 
 	public bool CanPlace(BuildingKind kind, Vector2I cell, int rotation, int variant = 0) =>
-		CanPlace(BuildingCatalog.Get(kind, variant), cell, rotation, out _, out _);
+		CanPlace(BuildingCatalog.Get(kind, variant), cell, rotation);
 
 	internal int PlacementCost(BuildingDefinition definition, Vector2I cell, out PlacedBuilding? replaced)
 	{
-		replaced = definition.Size == Vector2I.One && definition.Kind is BuildingKind.Crossing or BuildingKind.Splitter &&
-			At(cell) is { Kind: BuildingKind.Belt } belt ? belt : null;
+		replaced = ReplaceableBelt(definition, cell);
 		if (FreeBuild) return 0;
-		if (replaced == null) return definition.PlacementPrice;
+		if (replaced == null || replaced.PendingPurchase) return definition.PlacementPrice;
 		// A crossing exchanges the belt body at full price; its cargo is still sold.
 		int exchangeCredit = definition.Kind == BuildingKind.Crossing ? replaced.Definition.Price : replaced.Definition.Price / 2;
 		return definition.PlacementPrice - exchangeCredit - InventorySaleValue(replaced);
 	}
 
-	internal int RemovalRefund(PlacedBuilding building) => FreeBuild ? 0 : building.Definition.Price / 2 + InventorySaleValue(building);
+	internal int RemovalRefund(PlacedBuilding building) => FreeBuild || building.PendingPurchase ? 0 : building.Definition.Price / 2 + InventorySaleValue(building);
 
 	private int InventorySaleValue(PlacedBuilding building)
 	{
@@ -220,6 +213,7 @@ public sealed class FactoryWorld
 		Money += total;
 		Earned += sale;
 		FundsGained?.Invoke(building, total);
+		SettlePendingPurchases();
 	}
 
 	internal static bool CanAffordPlacement(int funds, int cost)
@@ -230,40 +224,27 @@ public sealed class FactoryWorld
 		return funds >= cost;
 	}
 
-	private bool CanPlace(BuildingDefinition definition, Vector2I cell, int rotation, out PlacedBuilding? replaced, out int cost)
+	private PlacedBuilding? ReplaceableBelt(BuildingDefinition definition, Vector2I cell) =>
+		definition.Size == Vector2I.One && definition.Kind is BuildingKind.Crossing or BuildingKind.Splitter &&
+		At(cell) is { Kind: BuildingKind.Belt } belt ? belt : null;
+
+	private bool CanPlace(BuildingDefinition definition, Vector2I cell, int rotation)
 	{
-		cost = PlacementCost(definition, cell, out replaced);
 		if (!FreeBuild && definition.Locked) return false;
 		var size = definition.RotatedSize(rotation);
-		if (cell.X < 0 || cell.Y < 0 ||
-			cell.X > Width - size.X || cell.Y > Height - size.Y)
-			return false;
-		if (!CanAffordPlacement(Money, cost)) return false;
-		if (replaced != null) return true;
+		if (cell.X < 0 || cell.Y < 0 || cell.X > Width - size.X || cell.Y > Height - size.Y) return false;
+		if (ReplaceableBelt(definition, cell) != null) return true;
 		for (int x = cell.X; x < cell.X + size.X; x++)
-			for (int y = cell.Y; y < cell.Y + size.Y; y++)
-				if (_cells[x, y] != null)
-					return false;
+			for (int y = cell.Y; y < cell.Y + size.Y; y++) if (_cells[x, y] != null) return false;
 		return true;
 	}
 
 	public bool TryPlace(BuildingKind kind, Vector2I cell, int rotation, int variant = 0, bool mirrored = false)
 	{
 		var definition = BuildingCatalog.Get(kind, variant);
-		if (!CanPlace(definition, cell, rotation, out var replaced, out int cost))
-			return false;
-		var building = new PlacedBuilding(definition, cell, rotation, mirrored);
-		if (replaced != null)
-		{
-			int sale = FreeBuild ? 0 : InventorySaleValue(replaced);
-			Remove(replaced);
-			cost += sale; // PlacementCost already applied the sale to the price preview.
-			CreditFunds(replaced, sale);
-		}
-		FillFootprint(building, building);
-		_buildings.Add(building);
-		_topologyDirty = true;
-		Money -= cost;
+		if (!CanPlace(definition, cell, rotation)) return false;
+		ApplyPlacement(new PlacedBuilding(definition, cell, rotation, mirrored), edit: null);
+		SettlePendingPurchases();
 		return true;
 	}
 
@@ -272,9 +253,9 @@ public sealed class FactoryWorld
 		var building = At(cell);
 		if (building == null)
 			return false;
-		int sale = FreeBuild ? 0 : InventorySaleValue(building);
+		int sale = FreeBuild || building.PendingPurchase ? 0 : InventorySaleValue(building);
 		Remove(building);
-		CreditFunds(building, sale, FreeBuild ? 0 : building.Definition.Price / 2);
+		CreditFunds(building, sale, FreeBuild || building.PendingPurchase ? 0 : building.Definition.Price / 2);
 		return true;
 	}
 
@@ -305,7 +286,7 @@ public sealed class FactoryWorld
 
 	private bool IsLiveStockLocation(StockLocation location)
 	{
-		if (location.Owner is not { } owner || location.Device is not { } device ||
+		if (location.Owner is not { PendingPurchase: false } owner || location.Device is not { } device ||
 			At(owner.Cell) != owner || !_buildings.Contains(owner)) return false;
 		if (device == owner) return !owner.Definition.IsBox;
 		if (owner.Box is not { } box) return false;
@@ -324,7 +305,7 @@ public sealed class FactoryWorld
 
 	public bool AssignBoxBlueprint(PlacedBuilding box, BoxBlueprint? blueprint)
 	{
-		if (!box.Definition.IsBox || At(box.Cell) != box) return false;
+		if (!box.Definition.IsBox || box.PendingPurchase || At(box.Cell) != box) return false;
 		bool locked = blueprint != null && !FreeBuild && ResearchManager.Instance.IsBlueprintLocked(blueprint);
 		var next = box.PrepareBlueprint(blueprint, locked);
 		if (next == box.Box)
@@ -338,8 +319,8 @@ public sealed class FactoryWorld
 		CancelDeliveriesFor(box);
 		box.SetBlueprint(blueprint, locked, next);
 		_topologyDirty = true;
-		CreditFunds(box, sale);
 		Money -= installationCost;
+		CreditFunds(box, sale);
 		return true;
 	}
 
@@ -357,7 +338,7 @@ public sealed class FactoryWorld
 		foreach (var outlet in _arrivals)
 		{
 			_inFlight.Remove(outlet, out var delivery);
-			if (!BelongsTo(outlet.Sender, building)) outlet.Sender.CancelDelivery(outlet.Port, delivery.Item);
+			outlet.Sender.CancelDelivery(outlet.Port, delivery.Item);
 			delivery.Inlet.Receiver.CancelInput(delivery.Inlet.Port);
 		}
 
@@ -387,6 +368,7 @@ public sealed class FactoryWorld
 		_outgoing.Clear();
 		foreach (var building in _buildings)
 		{
+			if (building.PendingPurchase) continue;
 			if (!building.Definition.IsBox) _devices.Add(building);
 			foreach (var core in building.ProcessingCores) _processingCores.Add((core, building));
 			if (building.Box is not { } box) continue;
@@ -401,11 +383,12 @@ public sealed class FactoryWorld
 		}
 		foreach (var building in _buildings)
 		{
+			if (building.PendingPurchase) continue;
 			for (int port = 0; port < building.OutputPorts.Count; port++)
 			{
 				if (!TryResolvePort(building, port, input: false, out var sender, out int output, out var sendItems)) continue;
 				var opposite = building.OutputPorts[port].Opposite;
-				if (At(opposite.Cell) is not { } neighbor || neighbor == building) continue;
+				if (At(opposite.Cell) is not { PendingPurchase: false } neighbor || neighbor == building) continue;
 				for (int candidate = 0; candidate < neighbor.InputPorts.Count; candidate++)
 				{
 					if (neighbor.InputPorts[candidate] != opposite ||
@@ -422,6 +405,7 @@ public sealed class FactoryWorld
 				if (device.Machine is { } stage) stage.IsPreview = true;
 			_preview.ConnectBelts();
 		}
+		_buildingManager.Rebuild(this, _devices);
 	}
 
 	internal void ConnectPreviewBelt(PlacedBuilding belt, BlueprintBoundary boundary, bool input, bool overrideAdmission)
@@ -453,89 +437,77 @@ public sealed class FactoryWorld
 				_cells[x, y] = occupant;
 	}
 
-	// Transport and processing use their own deadlines; finite supply and storage run on ticks.
-	public bool Advance(double delta)
+	public bool AdvanceTicks(int ticks)
 	{
-		if (delta <= 0 || _preview is { Playing: false }) return false;
+		if (_preview is { Playing: false }) return false;
 		RefreshTopology();
-		// Opening the queue is a machine event: a buffered study needn't wait for the supply tick.
-		bool changed = _preview == null && !_hadResearchProject && ResearchManager.Instance.Queue.Count != 0;
-		if (changed)
+		return _buildingManager.AdvanceTicks(this, ticks);
+	}
+
+	internal PlacedBuilding? UpstreamTransport(PlacedBuilding receiver, int port) =>
+		_incoming.TryGetValue(new Inlet(receiver, port), out var link) && link.Outlet.Sender.Definition.IsTransport
+			? link.Outlet.Sender : null;
+
+	internal bool HasConnectedOutput(PlacedBuilding device)
+	{
+		for (int port = 0; port < device.OutputPorts.Count; port++)
+			if (_outgoing.ContainsKey(new Outlet(device, port))) return true;
+		return false;
+	}
+
+	internal void RefreshUnlockedTopology()
+	{
+		RefreshLockedBoxes();
+		RefreshTopology();
+	}
+
+	internal bool AdvanceMachines(bool researchWasQueued)
+	{
+		bool changed = false;
+		foreach (var (core, owner) in _processingCores)
 		{
-			int balance = Money;
-			foreach (var device in _devices)
-				if (device.Kind == BuildingKind.ResearchLab) device.Machine!.Start(ref balance);
-			Money = balance;
-		}
-		double end = _time + delta;
-		while (_time < end)
-		{
-			if (_nextTick - _time > CurrentTickSeconds)
-				_nextTick = _time + CurrentTickSeconds;
-			double next = Math.Min(end, _nextTick);
-			foreach (var delivery in _inFlight.Values) next = Math.Min(next, delivery.Arrival);
-			foreach (var (core, _) in _processingCores)
-				next = Math.Min(next, _time + core.DeadlineRemaining());
-			bool completed = AdvanceProcessing(next - _time, ref changed);
-			_time = next;
-			bool arrived = FinishDeliveries();
-			if (arrived) AdvanceProcessing(0, ref changed); // An arrival can free a process's shipping slot.
-			bool tickDue = _time >= _nextTick;
-			if (tickDue)
+			int income = 0;
+			foreach (var (_, stage) in core.Stages)
 			{
-				_nextTick += CurrentTickSeconds;
-				Tick();
+				bool wasProducing = stage.IsProducing;
+				changed |= stage.AdvanceTicks(1, researchWasQueued);
+				changed |= wasProducing != stage.IsProducing;
+				income += stage.DrainFunds();
 			}
-			if (tickDue || completed || arrived)
-			{
-				RunMachines();
-				ScheduleDeliveries(tickDue);
-				if (_releasedProcessingOutput)
-				{
-					_releasedProcessingOutput = false;
-					StartMachines();
-				}
-				changed = true;
-			}
+			CreditFunds(owner, income);
+			changed |= income != 0;
 		}
-		_hadResearchProject = _preview == null && ResearchManager.Instance.Queue.Count != 0;
 		return changed;
 	}
 
-	private bool AdvanceProcessing(double delta, ref bool activityChanged)
+	internal bool StartMachines()
 	{
-		bool completed = false;
-		var research = ResearchManager.Instance;
-		int unlockCount = research.UnlockCount;
-		bool researchWasQueued = research.Queue.Count != 0;
-		foreach (var (core, _) in _processingCores) completed |= core.Advance(delta, researchWasQueued, ref activityChanged);
-		if (research.UnlockCount != unlockCount)
-		{
-			RefreshLockedBoxes();
-			RefreshTopology();
-		}
-		return completed;
-	}
-
-	private void RunMachines()
-	{
-		foreach (var (core, owner) in _processingCores) CreditFunds(owner, core.DrainFunds());
-		StartMachines();
-	}
-
-	private void StartMachines()
-	{
+		bool changed = false;
 		int balance = Money;
-		foreach (var (core, _) in _processingCores) core.Start(ref balance);
+		foreach (var (core, _) in _processingCores)
+			foreach (var (_, stage) in core.Stages)
+			{
+				bool wasProducing = stage.IsProducing;
+				stage.Start(ref balance);
+				changed |= wasProducing != stage.IsProducing;
+			}
 		Money = balance;
-		foreach (var (core, owner) in _processingCores) CreditFunds(owner, core.DrainFunds());
+		// Zero-tick market recipes may settle as soon as they start.
+		foreach (var (core, owner) in _processingCores)
+		{
+			int sale = 0;
+			foreach (var (_, stage) in core.Stages) sale += stage.DrainFunds();
+			CreditFunds(owner, sale);
+			changed |= sale != 0;
+		}
+		return changed;
 	}
 
-	private bool FinishDeliveries()
+	internal bool SettleArrivals()
 	{
 		_arrivals.Clear();
 		foreach (var (outlet, delivery) in _inFlight)
-			if (delivery.Arrival <= _time) _arrivals.Add(outlet);
+			if (delivery.ArrivalTick <= CurrentTick) _arrivals.Add(outlet);
 		if (_arrivals.Count > 1) _arrivals.Sort(CompareArrivals);
 		foreach (var outlet in _arrivals)
 		{
@@ -555,39 +527,42 @@ public sealed class FactoryWorld
 
 	private int CompareArrivals(Outlet a, Outlet b) => _inFlight[a].Sequence.CompareTo(_inFlight[b].Sequence);
 
-	private void Tick()
-	{
-		foreach (var building in _devices) building.ProcessSupplyAndStorage();
-	}
-
-	private void ScheduleDeliveries(bool tickDue)
+	internal bool ScheduleDeliveries()
 	{
 		_preview?.PrepareBelts();
-		foreach (var building in _devices)
+		long before = _deliverySequence;
+		bool changed = false;
+		foreach (var building in _buildingManager.ProductionBuildings)
+			if (building.InputPorts.Count != 0) _openReceivers.Enqueue(building);
+		foreach (var belt in _buildingManager.TransportOrder)
 		{
-			if (building.InputPorts.Count == 0) continue;
-			// Promote after the entire arrival batch: a lane may send and receive at the same time.
-			if (building.Definition.IsTransport) building.PrepareTransportOutput();
-			_openReceivers.Enqueue(building);
+			changed |= belt.PrepareTransportOutput();
+			_openReceivers.Enqueue(belt);
 		}
 
 		// Resolve downstream demand first so building placement order cannot pick the warehouse outlet.
 		do
 		{
 			while (_openReceivers.TryDequeue(out var receiver))
-				RequestInputs(receiver, tickDue);
+				RequestInputs(receiver);
 			// A splitter dispatch opens demand further upstream, including on warehouse outlets.
 			if (_splitterRequests.Count != 0) DispatchNextSplitterRequest();
 			else DispatchWarehouseRequests();
 		} while (_openReceivers.Count != 0 || _splitterRequests.Count != 0 || _warehouseRequests.Count != 0);
 
 		// Resolve downstream demand first; idle filtered ports can stage what remains.
-		foreach (var building in _devices)
+		foreach (var building in _buildingManager.ProductionBuildings)
 			if (building.Kind == BuildingKind.Warehouse)
-				for (int port = 0; port < building.OutputPorts.Count; port++) building.StageWarehouseOutput(port);
+				for (int port = 0; port < building.OutputPorts.Count; port++) changed |= building.StageWarehouseOutput(port);
+		if (_releasedProcessingOutput)
+		{
+			_releasedProcessingOutput = false;
+			StartMachines();
+		}
+		return changed || before != _deliverySequence;
 	}
 
-	private void RequestInputs(PlacedBuilding receiver, bool tickDue)
+	private void RequestInputs(PlacedBuilding receiver)
 	{
 		for (int offset = 0; offset < receiver.InputPorts.Count; offset++)
 		{
@@ -596,7 +571,6 @@ public sealed class FactoryWorld
 			if (!_incoming.TryGetValue(new Inlet(receiver, input), out var link)) continue;
 			var outlet = link.Outlet;
 			var sender = outlet.Sender;
-			if (!tickDue && !receiver.Definition.IsTransport && !sender.Definition.IsTransport && !sender.Definition.ProcessingLevel.HasValue) continue;
 			if (DispatchItem(link) is not { } item) continue;
 			if (sender.Kind == BuildingKind.Warehouse)
 				_warehouseRequests[outlet] = 0;
@@ -711,8 +685,8 @@ public sealed class FactoryWorld
 		item = outlet.Sender.BeginDelivery(outlet.Port, item);
 		_releasedProcessingOutput |= outlet.Sender.Machine != null;
 		receiver.ReserveInput(input, item);
-		double travel = CurrentTravelSeconds;
-		_inFlight.Add(outlet, new Delivery(link.Inlet, item, _time + travel, travel, ++_deliverySequence));
+		const int travel = BuildingManager.TravelTicks;
+		_inFlight.Add(outlet, new Delivery(link.Inlet, item, checked(CurrentTick + travel), travel, ++_deliverySequence));
 		if (outlet.Sender.Definition.IsTransport) _openReceivers.Enqueue(outlet.Sender);
 	}
 
@@ -724,8 +698,7 @@ public sealed class FactoryWorld
 			Height = Height,
 			Money = _money,
 			Earned = _earned,
-			WorldTime = _time,
-			RemainingToNextTickSeconds = Math.Max(0.0, _nextTick - _time),
+			WorldTick = CurrentTick,
 			Buildings = _buildings.ConvertAll(b => b.Serialize()),
 			InFlightDeliveries = new List<InFlightDeliverySaveData>(_inFlight.Count)
 		};
@@ -747,8 +720,8 @@ public sealed class FactoryWorld
 				WarehouseSourceSlot = outlet.Sender.WarehouseSourceSlot(outlet.Port),
 				WarehouseDestinationSlot = delivery.Inlet.Receiver.WarehouseDestinationSlot(delivery.Inlet.Port),
 				Item = delivery.Item.Serialize(),
-				RemainingArrivalSeconds = Math.Max(0.0, delivery.Arrival - _time),
-				TravelSeconds = delivery.Travel,
+				RemainingArrivalTicks = checked((int)(delivery.ArrivalTick - CurrentTick)),
+				TravelTicks = delivery.TravelTicks,
 				Sequence = delivery.Sequence,
 			});
 		}
@@ -768,9 +741,8 @@ public sealed class FactoryWorld
 		{
 			_money = data.Money,
 			Earned = data.Earned,
-			_time = Math.Max(0.0, data.WorldTime),
 		};
-		world._nextTick = world._time + Math.Max(0.0, data.RemainingToNextTickSeconds);
+		world._buildingManager.CurrentTick = Math.Max(0L, data.WorldTick ?? checked((long)Math.Floor(data.WorldTime * BuildingManager.TicksPerSecond)));
 
 		var migratedMachines = new Dictionary<PlacedBuilding, bool>();
 		var resetBoxes = new HashSet<PlacedBuilding>();
@@ -847,13 +819,16 @@ public sealed class FactoryWorld
 					continue;
 				}
 				receiver.ReserveInput(input, item, savedDelivery.WarehouseDestinationSlot);
-				double remaining = Math.Max(0.0, savedDelivery.RemainingArrivalSeconds);
-				double travel = savedDelivery.TravelSeconds > 0 ? savedDelivery.TravelSeconds : Math.Max(DefaultTravelSeconds, remaining);
+				int remaining = Math.Max(0, savedDelivery.RemainingArrivalTicks ?? LegacyTravelTicks(savedDelivery.RemainingArrivalSeconds));
+				int travel = Math.Max(remaining, savedDelivery.TravelTicks is > 0 ? savedDelivery.TravelTicks.Value :
+					savedDelivery.TravelSeconds > 0 ? LegacyTravelTicks(savedDelivery.TravelSeconds) : BuildingManager.TravelTicks);
 				long sequence = savedDelivery.Sequence > 0 ? savedDelivery.Sequence : world._deliverySequence + 1;
 				world._deliverySequence = Math.Max(world._deliverySequence, sequence);
-				world._inFlight.Add(outlet, new Delivery(link.Inlet, item, world._time + remaining, travel, sequence));
+				world._inFlight.Add(outlet, new Delivery(link.Inlet, item, checked(world.CurrentTick + remaining), travel, sequence));
 			}
 		}
+
+		static int LegacyTravelTicks(double seconds) => checked((int)Math.Ceiling(Math.Max(0, seconds) * BuildingManager.TicksPerSecond));
 
 		foreach (var device in world._devices) device.FinishRestoring();
 		// Slot saves can hold a waiting ingredient without an active job. Rebuild
@@ -869,7 +844,7 @@ public sealed class FactoryWorld
 		{
 			device = null!;
 			port = savedPort;
-			if (address == null || resetBoxes.Contains(address)) return false;
+			if (address is not { PendingPurchase: false } || resetBoxes.Contains(address)) return false;
 			if (deviceId != null)
 			{
 				if (address.Box is not { } box || !box.Devices.TryGetValue(deviceId, out var leaf)) return false;

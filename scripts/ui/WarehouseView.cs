@@ -22,23 +22,19 @@ internal sealed partial class WarehouseView : VBoxContainer
 		}
 
 		AddChild(Caption("输出筛选 · 点击选择物品"));
-		AddChild(new PortDiagram(warehouse, facing =>
+		AddChild(new PortDiagram(warehouse, (facing, i) =>
 		{
-			for (int i = 0; i < warehouse.OutputPorts.Count; i++)
+			if (i < 0) throw new InvalidOperationException($"Missing warehouse port: {facing}");
+			var slot = _ports[i] = FilterSlot.Create("WarehouseOutput" + i);
+			slot.BindOutput(warehouse, i, trackPicker, changed);
+			var label = _inputLabels[i] = StyleManager.Instance.ApplyLabelStyle(new Label
 			{
-				if (warehouse.OutputPorts[i].Facing != facing) continue;
-				var slot = _ports[i] = FilterSlot.Create("WarehouseOutput" + i);
-				slot.BindOutput(warehouse, i, trackPicker, changed);
-				var label = _inputLabels[i] = StyleManager.Instance.ApplyLabelStyle(new Label
-				{
-					Text = "输入", Visible = false, HorizontalAlignment = HorizontalAlignment.Center,
-					VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore
-				}, StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.SignalAmber);
-				slot.Item.AddChild(label);
-				label.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-				return slot;
-			}
-			throw new InvalidOperationException($"Missing warehouse port: {facing}");
+				Text = "输入", Visible = false, HorizontalAlignment = HorizontalAlignment.Center,
+				VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore
+			}, StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.SignalAmber);
+			slot.Item.AddChild(label);
+			label.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+			return slot;
 		}));
 	}
 

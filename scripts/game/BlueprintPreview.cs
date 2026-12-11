@@ -49,7 +49,7 @@ internal sealed class BlueprintPreview
 		return true;
 	}
 
-	internal bool Advance(double delta) => Playing && World.Advance(delta);
+	internal bool AdvanceTicks(int ticks) => World.AdvanceTicks(ticks);
 
 	internal void Stop()
 	{

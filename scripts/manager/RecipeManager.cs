@@ -9,10 +9,10 @@ public sealed class Recipe
 	public string Id { get; }
 	public IReadOnlyList<ResourceAmount> Inputs { get; }
 	public IReadOnlyList<ResourceAmount> Outputs { get; }
-	private readonly double _fixedDuration;
+	private const int ProcessingTicks = 40;
+
 	internal string? StudyItemId { get; }
-	public double DurationSeconds => StudyItemId is string id
-		? 0.1 * Math.Sqrt(ResearchManager.Instance.GetResearchValue(id)) : _fixedDuration;
+	public int DurationTicks { get; }
 
 	private sealed class StudyOutput(string itemId) : IReadOnlyList<ResourceAmount>
 	{
@@ -28,21 +28,22 @@ public sealed class Recipe
 	{
 		Id = RecipeManager.StudyId(studyItemId);
 		StudyItemId = studyItemId;
+		DurationTicks = ProcessingTicks * ItemManager.Instance.GetInfo(studyItemId).ProcessingDifficulty;
 		Inputs = Array.AsReadOnly(new[] { new ResourceAmount(studyItemId, 1) });
 		Outputs = new StudyOutput(studyItemId);
 	}
 
-	private Recipe(string id, ResourceAmount[] inputs, ResourceAmount[] outputs, double durationSeconds)
+	private Recipe(string id, ResourceAmount[] inputs, ResourceAmount[] outputs, int durationTicks)
 	{
-		if (!double.IsFinite(durationSeconds) || durationSeconds < 0 || (inputs.Length == 0 && outputs.Length == 0) ||
-			(durationSeconds == 0 && !Array.Exists(inputs, input => input.ResourceId != RecipeManager.FundsId)))
+		if (durationTicks < 0 || (inputs.Length == 0 && outputs.Length == 0) ||
+			(durationTicks == 0 && !Array.Exists(inputs, input => input.ResourceId != RecipeManager.FundsId)))
 			throw new ArgumentException($"Recipe '{id}' needs a nonnegative duration and a zero-duration recipe must consume an item.");
 		ValidateAmounts(inputs);
 		ValidateAmounts(outputs);
 		Id = id;
 		Inputs = Array.AsReadOnly(inputs);
 		Outputs = Array.AsReadOnly(outputs);
-		_fixedDuration = durationSeconds;
+		DurationTicks = durationTicks;
 	}
 
 	private static void ValidateAmounts(ResourceAmount[] quantities)
@@ -60,32 +61,32 @@ public sealed class Recipe
 	// Only the fixed catalog can construct recipes. The supplied arrays belong to their recipe.
 	internal static Dictionary<string, Recipe> BuildCatalog()
 	{
-		const double processingSeconds = 2.0, transferSeconds = 0.65;
 		const string funds = RecipeManager.FundsId;
 		var recipes = new Dictionary<string, Recipe>(StringComparer.Ordinal);
 
-		Add(RecipeManager.SawingId, [new(ItemManager.WoodId, 1)], [new(ItemManager.PlankId, 1)], processingSeconds);
-		Add(RecipeManager.IronSmeltingId, [new(ItemManager.IronOreId, 1)], [new(ItemManager.IronIngotId, 1)], processingSeconds);
-		Add(RecipeManager.CopperSmeltingId, [new(ItemManager.CopperOreId, 1)], [new(ItemManager.CopperIngotId, 1)], processingSeconds);
+		Add(RecipeManager.SawingId, [new(ItemManager.WoodId, 1)], [new(ItemManager.PlankId, 1)], ProcessingTicks);
+		Add(RecipeManager.IronSmeltingId, [new(ItemManager.IronOreId, 1)], [new(ItemManager.IronIngotId, 1)], ProcessingTicks);
+		Add(RecipeManager.CopperSmeltingId, [new(ItemManager.CopperOreId, 1)], [new(ItemManager.CopperIngotId, 1)], ProcessingTicks);
 		foreach (var itemId in ItemManager.Instance.ItemIds)
 		{
 			var item = new ResourceAmount(itemId, 1);
 			var price = new ResourceAmount(funds, ItemManager.Instance.GetInfo(itemId).Value);
-			Add(RecipeManager.PurchaseId(itemId), [price], [item], transferSeconds);
+			Add(RecipeManager.PurchaseId(itemId), [price], [item], RecipeManager.SourceSupplyTicks);
 			Add(RecipeManager.SaleId(itemId), [item], [price], 0);
-			Add(RecipeManager.SourceId(itemId), [], [item], transferSeconds);
+			Add(RecipeManager.SourceId(itemId), [], [item], RecipeManager.SourceSupplyTicks);
 			var study = new Recipe(itemId);
 			recipes.Add(study.Id, study);
 		}
 		return recipes;
 
-		void Add(string id, ResourceAmount[] inputs, ResourceAmount[] outputs, double seconds) =>
-			recipes.Add(id, new Recipe(id, inputs, outputs, seconds));
+		void Add(string id, ResourceAmount[] inputs, ResourceAmount[] outputs, int durationTicks) =>
+			recipes.Add(id, new Recipe(id, inputs, outputs, durationTicks));
 	}
 }
 
 public sealed class RecipeManager
 {
+	internal const int SourceSupplyTicks = 13;
 	public const string FundsId = "funds";
 	public const string ResearchDataId = "research_data";
 	public const string SawingId = "sawing";
