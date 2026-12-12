@@ -52,12 +52,12 @@ public partial class FactoryBoard
 			for (int i = 0; i < group.Count; i++)
 			{
 				var layout = group[i];
-				AddPortBuilding(BuildingCatalog.Get(layout.Kind, layout.Variant), _hover + new Vector2I(layout.X, layout.Y),
+                AddPortBuilding(MachineManager.Instance.Create(layout.Kind, layout.Variant), _hover + new Vector2I(layout.X, layout.Y),
 					layout.Rotation, layout.Mirrored, _world.Buildings.Count + i, true, blueprint: layout.StampBlueprint);
 			}
 		}
 		else if (_selected is { } kind && _world.CanPlace(kind, _hover, _rotation, _variant))
-			AddPortBuilding(BuildingCatalog.Get(kind, _variant), _hover, _rotation, _mirrored, _world.Buildings.Count, true);
+            AddPortBuilding(MachineManager.Instance.Create(kind, _variant), _hover, _rotation, _mirrored, _world.Buildings.Count, true);
 	}
 
 	private void AddPortBuilding(BuildingDefinition definition, Vector2I cell, int rotation, bool mirrored,

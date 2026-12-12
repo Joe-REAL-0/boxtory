@@ -107,13 +107,13 @@ public sealed class BlueprintBuildingData
 			return Array.AsReadOnly(InputSlotAcceptedItemIds[index] ?? Array.Empty<string>());
 		if (Kind == BuildingKind.Buyer && index == 0)
 			return RecipeManager.Instance.FindPurchaseForItem(PurchaseItemId) != null ? new[] { PurchaseItemId! } : Array.Empty<string>();
-		return BuildingCatalog.Get(Kind, Variant).InputBufferSlots[index].AcceptedItemIds;
+		return MachineManager.Instance.GetInfo(Kind, Variant).InputBufferSlots[index].AcceptedItemIds;
 	}
 
 
 	internal PlacedBuilding Instantiate()
 	{
-		var building = new PlacedBuilding(BuildingCatalog.Get(Kind, Variant), new Vector2I(X, Y), Rotation, Mirrored, insideBox: true);
+		var building = new PlacedBuilding(MachineManager.Instance.Create(Kind, Variant), new Vector2I(X, Y), Rotation, Mirrored, insideBox: true);
 		Configure(building);
 		return building;
 	}
@@ -124,7 +124,7 @@ public sealed class BlueprintBuildingData
 		if (Kind == BuildingKind.Warehouse && WarehouseFilters != null)
 			for (int port = 0; port < System.Math.Min(building.OutputPorts.Count, WarehouseFilters.Length); port++)
 				building.SetOutputFilter(WarehouseFiltersUseWorldDirections ? port :
-					BuildingCatalog.RestoreWarehouseDirection(port, Rotation, Mirrored), WarehouseFilters[port]);
+					MachineManager.RestoreWarehouseDirection(port, Rotation, Mirrored), WarehouseFilters[port]);
 		if (Kind is BuildingKind.Splitter or BuildingKind.Warehouse)
 			for (int port = 0; port < building.OutputPorts.Count; port++)
 				building.SetOutputEnabled(port, (DisabledOutputMask & (1 << port)) == 0);

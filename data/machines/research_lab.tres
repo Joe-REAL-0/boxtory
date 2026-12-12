@@ -1,0 +1,36 @@
+[gd_resource type="Resource" script_class="MachineResource" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/MachineResource.cs" id="Machine"]
+[ext_resource type="Script" path="res://scripts/resources/PortResource.cs" id="Port"]
+[ext_resource type="Script" path="res://scripts/resources/BufferSlotResource.cs" id="Slot"]
+[ext_resource type="Script" path="res://scripts/resources/AmountResource.cs" id="Amount"]
+
+[sub_resource type="Resource" id="InputPort_0"]
+script = ExtResource("Port")
+Cell = Vector2i(0, 0)
+Facing = Vector2i(-1, 0)
+
+[sub_resource type="Resource" id="InputSlot_0"]
+script = ExtResource("Slot")
+AcceptedItemIds = PackedStringArray("wood", "plank", "copper_ore", "iron_ore", "copper_ingot", "iron_ingot")
+
+[resource]
+script = ExtResource("Machine")
+Kind = 14
+Variant = 0
+DisplayName = "研究站"
+Description = "消耗物品生成科研数据，直接投入队首研究项目；队列为空时暂停"
+Price = 45
+Size = Vector2i(2, 1)
+InputPorts = Array[ExtResource("Port")]([SubResource("InputPort_0")])
+OutputPorts = Array[ExtResource("Port")]([])
+AcceptedItemIds = PackedStringArray()
+SourceItemId = ""
+ProcessingLevel = 1
+RecipeIds = PackedStringArray("study:wood", "study:plank", "study:copper_ore", "study:iron_ore", "study:copper_ingot", "study:iron_ingot")
+AllowsConcurrentInputs = false
+InputBufferSlots = Array[ExtResource("Slot")]([SubResource("InputSlot_0")])
+OutputBufferSlots = Array[ExtResource("Slot")]([])
+InitialItems = Array[ExtResource("Amount")]([])
+InputStackLimit = 1
+OutputStackLimit = 1

@@ -101,7 +101,8 @@ internal sealed partial class SplitterView : VBoxContainer
 
 	internal void Refresh()
 	{
-		_input.Item.SetItem(_building.InputBuffer.Count == 0 ? null : _building.InputBuffer[0].Id);
+		var item = _building.InputBuffer.Count == 0 ? null : _building.InputBuffer[0];
+		_input.Item.SetItem(item?.Id, packingLevel: item?.PackingLevel ?? 0);
 		RefreshPriority();
 	}
 

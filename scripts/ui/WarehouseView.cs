@@ -4,13 +4,16 @@ using Godot;
 
 internal sealed partial class WarehouseView : VBoxContainer
 {
-	private readonly ItemInfo[] _stock = new ItemInfo[PlacedBuilding.WarehouseInputSlots];
-	private readonly FilterSlot[] _ports = new FilterSlot[PlacedBuilding.WarehouseOutputSlots];
-	private readonly Label[] _inputLabels = new Label[PlacedBuilding.WarehouseOutputSlots];
+	private readonly ItemInfo[] _stock;
+	private readonly FilterSlot[] _ports;
+	private readonly Label[] _inputLabels;
 
 	public WarehouseView(PlacedBuilding warehouse, Action<SearchDropdown> trackPicker,
 		Action<ItemInfo, StockLocation> sellRequested, Action changed)
 	{
+		_stock = new ItemInfo[warehouse.Definition.InputBufferSlots.Count];
+		_ports = new FilterSlot[warehouse.Definition.OutputPorts.Count];
+		_inputLabels = new Label[_ports.Length];
 		var inventory = new GridContainer { Name = "WarehouseInventory", Columns = 5, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
 		AddChild(inventory);
 		for (int i = 0; i < _stock.Length; i++)
@@ -48,7 +51,7 @@ internal sealed partial class WarehouseView : VBoxContainer
 		for (int i = 0; i < _stock.Length; i++)
 		{
 			var stack = warehouse.InputSlots[i];
-			_stock[i].SetItem(stack.Count > 0 ? stack.Item!.Id : null, stack.Count);
+			_stock[i].SetItem(stack.Count > 0 ? stack.Item!.Id : null, stack.Count, packingLevel: stack.Item?.PackingLevel ?? 0);
 		}
 
 		for (int i = 0; i < _ports.Length; i++)

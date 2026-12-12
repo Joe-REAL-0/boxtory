@@ -35,11 +35,11 @@ internal sealed class BoxRuntime
 					saved.LogisticsInputOnly != layout.LogisticsInputOnly ||
 					(layout.WarehouseFilters != null && !layout.WarehouseFilters.SequenceEqual(saved.OutputFilters)))
 					throw new ArgumentException($"Box device binding changed: {id}.");
-				if (BuildingCatalog.Get(layout.Kind, layout.Variant).ProcessingLevel.HasValue && saved.Processing == null &&
+				if (MachineManager.Instance.GetInfo(layout.Kind, layout.Variant).ProcessingLevel.HasValue && saved.Processing == null &&
 					layout.Kind is not (BuildingKind.Market or BuildingKind.Buyer))
 					throw new ArgumentException($"Missing processing state: {id}.");
 				if (layout.Kind == BuildingKind.Splitter)
-					for (int port = 0; port < BuildingCatalog.Get(layout.Kind, layout.Variant).OutputPorts.Count; port++)
+					for (int port = 0; port < MachineManager.Instance.GetInfo(layout.Kind, layout.Variant).OutputPorts.Count; port++)
 					{
 						var expected = SplitterAllowlist(layout.SplitterAllowlists, layout.SplitterFilters, port);
 						var actual = SplitterAllowlist(saved.OutputAllowlists, saved.OutputFilters, port);
@@ -71,18 +71,18 @@ internal sealed class BoxRuntime
 	{
 		if (saved.PendingBoxSaleIncome != 0 || saved.Machine is { PendingFunds: not 0 }) return null;
 		var legacy = saved.Machine;
-		var inputs = legacy?.Inputs ?? CountItems(saved.InputBuffer);
-		var outputs = legacy?.Outputs ?? CountItems(saved.OutputBuffer);
+		var inputs = legacy != null ? LegacyStock(legacy.Inputs) : CountItems(saved.InputBuffer);
+		var outputs = legacy != null ? LegacyStock(legacy.Outputs) : CountItems(saved.OutputBuffer);
 		if (legacy == null)
 		{
 			if (saved.BoxInputs != null)
 				foreach (var port in saved.BoxInputs)
-					foreach (var item in port) Add(inputs, item.Id);
+					foreach (var item in port) Add(inputs, item);
 			if (saved.BoxOutputs != null)
 				foreach (var item in saved.BoxOutputs)
-					if (item != null) Add(outputs, item.Id);
+					if (item != null) Add(outputs, item);
 		}
-		var reserved = legacy?.ReservedOutputs;
+		var reserved = legacy?.ReservedOutputs is { } reservedOutputs ? LegacyStock(reservedOutputs) : new Dictionary<(string Id, int PackingLevel), int>();
 		bool hasState = inputs.Count != 0 || outputs.Count != 0 || reserved is { Count: > 0 } ||
 			legacy?.Jobs.Any(job => job != null) == true || saved.IsProducing;
 		var runtime = new BoxRuntime(definition);
@@ -91,19 +91,20 @@ internal sealed class BoxRuntime
 		if (legacy == null && runtime.Devices.Values.Any(device => device.Machine == null)) return null;
 		var stages = runtime.Devices.Values.Where(device => device.Machine != null).Select(device => device.Machine!).ToArray();
 		var states = stages.ToDictionary(stage => stage, _ => new ProcessingStageSaveData());
-		foreach (var (id, count) in inputs)
+		foreach (var (item, count) in inputs)
 		{
-			var stage = Unique(stage => stage.InputSlotFor(id) >= 0);
+			var stage = Unique(stage => stage.InputSlotFor(item.Id) >= 0);
 			if (stage == null || count <= 0) return null;
-			states[stage].Inputs.Add(new() { ItemId = id, Count = count });
+			states[stage].Inputs.Add(new() { ItemId = item.Id, PackingLevel = item.PackingLevel, Count = count });
 		}
-		foreach (string id in outputs.Keys.Concat(reserved?.Keys.AsEnumerable() ?? Enumerable.Empty<string>()).Distinct(StringComparer.Ordinal))
+		foreach (var item in outputs.Keys.Concat(reserved.Keys).Distinct())
 		{
-			var stage = Unique(stage => stage.OutputSlotFor(id) >= 0);
+			var stage = Unique(stage => stage.OutputSlotFor(item.Id) >= 0);
 			if (stage == null) return null;
-			if (reserved?.GetValueOrDefault(id) > 0 && !definition.TransportGraph.Outputs.Any(binding =>
-				binding.ResourceIds.Contains(id) && runtime.Devices[binding.Endpoint.DeviceId].Machine == stage)) return null;
-			states[stage].Outputs.Add(new() { ItemId = id, Count = outputs.GetValueOrDefault(id), Reserved = reserved?.GetValueOrDefault(id) ?? 0 });
+			if (reserved.GetValueOrDefault(item) > 0 && !definition.TransportGraph.Outputs.Any(binding =>
+				binding.ResourceIds.Contains(item.Id) && runtime.Devices[binding.Endpoint.DeviceId].Machine == stage)) return null;
+			states[stage].Outputs.Add(new() { ItemId = item.Id, PackingLevel = item.PackingLevel,
+				Count = outputs.GetValueOrDefault(item), Reserved = reserved.GetValueOrDefault(item) });
 		}
 		if (legacy != null)
 		{
@@ -119,9 +120,9 @@ internal sealed class BoxRuntime
 				{
 					if (input.ResourceId == RecipeManager.FundsId) continue;
 					var slots = states[stage].Inputs;
-					var slot = slots.Find(entry => entry.ItemId == input.ResourceId);
+					var slot = slots.Find(entry => entry.ItemId == input.ResourceId && entry.PackingLevel == 0);
 					if (slot == null) slots.Add(slot = new() { ItemId = input.ResourceId });
-					if (slot.Count > PlacedBuilding.MachineInputCapacity) return null;
+					if (slot.Count > stage.Definition.InputStackLimit) return null;
 					slot.Count += input.Amount;
 				}
 			}
@@ -142,14 +143,21 @@ internal sealed class BoxRuntime
 			return result;
 		}
 
-		static Dictionary<string, int> CountItems(List<ItemSaveData> items)
+		static Dictionary<(string Id, int PackingLevel), int> CountItems(List<ItemSaveData> items)
 		{
-			var stock = new Dictionary<string, int>(StringComparer.Ordinal);
-			foreach (var item in items) Add(stock, item.Id);
+			var stock = new Dictionary<(string Id, int PackingLevel), int>();
+			foreach (var item in items) Add(stock, item);
 			return stock;
 		}
 
-		static void Add(Dictionary<string, int> stock, string id) => stock[id] = stock.GetValueOrDefault(id) + 1;
+		static Dictionary<(string Id, int PackingLevel), int> LegacyStock(Dictionary<string, int> items) =>
+			items.ToDictionary(entry => (entry.Key, 0), entry => entry.Value);
+
+		static void Add(Dictionary<(string Id, int PackingLevel), int> stock, ItemSaveData item)
+		{
+			var key = (item.Id, item.PackingLevel);
+			stock[key] = checked(stock.GetValueOrDefault(key) + 1);
+		}
 	}
 
 	internal BoxInstanceSaveData Serialize()

@@ -25,6 +25,8 @@ public partial class FactoryBoard : Control
 	private static readonly Color Copper = new("dc875b");
 	private static readonly Color Iron = new("9bb7c8");
 	private static Texture2D? _copperOreTexture, _ironOreTexture, _copperIngotTexture, _ironIngotTexture;
+	private static readonly Dictionary<(BuildingKind Kind, int Variant), BuildingDefinition> DrawDefinitions = new();
+	private static long _drawDefinitionsRevision = -1;
 	private FactoryWorld? _world;
 	private Vector2I _hover = Outside;
 	private Vector2 _refundPointer;
@@ -178,11 +180,13 @@ public partial class FactoryBoard : Control
 
 	public override void _EnterTree()
 	{
+		PrototypeCatalog.Changed += InvalidateDrawDefinitions;
 		GameManager.Instance.SettingsChanged += RefreshProductionLights;
 		if (_world != null) { _world.FundsGained += OnFundsGained; _world.PurchaseCompleted += OnPurchaseCompleted; }
 	}
 	public override void _ExitTree()
 	{
+		PrototypeCatalog.Changed -= InvalidateDrawDefinitions;
 		GameManager.Instance.SettingsChanged -= RefreshProductionLights;
 		if (_world != null) { _world.FundsGained -= OnFundsGained; _world.PurchaseCompleted -= OnPurchaseCompleted; }
 		ClearPurchaseTweens();
@@ -394,6 +398,12 @@ public partial class FactoryBoard : Control
 	{
 		var texture = GetItemTexture(item.Id);
 		canvas.DrawTextureRect(texture, new Rect2(cellCenter * CellSize - Vector2.One * 8, Vector2.One * 16), false);
+		if (item.PackingLevel > 0)
+		{
+			var rect = new Rect2(cellCenter * CellSize - Vector2.One * 10, Vector2.One * 20);
+			canvas.DrawRect(rect, StyleManager.Instance.SignalCyan, false, 2);
+			canvas.DrawLine(rect.Position + new Vector2(10, 0), rect.Position + new Vector2(10, 20), StyleManager.Instance.SignalCyan, 2);
+		}
 	}
 
 	private static TileMapLayer CreateFloor(int width, int height)
@@ -517,7 +527,7 @@ public partial class FactoryBoard : Control
 					canvas.DrawString(
 						StyleManager.Instance.MonoBoldFont,
 						rect.Position + new Vector2(4, 12),
-						$"{building.RemainingStock}/{PlacedBuilding.ResourceBoxCapacity}",
+						$"{building.RemainingStock}/{building.InputCapacity}",
 						HorizontalAlignment.Left,
 						-1,
 						10,
@@ -571,7 +581,7 @@ public partial class FactoryBoard : Control
 			{
 				var item = group[i];
 				var cell = _hover + new Vector2I(item.X, item.Y);
-				var rect = Footprint(cell, BuildingCatalog.Get(item.Kind, item.Variant).RotatedSize(item.Rotation));
+				var rect = Footprint(cell, MachineManager.Instance.Create(item.Kind, item.Variant).RotatedSize(item.Rotation));
 				DrawMachine(canvas, item.Kind, rect, item.Rotation, variant: item.Variant, mirrored: item.Mirrored);
 				var color = groupValid ? StyleManager.Instance.SignalCyan : StyleManager.Instance.SignalCoral;
 				canvas.DrawRect(rect, new Color(color, 0.35f));
@@ -615,7 +625,7 @@ public partial class FactoryBoard : Control
 			return;
 		}
 
-		var definition = BuildingCatalog.Get(kind, _variant);
+		var definition = MachineManager.Instance.Create(kind, _variant);
 		var preview = Footprint(_hover, definition.RotatedSize(_rotation));
 		bool valid = _world?.CanPlace(kind, _hover, _rotation, _variant) == true;
 		Color accent = valid ? StyleManager.Instance.SignalCyan : StyleManager.Instance.SignalCoral;
@@ -639,6 +649,11 @@ public partial class FactoryBoard : Control
 		if (valid) DrawPreviewPorts(canvas);
 	}
 
+	private static void InvalidateDrawDefinitions()
+	{
+		DrawDefinitions.Clear();
+		_drawDefinitionsRevision = PrototypeCatalog.Revision;
+	}
 	public static void DrawMachine(CanvasItem canvas, BuildingKind kind, Rect2 rect, int rotation, bool producing = false, int variant = 0, bool mirrored = false, PlacedBuilding? placed = null)
 	{
 		if (kind == BuildingKind.Belt)
@@ -646,7 +661,9 @@ public partial class FactoryBoard : Control
 			DrawBelt(canvas, rect, 0, rotation, mirrored);
 			return;
 		}
-		var definition = BuildingCatalog.Get(kind, variant);
+		if (_drawDefinitionsRevision != PrototypeCatalog.Revision) InvalidateDrawDefinitions();
+		if (!DrawDefinitions.TryGetValue((kind, variant), out var definition))
+			DrawDefinitions.Add((kind, variant), definition = MachineManager.Instance.Create(kind, variant));
 		var rotatedSize = definition.RotatedSize(rotation);
 		float baseScale = Mathf.Min(rect.Size.X / rotatedSize.X, rect.Size.Y / rotatedSize.Y) / 32f;
 		if (baseScale <= 0) return;
@@ -678,8 +695,31 @@ public partial class FactoryBoard : Control
 			case BuildingKind.BoxLv1: DrawFactoryBox(canvas, 1, producing); break;
 			case BuildingKind.BoxLv2: DrawFactoryBox(canvas, 2, producing); break;
 			case BuildingKind.ResearchLab: DrawResearchLab(canvas, producing); break;
+			case BuildingKind.Packer: DrawPackingMachine(canvas, false, producing); break;
+			case BuildingKind.Unpacker: DrawPackingMachine(canvas, true, producing); break;
 		}
 		canvas.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+	}
+
+	private static void DrawPackingMachine(CanvasItem canvas, bool unpacking, bool producing)
+	{
+		var style = StyleManager.Instance;
+		var accent = unpacking ? style.SignalAmber : style.SignalCyan;
+		Panel(canvas, new Rect2(-24, -50, 48, 100), style.BorderStruct);
+		Panel(canvas, new Rect2(-19, -43, 38, 86), style.SurfaceRecessed);
+		for (int row = 0; row < 2; row++)
+		{
+			float y = row == 0 ? -26 : 26;
+			for (int side = -1; side <= 1; side += 2)
+			{
+				canvas.DrawRect(new Rect2(side < 0 ? -25 : 17, y - 7, 8, 14), accent.Darkened(0.35f));
+				DrawArrow(canvas, new Vector2(side * 16, y), new Vector2(unpacking ? side : -side, 0), accent);
+			}
+		}
+		Panel(canvas, new Rect2(-12, -12, 24, 24), producing ? accent : accent.Darkened(0.45f));
+		canvas.DrawLine(new Vector2(0, -10), new Vector2(0, 10), style.OutlineHard, 3);
+		canvas.DrawLine(new Vector2(-10, 0), new Vector2(10, 0), style.OutlineHard, 3);
+		DrawArrow(canvas, new Vector2(0, 41), unpacking ? Vector2.Up : Vector2.Down, accent);
 	}
 
 	private static void DrawJunction(CanvasItem canvas, BuildingDefinition definition, PlacedBuilding? placed = null)
