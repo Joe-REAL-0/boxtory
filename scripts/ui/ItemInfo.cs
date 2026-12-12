@@ -8,16 +8,21 @@ public partial class ItemInfo : BaseButton
 	private const double GhostInterval = 1.0;
 	private static PackedScene? _prefab;
 	private static StyleBoxFlat? _badgeStyle;
+	private static StyleBoxFlat? _packingBadgeStyle;
+	private static Texture2D? _packingBoxTexture;
 	private TextureRect? _icon;
 	private Label? _badge;
+	private Label? _packingBadge;
 	private string? _itemId;
 	private int _quantity = 1;
+	private int _packingLevel;
 	private bool _reserved;
 	private string _slotDetails = "";
 	private IReadOnlyList<string>? _acceptedItemIds;
 	private int _ghostIndex;
 	private double _ghostElapsed;
 	private int _researchValue = int.MinValue;
+	private long _prototypeRevision = -1;
 	private StockLocation? _stockLocation;
 	private System.Action<ItemInfo, StockLocation>? _sellRequested;
 	internal string? ItemId => _itemId;
@@ -39,21 +44,36 @@ public partial class ItemInfo : BaseButton
 		_badge.AddThemeFontSizeOverride("font_size", StyleManager.Instance.SizeMicroTag);
 		_badge.AddThemeColorOverride("font_color", StyleManager.Instance.InkPrimary);
 		_badge.AddThemeStyleboxOverride("normal", _badgeStyle ??= StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceKeycap, StyleManager.Instance.BorderStruct, 1, 3, 0));
+		_packingBadge ??= GetNode<Label>("PackingLevel");
+		_packingBadge.AddThemeFontOverride("font", StyleManager.Instance.MonoBoldFont);
+		_packingBadge.AddThemeFontSizeOverride("font_size", StyleManager.Instance.SizeMicroTag);
+		_packingBadge.AddThemeColorOverride("font_color", StyleManager.Instance.SignalAmber);
+		_packingBadge.AddThemeStyleboxOverride("normal", _packingBadgeStyle ??= StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceKeycap, StyleManager.Instance.BorderStruct, 1, 2, 0));
+		Resized += UpdateIconLayout;
+		UpdateIconLayout();
 		UpdateGhostProcessing();
 		VisibilityChanged += UpdateGhostProcessing;
 		MouseEntered += RefreshTooltip;
+		PrototypeCatalog.Changed += OnPrototypeChanged;
 		Pressed += () =>
 		{
 			if (_itemId != null && _quantity > 0 && !_reserved && _stockLocation is { } location)
 				_sellRequested?.Invoke(this, location);
 		};
 	}
-
-	public void SetItem(string? itemId, int quantity = 1, bool reserved = false)
+	private void OnPrototypeChanged()
 	{
-		if (_itemId != itemId || _reserved != reserved)
+		_researchValue = int.MinValue;
+		RefreshDisplay();
+	}
+
+	public override void _ExitTree() => PrototypeCatalog.Changed -= OnPrototypeChanged;
+
+	public void SetItem(string? itemId, int quantity = 1, bool reserved = false, int packingLevel = 0)
+	{
+		if (_itemId != itemId || _reserved != reserved || _packingLevel != packingLevel)
 		{
-			(_itemId, _quantity, _reserved) = (itemId, quantity, reserved);
+			(_itemId, _quantity, _reserved, _packingLevel) = (itemId, quantity, reserved, packingLevel);
 			RefreshDisplay();
 			return;
 		}
@@ -112,8 +132,40 @@ public partial class ItemInfo : BaseButton
 		_icon ??= GetNode<TextureRect>("Icon");
 		_icon.Texture = itemId == null ? null : FactoryBoard.GetItemTexture(itemId);
 		_icon.SelfModulate = ghost ? new Color(1f, 1f, 1f, 0.36f) : Colors.White;
+		UpdateIconLayout();
+		RefreshPackingBadge();
 		RefreshQuantity();
 		UpdateGhostProcessing();
+		QueueRedraw();
+	}
+
+	private void UpdateIconLayout()
+	{
+		_icon ??= GetNode<TextureRect>("Icon");
+		if (_itemId != null && _packingLevel > 0)
+		{
+			float side = Mathf.Min(Size.X, Size.Y);
+			float half = Mathf.Max(7f, Mathf.Round(side * 0.27f));
+			float yShift = Mathf.Round(side * 0.06f);
+			_icon.OffsetLeft = -half;
+			_icon.OffsetRight = half;
+			_icon.OffsetTop = -half + yShift;
+			_icon.OffsetBottom = half + yShift;
+			return;
+		}
+		_icon.OffsetLeft = -16f;
+		_icon.OffsetRight = 16f;
+		_icon.OffsetTop = -16f;
+		_icon.OffsetBottom = 16f;
+	}
+
+	private void RefreshPackingBadge()
+	{
+		_packingBadge ??= GetNode<Label>("PackingLevel");
+		_packingBadge.Visible = _itemId != null && _packingLevel >= 2;
+		if (!_packingBadge.Visible) return;
+		_packingBadge.Text = $"*{_packingLevel}";
+		_packingBadge.SelfModulate = _reserved ? new Color(1f, 1f, 1f, 0.5f) : Colors.White;
 	}
 
 	private void RefreshQuantity()
@@ -141,16 +193,79 @@ public partial class ItemInfo : BaseButton
 	{
 		if (_itemId == null) return;
 		int current = ResearchManager.Instance.GetResearchValue(_itemId);
-		if (current == _researchValue) return;
+		var item = ItemManager.Instance.Create(_itemId, _packingLevel);
+		if (current == _researchValue && _prototypeRevision == PrototypeCatalog.Revision) return;
 		_researchValue = current;
-		var item = ItemManager.Instance.GetInfo(_itemId);
-		RegisterTooltip(item.Name, $"价值 ¥{item.Value} · 加工难度 {item.ProcessingDifficulty}\n当前科研价值 {current}：每件预计产出 {current} 研究数据");
+		_prototypeRevision = PrototypeCatalog.Revision;
+		RegisterTooltip(item.Name, $"价值 ¥{item.Value} · 加工难度 {item.ProcessingDifficulty} · 打包等级 {_packingLevel}\n当前科研价值 {current}：每件预计产出 {current} 研究数据");
 	}
 
 	public override void _Draw()
 	{
 		var rect = new Rect2(Vector2.Zero, Size);
-		DrawRect(rect, StyleManager.Instance.SurfaceRecessed);
-		DrawRect(rect.Grow(-0.5f), IsHovered() || HasFocus() ? StyleManager.Instance.SignalCyan : StyleManager.Instance.BorderStruct, false);
+		var style = StyleManager.Instance;
+		if (ToggleMode && ButtonPressed)
+		{
+			DrawRect(rect, style.SignalCyanBacking);
+			DrawRect(rect.Grow(-1), style.SignalCyan, false, 2);
+		}
+		else
+		{
+			DrawRect(rect, style.SurfaceRecessed);
+			DrawRect(rect.Grow(-0.5f), IsHovered() || HasFocus() ? style.SignalCyan : style.BorderStruct, false);
+		}
+		if (_itemId != null && _packingLevel > 0)
+		{
+			float boxSide = Mathf.Max(16f, Mathf.Min(Size.X, Size.Y) - 6f);
+			var boxRect = new Rect2((Size - Vector2.One * boxSide) * 0.5f, Vector2.One * boxSide);
+			var modulate = _reserved ? new Color(1f, 1f, 1f, 0.36f) : Colors.White;
+			DrawTextureRect(GetPackingBoxTexture(), boxRect, false, modulate);
+		}
+	}
+
+	private static Texture2D GetPackingBoxTexture() => _packingBoxTexture ??= CreatePackingBoxTexture();
+
+	private static Texture2D CreatePackingBoxTexture()
+	{
+		const string shape =
+			"................" +
+			"..############.." +
+			".#LLLLLTTLLLLL#." +
+			"#LLLLLLTTLLLLLL#" +
+			"################" +
+			"#MMDDDDTTDDDDMM#" +
+			"#MDDDDDTTDDDDDM#" +
+			"#MDDDDDDDDDDDDM#" +
+			"#MDDDDDDDDDDDDM#" +
+			"#MDDDDDDDDDDDDM#" +
+			"#MDDDDDDDDDDDDM#" +
+			"#MDDDDDDDDDDDDM#" +
+			"#MDDDDDDDDDDDDM#" +
+			"#MMDDDDDDDDDDMM#" +
+			"#SSSSSSSSSSSSSS#" +
+			".##############.";
+		using var image = Image.CreateEmpty(16, 16, false, Image.Format.Rgba8);
+		image.Fill(Colors.Transparent);
+		var outline = StyleManager.Instance.OutlineHard;
+		var lid = new Color("CCA067");
+		var tape = new Color("E8D0A1");
+		var trim = new Color("9A7045");
+		var face = new Color("5E452E");
+		var bottom = new Color("745233");
+		for (int i = 0; i < shape.Length; i++)
+		{
+			Color? color = shape[i] switch
+			{
+				'#' => outline,
+				'L' => lid,
+				'T' => tape,
+				'M' => trim,
+				'D' => face,
+				'S' => bottom,
+				_ => null
+			};
+			if (color.HasValue) image.SetPixel(i % 16, i / 16, color.Value);
+		}
+		return ImageTexture.CreateFromImage(image);
 	}
 }

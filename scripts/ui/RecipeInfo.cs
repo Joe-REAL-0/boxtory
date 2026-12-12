@@ -1,5 +1,4 @@
 #nullable enable
-using System.Globalization;
 using System.Collections.Generic;
 using Godot;
 
@@ -13,7 +12,7 @@ public partial class RecipeInfo : PanelContainer
 	private Label? _arrow;
 	private Label? _studyOutput;
 	private int _studyAmount = -1;
-	private double _studyDuration = -1;
+	private int _studyDuration = -1;
 
 	public static RecipeInfo Create(Recipe recipe)
 	{
@@ -43,6 +42,13 @@ public partial class RecipeInfo : PanelContainer
 	private void Display(Recipe recipe)
 	{
 		_arrow!.Show();
+		_arrow.MouseFilter = MouseFilterEnum.Pass;
+		InfoManager.Instance.Register(_arrow, "加工规则", recipe.PackingLevelDelta switch
+		{
+			1 => "100 件同种同等级物品 → 1 件；打包等级与加工等级各加 1，耗时 40 刻。",
+			-1 => "1 件已打包物品 → 100 件；打包等级与加工等级各减 1，耗时 40 刻。",
+			_ => "原料须为相同打包等级，产物继承此等级；每级使总耗时乘以 80。"
+		});
 		ShowResources(_inputs, recipe.Inputs);
 		_studyOutput = null;
 		_studyAmount = -1;
@@ -51,15 +57,15 @@ public partial class RecipeInfo : PanelContainer
 		RefreshStudy();
 	}
 
-	internal void RefreshStudy(double? duration = null)
+	internal void RefreshStudy(int? duration = null)
 	{
 		if (_studyOutput == null || _recipe?.StudyItemId == null) return;
 		int amount = _recipe.Outputs[0].Amount;
-		double seconds = duration ?? _recipe.DurationSeconds;
-		if (_studyAmount == amount && _studyDuration == seconds) return;
+		int ticks = duration ?? _recipe.DurationTicks;
+		if (_studyAmount == amount && _studyDuration == ticks) return;
 		_studyAmount = amount;
-		_studyDuration = seconds;
-		_studyOutput.Text = $"{amount} 研究数据 · {seconds.ToString("0.###", CultureInfo.InvariantCulture)} s";
+		_studyDuration = ticks;
+		_studyOutput.Text = $"{amount} 研究数据 · {ticks} 刻";
 	}
 
 	private void ShowResources(HBoxContainer side, IReadOnlyList<ResourceAmount> resources)
@@ -91,14 +97,43 @@ public partial class RecipeInfo : PanelContainer
 				_studyOutput = AddLabel(side, "", style.SignalAmber);
 				continue;
 			}
+			if (string.IsNullOrEmpty(id))
+			{
+				var wildcard = AddLabel(side, $"{WildcardName(resources[i])} ×{amount}", style.SignalAmber);
+				wildcard.MouseFilter = MouseFilterEnum.Pass;
+				InfoManager.Instance.Register(wildcard, "配方通配符", "多个通配符与物品 ID 条件同时满足时才匹配。");
+				continue;
+			}
 			var item = ItemInfo.Create();
 			// Display only: retain icon hover but let clicks reach a surrounding recipe option.
 			item.Disabled = true;
 			item.MouseFilter = MouseFilterEnum.Pass;
 			item.CustomMinimumSize = new Vector2(32, 32);
-			item.SetItem(id, amount);
+			int packingLevel = _recipe?.PackingLevelDelta switch
+			{
+				1 when side == _outputs => 1,
+				-1 when side == _inputs => 1,
+				_ => 0
+			};
+			item.SetItem(id, amount, packingLevel: packingLevel);
 			side.AddChild(item);
 		}
+	}
+
+	private static string WildcardName(ResourceAmount amount)
+	{
+		var parts = new List<string>();
+		foreach (string wildcard in amount.WildcardIds)
+			parts.Add(wildcard switch
+			{
+				RecipeManager.PackingLevelZeroWildcard => "打包等级 0",
+				RecipeManager.PackingLevelOneWildcard => "打包等级 1",
+				RecipeManager.ResearchValueNonzeroWildcard => "科研价值非 0",
+				RecipeManager.CanPackWildcard => "可打包物品",
+				RecipeManager.CanUnpackWildcard => "可解包物品",
+				_ => "任意物品"
+			});
+		return parts.Count == 0 ? "任意物品" : string.Join(" 且 ", parts);
 	}
 
 	private static Label AddLabel(HBoxContainer side, string text, Color color)

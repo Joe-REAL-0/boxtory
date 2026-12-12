@@ -12,7 +12,7 @@ public partial class Workshop : Node2D
 	private static readonly Vector2I Outside = new(-1, -1);
 	private static PackedScene? _researchScene;
 	private FactoryWorld _world = null!;
-	private FactoryPlot _plot = null!;
+	private Node2D _factoryRoot = null!;
 	private FactoryBoard _board = null!;
 	private TileMapLayer _floor = null!;
 	private Marker2D _viewAnchor = null!;
@@ -31,6 +31,9 @@ public partial class Workshop : Node2D
 	private Mode _mode;
 	private PlacedBuilding? _inspected;
 	private bool _timePaused;
+	private bool _worldChanged;
+	private long _lastRenderedTick = -1;
+	private bool _prototypeUiDirty;
 	private MapEditor _editor = null!;
 
 	public int GetMoney() => _world.Money;
@@ -56,7 +59,7 @@ public partial class Workshop : Node2D
 
 	public override void _Ready()
 	{
-		_plot = GetNode<FactoryPlot>("World");
+		_factoryRoot = GetNode<Node2D>("World");
 		_board = GetNode<FactoryBoard>("World/FactoryBoard");
 		_viewAnchor = GetNode<Marker2D>("World/ViewAnchor");
 		_camera = GetNode<Camera2D>("World/Camera2D");
@@ -74,7 +77,6 @@ public partial class Workshop : Node2D
 			_world = FactoryWorld.CreateForSession(manager);
 			manager.AttachSession(manager.CurrentSaveSlot, manager.CurrentSaveName, 0, _world);
 		}
-		_plot.SetBoardSize(_world.Width, _world.Height);
 		_board.World = _world;
 		_floor = _board.GetNode<TileMapLayer>("Floor");
 		_editor = new MapEditor(_board, p => IsWorldPointer(p) ? CellAt(p) : Outside,
@@ -82,6 +84,7 @@ public partial class Workshop : Node2D
 		_hud.RebuildCategoryCards();
 		_hud.StockWorld = _world;
 		_hud.StockSold += RefreshWorld;
+		_hud.ConfigurationChanged += RefreshWorld;
 		_hud.BuildSelected += Select;
 		_hud.ModeRequested += requested => SetMode(requested switch
 		{
@@ -110,7 +113,7 @@ public partial class Workshop : Node2D
 		SetMode(Mode.Inspect);
 		RefreshWorld();
 		_timePaused = GameManager.Instance.IsPaused;
-		_hud.SetPlayTime(GameManager.Instance.PlayTimeSeconds);
+		_hud.SetPlayTime(GameManager.Instance.PlayTimeTicks);
 		_hud.SetTimePaused(_timePaused);
 		_hud.ShowLoadWarnings(_world.LoadWarnings);
 	}
@@ -132,10 +135,10 @@ public partial class Workshop : Node2D
 		_editor.Clear();
 		_editingBlueprint = blueprints;
 		_sessionUi.SetActiveWorkspace(blueprints ? WorkspaceKind.Blueprints : WorkspaceKind.Factory);
-		_plot.Visible = _factoryUi.Visible = _camera.Enabled = !blueprints;
+		_factoryRoot.Visible = _factoryUi.Visible = _camera.Enabled = !blueprints;
 		_blueprints.SetActive(blueprints);
 
-		ActiveHud.SetPlayTime(GameManager.Instance.PlayTimeSeconds);
+		ActiveHud.SetPlayTime(GameManager.Instance.PlayTimeTicks);
 		ActiveHud.SetTimePaused(_timePaused);
 		if (blueprints) return;
 
@@ -150,20 +153,32 @@ public partial class Workshop : Node2D
 		RefreshWorld();
 	}
 
+	public override void _PhysicsProcess(double delta)
+	{
+		var game = GameManager.Instance;
+		if (_escapeMenu.Visible || _timePaused || game.IsPaused) return;
+		_worldChanged |= _world.AdvanceTicks(1);
+		if (game.IsInSession) game.AdvancePlayTime(1);
+	}
+
 	public override void _Process(double delta)
 	{
-		if (_escapeMenu.Visible) return;
-		if (!_editingBlueprint) UpdateFactoryView(delta);
-		if (_timePaused || GameManager.Instance.IsPaused) return;
-		if (GameManager.Instance.IsInSession)
+		if (_prototypeUiDirty)
 		{
-			GameManager.Instance.AdvancePlayTime(delta);
-			ActiveHud.SetPlayTime(GameManager.Instance.PlayTimeSeconds);
+			_prototypeUiDirty = false;
+			_hud.RebuildCategoryCards();
+			if (_editingBlueprint) _blueprints.Hud.RebuildCategoryCards();
+			_board.Refresh();
 		}
-		bool changed = _world.Advance(delta);
+		if (!_editingBlueprint) UpdateFactoryView(delta);
+		if (_lastRenderedTick == _world.CurrentTick) return;
+		_lastRenderedTick = _world.CurrentTick;
+		ActiveHud.SetPlayTime(GameManager.Instance.PlayTimeTicks);
+		bool changed = _worldChanged;
+		_worldChanged = false;
 		if (_editingBlueprint)
 		{
-			if (changed) _blueprints.Hud.RefreshProcessingProgress();
+			_blueprints.Hud.RefreshProcessingProgress();
 			return;
 		}
 		if (changed) RefreshWorld();
@@ -263,11 +278,11 @@ public partial class Workshop : Node2D
 			return;
 		}
 		// Handle placement variants before Tab can move UI focus.
-		if (e is InputEventKey { Keycode: Key.Tab } tab && _selected is BuildingKind kind && BuildingCatalog.VariantCount(kind) > 1)
+		if (e is InputEventKey { Keycode: Key.Tab } tab && _selected is BuildingKind kind && MachineManager.Instance.VariantCount(kind) > 1)
 		{
 			if (tab.Pressed && !tab.Echo)
 			{
-				_board.PlacementVariant = (_board.PlacementVariant + 1) % BuildingCatalog.VariantCount(kind);
+				_board.PlacementVariant = (_board.PlacementVariant + 1) % MachineManager.Instance.VariantCount(kind);
 				RefreshPlacement();
 			}
 			GetViewport().SetInputAsHandled();
@@ -379,7 +394,7 @@ public partial class Workshop : Node2D
 	private void Select(BuildingKind kind)
 	{
 		if (_mode != Mode.Build) return;
-		var def = BuildingCatalog.Get(kind);
+		var def = MachineManager.Instance.Create(kind);
 		if (def.Locked) return;
 		_editor.Clear();
 		_selected = _board.Selected = kind;
@@ -398,7 +413,7 @@ public partial class Workshop : Node2D
 	private void RefreshPlacementCost()
 	{
 		if (_selected is BuildingKind kind)
-			_hud.SetPlacementCost(_world.PlacementCost(BuildingCatalog.Get(kind, _board.PlacementVariant), _hover, _rotation, out _));
+			_hud.SetPlacementCost(_world.PlacementCost(MachineManager.Instance.GetInfo(kind, _board.PlacementVariant), _hover, _rotation, out _));
 	}
 
 	private void ClearBuildSelection()
@@ -470,9 +485,9 @@ public partial class Workshop : Node2D
 		_hud = GetNode<WorkshopHud>("UI/WorkshopHud");
 		GameManager.Instance.PauseChanged += OnGamePauseChanged;
 		BlueprintManager.Instance.BlueprintsChanged += _hud.InvalidateBoxBlueprintOptions;
+		PrototypeCatalog.Changed += RefreshPrototypeUi;
 		if (_sessionUi != null)
 		{
-			// Returning from the research tree: the suspended scene re-binds the global tabs.
 			_sessionUi.WorkspaceRequested += HandleWorkspaceRequested;
 			_sessionUi.SetActiveWorkspace(_editingBlueprint ? WorkspaceKind.Blueprints : WorkspaceKind.Factory);
 		}
@@ -485,21 +500,21 @@ public partial class Workshop : Node2D
 		if (_escapeMenu != null) DetachEscapeMenuHandlers();
 		GameManager.Instance.PauseChanged -= OnGamePauseChanged;
 		BlueprintManager.Instance.BlueprintsChanged -= _hud.InvalidateBoxBlueprintOptions;
+		PrototypeCatalog.Changed -= RefreshPrototypeUi;
 	}
+
+	private void RefreshPrototypeUi() => _prototypeUiDirty = true;
 
 	private void AttachEscapeMenuHandlers()
 	{
 		_escapeMenu.ResumeRequested += CloseEscapeMenu;
-		_escapeMenu.ReturnToMainMenuRequested += OnReturnToMainMenuRequested;
 	}
 
 	private void DetachEscapeMenuHandlers()
 	{
 		_escapeMenu.ResumeRequested -= CloseEscapeMenu;
-		_escapeMenu.ReturnToMainMenuRequested -= OnReturnToMainMenuRequested;
 	}
 
-	private void OnReturnToMainMenuRequested() => GameManager.Instance.OpenMainMenu();
 
 	private void OnGamePauseChanged(bool paused)
 	{

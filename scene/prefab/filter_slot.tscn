@@ -1,0 +1,44 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/FilterSlot.cs" id="1"]
+[ext_resource type="PackedScene" path="res://scene/prefab/item_info.tscn" id="2"]
+[ext_resource type="Script" path="res://scripts/ui/VerticalSwitch.cs" id="3"]
+[ext_resource type="PackedScene" path="res://scene/prefab/search_dropdown.tscn" id="4"]
+
+[sub_resource type="StyleBoxFlat" id="PriorityBorder"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.96, 0.58, 0.25, 1)
+
+[node name="FilterSlot" type="HBoxContainer"]
+mouse_filter = 2
+alignment = 1
+theme_override_constants/separation = 3
+script = ExtResource("1")
+
+[node name="LeftGutter" type="Control" parent="."]
+custom_minimum_size = Vector2(18, 0)
+mouse_filter = 2
+
+[node name="Item" parent="." instance=ExtResource("2")]
+
+[node name="PriorityOutline" type="Panel" parent="Item"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("PriorityBorder")
+
+[node name="SearchDropdown" parent="Item" instance=ExtResource("4")]
+
+[node name="RightGutter" type="CenterContainer" parent="."]
+custom_minimum_size = Vector2(18, 0)
+mouse_filter = 2
+
+[node name="Enabled" type="BaseButton" parent="RightGutter"]
+visible = false
+script = ExtResource("3")

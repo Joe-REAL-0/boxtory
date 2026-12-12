@@ -12,6 +12,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	private const int BufferColumns = 4;
 	private const int BufferSlotSize = 36;
 	private const int SlotGap = 3;
+	private const int PercentWidth = 52;
 	private readonly PlacedBuilding _building;
 	private readonly TactileTabButton[] _tabs;
 	private readonly List<SlotReadout> _slots = new();
@@ -34,17 +35,15 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	private readonly int _outputColumns;
 	private Label? _emptyProcesses;
 	private int _selected = -1;
-	private ProcessingCore? _selectedCore;
-	private double _shownTravel = double.NaN;
 	private readonly Action<ItemInfo, StockLocation> _sellRequested;
 
-	internal ProductionStockView(PlacedBuilding building, Action<ItemInfo, StockLocation> sellRequested)
+	internal ProductionStockView(PlacedBuilding building, Action<ItemInfo, StockLocation> sellRequested, bool graphSelection = false)
 	{
 		Name = "ProductionStock";
 		_building = building;
 		_sellRequested = sellRequested;
 		var cores = building.ProcessingCores;
-		_tabs = cores.Length > 1 ? new TactileTabButton[cores.Length] : Array.Empty<TactileTabButton>();
+		_tabs = !graphSelection && cores.Length > 1 ? new TactileTabButton[cores.Length] : Array.Empty<TactileTabButton>();
 		if (cores.IsEmpty)
 		{
 			AddLine(this, !building.Definition.IsBox || building.Box != null ? "无加工核心"
@@ -75,7 +74,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			_researchProduction.Name = "ResearchProduction";
 			_fundsProduction.MouseFilter = MouseFilterEnum.Pass;
 			InfoManager.Instance.Register(_fundsProduction, "资金产出 · 理论速率",
-				"汇总所有核心的启用配方及进行中的任务。出售站共用一个输入槽，优先采用当前任务或缓存物品的售价，否则采用启用售价的最大值。瞬时出售按每段运输时间输入一个物品估算，运输时间为零时采用刻间隔。实际速率受供料与路线限制。");
+				"汇总所有核心的启用配方及进行中的任务。出售站共用一个输入槽，优先采用当前任务或缓存物品的售价，否则采用启用售价的最大值。瞬时出售按每段运输时间输入一个物品估算。实际速率受供料与路线限制。");
 		}
 		AddThemeConstantOverride("separation", 8);
 		if (_tabs.Length != 0) AddTabs(cores);
@@ -89,7 +88,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			Name = "CoreDetails",
 			HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
 			VerticalScrollMode = ScrollContainer.ScrollMode.Reserve,
-			CustomMinimumSize = new Vector2(0, building.Definition.IsBox ? 300 : 228),
+			CustomMinimumSize = new Vector2(0, graphSelection ? 180 : building.Definition.IsBox ? 300 : 228),
 			MouseForcePassScrollEvents = false
 		};
 		AddChild(_scroll);
@@ -104,7 +103,6 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		content.AddChild(_runtime);
 		AddRecipeCatalog(content, cores);
 		SelectCore(0, cores[0]);
-		RefreshBoxRates();
 	}
 
 	private void AddTabs(ReadOnlySpan<ProcessingCore> cores)
@@ -129,6 +127,13 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		}
 	}
 
+	internal void SelectCore(string id)
+	{
+		var cores = _building.ProcessingCores;
+		for (int i = 0; i < cores.Length; i++)
+			if (cores[i].Id == id) { SelectCore(i, cores[i]); return; }
+	}
+
 	private void SelectCore(int index, ProcessingCore core)
 	{
 		if (_selected == index) return;
@@ -138,12 +143,10 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			_tabs[index].Active = true;
 		}
 		_selected = index;
-		_selectedCore = core;
 		Clear(_runtime!);
 		_slots.Clear();
 		_processes.Clear();
 		_research.Clear();
-		_shownTravel = double.NaN;
 
 		var row = new HBoxContainer { Name = "CoreRuntime" };
 		row.AddThemeConstantOverride("separation", 12);
@@ -168,7 +171,6 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		_scroll!.ScrollVertical = 0;
 		Refresh();
 		RefreshDelays(core);
-		if (IsNodeReady()) UpdateDelayProcessing();
 	}
 
 	private static void Clear(Control container)
@@ -227,32 +229,83 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		_emptyProcesses = Caption("暂无加工进程", StyleManager.Instance.InkMuted);
 		column.AddChild(_emptyProcesses);
 		var style = StyleManager.Instance;
-		var background = style.MakeFlatBox(style.SurfaceRecessed, style.BorderStruct, 1, 0, 0);
-		var fill = style.MakeFlatBox(style.SignalCyan, style.SignalCyan, 0, 0, 0);
 		foreach (var (id, stage) in core.Stages)
 			foreach (var option in stage.Recipes)
 			{
 				var entry = new VBoxContainer { Name = $"Process_{option.Recipe.Id}", Visible = false };
 				entry.AddThemeConstantOverride("separation", 2);
 				column.AddChild(entry);
-				var top = new HBoxContainer();
+				var top = new Control { MouseFilter = MouseFilterEnum.Ignore };
 				entry.AddChild(top);
-				var recipe = RecipeInfo.Create(option.Recipe);
-				recipe.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-				top.AddChild(recipe);
-				var study = option.Recipe.StudyItemId != null ? recipe : null;
+				var target = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+				target.AddChild(Caption("生产:"));
+				var targetIcon = CreateTargetIcon(option.Recipe.Outputs[0]);
+				target.AddChild(targetIcon);
+				top.AddChild(target);
+				target.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+				target.OffsetRight = -PercentWidth - SlotGap;
 				var status = Caption("", style.SignalCyan);
+				status.HorizontalAlignment = HorizontalAlignment.Right;
 				status.MouseFilter = MouseFilterEnum.Pass;
 				top.AddChild(status);
-				var bar = new ProgressBar { ShowPercentage = false, CustomMinimumSize = new Vector2(0, 5) };
-				bar.AddThemeStyleboxOverride("background", background);
-				bar.AddThemeStyleboxOverride("fill", fill);
+				status.SetAnchorsAndOffsetsPreset(LayoutPreset.RightWide);
+				status.OffsetLeft = -PercentWidth;
+				top.CustomMinimumSize = new Vector2(0, BufferSlotSize);
+				var bar = new ProcessTickBar();
 				entry.AddChild(bar);
 				string detail = _building.Definition.IsBox ? $"阶段 {id} · {stage.Definition.Name}" : $"加工等级 {stage.Definition.ProcessingLevel}";
-				_processes.Add(new(option, entry, bar, status, detail, study));
+				_processes.Add(new(option, entry, bar, status, detail, targetIcon as ItemInfo));
 			}
 	}
+	private static Control CreateTargetIcon(ResourceAmount output)
+	{
+		string outputId = output.ResourceId;
+		if (string.IsNullOrEmpty(outputId))
+		{
+			var wildcardItem = ItemInfo.Create();
+			wildcardItem.Disabled = true;
+			wildcardItem.MouseFilter = MouseFilterEnum.Pass;
+			wildcardItem.CustomMinimumSize = new Vector2(BufferSlotSize, BufferSlotSize);
+			InfoManager.Instance.Register(wildcardItem, "通配符产物", $"{WildcardLabel(output)} ×{output.Amount}");
+			return wildcardItem;
+		}
+		if (outputId is RecipeManager.ResearchDataId or RecipeManager.FundsId)
+		{
+			bool data = outputId == RecipeManager.ResearchDataId;
+			var icon = new TextureRect
+			{
+				Texture = GD.Load<Texture2D>(data ? "res://assets/research_data.svg" : "res://assets/funds.svg"),
+				CustomMinimumSize = new Vector2(BufferSlotSize, BufferSlotSize),
+				StretchMode = TextureRect.StretchModeEnum.KeepCentered,
+				MouseFilter = MouseFilterEnum.Pass
+			};
+			InfoManager.Instance.Register(icon, data ? "研究数据" : "资金");
+			return icon;
+		}
 
+		var item = ItemInfo.Create();
+		item.Disabled = true;
+		item.MouseFilter = MouseFilterEnum.Pass;
+		item.CustomMinimumSize = new Vector2(BufferSlotSize, BufferSlotSize);
+		item.SetItem(outputId, output.Amount);
+		return item;
+	}
+
+	private static string WildcardLabel(ResourceAmount output)
+	{
+		var labels = new List<string>(output.WildcardIds.Count);
+		foreach (string id in output.WildcardIds)
+			labels.Add(id switch
+			{
+				RecipeManager.PackingLevelZeroWildcard => "打包等级 0",
+				RecipeManager.PackingLevelOneWildcard => "打包等级 1",
+				RecipeManager.ResearchValueNonzeroWildcard => "科研价值非 0",
+				RecipeManager.CanPackWildcard => "可打包物品",
+				RecipeManager.CanUnpackWildcard => "可解包物品",
+				_ => "物品"
+			});
+		return string.Join(" 且 ", labels);
+	}
 	private void AddRecipeCatalog(VBoxContainer content, ReadOnlySpan<ProcessingCore> cores)
 	{
 		var list = new VBoxContainer { Name = "ProductionRecipes" };
@@ -287,24 +340,13 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		return label;
 	}
 
-	// Godot enables an overridden _Process before _Ready, including for empty views.
-	public override void _Ready() => UpdateDelayProcessing();
-
-	private void UpdateDelayProcessing() => SetProcess(_building.Definition.IsBox &&
-		_selectedCore is { } core && (core.EntryRoutes.Count != 0 || core.ExitRoutes.Count != 0));
-
-	public override void _Process(double delta) => RefreshDelays(_selectedCore!);
-
 	private void RefreshDelays(ProcessingCore core)
 	{
-		double travel = GameManager.Instance.TravelDurationSeconds;
-		if (_shownTravel == travel) return;
-		_shownTravel = travel;
-		SetDelay(_inputDelay!, core.EntryRoutes, travel, input: true, empty: core.HasInternalSupply ? "内部供料" : "无外部路线");
-		SetDelay(_outputDelay!, core.ExitRoutes, travel, input: false, empty: "无外部路线");
+		SetDelay(_inputDelay!, core.EntryRoutes, input: true, empty: core.HasInternalSupply ? "内部供料" : "无外部路线");
+		SetDelay(_outputDelay!, core.ExitRoutes, input: false, empty: "无外部路线");
 	}
 
-	private void SetDelay(Label label, IReadOnlyList<CoreBoundaryRoute> routes, double travel, bool input, string empty)
+	private void SetDelay(Label label, IReadOnlyList<CoreBoundaryRoute> routes, bool input, string empty)
 	{
 		string heading = input ? "输入延迟" : "输出延迟";
 		if (routes.Count == 0)
@@ -314,11 +356,11 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			return;
 		}
 
-		double min = double.PositiveInfinity, max = 0;
+		int min = int.MaxValue, max = 0;
 		var tooltip = _building.Definition.IsBox ? new StringBuilder() : null;
 		foreach (var route in routes)
 		{
-			double delay = route.DelaySeconds(travel);
+			int delay = route.DelayTicks;
 			min = Math.Min(min, delay);
 			max = Math.Max(max, delay);
 			if (tooltip == null) continue;
@@ -329,9 +371,9 @@ internal sealed partial class ProductionStockView : VBoxContainer
 				$"{edge.From.DeviceId}(出{edge.From.Port + 1}) → {edge.To.DeviceId}(入{edge.To.Port + 1})"));
 			string target = input ? $"{port} · {item} → {slot}" : $"{slot} → {port} · {item}";
 			if (tooltip.Length > 0) tooltip.Append('\n');
-			tooltip.Append(target).Append(" · ").Append(Seconds(delay)).Append('\n').Append(path);
+			tooltip.Append(target).Append(" · ").Append(delay).Append(" 刻\n").Append(path);
 		}
-		string summary = min == max ? Seconds(min) : $"{FormatTime(min)}–{Seconds(max)}";
+		string summary = min == max ? $"{min} 刻" : $"{min}–{max} 刻";
 		label.Text = $"{heading} · {summary}";
 		InfoManager.Instance.Register(label, tooltip == null ? "" : $"{heading} · 蓝图路线", tooltip?.ToString() ?? "");
 	}
@@ -350,8 +392,6 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		return label;
 	}
 
-	private static string FormatTime(double seconds) => seconds.ToString("0.###", CultureInfo.InvariantCulture);
-	private static string Seconds(double seconds) => FormatTime(seconds) + " s";
 
 	internal void Refresh()
 	{
@@ -377,7 +417,8 @@ internal sealed partial class ProductionStockView : VBoxContainer
 				foreach (var option in stage.Recipes)
 				{
 					if (!option.Enabled && !option.Active) continue;
-					double duration = option.Active ? option.Duration : option.Recipe.DurationSeconds;
+					int durationTicks = option.Active ? option.DurationTicks : option.Recipe.DurationTicks;
+					double duration = durationTicks * BuildingManager.TickSeconds;
 					if (duration <= 0) continue;
 					fundsConsumption += option.FundsCost / duration;
 					fundsProduction += option.FundsYield / duration;
@@ -407,16 +448,13 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	{
 		var active = stage.FirstActive;
 		string? itemId = stage.InputSlotCount == 0 ? null : stage.GetInputSlot(0).Item?.Id;
-		double travel = GameManager.Instance.TravelDurationSeconds;
-		double interval = travel > 0 ? travel : GameManager.Instance.TickDurationSeconds;
 		double maximum = 0;
 		foreach (var option in stage.Recipes)
 		{
 			if (!option.Enabled && !option.Active) continue;
-			double duration = option.Active ? option.Duration : option.Recipe.DurationSeconds;
-			if (duration <= 0) duration = interval;
-			if (duration <= 0) continue;
-			double rate = option.FundsYield / duration;
+			int duration = option.Active ? option.DurationTicks : option.Recipe.DurationTicks;
+			if (duration == 0) duration = BuildingManager.TravelTicks;
+			double rate = (double)option.FundsYield * BuildingManager.TicksPerSecond / duration;
 			if (option == active || (active == null && itemId != null && option.Inputs.Length != 0 &&
 				option.Inputs[0].Item.Id == itemId)) return rate;
 			maximum = Math.Max(maximum, rate);
@@ -451,7 +489,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			var slot = input ? stage.GetInputSlot(index) : stage.GetOutputSlot(index);
 			if (_shown == slot) return;
 			_shown = slot;
-			control.SetItem(slot.Item?.Id, slot.Count, reserved: slot.Item != null && slot.Count == 0);
+			control.SetItem(slot.Item?.Id, slot.Count, reserved: slot.Item != null && slot.Count == 0, packingLevel: slot.Item?.PackingLevel ?? 0);
 			string text = slot.Item != null ? $"{title} ×{slot.Count}" : title;
 			if (slot.Occupied > 0) text += $"\n{(input ? "加工占用" : "产出预留")} ×{slot.Occupied}";
 			if (slot.Reserved > 0) text += $"\n{(input ? "在途预留" : "发运中")} ×{slot.Reserved}";
@@ -481,40 +519,93 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		}
 	}
 
-
-	private sealed class ProcessReadout(ProcessOption option, Control entry, ProgressBar bar, Label status, string detail, RecipeInfo? study)
+	private sealed class ProcessReadout(ProcessOption option, Control entry, ProcessTickBar bar, Label status, string detail, ItemInfo? targetIcon)
 	{
-		private int _shown = -1;
-		private double _shownDuration = -1;
+		private int _shownElapsed = -1;
+		private int _shownDuration = -1;
 		private bool _shownPaused;
 
 		internal bool Refresh()
 		{
-			int value = !option.Active ? -1 : option.Elapsed >= option.Duration ? 100 :
-				Math.Clamp((int)(100 * option.Elapsed / option.Duration), 0, 99);
-			if (option.Active) study?.RefreshStudy(option.Duration);
-			double duration = option.Active ? option.Duration : -1;
-			bool durationChanged = duration != _shownDuration;
-			bool paused = option.Active && study != null && ResearchManager.Instance.CurrentProject == null;
+			int elapsed = option.Active ? option.ElapsedTicks : -1;
+			int duration = option.Active ? option.DurationTicks : -1;
+			bool paused = option.Active && option.Recipe.StudyItemId != null && ResearchManager.Instance.CurrentProject == null;
 			bool pauseChanged = paused != _shownPaused;
-			if (_shown == value && !durationChanged && !pauseChanged) return option.Active;
+			bool durationChanged = duration != _shownDuration;
+			if (_shownElapsed == elapsed && !durationChanged && !pauseChanged) return option.Active;
 			_shownPaused = paused;
+			bool previouslyFinished = _shownElapsed >= 0 && _shownElapsed == _shownDuration;
 			_shownDuration = duration;
-			int previous = _shown;
-			_shown = value;
+			_shownElapsed = elapsed;
 			entry.Visible = option.Active;
 			if (!option.Active) return false;
+			if (targetIcon != null && option.ActiveOutputCount > 0)
+			{
+				var output = option.ActiveOutputs[0];
+				targetIcon.SetItem(output.Item.Id, output.Amount, packingLevel: output.Item.PackingLevel);
+			}
 
-			bar.Value = value;
-			status.Text = paused ? $"暂停 · {value}%" : $"{value}%";
-			if (durationChanged || pauseChanged || previous < 0 || (previous == 100) != (value == 100))
+			bool finished = elapsed == duration;
+			bar.SetProgress(elapsed, duration);
+			double percent = duration == 0 ? 100 : 100.0 * elapsed / duration;
+			status.Text = $"{percent:0.##}%";
+			if (durationChanged || pauseChanged || previouslyFinished != finished)
 			{
 				var style = StyleManager.Instance;
-				status.AddThemeColorOverride("font_color", paused || value == 100 ? style.SignalAmber : style.SignalCyan);
-				string timing = $"{detail}\n耗时 {Seconds(duration)}";
-				InfoManager.Instance.Register(status, "加工进程", paused ? $"{timing}\n队列为空，暂停研究" : value == 100 ? $"{timing}\n已完成，等待输出" : timing);
+				status.AddThemeColorOverride("font_color", paused || finished ? style.SignalAmber : style.SignalCyan);
+				string timing = $"{detail}\n耗时 {option.DurationTicks} 刻";
+				InfoManager.Instance.Register(status, "加工进程", paused ? $"{timing}\n队列为空，暂停研究" : finished ? $"{timing}\n已完成，等待输出" : timing);
 			}
 			return true;
+		}
+	}
+}
+
+internal sealed partial class ProcessTickBar : Control
+{
+	private const int BlockHeight = 5, Gap = 1, MinimumPitch = 3;
+	private int _elapsed, _duration;
+	private int DisplayTicks => Math.Min(_duration, 120);
+	private int Columns => Math.Min(DisplayTicks, Math.Max(1, (int)(Size.X + Gap) / MinimumPitch));
+
+	public ProcessTickBar()
+	{
+		MouseFilter = MouseFilterEnum.Ignore;
+		Resized += Relayout;
+	}
+
+	internal void SetProgress(int elapsed, int duration)
+	{
+		_elapsed = elapsed;
+		if (_duration == duration) QueueRedraw();
+		else
+		{
+			_duration = duration;
+			Relayout();
+		}
+	}
+
+	private void Relayout()
+	{
+		// Before the parent assigns a width, reserve a single row.
+		int rows = DisplayTicks > 0 && Size.X > 0 ? 1 + (DisplayTicks - 1) / Columns : 1;
+		CustomMinimumSize = new Vector2(0, rows * (float)(BlockHeight + Gap) - Gap);
+		QueueRedraw();
+	}
+
+	public override void _Draw()
+	{
+		if (_duration == 0 || Size.X <= 0) return;
+		int columns = Columns;
+		float pitch = (Size.X + Gap) / columns;
+		var style = StyleManager.Instance;
+		for (int i = 0; i < DisplayTicks; i++)
+		{
+			int col = i % columns;
+			float x = Mathf.Floor(col * pitch);
+			float width = Mathf.Floor((col + 1) * pitch) - Gap - x;
+			DrawRect(new Rect2(x, i / columns * (float)(BlockHeight + Gap), width, BlockHeight),
+				(long)i * _duration < (long)_elapsed * DisplayTicks ? style.SignalCyan : style.BorderStruct);
 		}
 	}
 }

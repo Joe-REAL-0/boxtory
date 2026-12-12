@@ -11,11 +11,13 @@ using Godot;
 public sealed class ItemSaveData
 {
 	public string Id { get; set; } = string.Empty;
+	public int PackingLevel { get; set; }
 }
 
 public sealed class BufferSlotSaveData
 {
 	public string ItemId { get; set; } = string.Empty;
+	public int PackingLevel { get; set; }
 	public int Count { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public int? WarehouseSourceSlot { get; set; }
@@ -32,7 +34,9 @@ public sealed class BuildingSaveData
 	public bool Mirrored { get; set; }
 
 	public int RemainingStock { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double ProcessingElapsedSeconds { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double ProcessingDurationSeconds { get; set; }
 	public bool IsProducing { get; set; }
 
@@ -46,6 +50,8 @@ public sealed class BuildingSaveData
 	public ItemSaveData?[] CrossingOutputs { get; set; } = Array.Empty<ItemSaveData?>();
 
 	public int? PriorityOutputPort { get; set; }
+	public int DisabledOutputMask { get; set; }
+	public bool LogisticsInputOnly { get; set; }
 	public int NextInputPort { get; set; }
 	public int NextSplitterOutputPort { get; set; }
 
@@ -53,6 +59,8 @@ public sealed class BuildingSaveData
 	public Dictionary<string, int>? Inventory { get; set; } // Legacy warehouse stock.
 	public Dictionary<string, int>? NextOutputByItem { get; set; }
 	public string?[] OutputFilters { get; set; } = Array.Empty<string?>();
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public string[]?[]? OutputAllowlists { get; set; }
 	public string[][]? InputSlotAcceptedItemIds { get; set; }
 	public string? PurchaseItemId { get; set; }
 	public string? BlueprintId { get; set; }
@@ -90,9 +98,13 @@ public sealed class InFlightDeliverySaveData
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public int? WarehouseDestinationSlot { get; set; }
 	public ItemSaveData Item { get; set; } = new();
-	public double RemainingArrivalSeconds { get; set; }
-	public double TravelSeconds { get; set; }
+	public int? RemainingArrivalTicks { get; set; }
+	public int? TravelTicks { get; set; }
 	public long Sequence { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public double RemainingArrivalSeconds { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public double TravelSeconds { get; set; }
 }
 
 /// <summary>JSON DTO for the factory board simulation world.</summary>
@@ -102,8 +114,10 @@ public sealed class FactoryWorldSaveData
 	public int Height { get; set; } = FactoryWorld.DefaultHeight;
 	public int Money { get; set; } = FactoryWorld.StartingMoney;
 	public int Earned { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public long? WorldTick { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double WorldTime { get; set; }
-	public double RemainingToNextTickSeconds { get; set; } = GameManager.DefaultTickDurationSeconds;
 	public List<BuildingSaveData> Buildings { get; set; } = new();
 	public List<InFlightDeliverySaveData> InFlightDeliveries { get; set; } = new();
 }
@@ -115,13 +129,19 @@ public sealed class GameSaveDocument
 	public int SlotIndex { get; set; } = 1;
 	public string SaveName { get; set; } = "存档 01";
 	public string SavedAtIso { get; set; } = string.Empty;
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double PlayTimeSeconds { get; set; }
-	public double TickDurationSeconds { get; set; } = GameManager.DefaultTickDurationSeconds;
-	public double TravelDurationSeconds { get; set; } = GameManager.DefaultTravelDurationSeconds;
+	private long? _playTimeTicks;
+	public long PlayTimeTicks
+	{
+		get => _playTimeTicks ?? checked((long)Math.Round(Math.Max(0, PlayTimeSeconds) * BuildingManager.TicksPerSecond));
+		set => _playTimeTicks = Math.Max(0, value);
+	}
 	public Dictionary<string, int> ResearchValues { get; set; } = new();
 	public List<string>? UnlockedResearch { get; set; }
 	public List<string>? ResearchQueue { get; set; }
 	public int CurrentResearchData { get; set; }
+	public PrototypeSnapshot? Prototypes { get; set; }
 	public FactoryWorldSaveData World { get; set; } = new();
 }
 
@@ -133,7 +153,7 @@ public sealed record SaveSlotSummary(
 	string SavedAtDisplay,
 	int Funds,
 	int TotalEarned,
-	double PlayTimeSeconds,
+	long PlayTimeTicks,
 	int BuildingCount,
 	bool IsCorrupted = false);
 
@@ -143,7 +163,7 @@ public sealed record SaveSlotSummary(
 public partial class SaveManager : Node
 {
 	public const int MaxSlots = 3;
-	public const int CurrentSaveVersion = 4;
+	public const int CurrentSaveVersion = 6;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
 	{
@@ -204,10 +224,10 @@ public partial class SaveManager : Node
 		internal static ResearchState Capture(ResearchManager research) =>
 			new(research.ExportValues(), research.ExportUnlocks(), new(research.Queue), research.CurrentData);
 
-		internal void Restore(ResearchManager research)
+		internal void Restore(ResearchManager research, bool applyGrants = true)
 		{
-			research.ImportValues(Values);
-			research.ImportUnlocks(Unlocks);
+			if (applyGrants) research.ImportValues(Values);
+			research.ImportUnlocks(Unlocks, applyGrants);
 			research.ImportQueue(Queue, CurrentData);
 		}
 	}
@@ -219,15 +239,17 @@ public partial class SaveManager : Node
 		var research = ResearchManager.Instance;
 		ValidateSlot(slotIndex);
 		var previous = ResearchState.Capture(research);
-		research.Reset();
+		var previousPrototypes = PrototypeCatalog.Capture();
+		PrototypeCatalog.ResetToResources();
 		var world = FactoryWorld.CreateForSession(gm);
-		if (!TryWriteWorld(slotIndex, world, saveName, 0.0, gm.TickDurationSeconds, gm.TravelDurationSeconds))
+		if (!TryWriteWorld(slotIndex, world, saveName, 0))
 		{
-			previous.Restore(research);
+			PrototypeCatalog.Restore(previousPrototypes);
+			previous.Restore(research, applyGrants: false);
 			return false;
 		}
 
-		gm.AttachSession(slotIndex, saveName, 0.0, world);
+		gm.AttachSession(slotIndex, saveName, 0, world);
 		SlotSaved?.Invoke(slotIndex);
 		return true;
 	}
@@ -236,8 +258,7 @@ public partial class SaveManager : Node
 	public bool TrySaveCurrentGameAs(int slotIndex, string saveName)
 	{
 		var gm = GameManager.Instance;
-		if (gm.ActiveWorld == null || !TryWriteWorld(slotIndex, gm.ActiveWorld, saveName,
-			gm.PlayTimeSeconds, gm.TickDurationSeconds, gm.TravelDurationSeconds))
+		if (gm.ActiveWorld == null || !TryWriteWorld(slotIndex, gm.ActiveWorld, saveName, gm.PlayTimeTicks))
 			return false;
 
 		gm.SetSaveIdentity(slotIndex, saveName);
@@ -249,8 +270,7 @@ public partial class SaveManager : Node
 	public bool SaveCurrentGame()
 	{
 		var gm = GameManager.Instance;
-		return gm.ActiveWorld != null && SaveWorld(gm.CurrentSaveSlot, gm.ActiveWorld, gm.CurrentSaveName,
-			gm.PlayTimeSeconds, gm.TickDurationSeconds, gm.TravelDurationSeconds);
+		return gm.ActiveWorld != null && SaveWorld(gm.CurrentSaveSlot, gm.ActiveWorld, gm.CurrentSaveName, gm.PlayTimeTicks);
 	}
 
 	/// <summary>Serializes a FactoryWorld and game metadata to JSON in slot 1..3.</summary>
@@ -258,39 +278,33 @@ public partial class SaveManager : Node
 		int slotIndex,
 		FactoryWorld world,
 		string? saveName = null,
-		double playTimeSeconds = 0.0,
-		double? tickDurationSeconds = null,
-		double? travelDurationSeconds = null)
+		long playTimeTicks = 0)
 	{
-		var gm = GameManager.Instance;
-		if (!TryWriteWorld(slotIndex, world, saveName, playTimeSeconds,
-			tickDurationSeconds ?? gm.TickDurationSeconds, travelDurationSeconds ?? gm.TravelDurationSeconds))
+		if (!TryWriteWorld(slotIndex, world, saveName, playTimeTicks))
 			return false;
 
 		SlotSaved?.Invoke(slotIndex);
 		return true;
 	}
 
-	private bool TryWriteWorld(int slotIndex, FactoryWorld world, string? saveName, double playTimeSeconds,
-		double tickDurationSeconds, double travelDurationSeconds)
+	private bool TryWriteWorld(int slotIndex, FactoryWorld world, string? saveName, long playTimeTicks)
 	{
 		ValidateSlot(slotIndex);
 		if (world == null) throw new ArgumentNullException(nameof(world));
-
 		var research = ResearchState.Capture(ResearchManager.Instance);
+
 		var doc = new GameSaveDocument
 		{
 			Version = CurrentSaveVersion,
 			SlotIndex = slotIndex,
 			SaveName = string.IsNullOrWhiteSpace(saveName) ? $"存档 {slotIndex:00}" : saveName.Trim(),
 			SavedAtIso = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss"),
-			PlayTimeSeconds = Math.Max(0.0, playTimeSeconds),
-			TickDurationSeconds = tickDurationSeconds,
-			TravelDurationSeconds = travelDurationSeconds,
+			PlayTimeTicks = Math.Max(0, playTimeTicks),
 			ResearchValues = research.Values,
 			UnlockedResearch = research.Unlocks,
 			ResearchQueue = research.Queue,
 			CurrentResearchData = research.CurrentData,
+			Prototypes = PrototypeCatalog.Capture(),
 			World = world.Serialize()
 		};
 
@@ -343,27 +357,31 @@ public partial class SaveManager : Node
 		ValidateSlot(slotIndex);
 		world = null;
 		ResearchState? previous = null;
+		PrototypeSnapshot? previousPrototypes = null;
 		try
 		{
 			var doc = ReadSaveDocument(slotIndex);
 			if (doc?.World == null) return false;
+			if (doc.Version >= 6 && doc.Prototypes == null)
+				throw new ArgumentException("Save document is missing its prototype snapshot.");
 
 			var research = ResearchManager.Instance;
 			previous = ResearchState.Capture(research);
-			new ResearchState(doc.ResearchValues, doc.UnlockedResearch, doc.ResearchQueue, doc.CurrentResearchData).Restore(research);
+			previousPrototypes = PrototypeCatalog.Capture();
+			if (doc.Prototypes != null) PrototypeCatalog.Restore(doc.Prototypes);
+			else PrototypeCatalog.ResetToResources();
+			if (doc.Prototypes == null)
+				new ResearchState(doc.ResearchValues, doc.UnlockedResearch, doc.ResearchQueue, doc.CurrentResearchData).Restore(research);
+			else
+				research.ImportQueue(doc.ResearchQueue, doc.CurrentResearchData);
 			world = FactoryWorld.Deserialize(doc.World);
-			var gm = GameManager.Instance;
-			if (doc.TickDurationSeconds > 0)
-				gm.TickDurationSeconds = doc.TickDurationSeconds;
-			if (doc.TravelDurationSeconds > 0)
-				gm.TravelDurationSeconds = doc.TravelDurationSeconds;
-
-			gm.AttachSession(slotIndex, doc.SaveName, doc.PlayTimeSeconds, world);
+			GameManager.Instance.AttachSession(slotIndex, doc.SaveName, doc.PlayTimeTicks, world);
 			return true;
 		}
 		catch (Exception ex)
 		{
-			previous?.Restore(ResearchManager.Instance);
+			if (previousPrototypes != null) PrototypeCatalog.Restore(previousPrototypes);
+			previous?.Restore(ResearchManager.Instance, applyGrants: false);
 			GD.PushError($"Failed to load save slot {slotIndex}: {ex}");
 			world = null;
 			return false;
@@ -386,13 +404,13 @@ public partial class SaveManager : Node
 		string defaultName = $"存档 {slotIndex:00}";
 		string path = GetSlotFilePath(slotIndex);
 		if (!File.Exists(path))
-			return new SaveSlotSummary(slotIndex, false, defaultName, "空槽位", 0, 0, 0.0, 0);
+			return new SaveSlotSummary(slotIndex, false, defaultName, "空槽位", 0, 0, 0, 0);
 
 		try
 		{
 			var doc = ReadSaveDocument(slotIndex);
 			if (doc?.World == null)
-				return new SaveSlotSummary(slotIndex, false, defaultName, "存档损坏", 0, 0, 0.0, 0, IsCorrupted: true);
+				return new SaveSlotSummary(slotIndex, false, defaultName, "存档损坏", 0, 0, 0, 0, IsCorrupted: true);
 
 			return new SaveSlotSummary(
 				slotIndex,
@@ -401,12 +419,12 @@ public partial class SaveManager : Node
 				string.IsNullOrWhiteSpace(doc.SavedAtIso) ? "未知时间" : doc.SavedAtIso,
 				doc.World.Money,
 				doc.World.Earned,
-				doc.PlayTimeSeconds,
+				doc.PlayTimeTicks,
 				doc.World.Buildings.Count);
 		}
 		catch
 		{
-			return new SaveSlotSummary(slotIndex, false, defaultName, "存档损坏", 0, 0, 0.0, 0, IsCorrupted: true);
+			return new SaveSlotSummary(slotIndex, false, defaultName, "存档损坏", 0, 0, 0, 0, IsCorrupted: true);
 		}
 	}
 

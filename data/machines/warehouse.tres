@@ -1,0 +1,123 @@
+[gd_resource type="Resource" script_class="MachineResource" load_steps=27 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/MachineResource.cs" id="Machine"]
+[ext_resource type="Script" path="res://scripts/resources/PortResource.cs" id="Port"]
+[ext_resource type="Script" path="res://scripts/resources/BufferSlotResource.cs" id="Slot"]
+[ext_resource type="Script" path="res://scripts/resources/AmountResource.cs" id="Amount"]
+
+[sub_resource type="Resource" id="InputPort_0"]
+script = ExtResource("Port")
+Cell = Vector2i(0, 0)
+Facing = Vector2i(0, -1)
+
+[sub_resource type="Resource" id="InputPort_1"]
+script = ExtResource("Port")
+Cell = Vector2i(0, 0)
+Facing = Vector2i(1, 0)
+
+[sub_resource type="Resource" id="InputPort_2"]
+script = ExtResource("Port")
+Cell = Vector2i(0, 0)
+Facing = Vector2i(0, 1)
+
+[sub_resource type="Resource" id="InputPort_3"]
+script = ExtResource("Port")
+Cell = Vector2i(0, 0)
+Facing = Vector2i(-1, 0)
+
+[sub_resource type="Resource" id="OutputPort_0"]
+script = ExtResource("Port")
+Cell = Vector2i(0, 0)
+Facing = Vector2i(0, -1)
+
+[sub_resource type="Resource" id="OutputPort_1"]
+script = ExtResource("Port")
+Cell = Vector2i(0, 0)
+Facing = Vector2i(1, 0)
+
+[sub_resource type="Resource" id="OutputPort_2"]
+script = ExtResource("Port")
+Cell = Vector2i(0, 0)
+Facing = Vector2i(0, 1)
+
+[sub_resource type="Resource" id="OutputPort_3"]
+script = ExtResource("Port")
+Cell = Vector2i(0, 0)
+Facing = Vector2i(-1, 0)
+
+[sub_resource type="Resource" id="InputSlot_0"]
+script = ExtResource("Slot")
+AcceptedItemIds = PackedStringArray("wood", "plank", "copper_ore", "iron_ore", "copper_ingot", "iron_ingot")
+
+[sub_resource type="Resource" id="InputSlot_1"]
+script = ExtResource("Slot")
+AcceptedItemIds = PackedStringArray("wood", "plank", "copper_ore", "iron_ore", "copper_ingot", "iron_ingot")
+
+[sub_resource type="Resource" id="InputSlot_2"]
+script = ExtResource("Slot")
+AcceptedItemIds = PackedStringArray("wood", "plank", "copper_ore", "iron_ore", "copper_ingot", "iron_ingot")
+
+[sub_resource type="Resource" id="InputSlot_3"]
+script = ExtResource("Slot")
+AcceptedItemIds = PackedStringArray("wood", "plank", "copper_ore", "iron_ore", "copper_ingot", "iron_ingot")
+
+[sub_resource type="Resource" id="InputSlot_4"]
+script = ExtResource("Slot")
+AcceptedItemIds = PackedStringArray("wood", "plank", "copper_ore", "iron_ore", "copper_ingot", "iron_ingot")
+
+[sub_resource type="Resource" id="InputSlot_5"]
+script = ExtResource("Slot")
+AcceptedItemIds = PackedStringArray("wood", "plank", "copper_ore", "iron_ore", "copper_ingot", "iron_ingot")
+
+[sub_resource type="Resource" id="InputSlot_6"]
+script = ExtResource("Slot")
+AcceptedItemIds = PackedStringArray("wood", "plank", "copper_ore", "iron_ore", "copper_ingot", "iron_ingot")
+
+[sub_resource type="Resource" id="InputSlot_7"]
+script = ExtResource("Slot")
+AcceptedItemIds = PackedStringArray("wood", "plank", "copper_ore", "iron_ore", "copper_ingot", "iron_ingot")
+
+[sub_resource type="Resource" id="InputSlot_8"]
+script = ExtResource("Slot")
+AcceptedItemIds = PackedStringArray("wood", "plank", "copper_ore", "iron_ore", "copper_ingot", "iron_ingot")
+
+[sub_resource type="Resource" id="InputSlot_9"]
+script = ExtResource("Slot")
+AcceptedItemIds = PackedStringArray("wood", "plank", "copper_ore", "iron_ore", "copper_ingot", "iron_ingot")
+
+[sub_resource type="Resource" id="OutputSlot_0"]
+script = ExtResource("Slot")
+AcceptedItemIds = PackedStringArray("wood", "plank", "copper_ore", "iron_ore", "copper_ingot", "iron_ingot")
+
+[sub_resource type="Resource" id="OutputSlot_1"]
+script = ExtResource("Slot")
+AcceptedItemIds = PackedStringArray("wood", "plank", "copper_ore", "iron_ore", "copper_ingot", "iron_ingot")
+
+[sub_resource type="Resource" id="OutputSlot_2"]
+script = ExtResource("Slot")
+AcceptedItemIds = PackedStringArray("wood", "plank", "copper_ore", "iron_ore", "copper_ingot", "iron_ingot")
+
+[sub_resource type="Resource" id="OutputSlot_3"]
+script = ExtResource("Slot")
+AcceptedItemIds = PackedStringArray("wood", "plank", "copper_ore", "iron_ore", "copper_ingot", "iron_ingot")
+
+[resource]
+script = ExtResource("Machine")
+Kind = 4
+Variant = 0
+DisplayName = "仓库"
+Description = "四向输入，可按出口筛选物品 · 10 个通用槽，每槽 100 件"
+Price = 40
+Size = Vector2i(1, 1)
+InputPorts = Array[ExtResource("Port")]([SubResource("InputPort_0"), SubResource("InputPort_1"), SubResource("InputPort_2"), SubResource("InputPort_3")])
+OutputPorts = Array[ExtResource("Port")]([SubResource("OutputPort_0"), SubResource("OutputPort_1"), SubResource("OutputPort_2"), SubResource("OutputPort_3")])
+AcceptedItemIds = PackedStringArray("wood", "plank", "copper_ore", "iron_ore", "copper_ingot", "iron_ingot")
+SourceItemId = ""
+ProcessingLevel = 0
+RecipeIds = PackedStringArray()
+AllowsConcurrentInputs = true
+InputBufferSlots = Array[ExtResource("Slot")]([SubResource("InputSlot_0"), SubResource("InputSlot_1"), SubResource("InputSlot_2"), SubResource("InputSlot_3"), SubResource("InputSlot_4"), SubResource("InputSlot_5"), SubResource("InputSlot_6"), SubResource("InputSlot_7"), SubResource("InputSlot_8"), SubResource("InputSlot_9")])
+OutputBufferSlots = Array[ExtResource("Slot")]([SubResource("OutputSlot_0"), SubResource("OutputSlot_1"), SubResource("OutputSlot_2"), SubResource("OutputSlot_3")])
+InitialItems = Array[ExtResource("Amount")]([])
+InputStackLimit = 100
+OutputStackLimit = 1
