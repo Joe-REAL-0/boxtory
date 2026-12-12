@@ -8,8 +8,11 @@ public partial class ItemInfo : BaseButton
 	private const double GhostInterval = 1.0;
 	private static PackedScene? _prefab;
 	private static StyleBoxFlat? _badgeStyle;
+	private static StyleBoxFlat? _packingBadgeStyle;
+	private static Texture2D? _packingBoxTexture;
 	private TextureRect? _icon;
 	private Label? _badge;
+	private Label? _packingBadge;
 	private string? _itemId;
 	private int _quantity = 1;
 	private int _packingLevel;
@@ -41,6 +44,13 @@ public partial class ItemInfo : BaseButton
 		_badge.AddThemeFontSizeOverride("font_size", StyleManager.Instance.SizeMicroTag);
 		_badge.AddThemeColorOverride("font_color", StyleManager.Instance.InkPrimary);
 		_badge.AddThemeStyleboxOverride("normal", _badgeStyle ??= StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceKeycap, StyleManager.Instance.BorderStruct, 1, 3, 0));
+		_packingBadge ??= GetNode<Label>("PackingLevel");
+		_packingBadge.AddThemeFontOverride("font", StyleManager.Instance.MonoBoldFont);
+		_packingBadge.AddThemeFontSizeOverride("font_size", StyleManager.Instance.SizeMicroTag);
+		_packingBadge.AddThemeColorOverride("font_color", StyleManager.Instance.SignalAmber);
+		_packingBadge.AddThemeStyleboxOverride("normal", _packingBadgeStyle ??= StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceKeycap, StyleManager.Instance.BorderStruct, 1, 2, 0));
+		Resized += UpdateIconLayout;
+		UpdateIconLayout();
 		UpdateGhostProcessing();
 		VisibilityChanged += UpdateGhostProcessing;
 		MouseEntered += RefreshTooltip;
@@ -122,15 +132,47 @@ public partial class ItemInfo : BaseButton
 		_icon ??= GetNode<TextureRect>("Icon");
 		_icon.Texture = itemId == null ? null : FactoryBoard.GetItemTexture(itemId);
 		_icon.SelfModulate = ghost ? new Color(1f, 1f, 1f, 0.36f) : Colors.White;
+		UpdateIconLayout();
+		RefreshPackingBadge();
 		RefreshQuantity();
 		UpdateGhostProcessing();
+		QueueRedraw();
+	}
+
+	private void UpdateIconLayout()
+	{
+		_icon ??= GetNode<TextureRect>("Icon");
+		if (_itemId != null && _packingLevel > 0)
+		{
+			float side = Mathf.Min(Size.X, Size.Y);
+			float half = Mathf.Max(7f, Mathf.Round(side * 0.27f));
+			float yShift = Mathf.Round(side * 0.06f);
+			_icon.OffsetLeft = -half;
+			_icon.OffsetRight = half;
+			_icon.OffsetTop = -half + yShift;
+			_icon.OffsetBottom = half + yShift;
+			return;
+		}
+		_icon.OffsetLeft = -16f;
+		_icon.OffsetRight = 16f;
+		_icon.OffsetTop = -16f;
+		_icon.OffsetBottom = 16f;
+	}
+
+	private void RefreshPackingBadge()
+	{
+		_packingBadge ??= GetNode<Label>("PackingLevel");
+		_packingBadge.Visible = _itemId != null && _packingLevel >= 2;
+		if (!_packingBadge.Visible) return;
+		_packingBadge.Text = $"*{_packingLevel}";
+		_packingBadge.SelfModulate = _reserved ? new Color(1f, 1f, 1f, 0.5f) : Colors.White;
 	}
 
 	private void RefreshQuantity()
 	{
 		_badge ??= GetNode<Label>("Quantity");
-		_badge.Visible = _itemId != null && (_quantity != 1 || _packingLevel > 0) && !_reserved;
-		if (_badge.Visible) _badge.Text = _packingLevel > 0 ? $"P{_packingLevel} ×{_quantity}" : _quantity.ToString();
+		_badge.Visible = _itemId != null && _quantity != 1 && !_reserved;
+		if (_badge.Visible) _badge.Text = _quantity.ToString();
 	}
 
 	private void UpdateGhostProcessing() =>
@@ -166,9 +208,64 @@ public partial class ItemInfo : BaseButton
 		{
 			DrawRect(rect, style.SignalCyanBacking);
 			DrawRect(rect.Grow(-1), style.SignalCyan, false, 2);
-			return;
 		}
-		DrawRect(rect, style.SurfaceRecessed);
-		DrawRect(rect.Grow(-0.5f), IsHovered() || HasFocus() ? style.SignalCyan : style.BorderStruct, false);
+		else
+		{
+			DrawRect(rect, style.SurfaceRecessed);
+			DrawRect(rect.Grow(-0.5f), IsHovered() || HasFocus() ? style.SignalCyan : style.BorderStruct, false);
+		}
+		if (_itemId != null && _packingLevel > 0)
+		{
+			float boxSide = Mathf.Max(16f, Mathf.Min(Size.X, Size.Y) - 6f);
+			var boxRect = new Rect2((Size - Vector2.One * boxSide) * 0.5f, Vector2.One * boxSide);
+			var modulate = _reserved ? new Color(1f, 1f, 1f, 0.36f) : Colors.White;
+			DrawTextureRect(GetPackingBoxTexture(), boxRect, false, modulate);
+		}
+	}
+
+	private static Texture2D GetPackingBoxTexture() => _packingBoxTexture ??= CreatePackingBoxTexture();
+
+	private static Texture2D CreatePackingBoxTexture()
+	{
+		const string shape =
+			"................" +
+			"..############.." +
+			".#LLLLLTTLLLLL#." +
+			"#LLLLLLTTLLLLLL#" +
+			"################" +
+			"#MMDDDDTTDDDDMM#" +
+			"#MDDDDDTTDDDDDM#" +
+			"#MDDDDDDDDDDDDM#" +
+			"#MDDDDDDDDDDDDM#" +
+			"#MDDDDDDDDDDDDM#" +
+			"#MDDDDDDDDDDDDM#" +
+			"#MDDDDDDDDDDDDM#" +
+			"#MDDDDDDDDDDDDM#" +
+			"#MMDDDDDDDDDDMM#" +
+			"#SSSSSSSSSSSSSS#" +
+			".##############.";
+		using var image = Image.CreateEmpty(16, 16, false, Image.Format.Rgba8);
+		image.Fill(Colors.Transparent);
+		var outline = StyleManager.Instance.OutlineHard;
+		var lid = new Color("CCA067");
+		var tape = new Color("E8D0A1");
+		var trim = new Color("9A7045");
+		var face = new Color("5E452E");
+		var bottom = new Color("745233");
+		for (int i = 0; i < shape.Length; i++)
+		{
+			Color? color = shape[i] switch
+			{
+				'#' => outline,
+				'L' => lid,
+				'T' => tape,
+				'M' => trim,
+				'D' => face,
+				'S' => bottom,
+				_ => null
+			};
+			if (color.HasValue) image.SetPixel(i % 16, i / 16, color.Value);
+		}
+		return ImageTexture.CreateFromImage(image);
 	}
 }
