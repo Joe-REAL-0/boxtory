@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="MachineResource" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/MachineResource.cs" id="Machine"]
+[ext_resource type="Script" path="res://scripts/resources/PortResource.cs" id="Port"]
+[ext_resource type="Script" path="res://scripts/resources/BufferSlotResource.cs" id="Slot"]
+[ext_resource type="Script" path="res://scripts/resources/AmountResource.cs" id="Amount"]
+
+[sub_resource type="Resource" id="OutputPort_0"]
+script = ExtResource("Port")
+Cell = Vector2i(0, 0)
+Facing = Vector2i(1, 0)
+
+[sub_resource type="Resource" id="InputSlot_0"]
+script = ExtResource("Slot")
+AcceptedItemIds = PackedStringArray()
+
+[sub_resource type="Resource" id="OutputSlot_0"]
+script = ExtResource("Slot")
+AcceptedItemIds = PackedStringArray("wood", "plank", "copper_ore", "iron_ore", "copper_ingot", "iron_ingot")
+
+[resource]
+script = ExtResource("Machine")
+Kind = 5
+Variant = 0
+DisplayName = "采购站"
+Description = "消耗资金按设定自动采购物品"
+Price = 20
+Size = Vector2i(1, 1)
+InputPorts = Array[ExtResource("Port")]([])
+OutputPorts = Array[ExtResource("Port")]([SubResource("OutputPort_0")])
+AcceptedItemIds = PackedStringArray()
+SourceItemId = ""
+ProcessingLevel = 1
+RecipeIds = PackedStringArray("purchase:wood", "purchase:plank", "purchase:copper_ore", "purchase:iron_ore", "purchase:copper_ingot", "purchase:iron_ingot")
+AllowsConcurrentInputs = false
+InputBufferSlots = Array[ExtResource("Slot")]([SubResource("InputSlot_0")])
+OutputBufferSlots = Array[ExtResource("Slot")]([SubResource("OutputSlot_0")])
+InitialItems = Array[ExtResource("Amount")]([])
+InputStackLimit = 10
+OutputStackLimit = 1

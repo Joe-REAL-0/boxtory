@@ -13,15 +13,18 @@ public sealed partial class FactoryWorld
 		internal readonly List<Addition> Added = new();
 		internal readonly List<PlacedBuilding> Removed = new();
 		internal readonly List<Settlement> Settled = new();
+		internal (PlacedBuilding Building, int Rotation, bool Mirrored)? PreviousOrientation;
 		internal int Proceeds, Sales;
 	}
 	private readonly Stack<LayoutEdit> _editHistory = new();
 
 	internal bool CanEditPlace(BlueprintBuildingData layout, Vector2I cell) =>
-		CanPlace(BuildingCatalog.Get(layout.Kind, layout.Variant), cell, layout.Rotation) &&
+		CanEditPlace(layout, cell, MachineManager.Instance.GetInfo(layout.Kind, layout.Variant));
+
+	private bool CanEditPlace(BlueprintBuildingData layout, Vector2I cell, BuildingDefinition definition) =>
+		CanPlace(definition, cell, layout.Rotation) &&
 		(layout.BlueprintId == null || ResolveStampBlueprint(layout) is { } blueprint &&
-		 blueprint.Level == BuildingCatalog.Get(layout.Kind, layout.Variant).BoxLevel &&
-		 (FreeBuild || !ResearchManager.Instance.IsBlueprintLocked(blueprint)));
+		 blueprint.Level == definition.BoxLevel && (FreeBuild || !ResearchManager.Instance.IsBlueprintLocked(blueprint)));
 
 	private static BoxBlueprint? ResolveStampBlueprint(BlueprintBuildingData layout) =>
 		BlueprintManager.Instance?.Get(layout.BlueprintId) ?? layout.StampBlueprint;
@@ -32,13 +35,15 @@ public sealed partial class FactoryWorld
 		{
 			var layout = group[i];
 			var cell = anchor + new Vector2I(layout.X, layout.Y);
-			if (!CanEditPlace(layout, cell)) return false;
-			var bounds = new Rect2I(cell, BuildingCatalog.Get(layout.Kind, layout.Variant).RotatedSize(layout.Rotation));
+			var definition = MachineManager.Instance.GetInfo(layout.Kind, layout.Variant);
+			if (!CanEditPlace(layout, cell, definition)) return false;
+			if (At(cell) is { } existing && existing.Kind == definition.Kind && !layout.MatchesPlacement(existing, cell)) return false;
+			var bounds = new Rect2I(cell, definition.RotatedSize(layout.Rotation));
 			for (int j = 0; j < i; j++)
 			{
 				var other = group[j];
 				if (bounds.Intersects(new Rect2I(anchor + new Vector2I(other.X, other.Y),
-					BuildingCatalog.Get(other.Kind, other.Variant).RotatedSize(other.Rotation)))) return false;
+					MachineManager.Instance.GetRotatedSize(other.Kind, other.Variant, other.Rotation)))) return false;
 			}
 		}
 		return group.Count != 0;
@@ -46,33 +51,50 @@ public sealed partial class FactoryWorld
 
 	internal bool EditPlace(BlueprintBuildingData layout, Vector2I cell)
 	{
-		if (!CanEditPlace(layout, cell)) return false;
+		var definition = MachineManager.Instance.Create(layout.Kind, layout.Variant);
+		if (!CanEditPlace(layout, cell, definition)) return false;
+		if (MatchingBuilding(definition, cell, layout.Rotation) is { } existing)
+			return OrientBuilding(existing, layout.Rotation, layout.Mirrored, recordEdit: true);
 		var edit = new LayoutEdit();
-		ApplyPlacement(CreateFromLayout(layout, cell), edit);
+		ApplyPlacement(CreateFromLayout(layout, cell, definition), edit);
 		_editHistory.Push(edit);
 		SettlePendingPurchases(edit);
+		return true;
+	}
+
+	private bool OrientBuilding(PlacedBuilding building, int rotation, bool mirrored, bool recordEdit)
+	{
+		if (building.Rotation == (rotation & 3) && building.Mirrored == mirrored) return true;
+		if (recordEdit)
+			_editHistory.Push(new LayoutEdit { PreviousOrientation = (building, building.Rotation, building.Mirrored) });
+		CancelDeliveriesFor(building);
+		building.SetOrientation(rotation, mirrored);
+		_topologyDirty = true;
 		return true;
 	}
 
 	internal bool EditPlaceGroup(IReadOnlyList<BlueprintBuildingData> group, Vector2I anchor)
 	{
 		if (!CanEditPlace(group, anchor)) return false;
-		var buildings = new PlacedBuilding[group.Count];
-		for (int i = 0; i < buildings.Length; i++)
+		LayoutEdit? edit = null;
+		for (int i = 0; i < group.Count; i++)
 		{
 			var layout = group[i];
-			buildings[i] = CreateFromLayout(layout, anchor + new Vector2I(layout.X, layout.Y));
+			var cell = anchor + new Vector2I(layout.X, layout.Y);
+			// After validation, a same-kind occupant is an exact match; a replaceable belt is a different kind.
+			if (At(cell)?.Kind == layout.Kind) continue;
+			edit ??= new LayoutEdit();
+			ApplyPlacement(CreateFromLayout(layout, cell, MachineManager.Instance.Create(layout.Kind, layout.Variant)), edit);
 		}
-		var edit = new LayoutEdit();
-		foreach (var building in buildings) ApplyPlacement(building, edit);
+		if (edit == null) return true;
 		_editHistory.Push(edit);
 		SettlePendingPurchases(edit);
 		return true;
 	}
 
-	private static PlacedBuilding CreateFromLayout(BlueprintBuildingData layout, Vector2I cell)
+	private static PlacedBuilding CreateFromLayout(BlueprintBuildingData layout, Vector2I cell, BuildingDefinition definition)
 	{
-		var building = new PlacedBuilding(BuildingCatalog.Get(layout.Kind, layout.Variant), cell, layout.Rotation, layout.Mirrored);
+		var building = new PlacedBuilding(definition, cell, layout.Rotation, layout.Mirrored);
 		layout.Configure(building);
 		if (layout.BlueprintId != null && ResolveStampBlueprint(layout) is { } blueprint)
 			building.SetBlueprint(blueprint, false, building.PrepareBlueprint(blueprint, false));
@@ -81,7 +103,7 @@ public sealed partial class FactoryWorld
 
 	private void ApplyPlacement(PlacedBuilding building, LayoutEdit? edit)
 	{
-		int cost = PlacementCost(building.Definition, building.Cell, out var replaced);
+		int cost = PlacementCost(building.Definition, building.Cell, building.Rotation, out var replaced);
 		if (!FreeBuild) cost += building.Box?.Definition.InstallationCost ?? 0;
 		if (replaced != null)
 		{
@@ -170,6 +192,13 @@ public sealed partial class FactoryWorld
 	internal bool UndoEdit()
 	{
 		if (!_editHistory.TryPeek(out var edit)) return false;
+		if (edit.PreviousOrientation is { } previous)
+		{
+			if (At(previous.Building.Cell) != previous.Building) return false;
+			OrientBuilding(previous.Building, previous.Rotation, previous.Mirrored, recordEdit: false);
+			_editHistory.Pop();
+			return true;
+		}
 		int balance = Money - edit.Proceeds;
 		foreach (var added in edit.Added)
 		{

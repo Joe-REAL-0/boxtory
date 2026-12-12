@@ -9,7 +9,6 @@ using Godot;
 public sealed partial class EscapeMenu : Control
 {
 	public event Action? ResumeRequested;
-	public event Action? ReturnToMainMenuRequested;
 	public event Action? GameSaved;
 
 	private Label _slotInfoLabel = null!;
@@ -212,13 +211,10 @@ public sealed partial class EscapeMenu : Control
 
 	private void ReturnToMainMenu()
 	{
-		var gm = GameManager.Instance;
-		if (gm.Settings.AutoSaveOnExit && gm.ActiveWorld != null && !SaveManager.Instance.SaveCurrentGame())
+		if (!GameManager.Instance.OpenMainMenu())
 		{
 			_toastLabel.Text = "自动保存失败：未返回主菜单，请检查磁盘空间和权限后重试";
 			return;
 		}
-		CloseMenu();
-		ReturnToMainMenuRequested?.Invoke();
 	}
 }

@@ -12,7 +12,7 @@ public static class BlueprintCompiler
 {
 	public sealed record CompileResult(bool Ok, string Message, CompiledBoxData Compiled, IReadOnlyList<BlueprintDiagnostic> Diagnostics);
 
-	private readonly record struct MappedPort(CompiledEndpoint Endpoint, List<string>? ResourceIds, bool HasRoutingPolicy = false, bool ExplicitAdmission = false);
+	private readonly record struct MappedPort(CompiledEndpoint Endpoint, IReadOnlyList<string>? ResourceIds, bool HasRoutingPolicy = false, bool ExplicitAdmission = false);
 	private readonly record struct ResourcePort(CompiledEndpoint Endpoint, string ResourceId);
 	private sealed record BoundaryResource(int Index, ResourcePort Port, List<Step> Steps);
 	private readonly record struct Link(Step Step, string ResourceId);
@@ -74,15 +74,15 @@ public static class BlueprintCompiler
 			bool configured = child.Devices.Any(device => device.Layout.DisabledOutputMask != 0 ||
 				device.Layout.SplitterFilters != null || device.Layout.SplitterAllowlists != null || device.Layout.LogisticsInputOnly);
 			foreach (var device in child.Devices) AddDevice(prefix + device.Id, buildings[device.Id]);
-			foreach (var edge in child.Edges)
-				Edges.Add(new(Prefix(edge.From), Prefix(edge.To), edge.ResourceIds == null ? null : new(edge.ResourceIds)));
+			foreach (var edge in child.TransportGraph.OutgoingHops.Values)
+				Edges.Add(new(Prefix(edge.From), Prefix(edge.To), edge.ResourceIds));
 			foreach (var core in child.Cores)
 				ChildCores.Add(new(prefix + core.Id, core.StageIds.Select(stage => prefix + stage).ToList()));
 			// Port index is in the child's untransformed order. Port geometry on the box is already transformed.
-			foreach (var binding in child.Inputs)
+			foreach (var binding in child.TransportGraph.Inputs)
 				Inputs.Add(box.InputPorts[binding.PortIndex], new(Prefix(binding.Endpoint), binding.ResourceIds,
 					configured || binding.ExplicitAdmission, binding.ExplicitAdmission));
-			foreach (var binding in child.Outputs)
+			foreach (var binding in child.TransportGraph.Outputs)
 				Outputs.Add(box.OutputPorts[binding.PortIndex], new(Prefix(binding.Endpoint), binding.ResourceIds, configured));
 
 			CompiledEndpoint Prefix(CompiledEndpoint endpoint) => new(prefix + endpoint.DeviceId, endpoint.Port);
@@ -531,9 +531,9 @@ public static class BlueprintCompiler
 		{
 			if (string.IsNullOrEmpty(device.Id) || !Enum.IsDefined(device.Layout.Kind) ||
 				device.Layout.Kind is BuildingKind.BoxLv1 or BuildingKind.BoxLv2 || device.Layout.BlueprintId != null ||
-				(uint)device.Layout.Variant >= BuildingCatalog.VariantCount(device.Layout.Kind, freeBuild: true) ||
+				(uint)device.Layout.Variant >= MachineManager.Instance.VariantCount(device.Layout.Kind, freeBuild: true) ||
 				device.Layout.Kind == BuildingKind.Splitter && device.Layout.PriorityOutputPort is int priority &&
-					(uint)priority >= BuildingCatalog.Get(BuildingKind.Splitter).OutputPorts.Count ||
+					(uint)priority >= MachineManager.Instance.GetInfo(BuildingKind.Splitter).OutputPorts.Count ||
 				!ValidTransportSettings(device.Layout) ||
 				!devices.TryAdd(device.Id, device.Layout.Instantiate())) return false;
 		}
@@ -587,7 +587,7 @@ public static class BlueprintCompiler
 		if (layout.LogisticsInputOnly && layout.Kind != BuildingKind.Belt) return false;
 		if (layout.Kind is not (BuildingKind.Splitter or BuildingKind.Warehouse))
 			return layout.DisabledOutputMask == 0 && layout.SplitterFilters == null && layout.SplitterAllowlists == null;
-		int count = BuildingCatalog.Get(layout.Kind).OutputPorts.Count;
+		int count = MachineManager.Instance.GetInfo(layout.Kind).OutputPorts.Count;
 		if ((layout.DisabledOutputMask >> count) != 0) return false;
 		if (layout.Kind == BuildingKind.Warehouse) return layout.SplitterFilters == null && layout.SplitterAllowlists == null;
 		return (layout.SplitterFilters == null || layout.SplitterFilters.Length == count &&
@@ -599,7 +599,7 @@ public static class BlueprintCompiler
 	private static bool AcceptsSender(PlacedBuilding receiver, PlacedBuilding sender) =>
 		!receiver.LogisticsInputOnly || sender.Definition.IsTransport;
 
-	private static bool AllowsOutputItems(PlacedBuilding sender, int port, List<string>? items) =>
+	private static bool AllowsOutputItems(PlacedBuilding sender, int port, IReadOnlyList<string>? items) =>
 		sender.Kind != BuildingKind.Splitter || sender.GetOutputAllowlist(port) is not { } allowlist ||
 		items != null && items.All(allowlist.Contains);
 

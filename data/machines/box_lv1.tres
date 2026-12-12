@@ -1,0 +1,67 @@
+[gd_resource type="Resource" script_class="MachineResource" load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/MachineResource.cs" id="Machine"]
+[ext_resource type="Script" path="res://scripts/resources/PortResource.cs" id="Port"]
+[ext_resource type="Script" path="res://scripts/resources/BufferSlotResource.cs" id="Slot"]
+[ext_resource type="Script" path="res://scripts/resources/AmountResource.cs" id="Amount"]
+
+[sub_resource type="Resource" id="InputPort_0"]
+script = ExtResource("Port")
+Cell = Vector2i(0, 0)
+Facing = Vector2i(-1, 0)
+
+[sub_resource type="Resource" id="InputPort_1"]
+script = ExtResource("Port")
+Cell = Vector2i(0, 0)
+Facing = Vector2i(0, -1)
+
+[sub_resource type="Resource" id="InputPort_2"]
+script = ExtResource("Port")
+Cell = Vector2i(0, 0)
+Facing = Vector2i(1, 0)
+
+[sub_resource type="Resource" id="InputPort_3"]
+script = ExtResource("Port")
+Cell = Vector2i(0, 0)
+Facing = Vector2i(0, 1)
+
+[sub_resource type="Resource" id="OutputPort_0"]
+script = ExtResource("Port")
+Cell = Vector2i(0, 0)
+Facing = Vector2i(-1, 0)
+
+[sub_resource type="Resource" id="OutputPort_1"]
+script = ExtResource("Port")
+Cell = Vector2i(0, 0)
+Facing = Vector2i(0, -1)
+
+[sub_resource type="Resource" id="OutputPort_2"]
+script = ExtResource("Port")
+Cell = Vector2i(0, 0)
+Facing = Vector2i(1, 0)
+
+[sub_resource type="Resource" id="OutputPort_3"]
+script = ExtResource("Port")
+Cell = Vector2i(0, 0)
+Facing = Vector2i(0, 1)
+
+[resource]
+script = ExtResource("Machine")
+Kind = 12
+Variant = 0
+DisplayName = "工厂盒子 Lv.1"
+Description = "部署 Lv.1 蓝图，按蓝图端口收发物品"
+Price = 60
+Size = Vector2i(1, 1)
+InputPorts = Array[ExtResource("Port")]([SubResource("InputPort_0"), SubResource("InputPort_1"), SubResource("InputPort_2"), SubResource("InputPort_3")])
+OutputPorts = Array[ExtResource("Port")]([SubResource("OutputPort_0"), SubResource("OutputPort_1"), SubResource("OutputPort_2"), SubResource("OutputPort_3")])
+AcceptedItemIds = PackedStringArray("wood", "plank", "copper_ore", "iron_ore", "copper_ingot", "iron_ingot")
+SourceItemId = ""
+ProcessingLevel = 0
+RecipeIds = PackedStringArray()
+AllowsConcurrentInputs = true
+InputBufferSlots = Array[ExtResource("Slot")]([])
+OutputBufferSlots = Array[ExtResource("Slot")]([])
+InitialItems = Array[ExtResource("Amount")]([])
+InputStackLimit = 10
+OutputStackLimit = 1

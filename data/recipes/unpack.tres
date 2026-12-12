@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="RecipeResource" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/RecipeResource.cs" id="Recipe"]
+[ext_resource type="Script" path="res://scripts/resources/AmountResource.cs" id="Amount"]
+
+[sub_resource type="Resource" id="Input"]
+script = ExtResource("Amount")
+ResourceId = ""
+Amount = 1
+WildcardIds = PackedStringArray("can_unpack")
+
+[sub_resource type="Resource" id="Output"]
+script = ExtResource("Amount")
+ResourceId = ""
+Amount = 100
+WildcardIds = PackedStringArray("any_item")
+InputIndex = 0
+
+[resource]
+script = ExtResource("Recipe")
+Id = "unpack"
+Inputs = Array[ExtResource("Amount")]([SubResource("Input")])
+Outputs = Array[ExtResource("Amount")]([SubResource("Output")])
+DurationTicks = 40
+PackingLevelDelta = -1

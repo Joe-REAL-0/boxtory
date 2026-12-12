@@ -9,6 +9,8 @@ public partial class BeltMotionFrames : Node
     private readonly List<(Vector2I Origin, float Wood, float Plank)> _samples = new();
     private readonly List<(Vector2I Origin, float Wood)> _dockSamples = new();
     private const int ScaleFactor = 2, Cell = FactoryBoard.CellSize * ScaleFactor;
+    // The machinery layer covers the source cell. Its 3-atlas-pixel socket lip extends onto the belt.
+    private const int SocketEndX = Cell + (3 * Cell + 31) / 32;
 
     public override async void _Ready()
     {
@@ -50,7 +52,7 @@ public partial class BeltMotionFrames : Node
             var previewOrigin = new Vector2I(812, 556);
             SamplePreview(viewport, previewOrigin);
             for (int tier = 0; tier < 3; tier++)
-                SampleMachineExit(viewport, tier + 1, tier, 3);
+                SampleMachineExit(viewport, tier + 1, tier, 3, 0.75);
             SampleMachineExit(viewport, 0, 0, 0);
             SampleMachineExit(viewport, 4, 2, 4);
             SampleBlockedMachineExit(viewport);
@@ -76,16 +78,16 @@ public partial class BeltMotionFrames : Node
             {
                 var origin = MachineExitOrigin(column);
                 int edge = -1;
-                for (int x = Cell; x < 2 * Cell; x++)
+                for (int x = SocketEndX; x < 2 * Cell; x++)
                     if (frame.GetPixel(origin.X + x, origin.Y + Cell / 2).ToRgba32() == fill) edge = x;
-                // Hidden on departure; at +3 ticks faster belts expose more cargo; at +4 Lv3 reaches A.
+                // Hidden on departure; at +3.75 ticks faster belts expose more cargo; at +4 Lv3 reaches A.
                 if (column == 0 ? edge != -1 : column > 1 && edge <= previousEdge)
                     throw new InvalidOperationException($"Machine exit frame {column}: wood edge {edge}, previous {previousEdge}");
                 previousEdge = edge;
             }
-            CheckSprite(frame, MachineExitOrigin(4), wood, 1.5f, null, "arrived wood", startX: Cell);
+            CheckSprite(frame, MachineExitOrigin(4), wood, 1.5f, null, "arrived wood", startX: SocketEndX);
             foreach (var (origin, woodX) in _dockSamples)
-                CheckSprite(frame, origin, wood, woodX, null, "docked wood", startX: Cell);
+                CheckSprite(frame, origin, wood, woodX, null, "docked wood", startX: SocketEndX);
             GD.Print($"{_samples.Count} conveyor frames, 5 machine exit frames and {_dockSamples.Count} blocked exit frames passed.");
             GetTree().Quit();
         }
@@ -99,7 +101,7 @@ public partial class BeltMotionFrames : Node
         return FactoryWorld.Deserialize(new FactoryWorldSaveData
         {
             Width = 2, Height = 1, Buildings = [
-                new() { Kind = BuildingKind.Belt, Variant = tier, BeltMotionVersion = 3,
+                new() { Kind = BuildingKind.Belt, Variant = tier, BeltMotionVersion = BuildingSaveData.CurrentBeltMotionVersion,
                     BeltInputs = inputs, BeltOutputs = [output == null ? null : new() { Id = output }] }],
         });
     }
@@ -128,16 +130,18 @@ public partial class BeltMotionFrames : Node
 
     private static Vector2I MachineExitOrigin(int column) => new(32 + column * 260, 726);
 
-    private static void SampleMachineExit(SubViewport viewport, int column, int tier, int elapsed)
+    private static void SampleMachineExit(SubViewport viewport, int column, int tier, int elapsed, double fraction = 0)
     {
         var world = new FactoryWorld(2, 1, freeBuild: true);
         if (!world.TryPlace(BuildingKind.Source, Vector2I.Zero, 0) ||
             !world.TryPlace(BuildingKind.Belt, Vector2I.Right, 0, variant: tier))
             throw new InvalidOperationException("Could not connect the resource box to its belt.");
-        world.AdvanceTicks(RecipeManager.SourceSupplyTicks + elapsed);
+        world.AdvanceTicks(world.At(Vector2I.Zero)!.Definition.Recipes[0].DurationTicks + elapsed);
         var origin = MachineExitOrigin(column);
-        viewport.AddChild(new Label { Text = $"Lv{tier + 1}: machine exit +{elapsed} ticks", Position = origin - new Vector2I(0, 29) });
-        viewport.AddChild(new FactoryBoard { World = world, Position = origin, Scale = Vector2.One * ScaleFactor });
+        viewport.AddChild(new Label { Text = $"Lv{tier + 1}: machine exit +{elapsed + fraction} ticks", Position = origin - new Vector2I(0, 29) });
+        var board = new FactoryBoard { World = world, Position = origin, Scale = Vector2.One * ScaleFactor };
+        viewport.AddChild(board);
+        board.UpdateItemAnimation(fraction);
     }
 
     private void SampleBlockedMachineExit(SubViewport viewport)
@@ -168,7 +172,7 @@ public partial class BeltMotionFrames : Node
             world.AdvanceTicks(1);
         }
 
-        world.AdvanceTicks(RecipeManager.SourceSupplyTicks);
+        world.AdvanceTicks(world.At(Vector2I.Zero)!.Definition.Recipes[0].DurationTicks);
         Capture("Dock starts behind source", 0.5f);
         int approachTicks = half / 2 - 2;
         world.AdvanceTicks(approachTicks);
@@ -224,7 +228,7 @@ public partial class BeltMotionFrames : Node
             if (coveringCenter > center) rightEdge = Math.Min(rightEdge, coveringCenter - radius);
             else leftEdge = Math.Max(leftEdge, coveringCenter + radius);
         }
-        // Machine-exit scans start at the first belt pixel, where machinery cannot occlude the cargo.
+        // In machine-exit frames the socket hides part of the item even after it clears the source cell.
         leftEdge = Math.Max(startX, leftEdge);
 
         int first = -1, last = -1, count = 0;

@@ -46,18 +46,21 @@ public partial class WarehouseInputs : Node
             Place(world, BuildingKind.Belt, Center - Inward[i], i);
             Place(world, sources[i], Center - Inward[i] * 2, i);
         }
-        world.AdvanceTicks(53); // Supply at 13, inlet-to-A and A-to-B each take 20 ticks.
+        world.AdvanceTicks(WoodSupplyTicks + world.At(Center - Inward[0])!.Definition.TransferTicks);
         foreach (var direction in Inward)
             if (!world.TryGetDelivery(world.At(Center - direction)!, 0, out _, out _))
                 throw new Exception($"No simultaneous warehouse delivery from {Center - direction}");
 
         world.TryRemove(Center - Inward[2]); // Cancel only the iron shipment, already in transit.
-        world.AdvanceTicks(20);
+        world.AdvanceTicks(world.At(Center - Inward[0])!.Definition.HalfTransferTicks);
         var warehouse = world.At(Center)!;
         if (warehouse.InputCount != 3 || Stock(warehouse, ItemManager.WoodId) != 2 || Stock(warehouse, ItemManager.CopperOreId) != 1)
             throw new Exception("Cancelling the iron belt changed another port's delivery");
         GD.Print("Four concurrent belts; after iron cancellation: wood=2, copper=1.");
     }
+
+    private static int WoodSupplyTicks => RecipeManager.Instance.GetInfo(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks;
+    private static int SourceDrainTicks => MachineManager.Instance.GetInfo(BuildingKind.Source).InitialItems.Sum(item => item.Amount) * WoodSupplyTicks + 1;
 
     private static void SharedOverflow()
     {
@@ -70,7 +73,7 @@ public partial class WarehouseInputs : Node
             Buildings = [new() { Kind = BuildingKind.Warehouse, CellX = Center.X, CellY = Center.Y, InputSlots = savedSlots }],
         });
         for (int i = 0; i < Inward.Length; i++) Place(world, BuildingKind.Source, Center - Inward[i], i);
-        world.AdvanceTicks(13);
+        world.AdvanceTicks(WoodSupplyTicks);
         var snapshot = JsonSerializer.Serialize(world.Serialize(), SaveManager.JsonOptions);
         world = FactoryWorld.Deserialize(JsonSerializer.Deserialize<FactoryWorldSaveData>(snapshot, SaveManager.JsonOptions)!);
         var warehouse = world.At(Center)!;
@@ -86,7 +89,7 @@ public partial class WarehouseInputs : Node
 			Stock(warehouse, ItemManager.WoodId) != 129 || world.HasMovingItems)
 			throw new Exception($"Concurrent shipments after reload: slot8={warehouse.InputSlots[8].Count}/{warehouse.InputSlots[8].Reserved}, slot9={warehouse.InputSlots[9].Count}/{warehouse.InputSlots[9].Reserved}, wood={Stock(warehouse, ItemManager.WoodId)}, moving={world.HasMovingItems}");
         Place(world, BuildingKind.Source, reservedSource, 1);
-        world.AdvanceTicks(PlacedBuilding.ResourceBoxCapacity * (RecipeManager.SourceSupplyTicks + BuildingManager.TravelTicks));
+        world.AdvanceTicks(SourceDrainTicks);
 		if (warehouse.InputCount != 939 || warehouse.InputSlots[9].Item?.Id != ItemManager.WoodId)
 			throw new Exception($"The last occupied slot stopped accepting its own item type: inputs={warehouse.InputCount}, slot9={warehouse.InputSlots[9]}, moving={world.HasMovingItems}");
 
@@ -100,7 +103,7 @@ public partial class WarehouseInputs : Node
         for (int batch = 0; batch < 2; batch++)
         {
             for (int i = 0; i < Inward.Length; i++) Place(world, BuildingKind.Source, Center - Inward[i], i);
-            world.AdvanceTicks(PlacedBuilding.ResourceBoxCapacity * (RecipeManager.SourceSupplyTicks + BuildingManager.TravelTicks));
+            world.AdvanceTicks(SourceDrainTicks);
         }
         int retained = Inward.Sum(direction => world.At(Center - direction)!.RemainingStock);
         if (warehouse.InputCount != 1000 || Stock(warehouse, ItemManager.WoodId) != 200 ||
@@ -120,7 +123,7 @@ public partial class WarehouseInputs : Node
         if (!world.TryPlace(BuildingKind.Warehouse, Center, rotation, mirrored: mirrored))
             throw new Exception("Could not place warehouse");
         Place(world, BuildingKind.Source, Center + Vector2I.Left, 0);
-        world.AdvanceTicks(PlacedBuilding.ResourceBoxCapacity * (RecipeManager.SourceSupplyTicks + BuildingManager.TravelTicks));
+        world.AdvanceTicks(SourceDrainTicks);
         var warehouse = world.At(Center)!;
         for (int port = 0; port < 4; port++)
         {
@@ -133,12 +136,12 @@ public partial class WarehouseInputs : Node
             if (warehouse.GetOutputSlot(port).Item?.Id != ItemManager.WoodId || warehouse.GetOutputSlot(port).Count != 1)
                 throw new Exception($"Disconnected port {port} did not stage wood");
         warehouse.SetOutputEnabled(0, false);
-        world.AdvanceTicks(RecipeManager.SourceSupplyTicks);
+        world.AdvanceTicks(RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks);
         if (warehouse.GetOutputSlot(0).Count != 0 || Stock(warehouse, ItemManager.WoodId) != 7 ||
             warehouse.GetOutputFilter(0) != ItemManager.WoodId || warehouse.IsOutputPortActive(0))
             throw new Exception("A closed warehouse port held stock, cleared its selection, or remained active");
         warehouse.SetOutputEnabled(0, true);
-        world.AdvanceTicks(RecipeManager.SourceSupplyTicks);
+        world.AdvanceTicks(RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks);
         warehouse.SetOutputFilter(1, ItemManager.CopperOreId);
         if (warehouse.GetOutputSlot(1).Count != 0 || Stock(warehouse, ItemManager.WoodId) != 7)
             throw new Exception("Changing a filter did not return the staged item");
@@ -188,15 +191,14 @@ public partial class WarehouseInputs : Node
             Place(world, BuildingKind.Market, Center + direction, Array.IndexOf(Inward, direction));
             warehouse.SetOutputFilter(port, ItemManager.WoodId);
         }
-        world.AdvanceTicks(RecipeManager.SourceSupplyTicks + 1);
+        world.AdvanceTicks(WoodSupplyTicks + 1);
         for (int shipment = 0; shipment < 10; shipment++)
         {
             for (int port = 0; port < 3; port++)
                 if (world.TryGetDelivery(warehouse, port, out _, out _) != (port == shipment % 3))
                     throw new Exception($"Scarce shipment {shipment} did not use port {shipment % 3}");
-            world.AdvanceTicks(RecipeManager.SourceSupplyTicks);
+            world.AdvanceTicks(WoodSupplyTicks);
         }
-        world.AdvanceTicks(20);
         if (world.Earned != 10 || warehouse.InputCount + warehouse.OutputCount != 0) throw new Exception("Scarce wood was lost or duplicated");
         GD.Print("Ten single wood arrivals served three markets in order 0,1,2,0,1,2,0,1,2,0.");
     }

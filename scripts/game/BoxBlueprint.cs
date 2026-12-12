@@ -101,22 +101,68 @@ public sealed class BlueprintBuildingData
 		BlueprintId = building.BlueprintId,
 		StampBlueprint = building.Blueprint,
 	};
+
+	internal bool MatchesPlacement(PlacedBuilding building, Vector2I cell)
+	{
+		if (building.Cell != cell || building.Kind != Kind || building.Definition.Variant != Variant ||
+			building.Rotation != Rotation || building.Mirrored != Mirrored || building.BlueprintId != BlueprintId)
+			return false;
+		if (Kind == BuildingKind.Splitter && building.PriorityOutputPort != PriorityOutputPort) return false;
+		if (Kind == BuildingKind.Belt && building.LogisticsInputOnly != LogisticsInputOnly) return false;
+		if (Kind is BuildingKind.Splitter or BuildingKind.Warehouse)
+			for (int port = 0; port < building.OutputPorts.Count; port++)
+			{
+				if (building.IsOutputEnabled(port) != ((DisabledOutputMask & (1 << port)) == 0)) return false;
+				if (Kind != BuildingKind.Splitter) continue;
+				var actual = building.GetOutputAllowlist(port);
+				var expected = SplitterAllowlist(port);
+				if (actual == null || expected == null)
+				{
+					if (actual != expected) return false;
+				}
+				else if (actual.Count != expected.Count || expected.Any(id => !actual.Contains(id))) return false;
+			}
+		if (Kind == BuildingKind.Warehouse)
+		{
+			for (int port = 0; port < building.OutputPorts.Count; port++)
+			{
+				int direction = WarehouseFiltersUseWorldDirections ? port : MachineManager.RestoreWarehouseDirection(port, Rotation, Mirrored);
+				var filter = WarehouseFilters != null && port < WarehouseFilters.Length ? WarehouseFilters[port] : null;
+				if (building.GetOutputFilter(direction) != filter) return false;
+			}
+		}
+		if (building.Machine is { } machine)
+			for (int slot = 0; slot < machine.InputSlotCount; slot++)
+			{
+				var actual = building.GetInputSlotAcceptedItemIds(slot);
+				IReadOnlyList<string> expected = InputSlotAcceptedItemIds is { } slots && slot < slots.Length
+					? slots[slot] ?? Array.Empty<string>() : GetInputSlotAcceptedItemIds(slot);
+				if (actual.Count != expected.Count) return false;
+				for (int i = 0; i < actual.Count; i++)
+					if (actual[i] != expected[i]) return false;
+			}
+		return true;
+	}
 	public IReadOnlyList<string> GetInputSlotAcceptedItemIds(int index)
 	{
 		if (InputSlotAcceptedItemIds != null && (uint)index < InputSlotAcceptedItemIds.Length)
 			return Array.AsReadOnly(InputSlotAcceptedItemIds[index] ?? Array.Empty<string>());
 		if (Kind == BuildingKind.Buyer && index == 0)
 			return RecipeManager.Instance.FindPurchaseForItem(PurchaseItemId) != null ? new[] { PurchaseItemId! } : Array.Empty<string>();
-		return BuildingCatalog.Get(Kind, Variant).InputBufferSlots[index].AcceptedItemIds;
+		return MachineManager.Instance.GetInfo(Kind, Variant).InputBufferSlots[index].AcceptedItemIds;
 	}
 
 
 	internal PlacedBuilding Instantiate()
 	{
-		var building = new PlacedBuilding(BuildingCatalog.Get(Kind, Variant), new Vector2I(X, Y), Rotation, Mirrored, insideBox: true);
+		var building = new PlacedBuilding(MachineManager.Instance.Create(Kind, Variant), new Vector2I(X, Y), Rotation, Mirrored, insideBox: true);
 		Configure(building);
 		return building;
 	}
+
+	private IReadOnlyList<string>? SplitterAllowlist(int port) =>
+		SplitterAllowlists != null && port < SplitterAllowlists.Length ? SplitterAllowlists[port] :
+		SplitterFilters != null && port < SplitterFilters.Length && SplitterFilters[port] is string legacy ? [legacy] : null;
 
 	internal void Configure(PlacedBuilding building)
 	{
@@ -124,7 +170,7 @@ public sealed class BlueprintBuildingData
 		if (Kind == BuildingKind.Warehouse && WarehouseFilters != null)
 			for (int port = 0; port < System.Math.Min(building.OutputPorts.Count, WarehouseFilters.Length); port++)
 				building.SetOutputFilter(WarehouseFiltersUseWorldDirections ? port :
-					BuildingCatalog.RestoreWarehouseDirection(port, Rotation, Mirrored), WarehouseFilters[port]);
+					MachineManager.RestoreWarehouseDirection(port, Rotation, Mirrored), WarehouseFilters[port]);
 		if (Kind is BuildingKind.Splitter or BuildingKind.Warehouse)
 			for (int port = 0; port < building.OutputPorts.Count; port++)
 				building.SetOutputEnabled(port, (DisabledOutputMask & (1 << port)) == 0);
@@ -132,9 +178,7 @@ public sealed class BlueprintBuildingData
 		{
 			building.PriorityOutputPort = PriorityOutputPort;
 			for (int port = 0; port < building.OutputPorts.Count; port++)
-				building.SetOutputAllowlist(port, SplitterAllowlists != null && port < SplitterAllowlists.Length
-					? SplitterAllowlists[port] : SplitterFilters != null && port < SplitterFilters.Length && SplitterFilters[port] is string legacy
-						? new[] { legacy } : null);
+				building.SetOutputAllowlist(port, SplitterAllowlist(port));
 		}
 		if (Kind == BuildingKind.Belt) building.LogisticsInputOnly = LogisticsInputOnly;
 	}
@@ -154,7 +198,7 @@ public sealed record CompiledDevice(string Id, BlueprintBuildingData Layout);
 public readonly record struct CompiledEndpoint(string DeviceId, int Port);
 
 /// <summary>A physical hop. Null means unrestricted; an empty resource list means a blocked box boundary.</summary>
-public sealed record CompiledEdge(CompiledEndpoint From, CompiledEndpoint To, List<string>? ResourceIds = null);
+public sealed record CompiledEdge(CompiledEndpoint From, CompiledEndpoint To, IReadOnlyList<string>? ResourceIds = null);
 
 public sealed record CompiledCore(string Id, List<string> StageIds)
 {
@@ -171,6 +215,11 @@ public sealed record CoreBoundaryRoute(int PortIndex, string ResourceId, string 
 public sealed class CompiledBoxData : IJsonOnDeserialized
 {
 	public const int CurrentVersion = 1;
+	// DTO collections remain the save format and revision source. Published compiled definitions
+	// are replaced on recompilation; runtime routing uses this shared, nonserialized snapshot only.
+	private BlueprintTransportGraph? _transportGraph;
+	[JsonIgnore]
+	internal BlueprintTransportGraph TransportGraph => _transportGraph ??= new(this);
 	public int Version { get; set; }
 	public string Revision { get; set; } = "";
 	public List<CompiledDevice> Devices { get; set; } = new();
@@ -189,9 +238,9 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 
 	void IJsonOnDeserialized.OnDeserialized()
 	{
-		var definitions = new Dictionary<string, BuildingDefinition>(StringComparer.Ordinal);
-		foreach (var device in Devices)
-			definitions[device.Id] = BuildingCatalog.Get(device.Layout.Kind, device.Layout.Variant);
+		// A save's prototypes may not be installed yet while its blueprints are decoded.
+		var layouts = new Dictionary<string, BlueprintBuildingData>(Devices.Count, StringComparer.Ordinal);
+		foreach (var device in Devices) layouts.Add(device.Id, device.Layout);
 		RestoreDelays(EntryRoutes, input: true);
 		RestoreDelays(ExitRoutes, input: false);
 
@@ -200,13 +249,15 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 			for (int i = 0; i < routes.Count; i++)
 			{
 				int delay = 0;
-				if (input && routes[i].Edges.Count > 0 && definitions[routes[i].Edges[0].From.DeviceId] is { Kind: BuildingKind.Belt } first)
-					delay += first.HalfTransferTicks;
+				if (input && routes[i].Edges.Count > 0 && layouts[routes[i].Edges[0].From.DeviceId] is { Kind: BuildingKind.Belt } first)
+					delay += BuildingDefinition.HalfTransferTicksFor(first.Kind, first.Variant);
 				foreach (var edge in routes[i].Edges)
 				{
-					delay += definitions[edge.From.DeviceId].TravelTicksTo(definitions[edge.To.DeviceId]);
-					var internalDevice = definitions[input ? edge.From.DeviceId : edge.To.DeviceId];
-					if (internalDevice.Kind == BuildingKind.Belt) delay += internalDevice.HalfTransferTicks;
+					var from = layouts[edge.From.DeviceId];
+					var to = layouts[edge.To.DeviceId];
+					delay += BuildingDefinition.TravelTicksBetween(from.Kind, from.Variant, to.Kind, to.Variant);
+					var belt = input ? from : to;
+					if (belt.Kind == BuildingKind.Belt) delay += BuildingDefinition.HalfTransferTicksFor(belt.Kind, belt.Variant);
 				}
 				routes[i] = routes[i] with { DelayTicks = delay };
 			}

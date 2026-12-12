@@ -40,7 +40,7 @@ internal sealed partial class InspectorStockView : VBoxContainer
 		Text = text, HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore
 	}, StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
 
-	private void ShowItem(string? id, int count, string caption, StockArea area, int index = 0)
+	private void ShowItem(string? id, int count, string caption, StockArea area, int index = 0, int packingLevel = 0)
 	{
 		if (_used == _cells.Count)
 		{
@@ -55,7 +55,7 @@ internal sealed partial class InspectorStockView : VBoxContainer
 		}
 		var entry = _cells[_used++];
 		entry.Cell.Visible = true;
-		entry.Slot.SetItem(id, count);
+		entry.Slot.SetItem(id, count, packingLevel: packingLevel);
 		entry.Slot.BindStock(new(_building, _building, area, index), _sellRequested);
 		entry.Caption.Text = caption;
 	}
@@ -69,20 +69,20 @@ internal sealed partial class InspectorStockView : VBoxContainer
 		{
 			var input = building.GetInputSlot(0);
 			var output = building.GetOutputSlot(0);
-			ShowItem(input.Item?.Id, input.Count, $"输入缓存 {input.Count}/{building.InputCapacity}", StockArea.Input);
-			ShowItem(output.Item?.Id, output.Count, $"输出缓存 {output.Count}/{building.OutputCapacity}", StockArea.Output);
+			ShowItem(input.Item?.Id, input.Count, $"输入缓存 {input.Count}/{building.InputCapacity}", StockArea.Input, packingLevel: input.Item?.PackingLevel ?? 0);
+			ShowItem(output.Item?.Id, output.Count, $"输出缓存 {output.Count}/{building.OutputCapacity}", StockArea.Output, packingLevel: output.Item?.PackingLevel ?? 0);
 		}
 		else if (building.Kind == BuildingKind.Market)
 		{
 			empty = "等待货物输入";
 			if (building.InputBuffer.Count != 0)
-				ShowItem(building.InputBuffer[0].Id, building.InputBuffer.Count, "结算中", StockArea.Input);
+				ShowItem(building.InputBuffer[0].Id, building.InputBuffer.Count, "结算中", StockArea.Input, packingLevel: building.InputBuffer[0].PackingLevel);
 		}
 		else if (building.Kind == BuildingKind.Buyer)
 		{
 			empty = "未选择采购品";
 			var output = building.OutputBuffer;
-			if (output.Count != 0) ShowItem(output[0].Id, output.Count, "出口待发", StockArea.Output);
+			if (output.Count != 0) ShowItem(output[0].Id, output.Count, "出口待发", StockArea.Output, packingLevel: output[0].PackingLevel);
 			else foreach (string id in building.GetInputSlotAcceptedItemIds(0))
 				ShowItem(id, 0, $"单价 ¥{ItemManager.Instance.GetInfo(id).Value}", StockArea.Output);
 		}
@@ -93,16 +93,16 @@ internal sealed partial class InspectorStockView : VBoxContainer
 			// The three directions share capacity for one waiting item. Keep its actual slot for sales.
 			while (inputIndex < inputs.Count - 1 && inputs[inputIndex] == null) inputIndex++;
 			var input = inputs[inputIndex];
-			ShowItem(input?.Id, input == null ? 0 : 1, "输入", StockArea.Input, inputIndex);
+			ShowItem(input?.Id, input == null ? 0 : 1, "输入", StockArea.Input, inputIndex, input?.PackingLevel ?? 0);
 			var output = building.GetOutputSlot(0);
-			ShowItem(output.Item?.Id, output.Count, "输出", StockArea.Output);
+			ShowItem(output.Item?.Id, output.Count, "输出", StockArea.Output, packingLevel: output.Item?.PackingLevel ?? 0);
 		}
 		else if (_crossingCaptions != null)
 		{
 			for (int lane = 0; lane < building.CrossingInputSlots.Count; lane++)
 			{
-				ShowItem(building.CrossingInputSlots[lane]?.Id, 1, _crossingCaptions[2 * lane], StockArea.Input, lane);
-				ShowItem(building.CrossingOutputSlots[lane]?.Id, 1, _crossingCaptions[2 * lane + 1], StockArea.Output, lane);
+				ShowItem(building.CrossingInputSlots[lane]?.Id, 1, _crossingCaptions[2 * lane], StockArea.Input, lane, building.CrossingInputSlots[lane]?.PackingLevel ?? 0);
+				ShowItem(building.CrossingOutputSlots[lane]?.Id, 1, _crossingCaptions[2 * lane + 1], StockArea.Output, lane, building.CrossingOutputSlots[lane]?.PackingLevel ?? 0);
 			}
 		}
 

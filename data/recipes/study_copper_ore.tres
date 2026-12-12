@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="RecipeResource" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/RecipeResource.cs" id="1"]
+[ext_resource type="Script" path="res://scripts/resources/AmountResource.cs" id="2"]
+
+[sub_resource type="Resource" id="Amount_0"]
+script = ExtResource("2")
+ResourceId = "copper_ore"
+Amount = 1
+
+[sub_resource type="Resource" id="Amount_1"]
+script = ExtResource("2")
+ResourceId = "research_data"
+Amount = 1050
+
+[resource]
+script = ExtResource("1")
+Id = "study:copper_ore"
+Inputs = Array[ExtResource("2")]([SubResource("Amount_0")])
+Outputs = Array[ExtResource("2")]([SubResource("Amount_1")])
+DurationTicks = 80
+StudyItemId = "copper_ore"
+PackingLevelDelta = 0

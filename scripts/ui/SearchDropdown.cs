@@ -46,6 +46,7 @@ public partial class SearchDropdown : CanvasLayer
 
 			foreach (string id in ItemManager.Instance.ItemIds)
 			{
+				if (!ItemManager.Instance.IsUnlocked(id)) continue;
 				var tile = ItemInfo.Create();
 				tile.Name = id;
 				tile.ToggleMode = true;

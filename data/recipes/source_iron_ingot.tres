@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="RecipeResource" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/RecipeResource.cs" id="1"]
+[ext_resource type="Script" path="res://scripts/resources/AmountResource.cs" id="2"]
+
+[sub_resource type="Resource" id="Amount_0"]
+script = ExtResource("2")
+ResourceId = "iron_ingot"
+Amount = 1
+
+[resource]
+script = ExtResource("1")
+Id = "source:iron_ingot"
+Inputs = Array[ExtResource("2")]([])
+Outputs = Array[ExtResource("2")]([SubResource("Amount_0")])
+DurationTicks = 13
+StudyItemId = ""
+PackingLevelDelta = 0

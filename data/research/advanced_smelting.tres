@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "advanced_smelting"
+DisplayName = "进阶熔炼"
+RequiredData = 10000
+Buildings = Array[int]([9])
+Prerequisites = PackedStringArray("smelting")

@@ -1,18 +1,39 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using Godot;
 
-public readonly record struct ResourceAmount(string ResourceId, int Amount);
+public readonly record struct ResourceAmount(string ResourceId, int Amount)
+{
+	private readonly IReadOnlyList<string>? _wildcardIds;
+	public IReadOnlyList<string> WildcardIds => _wildcardIds ?? Array.Empty<string>();
+	public int InputIndex { get; init; } = -1;
+	public ResourceAmount(string resourceId, int amount, IReadOnlyList<string> wildcardIds, int inputIndex = -1) : this(resourceId, amount)
+	{
+		var copy = new string[wildcardIds.Count];
+		for (int i = 0; i < copy.Length; i++) copy[i] = wildcardIds[i];
+		_wildcardIds = Array.AsReadOnly(copy);
+		InputIndex = inputIndex;
+	}
+	public bool Matches(ItemDefinition item)
+	{
+		if (!string.IsNullOrEmpty(ResourceId) && ResourceId != item.Id) return false;
+		foreach (string id in WildcardIds)
+			if (!RecipeManager.Instance.MatchesWildcard(id, item)) return false;
+		return true;
+	}
+}
 
 public sealed class Recipe
 {
 	public string Id { get; }
 	public IReadOnlyList<ResourceAmount> Inputs { get; }
 	public IReadOnlyList<ResourceAmount> Outputs { get; }
-	private const int ProcessingTicks = 40;
-
+	internal IReadOnlyList<ResourceAmount> DefinedOutputs { get; }
 	internal string? StudyItemId { get; }
 	public int DurationTicks { get; }
+	public int PackingLevelDelta { get; }
+	public bool Unlocked { get; internal set; }
 
 	private sealed class StudyOutput(string itemId) : IReadOnlyList<ResourceAmount>
 	{
@@ -24,101 +45,164 @@ public sealed class Recipe
 		System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 	}
 
-	private Recipe(string studyItemId)
+	internal Recipe(RecipeResource resource)
 	{
-		Id = RecipeManager.StudyId(studyItemId);
-		StudyItemId = studyItemId;
-		DurationTicks = ProcessingTicks * ItemManager.Instance.GetInfo(studyItemId).ProcessingDifficulty;
-		Inputs = Array.AsReadOnly(new[] { new ResourceAmount(studyItemId, 1) });
-		Outputs = new StudyOutput(studyItemId);
+		if (resource.DurationTicks < 0 || (resource.Inputs.Count == 0 && resource.Outputs.Count == 0) ||
+			(resource.DurationTicks == 0 && !HasItemInput(resource.Inputs)))
+			throw new ArgumentException($"Recipe '{resource.Id}' needs a nonnegative duration and a zero-duration recipe must consume an item.");
+		Id = resource.Id;
+		DurationTicks = resource.DurationTicks;
+		PackingLevelDelta = resource.PackingLevelDelta;
+		Unlocked = resource.Unlocked;
+		StudyItemId = string.IsNullOrEmpty(resource.StudyItemId) ? null : resource.StudyItemId;
+		Inputs = Array.AsReadOnly(ReadAmounts(resource.Inputs));
+		var outputs = ReadAmounts(resource.Outputs);
+		DefinedOutputs = Array.AsReadOnly(outputs);
+		Outputs = StudyItemId == null ? Array.AsReadOnly(outputs) : new StudyOutput(StudyItemId);
 	}
 
-	private Recipe(string id, ResourceAmount[] inputs, ResourceAmount[] outputs, int durationTicks)
+	private Recipe(Recipe prototype)
 	{
-		if (durationTicks < 0 || (inputs.Length == 0 && outputs.Length == 0) ||
-			(durationTicks == 0 && !Array.Exists(inputs, input => input.ResourceId != RecipeManager.FundsId)))
-			throw new ArgumentException($"Recipe '{id}' needs a nonnegative duration and a zero-duration recipe must consume an item.");
-		ValidateAmounts(inputs);
-		ValidateAmounts(outputs);
-		Id = id;
+		Id = prototype.Id;
+		Unlocked = prototype.Unlocked;
+		DurationTicks = prototype.DurationTicks;
+		PackingLevelDelta = prototype.PackingLevelDelta;
+		StudyItemId = prototype.StudyItemId;
+		DefinedOutputs = Array.AsReadOnly(System.Linq.Enumerable.ToArray(prototype.DefinedOutputs));
+		var inputs = new ResourceAmount[prototype.Inputs.Count];
+		for (int i = 0; i < inputs.Length; i++) inputs[i] = prototype.Inputs[i];
 		Inputs = Array.AsReadOnly(inputs);
-		Outputs = Array.AsReadOnly(outputs);
-		DurationTicks = durationTicks;
+		if (StudyItemId != null) Outputs = new StudyOutput(StudyItemId);
+		else
+		{
+			var outputs = new ResourceAmount[prototype.Outputs.Count];
+			for (int i = 0; i < outputs.Length; i++) outputs[i] = prototype.Outputs[i];
+			Outputs = Array.AsReadOnly(outputs);
+		}
 	}
 
-	private static void ValidateAmounts(ResourceAmount[] quantities)
+	internal Recipe Copy() => new(this);
+
+	private static bool HasItemInput(Godot.Collections.Array<AmountResource> inputs)
 	{
-		for (int i = 0; i < quantities.Length; i++)
+		foreach (var input in inputs)
+			if (input.ResourceId != RecipeManager.FundsId) return true;
+		return false;
+	}
+
+	internal static ResourceAmount[] ReadAmounts(Godot.Collections.Array<AmountResource> resources)
+	{
+		var result = new ResourceAmount[resources.Count];
+		for (int i = 0; i < result.Length; i++)
 		{
-			var (id, amount) = quantities[i];
-			if (amount <= 0 || (id != RecipeManager.FundsId && !ItemManager.Instance.TryGetInfo(id, out _)))
+			var resource = resources[i];
+			if (resource.Amount <= 0 || resource.InputIndex < -1 ||
+				(!string.IsNullOrEmpty(resource.ResourceId) && resource.ResourceId != RecipeManager.FundsId &&
+				resource.ResourceId != RecipeManager.ResearchDataId && !ItemManager.Instance.TryGetInfo(resource.ResourceId, out _)))
 				throw new ArgumentException("A recipe resource must be recognized and have a positive quantity.");
+			foreach (string wildcard in resource.WildcardIds)
+				if (!RecipeManager.Instance.HasWildcard(wildcard)) throw new ArgumentException($"Unknown wildcard '{wildcard}'.");
 			for (int j = 0; j < i; j++)
-				if (quantities[j].ResourceId == id) throw new ArgumentException($"Recipe lists resource '{id}' more than once.");
+				if (!string.IsNullOrEmpty(resource.ResourceId) && result[j].ResourceId == resource.ResourceId)
+					throw new ArgumentException($"Recipe lists resource '{resource.ResourceId}' more than once.");
+			result[i] = new(resource.ResourceId, resource.Amount, resource.WildcardIds, resource.InputIndex);
 		}
-	}
-
-	// Only the fixed catalog can construct recipes. The supplied arrays belong to their recipe.
-	internal static Dictionary<string, Recipe> BuildCatalog()
-	{
-		const string funds = RecipeManager.FundsId;
-		var recipes = new Dictionary<string, Recipe>(StringComparer.Ordinal);
-
-		Add(RecipeManager.SawingId, [new(ItemManager.WoodId, 1)], [new(ItemManager.PlankId, 1)], ProcessingTicks);
-		Add(RecipeManager.IronSmeltingId, [new(ItemManager.IronOreId, 1)], [new(ItemManager.IronIngotId, 1)], ProcessingTicks);
-		Add(RecipeManager.CopperSmeltingId, [new(ItemManager.CopperOreId, 1)], [new(ItemManager.CopperIngotId, 1)], ProcessingTicks);
-		foreach (var itemId in ItemManager.Instance.ItemIds)
-		{
-			var item = new ResourceAmount(itemId, 1);
-			var price = new ResourceAmount(funds, ItemManager.Instance.GetInfo(itemId).Value);
-			Add(RecipeManager.PurchaseId(itemId), [price], [item], RecipeManager.SourceSupplyTicks);
-			Add(RecipeManager.SaleId(itemId), [item], [price], 0);
-			Add(RecipeManager.SourceId(itemId), [], [item], RecipeManager.SourceSupplyTicks);
-			var study = new Recipe(itemId);
-			recipes.Add(study.Id, study);
-		}
-		return recipes;
-
-		void Add(string id, ResourceAmount[] inputs, ResourceAmount[] outputs, int durationTicks) =>
-			recipes.Add(id, new Recipe(id, inputs, outputs, durationTicks));
+		return result;
 	}
 }
 
-public sealed class RecipeManager
+public partial class RecipeManager : Node
 {
-	internal const int SourceSupplyTicks = 13;
 	public const string FundsId = "funds";
 	public const string ResearchDataId = "research_data";
 	public const string SawingId = "sawing";
 	public const string IronSmeltingId = "iron_smelting";
 	public const string CopperSmeltingId = "copper_smelting";
+	public const string PackId = "pack", UnpackId = "unpack";
+	public const string PackingLevelZeroWildcard = "packing_level_0", PackingLevelOneWildcard = "packing_level_1";
+	public const string ResearchValueNonzeroWildcard = "research_value_nonzero", AnyItemWildcard = "any_item";
+	public const string CanPackWildcard = "can_pack", CanUnpackWildcard = "can_unpack";
 
-	public static RecipeManager Instance { get; } = new();
+	public static RecipeManager Instance { get; private set; } = null!;
+	private readonly Dictionary<string, Recipe> _recipes = new(StringComparer.Ordinal);
+	private readonly Dictionary<string, Func<ItemDefinition, bool>> _wildcards = new(StringComparer.Ordinal);
 
-	private readonly Dictionary<string, Recipe> _recipes = Recipe.BuildCatalog();
-
-	public System.Collections.ObjectModel.ReadOnlyCollection<Recipe> PurchaseRecipes { get; }
-
-	private RecipeManager()
+	public void RegisterWildcard(string id, Func<ItemDefinition, bool> predicate)
 	{
-		var ids = ItemManager.Instance.ItemIds;
-		var purchases = new Recipe[ids.Count];
-		for (int i = 0; i < ids.Count; i++) purchases[i] = GetInfo(PurchaseId(ids[i]));
-		PurchaseRecipes = Array.AsReadOnly(purchases);
+		if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("A wildcard needs an identifier.", nameof(id));
+		_wildcards.Add(id, predicate ?? throw new ArgumentNullException(nameof(predicate)));
+	}
+	public bool HasWildcard(string id) => _wildcards.ContainsKey(id);
+	public bool MatchesWildcard(string id, ItemDefinition item) => _wildcards[id](item);
+
+	public System.Collections.ObjectModel.ReadOnlyCollection<Recipe> PurchaseRecipes
+	{
+		get
+		{
+			var ids = ItemManager.Instance.ItemIds;
+			var purchases = new Recipe[ids.Count];
+			for (int i = 0; i < ids.Count; i++) purchases[i] = Create(PurchaseId(ids[i]));
+			return Array.AsReadOnly(purchases);
+		}
+	}
+
+	public override void _EnterTree()
+	{
+		Instance = this;
+		RegisterWildcard(PackingLevelZeroWildcard, item => item.PackingLevel == 0);
+		RegisterWildcard(PackingLevelOneWildcard, item => item.PackingLevel == 1);
+		RegisterWildcard(ResearchValueNonzeroWildcard, item => ResearchManager.Instance.GetResearchValue(item) != 0);
+		RegisterWildcard(AnyItemWildcard, _ => true);
+		RegisterWildcard(CanPackWildcard, item => item.PackingLevel < item.MaxPackingLevel);
+		RegisterWildcard(CanUnpackWildcard, item => item.PackingLevel > 0);
+		foreach (var resource in CatalogLoader.Load().Recipes) _recipes.Add(resource.Id, new(resource));
+	}
+
+	public override void _ExitTree()
+	{
+		if (Instance == this) Instance = null!;
 	}
 
 	// Saves and blueprints identify the one purchase recipe per product by its item ID.
 	internal Recipe? FindPurchaseForItem(string? itemId) =>
-		itemId != null && _recipes.TryGetValue(PurchaseId(itemId), out var recipe) ? recipe : null;
+		itemId != null && _recipes.TryGetValue(PurchaseId(itemId), out var recipe) ? recipe.Copy() : null;
 
 	public static string PurchaseId(string itemId) => "purchase:" + itemId;
 	public static string SaleId(string itemId) => "sale:" + itemId;
 	public static string SourceId(string itemId) => "source:" + itemId;
 	public static string StudyId(string itemId) => "study:" + itemId;
 
-	public Recipe GetInfo(string id) => _recipes[id];
-	public bool TryGetInfo(string id, out Recipe? recipe) => _recipes.TryGetValue(id, out recipe);
+	public Recipe GetInfo(string id) => Create(id);
+	public bool TryGetInfo(string id, out Recipe? recipe)
+	{
+		if (_recipes.TryGetValue(id, out var prototype)) { recipe = prototype.Copy(); return true; }
+		recipe = null;
+		return false;
+	}
 
-	// Recipes are immutable; gameplay instances safely share prototypes.
-	public Recipe Create(string id) => GetInfo(id);
+	public bool IsUnlocked(string id) => _recipes[id].Unlocked;
+	public void SetUnlocked(string id, bool unlocked) { _recipes[id].Unlocked = unlocked; PrototypeCatalog.NotifyChanged(); }
+	public List<RecipePrototypeSnapshot> ExportPrototypeSnapshot()
+	{
+		var result = new List<RecipePrototypeSnapshot>();
+		foreach (var recipe in _recipes.Values) result.Add(new() { Id = recipe.Id, DurationTicks = recipe.DurationTicks,
+			PackingLevelDelta = recipe.PackingLevelDelta, StudyItemId = recipe.StudyItemId ?? "", Unlocked = recipe.Unlocked,
+			Inputs = AmountPrototypeSnapshot.Capture(recipe.Inputs), Outputs = AmountPrototypeSnapshot.Capture(recipe.DefinedOutputs) });
+		return result;
+	}
+	public void ImportPrototypeSnapshot(IReadOnlyList<RecipePrototypeSnapshot> snapshot)
+	{
+		var next = new Dictionary<string, Recipe>(StringComparer.Ordinal);
+		foreach (var saved in snapshot) next.Add(saved.Id, new(saved.ToResource()));
+		_recipes.Clear();
+		foreach (var pair in next) _recipes.Add(pair.Key, pair.Value);
+		PrototypeCatalog.NotifyChanged();
+	}
+	public void ResetToResources()
+	{
+		_recipes.Clear();
+		foreach (var resource in CatalogLoader.Load().Recipes) _recipes.Add(resource.Id, new(resource));
+		PrototypeCatalog.NotifyChanged();
+	}
+	public Recipe Create(string id) => _recipes[id].Copy();
 }

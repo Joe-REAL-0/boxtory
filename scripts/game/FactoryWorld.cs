@@ -22,7 +22,7 @@ public sealed partial class FactoryWorld
 	private BlueprintPreview? _preview;
 	private readonly record struct Inlet(PlacedBuilding Receiver, int Port);
 	private readonly record struct Outlet(PlacedBuilding Sender, int Port);
-	private readonly record struct DispatchLink(Outlet Outlet, Inlet Inlet, List<string>? Resources);
+	private readonly record struct DispatchLink(Outlet Outlet, Inlet Inlet, IReadOnlyList<string>? Resources);
 	// Visual only: the item still belongs to the sender until Dispatch reserves the belt input.
 	private readonly record struct DockMotion(Inlet Inlet, ItemDefinition Item, long StartTick)
 	{
@@ -128,7 +128,7 @@ public sealed partial class FactoryWorld
 		if (!TryResolvePort(sender, port, input: false, out var device, out int output, out _) ||
 			device.Definition.IsTransport || !_outgoing.TryGetValue(new Outlet(device, output), out var link) ||
 			link.Inlet.Receiver.Kind != BuildingKind.Belt || _inFlight.ContainsKey(link.Outlet)) return false;
-		if (_docks.TryGetValue(link.Outlet, out var dock) && dock.Inlet == link.Inlet && WaitingDockItem(link)?.Id == dock.Item.Id)
+		if (_docks.TryGetValue(link.Outlet, out var dock) && dock.Inlet == link.Inlet && PlacedBuilding.SameItem(WaitingDockItem(link), dock.Item))
 		{
 			item = dock.Item;
 			distance = dock.Distance(CurrentTick, tickFraction);
@@ -246,12 +246,12 @@ public sealed partial class FactoryWorld
 	}
 
 	public bool CanPlace(BuildingKind kind, Vector2I cell, int rotation, int variant = 0) =>
-		CanPlace(BuildingCatalog.Get(kind, variant), cell, rotation);
+		CanPlace(MachineManager.Instance.GetInfo(kind, variant), cell, rotation);
 
-	internal int PlacementCost(BuildingDefinition definition, Vector2I cell, out PlacedBuilding? replaced)
+	internal int PlacementCost(BuildingDefinition definition, Vector2I cell, int rotation, out PlacedBuilding? replaced)
 	{
 		replaced = ReplaceableBelt(definition, cell);
-		if (FreeBuild) return 0;
+		if (FreeBuild || MatchingBuilding(definition, cell, rotation) != null) return 0;
 		if (replaced == null || replaced.PendingPurchase) return definition.PlacementPrice;
 		// A crossing exchanges the belt body at full price; its cargo is still sold.
 		int exchangeCredit = definition.Kind == BuildingKind.Crossing ? replaced.Definition.Price : replaced.Definition.Price / 2;
@@ -313,6 +313,10 @@ public sealed partial class FactoryWorld
 		return funds >= cost;
 	}
 
+	private PlacedBuilding? MatchingBuilding(BuildingDefinition definition, Vector2I cell, int rotation) =>
+		At(cell) is { } building && building.Cell == cell && building.Kind == definition.Kind &&
+		building.Definition.Variant == definition.Variant && building.Size == definition.RotatedSize(rotation) ? building : null;
+
 	private PlacedBuilding? ReplaceableBelt(BuildingDefinition definition, Vector2I cell) =>
 		definition.Size == Vector2I.One && definition.Kind is BuildingKind.Crossing or BuildingKind.Splitter &&
 		At(cell) is { Kind: BuildingKind.Belt } belt ? belt : null;
@@ -322,7 +326,7 @@ public sealed partial class FactoryWorld
 		if (!FreeBuild && definition.Locked) return false;
 		var size = definition.RotatedSize(rotation);
 		if (cell.X < 0 || cell.Y < 0 || cell.X > Width - size.X || cell.Y > Height - size.Y) return false;
-		if (ReplaceableBelt(definition, cell) != null) return true;
+		if (MatchingBuilding(definition, cell, rotation) != null || ReplaceableBelt(definition, cell) != null) return true;
 		for (int x = cell.X; x < cell.X + size.X; x++)
 			for (int y = cell.Y; y < cell.Y + size.Y; y++) if (_cells[x, y] != null) return false;
 		return true;
@@ -330,8 +334,10 @@ public sealed partial class FactoryWorld
 
 	public bool TryPlace(BuildingKind kind, Vector2I cell, int rotation, int variant = 0, bool mirrored = false)
 	{
-		var definition = BuildingCatalog.Get(kind, variant);
+		var definition = MachineManager.Instance.Create(kind, variant);
 		if (!CanPlace(definition, cell, rotation)) return false;
+		if (MatchingBuilding(definition, cell, rotation) is { } existing)
+			return OrientBuilding(existing, rotation, mirrored, recordEdit: false);
 		ApplyPlacement(new PlacedBuilding(definition, cell, rotation, mirrored), edit: null);
 		SettlePendingPurchases();
 		return true;
@@ -440,7 +446,7 @@ public sealed partial class FactoryWorld
 		(_owners.TryGetValue(device, out var owner) && owner.Owner == building);
 
 	private static bool TryResolvePort(PlacedBuilding building, int port, bool input, out PlacedBuilding device,
-		out int leafPort, out List<string>? resources)
+		out int leafPort, out IReadOnlyList<string>? resources)
 	{
 		var binding = building.ResolveMachinePort(port, input);
 		device = binding?.Device ?? building;
@@ -470,8 +476,8 @@ public sealed partial class FactoryWorld
 				_devices.Add(device);
 				_owners.Add(device, (building, id));
 			}
-			foreach (var edge in box.Definition.Edges)
-				AddLink(new Outlet(box.Devices[edge.From.DeviceId], edge.From.Port),
+			foreach (var (outlet, edge) in box.Definition.TransportGraph.OutgoingHops)
+				AddLink(new Outlet(box.Devices[outlet.DeviceId], outlet.Port),
 					new Inlet(box.Devices[edge.To.DeviceId], edge.To.Port), edge.ResourceIds);
 		}
 		foreach (var building in _buildings)
@@ -486,7 +492,7 @@ public sealed partial class FactoryWorld
 				{
 					if (neighbor.InputPorts[candidate] != opposite ||
 						!TryResolvePort(neighbor, candidate, input: true, out var receiver, out int input, out var receiveItems)) continue;
-					List<string>? resources = IntersectResources(sendItems, receiveItems);
+					var resources = IntersectResources(sendItems, receiveItems);
 					if (resources is not { Count: 0 }) AddLink(new Outlet(sender, output), new Inlet(receiver, input), resources);
 					break;
 				}
@@ -523,10 +529,17 @@ public sealed partial class FactoryWorld
 		}
 	}
 
-	private static List<string>? IntersectResources(List<string>? a, List<string>? b) =>
-		a == null ? b : b == null ? a : a.FindAll(b.Contains);
+	private static IReadOnlyList<string>? IntersectResources(IReadOnlyList<string>? a, IReadOnlyList<string>? b)
+	{
+		if (a == null) return b;
+		if (b == null) return a;
+		var common = new List<string>(Math.Min(a.Count, b.Count));
+		foreach (string item in a)
+			if (b.Contains(item)) common.Add(item);
+		return common;
+	}
 
-	private void AddLink(Outlet outlet, Inlet inlet, List<string>? resources)
+	private void AddLink(Outlet outlet, Inlet inlet, IReadOnlyList<string>? resources)
 	{
 		var link = new DispatchLink(outlet, inlet, resources);
 		_outgoing.Add(outlet, link);
@@ -687,7 +700,7 @@ public sealed partial class FactoryWorld
 		{
 			if (CanReceive(link) || WaitingDockItem(link) is not { } item)
 				_docks.Remove(link.Outlet);
-			else if (!_docks.TryGetValue(link.Outlet, out var dock) || dock.Item.Id != item.Id)
+			else if (!_docks.TryGetValue(link.Outlet, out var dock) || !PlacedBuilding.SameItem(dock.Item, item))
 				_docks[link.Outlet] = new DockMotion(link.Inlet, item, CurrentTick);
 		}
 	}
@@ -818,8 +831,8 @@ public sealed partial class FactoryWorld
 	{
 		var outlet = link.Outlet;
 		var (receiver, input) = link.Inlet;
-		float dockDistance = _docks.Remove(outlet, out var dock) && dock.Inlet == link.Inlet && dock.Item.Id == item.Id
-			&& WaitingDockItem(link)?.Id == item.Id ? dock.Distance(CurrentTick) : 0;
+		float dockDistance = _docks.Remove(outlet, out var dock) && dock.Inlet == link.Inlet && PlacedBuilding.SameItem(dock.Item, item)
+			&& PlacedBuilding.SameItem(WaitingDockItem(link), item) ? dock.Distance(CurrentTick) : 0;
 		item = outlet.Sender.BeginDelivery(outlet.Port, item, CurrentTick);
 		_releasedProcessingOutput |= outlet.Sender.Machine != null;
 		receiver.ReserveInput(input, item);
@@ -872,12 +885,12 @@ public sealed partial class FactoryWorld
 
 		foreach (var (outlet, dock) in _docks)
 		{
-			if (!_outgoing.TryGetValue(outlet, out var link) || WaitingDockItem(link)?.Id != dock.Item.Id) continue;
+			if (!_outgoing.TryGetValue(outlet, out var link) || !PlacedBuilding.SameItem(WaitingDockItem(link), dock.Item)) continue;
 			var (cell, deviceId) = SavedAddress(outlet.Sender);
 			(data.WaitingDocks ??= new()).Add(new DockMotionSaveData
 			{
 				SenderX = cell.X, SenderY = cell.Y, SenderDevice = deviceId, SenderPort = outlet.Port,
-				ItemId = dock.Item.Id, StartTick = dock.StartTick,
+				ItemId = dock.Item.Id, PackingLevel = dock.Item.PackingLevel, StartTick = dock.StartTick,
 			});
 		}
 
@@ -962,7 +975,7 @@ public sealed partial class FactoryWorld
 				var outlet = new Outlet(sender, output);
 				if (world._inFlight.ContainsKey(outlet)) continue;
 				bool migrate = migratedMachines.TryGetValue(sender, out bool nativeSlotSave);
-				if (legacyBoxes.Contains(senderAddress!) && sender.Machine is { } stage && stage.ReservedShipmentCount(item.Id) == 0)
+				if (legacyBoxes.Contains(senderAddress!) && sender.Machine is { } stage && stage.ReservedShipmentCount(item) == 0)
 					migrate = nativeSlotSave = true;
 				if (!sender.RestoreOutgoingDelivery(output, item, migrate, nativeSlotSave, savedDelivery.WarehouseSourceSlot)) continue;
 				int remaining = Math.Max(0, savedDelivery.RemainingArrivalTicks ?? LegacyTravelTicks(savedDelivery.RemainingArrivalSeconds));
@@ -997,7 +1010,7 @@ public sealed partial class FactoryWorld
 				if (!ResolveSavedPort(world.At(new(saved.SenderX, saved.SenderY)), saved.SenderDevice, saved.SenderPort, false,
 					out var sender, out int port) || sender.Definition.IsTransport ||
 					!world._outgoing.TryGetValue(new(sender, port), out var link) || link.Inlet.Receiver.Kind != BuildingKind.Belt ||
-					world.WaitingDockItem(link) is not { } item || item.Id != saved.ItemId) continue;
+					world.WaitingDockItem(link) is not { } item || item.Id != saved.ItemId || item.PackingLevel != saved.PackingLevel) continue;
 				world._docks[link.Outlet] = new(link.Inlet, item, Math.Clamp(saved.StartTick, 0, world.CurrentTick));
 			}
 

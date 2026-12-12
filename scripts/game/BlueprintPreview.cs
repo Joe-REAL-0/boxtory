@@ -92,7 +92,7 @@ internal sealed class BlueprintPreview
 	private static PlacedBuilding OutsideBelt(BuildingPort port, Vector2I facing)
 	{
 		int rotation = facing == Vector2I.Right ? 0 : facing == Vector2I.Down ? 1 : facing == Vector2I.Left ? 2 : 3;
-		return new(BuildingCatalog.Get(BuildingKind.Belt), port.Opposite.Cell, rotation, mirrored: false);
+		return new(MachineManager.Instance.Create(BuildingKind.Belt), port.Opposite.Cell, rotation, mirrored: false);
 	}
 
 	internal void PrepareBelts()
