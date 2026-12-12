@@ -184,7 +184,7 @@ public sealed partial class FactoryWorld
 	}
 
 	public bool CanPlace(BuildingKind kind, Vector2I cell, int rotation, int variant = 0) =>
-		CanPlace(BuildingCatalog.Get(kind, variant), cell, rotation);
+		CanPlace(MachineManager.Instance.GetInfo(kind, variant), cell, rotation);
 
 	internal int PlacementCost(BuildingDefinition definition, Vector2I cell, out PlacedBuilding? replaced)
 	{
@@ -244,7 +244,7 @@ public sealed partial class FactoryWorld
 
 	public bool TryPlace(BuildingKind kind, Vector2I cell, int rotation, int variant = 0, bool mirrored = false)
 	{
-		var definition = BuildingCatalog.Get(kind, variant);
+		var definition = MachineManager.Instance.Create(kind, variant);
 		if (!CanPlace(definition, cell, rotation)) return false;
 		ApplyPlacement(new PlacedBuilding(definition, cell, rotation, mirrored), edit: null);
 		SettlePendingPurchases();
@@ -805,7 +805,7 @@ public sealed partial class FactoryWorld
 				var outlet = new Outlet(sender, output);
 				if (world._inFlight.ContainsKey(outlet)) continue;
 				bool migrate = migratedMachines.TryGetValue(sender, out bool nativeSlotSave);
-				if (legacyBoxes.Contains(senderAddress!) && sender.Machine is { } stage && stage.ReservedShipmentCount(item.Id) == 0)
+				if (legacyBoxes.Contains(senderAddress!) && sender.Machine is { } stage && stage.ReservedShipmentCount(item) == 0)
 					migrate = nativeSlotSave = true;
 				if (!sender.RestoreOutgoingDelivery(output, item, migrate, nativeSlotSave, savedDelivery.WarehouseSourceSlot)) continue;
 				if (!ResolveSavedPort(receiverAddress, savedDelivery.ReceiverDevice, savedDelivery.ReceiverInputPort, true,

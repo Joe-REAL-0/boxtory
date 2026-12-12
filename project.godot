@@ -18,6 +18,10 @@ config/icon="res://icon.svg"
 
 [autoload]
 
+ItemManager="*res://scripts/manager/ItemManager.tscn"
+RecipeManager="*res://scripts/manager/RecipeManager.cs"
+MachineManager="*res://scripts/manager/MachineManager.cs"
+ResearchManager="*res://scripts/manager/ResearchManager.cs"
 StyleManager="*res://scripts/manager/StyleManager.cs"
 SceneManager="*res://scripts/manager/SceneManager.cs"
 InfoManager="*res://scripts/manager/InfoManager.cs"

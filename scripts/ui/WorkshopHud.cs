@@ -31,7 +31,7 @@ public partial class WorkshopHud : Control
 	private static readonly (string Label, BuildingKind[] Kinds)[] Categories =
 	{
 		("资源", [BuildingKind.Source, BuildingKind.CopperSource, BuildingKind.IronSource, BuildingKind.Market, BuildingKind.Buyer]),
-		("生产", [BuildingKind.Cutter, BuildingKind.Furnace, BuildingKind.BoxLv1, BuildingKind.BoxLv2]),
+		("生产", [BuildingKind.Cutter, BuildingKind.Furnace, BuildingKind.Packer, BuildingKind.Unpacker, BuildingKind.BoxLv1, BuildingKind.BoxLv2]),
 		("物流", [BuildingKind.Belt, BuildingKind.Crossing, BuildingKind.Splitter, BuildingKind.Warehouse]),
 		("科研", [BuildingKind.ResearchLab])
 	};
@@ -125,7 +125,7 @@ public partial class WorkshopHud : Control
 			_freeBuildMode = value;
 			if (_econRow != null) _econRow.Visible = !value;
 			if (_econDivider != null) _econDivider.Visible = !value;
-			foreach (var card in _cards) card.Affordable = value || FactoryWorld.CanAffordPlacement(_money, BuildingCatalog.Get(card.Kind).PlacementPrice);
+			foreach (var card in _cards) card.Affordable = value || FactoryWorld.CanAffordPlacement(_money, MachineManager.Instance.Create(card.Kind).PlacementPrice);
 		}
 	}
 	private Tween? _dockTween;
@@ -205,8 +205,8 @@ public partial class WorkshopHud : Control
 
 		if (kind is BuildingKind k)
 		{
-			var def = BuildingCatalog.Get(k, variant);
-			int variantCount = BuildingCatalog.VariantCount(k, _freeBuildMode);
+			var def = MachineManager.Instance.Create(k, variant);
+			int variantCount = MachineManager.Instance.VariantCount(k, _freeBuildMode);
 			_placementIcon.Configure(def.Kind, _rotationSteps, def.Variant, mirrored);
 			_variantChip.Visible = variantCount > 1;
 			_variantChip.ActionText = k == BuildingKind.Furnace ? "换级" : "换线";
@@ -276,7 +276,7 @@ public partial class WorkshopHud : Control
 		if (!_freeBuildMode && _catalogUnlockCount != ResearchManager.Instance.UnlockCount) RebuildCategoryCards();
 
 		foreach (var card in _cards)
-			card.Affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(money, BuildingCatalog.Get(card.Kind).PlacementPrice);
+			card.Affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(money, MachineManager.Instance.Create(card.Kind).PlacementPrice);
 
 		if (animate && prevMoney >= 0 && money != prevMoney)
 		{
@@ -945,7 +945,7 @@ public partial class WorkshopHud : Control
 		if (building.Definition.SourceItemId is string id)
 		{
 			var item = ItemManager.Instance.GetInfo(id);
-			return $"{item.Name}储量 ({building.RemainingStock}/{PlacedBuilding.ResourceBoxCapacity}) · 难度 {item.ProcessingDifficulty}";
+			return $"{item.Name}储量 ({building.RemainingStock}/{building.InputCapacity}) · 难度 {item.ProcessingDifficulty}";
 		}
 		if (building.Kind == BuildingKind.ResearchLab)
 			return $"输入缓存 ({building.InputCount}/{building.InputCapacity})";
@@ -1081,7 +1081,7 @@ public partial class WorkshopHud : Control
 		int slot = 1;
 		foreach (var kind in Categories[_category].Kinds)
 		{
-			var definition = BuildingCatalog.Get(kind);
+			var definition = MachineManager.Instance.Create(kind);
 			if (_freeBuildMode || !definition.Locked)
 				AddCard(definition, slot++);
 		}
@@ -1233,6 +1233,8 @@ public partial class WorkshopHud : Control
 			menu.AddOption(new BlueprintActionButton("停用采购", minSize: new Vector2(192, 32)) { Name = "Clear" }, () => Select(null));
 			foreach (var recipe in RecipeManager.Instance.PurchaseRecipes)
 			{
+				string productId = recipe.Outputs[0].ResourceId;
+				if (!RecipeManager.Instance.IsUnlocked(recipe.Id) || !ItemManager.Instance.IsUnlocked(productId)) continue;
 				var product = ItemManager.Instance.GetInfo(recipe.Outputs[0].ResourceId);
 				var row = new SquareToggle { Name = product.Id, CustomMinimumSize = new Vector2(192, 42),
 					ButtonPressed = building.GetInputSlotAcceptedItemIds(0).Contains(product.Id) };

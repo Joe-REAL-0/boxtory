@@ -232,7 +232,8 @@ internal sealed partial class ProductionStockView : VBoxContainer
 				entry.AddChild(top);
 				var target = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
 				target.AddChild(Caption("生产:"));
-				target.AddChild(CreateTargetIcon(option.Recipe.Outputs[0].ResourceId));
+				var targetIcon = CreateTargetIcon(option.Recipe.Outputs[0]);
+				target.AddChild(targetIcon);
 				top.AddChild(target);
 				target.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 				target.OffsetRight = -PercentWidth - SlotGap;
@@ -246,12 +247,21 @@ internal sealed partial class ProductionStockView : VBoxContainer
 				var bar = new ProcessTickBar();
 				entry.AddChild(bar);
 				string detail = _building.Definition.IsBox ? $"阶段 {id} · {stage.Definition.Name}" : $"加工等级 {stage.Definition.ProcessingLevel}";
-				_processes.Add(new(option, entry, bar, status, detail));
+				_processes.Add(new(option, entry, bar, status, detail, targetIcon as ItemInfo));
 			}
 	}
-
-	private static Control CreateTargetIcon(string outputId)
+	private static Control CreateTargetIcon(ResourceAmount output)
 	{
+		string outputId = output.ResourceId;
+		if (string.IsNullOrEmpty(outputId))
+		{
+			var wildcardItem = ItemInfo.Create();
+			wildcardItem.Disabled = true;
+			wildcardItem.MouseFilter = MouseFilterEnum.Pass;
+			wildcardItem.CustomMinimumSize = new Vector2(BufferSlotSize, BufferSlotSize);
+			InfoManager.Instance.Register(wildcardItem, "通配符产物", $"{WildcardLabel(output)} ×{output.Amount}");
+			return wildcardItem;
+		}
 		if (outputId is RecipeManager.ResearchDataId or RecipeManager.FundsId)
 		{
 			bool data = outputId == RecipeManager.ResearchDataId;
@@ -270,10 +280,25 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		item.Disabled = true;
 		item.MouseFilter = MouseFilterEnum.Pass;
 		item.CustomMinimumSize = new Vector2(BufferSlotSize, BufferSlotSize);
-		item.SetItem(outputId);
+		item.SetItem(outputId, output.Amount);
 		return item;
 	}
 
+	private static string WildcardLabel(ResourceAmount output)
+	{
+		var labels = new List<string>(output.WildcardIds.Count);
+		foreach (string id in output.WildcardIds)
+			labels.Add(id switch
+			{
+				RecipeManager.PackingLevelZeroWildcard => "打包等级 0",
+				RecipeManager.PackingLevelOneWildcard => "打包等级 1",
+				RecipeManager.ResearchValueNonzeroWildcard => "科研价值非 0",
+				RecipeManager.CanPackWildcard => "可打包物品",
+				RecipeManager.CanUnpackWildcard => "可解包物品",
+				_ => "物品"
+			});
+		return string.Join(" 且 ", labels);
+	}
 	private void AddRecipeCatalog(VBoxContainer content, ReadOnlySpan<ProcessingCore> cores)
 	{
 		var list = new VBoxContainer { Name = "ProductionRecipes" };
@@ -457,7 +482,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			var slot = input ? stage.GetInputSlot(index) : stage.GetOutputSlot(index);
 			if (_shown == slot) return;
 			_shown = slot;
-			control.SetItem(slot.Item?.Id, slot.Count, reserved: slot.Item != null && slot.Count == 0);
+			control.SetItem(slot.Item?.Id, slot.Count, reserved: slot.Item != null && slot.Count == 0, packingLevel: slot.Item?.PackingLevel ?? 0);
 			string text = slot.Item != null ? $"{title} ×{slot.Count}" : title;
 			if (slot.Occupied > 0) text += $"\n{(input ? "加工占用" : "产出预留")} ×{slot.Occupied}";
 			if (slot.Reserved > 0) text += $"\n{(input ? "在途预留" : "发运中")} ×{slot.Reserved}";
@@ -487,7 +512,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		}
 	}
 
-	private sealed class ProcessReadout(ProcessOption option, Control entry, ProcessTickBar bar, Label status, string detail)
+	private sealed class ProcessReadout(ProcessOption option, Control entry, ProcessTickBar bar, Label status, string detail, ItemInfo? targetIcon)
 	{
 		private int _shownElapsed = -1;
 		private int _shownDuration = -1;
@@ -507,6 +532,11 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			_shownElapsed = elapsed;
 			entry.Visible = option.Active;
 			if (!option.Active) return false;
+			if (targetIcon != null && option.ActiveOutputCount > 0)
+			{
+				var output = option.ActiveOutputs[0];
+				targetIcon.SetItem(output.Item.Id, output.Amount, packingLevel: output.Item.PackingLevel);
+			}
 
 			bool finished = elapsed == duration;
 			bar.SetProgress(elapsed, duration);
@@ -528,7 +558,8 @@ internal sealed partial class ProcessTickBar : Control
 {
 	private const int BlockHeight = 5, Gap = 1, MinimumPitch = 3;
 	private int _elapsed, _duration;
-	private int Columns => Math.Min(_duration, Math.Max(1, (int)(Size.X + Gap) / MinimumPitch));
+	private int DisplayTicks => Math.Min(_duration, 120);
+	private int Columns => Math.Min(DisplayTicks, Math.Max(1, (int)(Size.X + Gap) / MinimumPitch));
 
 	public ProcessTickBar()
 	{
@@ -550,7 +581,7 @@ internal sealed partial class ProcessTickBar : Control
 	private void Relayout()
 	{
 		// Before the parent assigns a width, reserve a single row.
-		int rows = _duration > 0 && Size.X > 0 ? 1 + (_duration - 1) / Columns : 1;
+		int rows = DisplayTicks > 0 && Size.X > 0 ? 1 + (DisplayTicks - 1) / Columns : 1;
 		CustomMinimumSize = new Vector2(0, rows * (float)(BlockHeight + Gap) - Gap);
 		QueueRedraw();
 	}
@@ -561,13 +592,13 @@ internal sealed partial class ProcessTickBar : Control
 		int columns = Columns;
 		float pitch = (Size.X + Gap) / columns;
 		var style = StyleManager.Instance;
-		for (int i = 0; i < _duration; i++)
+		for (int i = 0; i < DisplayTicks; i++)
 		{
 			int col = i % columns;
 			float x = Mathf.Floor(col * pitch);
 			float width = Mathf.Floor((col + 1) * pitch) - Gap - x;
 			DrawRect(new Rect2(x, i / columns * (float)(BlockHeight + Gap), width, BlockHeight),
-				i < _elapsed ? style.SignalCyan : style.BorderStruct);
+				(long)i * _duration < (long)_elapsed * DisplayTicks ? style.SignalCyan : style.BorderStruct);
 		}
 	}
 }

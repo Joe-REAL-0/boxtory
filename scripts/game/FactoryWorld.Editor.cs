@@ -18,9 +18,9 @@ public sealed partial class FactoryWorld
 	private readonly Stack<LayoutEdit> _editHistory = new();
 
 	internal bool CanEditPlace(BlueprintBuildingData layout, Vector2I cell) =>
-		CanPlace(BuildingCatalog.Get(layout.Kind, layout.Variant), cell, layout.Rotation) &&
+		CanPlace(MachineManager.Instance.GetInfo(layout.Kind, layout.Variant), cell, layout.Rotation) &&
 		(layout.BlueprintId == null || ResolveStampBlueprint(layout) is { } blueprint &&
-		 blueprint.Level == BuildingCatalog.Get(layout.Kind, layout.Variant).BoxLevel &&
+		 blueprint.Level == MachineManager.Instance.GetInfo(layout.Kind, layout.Variant).BoxLevel &&
 		 (FreeBuild || !ResearchManager.Instance.IsBlueprintLocked(blueprint)));
 
 	private static BoxBlueprint? ResolveStampBlueprint(BlueprintBuildingData layout) =>
@@ -33,12 +33,12 @@ public sealed partial class FactoryWorld
 			var layout = group[i];
 			var cell = anchor + new Vector2I(layout.X, layout.Y);
 			if (!CanEditPlace(layout, cell)) return false;
-			var bounds = new Rect2I(cell, BuildingCatalog.Get(layout.Kind, layout.Variant).RotatedSize(layout.Rotation));
+			var bounds = new Rect2I(cell, MachineManager.Instance.GetInfo(layout.Kind, layout.Variant).RotatedSize(layout.Rotation));
 			for (int j = 0; j < i; j++)
 			{
 				var other = group[j];
 				if (bounds.Intersects(new Rect2I(anchor + new Vector2I(other.X, other.Y),
-					BuildingCatalog.Get(other.Kind, other.Variant).RotatedSize(other.Rotation)))) return false;
+					MachineManager.Instance.GetInfo(other.Kind, other.Variant).RotatedSize(other.Rotation)))) return false;
 			}
 		}
 		return group.Count != 0;
@@ -72,7 +72,7 @@ public sealed partial class FactoryWorld
 
 	private static PlacedBuilding CreateFromLayout(BlueprintBuildingData layout, Vector2I cell)
 	{
-		var building = new PlacedBuilding(BuildingCatalog.Get(layout.Kind, layout.Variant), cell, layout.Rotation, layout.Mirrored);
+		var building = new PlacedBuilding(MachineManager.Instance.Create(layout.Kind, layout.Variant), cell, layout.Rotation, layout.Mirrored);
 		layout.Configure(building);
 		if (layout.BlueprintId != null && ResolveStampBlueprint(layout) is { } blueprint)
 			building.SetBlueprint(blueprint, false, building.PrepareBlueprint(blueprint, false));

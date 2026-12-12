@@ -12,12 +12,14 @@ public partial class ItemInfo : BaseButton
 	private Label? _badge;
 	private string? _itemId;
 	private int _quantity = 1;
+	private int _packingLevel;
 	private bool _reserved;
 	private string _slotDetails = "";
 	private IReadOnlyList<string>? _acceptedItemIds;
 	private int _ghostIndex;
 	private double _ghostElapsed;
 	private int _researchValue = int.MinValue;
+	private long _prototypeRevision = -1;
 	private StockLocation? _stockLocation;
 	private System.Action<ItemInfo, StockLocation>? _sellRequested;
 	internal string? ItemId => _itemId;
@@ -42,18 +44,26 @@ public partial class ItemInfo : BaseButton
 		UpdateGhostProcessing();
 		VisibilityChanged += UpdateGhostProcessing;
 		MouseEntered += RefreshTooltip;
+		PrototypeCatalog.Changed += OnPrototypeChanged;
 		Pressed += () =>
 		{
 			if (_itemId != null && _quantity > 0 && !_reserved && _stockLocation is { } location)
 				_sellRequested?.Invoke(this, location);
 		};
 	}
-
-	public void SetItem(string? itemId, int quantity = 1, bool reserved = false)
+	private void OnPrototypeChanged()
 	{
-		if (_itemId != itemId || _reserved != reserved)
+		_researchValue = int.MinValue;
+		RefreshDisplay();
+	}
+
+	public override void _ExitTree() => PrototypeCatalog.Changed -= OnPrototypeChanged;
+
+	public void SetItem(string? itemId, int quantity = 1, bool reserved = false, int packingLevel = 0)
+	{
+		if (_itemId != itemId || _reserved != reserved || _packingLevel != packingLevel)
 		{
-			(_itemId, _quantity, _reserved) = (itemId, quantity, reserved);
+			(_itemId, _quantity, _reserved, _packingLevel) = (itemId, quantity, reserved, packingLevel);
 			RefreshDisplay();
 			return;
 		}
@@ -119,8 +129,8 @@ public partial class ItemInfo : BaseButton
 	private void RefreshQuantity()
 	{
 		_badge ??= GetNode<Label>("Quantity");
-		_badge.Visible = _itemId != null && _quantity != 1 && !_reserved;
-		if (_badge.Visible) _badge.Text = _quantity.ToString();
+		_badge.Visible = _itemId != null && (_quantity != 1 || _packingLevel > 0) && !_reserved;
+		if (_badge.Visible) _badge.Text = _packingLevel > 0 ? $"P{_packingLevel} ×{_quantity}" : _quantity.ToString();
 	}
 
 	private void UpdateGhostProcessing() =>
@@ -141,10 +151,11 @@ public partial class ItemInfo : BaseButton
 	{
 		if (_itemId == null) return;
 		int current = ResearchManager.Instance.GetResearchValue(_itemId);
-		if (current == _researchValue) return;
+		var item = ItemManager.Instance.Create(_itemId, _packingLevel);
+		if (current == _researchValue && _prototypeRevision == PrototypeCatalog.Revision) return;
 		_researchValue = current;
-		var item = ItemManager.Instance.GetInfo(_itemId);
-		RegisterTooltip(item.Name, $"价值 ¥{item.Value} · 加工难度 {item.ProcessingDifficulty}\n当前科研价值 {current}：每件预计产出 {current} 研究数据");
+		_prototypeRevision = PrototypeCatalog.Revision;
+		RegisterTooltip(item.Name, $"价值 ¥{item.Value} · 加工难度 {item.ProcessingDifficulty} · 打包等级 {_packingLevel}\n当前科研价值 {current}：每件预计产出 {current} 研究数据");
 	}
 
 	public override void _Draw()

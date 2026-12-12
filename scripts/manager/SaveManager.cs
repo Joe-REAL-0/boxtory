@@ -11,11 +11,13 @@ using Godot;
 public sealed class ItemSaveData
 {
 	public string Id { get; set; } = string.Empty;
+	public int PackingLevel { get; set; }
 }
 
 public sealed class BufferSlotSaveData
 {
 	public string ItemId { get; set; } = string.Empty;
+	public int PackingLevel { get; set; }
 	public int Count { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public int? WarehouseSourceSlot { get; set; }

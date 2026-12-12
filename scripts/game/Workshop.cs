@@ -271,11 +271,11 @@ public partial class Workshop : Node2D
 			return;
 		}
 		// Handle placement variants before Tab can move UI focus.
-		if (e is InputEventKey { Keycode: Key.Tab } tab && _selected is BuildingKind kind && BuildingCatalog.VariantCount(kind) > 1)
+		if (e is InputEventKey { Keycode: Key.Tab } tab && _selected is BuildingKind kind && MachineManager.Instance.VariantCount(kind) > 1)
 		{
 			if (tab.Pressed && !tab.Echo)
 			{
-				_board.PlacementVariant = (_board.PlacementVariant + 1) % BuildingCatalog.VariantCount(kind);
+				_board.PlacementVariant = (_board.PlacementVariant + 1) % MachineManager.Instance.VariantCount(kind);
 				RefreshPlacement();
 			}
 			GetViewport().SetInputAsHandled();
@@ -387,7 +387,7 @@ public partial class Workshop : Node2D
 	private void Select(BuildingKind kind)
 	{
 		if (_mode != Mode.Build) return;
-		var def = BuildingCatalog.Get(kind);
+		var def = MachineManager.Instance.Create(kind);
 		if (def.Locked) return;
 		_editor.Clear();
 		_selected = _board.Selected = kind;
@@ -406,7 +406,7 @@ public partial class Workshop : Node2D
 	private void RefreshPlacementCost()
 	{
 		if (_selected is BuildingKind kind)
-			_hud.SetPlacementCost(_world.PlacementCost(BuildingCatalog.Get(kind, _board.PlacementVariant), _hover, out _));
+			_hud.SetPlacementCost(_world.PlacementCost(MachineManager.Instance.Create(kind, _board.PlacementVariant), _hover, out _));
 	}
 
 	private void ClearBuildSelection()

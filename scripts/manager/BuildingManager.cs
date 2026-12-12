@@ -66,13 +66,12 @@ public sealed class BuildingManager
 			var research = ResearchManager.Instance;
 			int unlocks = research.UnlockCount;
 			bool queued = research.Queue.Count != 0;
-			bool sourceDue = CurrentTick % RecipeManager.SourceSupplyTicks == 0;
 			changed |= world.AdvanceMachines(queued);
 			foreach (var building in _production)
 			{
 				if (building.Definition.SourceItemId == null) continue;
 				bool wasProducing = building.IsProducing;
-				building.Process(sourceDue);
+				building.Process(CurrentTick % building.Definition.Recipes[0].DurationTicks == 0);
 				changed |= wasProducing != building.IsProducing;
 			}
 			if (unlocks != research.UnlockCount) world.RefreshUnlockedTopology();
