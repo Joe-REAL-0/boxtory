@@ -800,17 +800,21 @@ public static class BlueprintCompiler
 		var visited = new HashSet<CompiledEndpoint>();
 		var path = new List<CompiledEdge>();
 		foreach (var input in inputs)
-			foreach (string item in input.ResourceIds) Visit(input.PortIndex, item, input.Endpoint);
+			foreach (string item in input.ResourceIds)
+			{
+				var first = graph.Buildings[input.Endpoint.DeviceId].Definition;
+				Visit(input.PortIndex, item, input.Endpoint, first.Kind == BuildingKind.Belt ? first.HalfTransferTicks : 0);
+			}
 		return routes;
 
-		void Visit(int port, string item, CompiledEndpoint endpoint)
+		void Visit(int port, string item, CompiledEndpoint endpoint, int delayTicks)
 		{
 			var building = graph.Buildings[endpoint.DeviceId];
 			if (building.Machine is { } stage)
 			{
 				int slot = stage.InputSlotFor(item);
 				if (slot >= 0 && admissibleInputs.ContainsKey(new(endpoint, item)))
-					routes.Add(new(port, item, stageCores[endpoint.DeviceId], endpoint.DeviceId, slot, new List<CompiledEdge>(path)));
+					routes.Add(new(port, item, stageCores[endpoint.DeviceId], endpoint.DeviceId, slot, new List<CompiledEdge>(path)) { DelayTicks = delayTicks });
 				return;
 			}
 			var state = TransitState(building, endpoint);
@@ -821,7 +825,8 @@ public static class BlueprintCompiler
 					!edges.TryGetValue(new(endpoint.DeviceId, output), out var edge) ||
 					edge.ResourceIds != null && !edge.ResourceIds.Contains(item)) continue;
 				path.Add(edge);
-				Visit(port, item, edge.To);
+				int beltInternal = building.Kind == BuildingKind.Belt ? building.Definition.HalfTransferTicks : 0;
+				Visit(port, item, edge.To, delayTicks + building.Definition.TravelTicksTo(graph.Buildings[edge.To.DeviceId].Definition) + beltInternal);
 				path.RemoveAt(path.Count - 1);
 			}
 			visited.Remove(state);
@@ -835,11 +840,11 @@ public static class BlueprintCompiler
 		var routes = new List<CoreBoundaryRoute>();
 		var visited = new HashSet<CompiledEndpoint>();
 		var path = new List<CompiledEdge>();
-		foreach (var output in outputs) Visit(output.Index, output.Port.ResourceId, output.Port.Endpoint);
+		foreach (var output in outputs) Visit(output.Index, output.Port.ResourceId, output.Port.Endpoint, 0);
 		return routes;
 
 		// Walk backwards from the exposed outlet, but store edges in shipment order.
-		void Visit(int port, string item, CompiledEndpoint endpoint)
+		void Visit(int port, string item, CompiledEndpoint endpoint, int delayTicks)
 		{
 			var building = graph.Buildings[endpoint.DeviceId];
 			if (building.Machine is { } stage)
@@ -850,7 +855,7 @@ public static class BlueprintCompiler
 				{
 					var edges = new CompiledEdge[path.Count];
 					for (int j = 0; j < edges.Length; j++) edges[j] = path[edges.Length - 1 - j];
-					routes.Add(new(port, item, stageCores[endpoint.DeviceId], endpoint.DeviceId, slot, edges));
+					routes.Add(new(port, item, stageCores[endpoint.DeviceId], endpoint.DeviceId, slot, edges) { DelayTicks = delayTicks });
 				}
 				return;
 			}
@@ -862,7 +867,11 @@ public static class BlueprintCompiler
 					!incoming.TryGetValue(new(endpoint.DeviceId, input), out var edge) ||
 					edge.ResourceIds != null && !edge.ResourceIds.Contains(item)) continue;
 				path.Add(edge);
-				Visit(port, item, edge.From);
+				var from = graph.Buildings[edge.From.DeviceId];
+				var destination = graph.Buildings[edge.To.DeviceId];
+				int delay = from.Definition.TravelTicksTo(destination.Definition);
+				if (destination.Kind == BuildingKind.Belt) delay += destination.Definition.HalfTransferTicks;
+				Visit(port, item, edge.From, delayTicks + delay);
 				path.RemoveAt(path.Count - 1);
 			}
 			visited.Remove(state);

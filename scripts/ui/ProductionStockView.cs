@@ -74,7 +74,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			_researchProduction.Name = "ResearchProduction";
 			_fundsProduction.MouseFilter = MouseFilterEnum.Pass;
 			InfoManager.Instance.Register(_fundsProduction, "资金产出 · 理论速率",
-				"汇总所有核心的启用配方及进行中的任务。出售站共用一个输入槽，优先采用当前任务或缓存物品的售价，否则采用启用售价的最大值。瞬时出售按每段运输时间输入一个物品估算。实际速率受供料与路线限制。");
+				"汇总所有核心的启用配方及进行中的任务。出售站共用一个输入槽，优先采用当前任务或缓存物品的售价，否则采用启用售价的最大值。瞬时出售按每刻接收一个物品估算。实际速率受供料与路线限制。");
 		}
 		AddThemeConstantOverride("separation", 8);
 		if (_tabs.Length != 0) AddTabs(cores);
@@ -421,7 +421,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		{
 			if (!option.Enabled && !option.Active) continue;
 			int duration = option.Active ? option.DurationTicks : option.Recipe.DurationTicks;
-			if (duration == 0) duration = BuildingManager.TravelTicks;
+			if (duration == 0) duration = 1;
 			double rate = (double)option.FundsYield * BuildingManager.TicksPerSecond / duration;
 			if (option == active || (active == null && itemId != null && option.Inputs.Length != 0 &&
 				option.Inputs[0].Item.Id == itemId)) return rate;

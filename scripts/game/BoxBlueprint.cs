@@ -165,10 +165,10 @@ public sealed record CoreBoundaryRoute(int PortIndex, string ResourceId, string 
 {
 	public int TransportUnits => Edges.Count;
 	[System.Text.Json.Serialization.JsonIgnore]
-	internal int DelayTicks => TransportUnits * BuildingManager.TravelTicks;
+	internal int DelayTicks { get; init; }
 }
 
-public sealed class CompiledBoxData
+public sealed class CompiledBoxData : IJsonOnDeserialized
 {
 	public const int CurrentVersion = 1;
 	public int Version { get; set; }
@@ -186,6 +186,32 @@ public sealed class CompiledBoxData
 	public int TotalBuildingCount { get; set; }
 	public int InstallationCost { get; set; }
 	public string Summary { get; set; } = "";
+
+	void IJsonOnDeserialized.OnDeserialized()
+	{
+		var definitions = new Dictionary<string, BuildingDefinition>(StringComparer.Ordinal);
+		foreach (var device in Devices)
+			definitions[device.Id] = BuildingCatalog.Get(device.Layout.Kind, device.Layout.Variant);
+		RestoreDelays(EntryRoutes, input: true);
+		RestoreDelays(ExitRoutes, input: false);
+
+		void RestoreDelays(List<CoreBoundaryRoute> routes, bool input)
+		{
+			for (int i = 0; i < routes.Count; i++)
+			{
+				int delay = 0;
+				if (input && routes[i].Edges.Count > 0 && definitions[routes[i].Edges[0].From.DeviceId] is { Kind: BuildingKind.Belt } first)
+					delay += first.HalfTransferTicks;
+				foreach (var edge in routes[i].Edges)
+				{
+					delay += definitions[edge.From.DeviceId].TravelTicksTo(definitions[edge.To.DeviceId]);
+					var internalDevice = definitions[input ? edge.From.DeviceId : edge.To.DeviceId];
+					if (internalDevice.Kind == BuildingKind.Belt) delay += internalDevice.HalfTransferTicks;
+				}
+				routes[i] = routes[i] with { DelayTicks = delay };
+			}
+		}
+	}
 }
 
 public sealed class BoxBlueprint
