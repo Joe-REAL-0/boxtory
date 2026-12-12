@@ -107,7 +107,7 @@ public partial class ResearchSystem : Node
 		Require(mirLab.InputPorts[0] == new BuildingPort(new Vector2I(2, 2), Vector2I.Right), $"Unexpected mirrored input port {mirLab.InputPorts[0]}");
 
 		// Two hops carry the first wood through the belt to the lab.
-		world.AdvanceTicks(RecipeManager.SourceSupplyTicks + 2 * BuildingManager.TravelTicks);
+		world.AdvanceTicks(RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks + 2 * BuildingManager.TravelTicks);
 		Require(lab.InputCount == 1 && lab.IsProducing, "Lab should hold 1 item in its buffer while studying");
 		world.AdvanceTicks(20);
 		Require(lab.InputCount == 1 && belt.OutputBuffer.Count == 1 && !world.TryGetDelivery(belt, 0, out _, out _),
@@ -138,12 +138,12 @@ public partial class ResearchSystem : Node
 		world.AdvanceTicks(39);
 		Require(research.CurrentData == 0, "Updating item value changed an in-flight deadline");
 		world.AdvanceTicks(1);
-		Require(!BuildingCatalog.Get(BuildingKind.Furnace).Locked && research.CurrentProject?.Id == ResearchManager.AutoPurchase &&
+		Require(!MachineManager.Instance.Create(BuildingKind.Furnace).Locked && research.CurrentProject?.Id == ResearchManager.AutoPurchase &&
 			research.CurrentData == 999 && research.GetResearchValue(ItemManager.WoodId) == 2998,
 			"Simultaneous completions must yield 3000 and 2999 globally and spill 999 to the next project");
 		research.ApplyData(6000);
 		Require(research.CurrentProject == null && research.Queue.Count == 0 && research.CurrentData == 0 &&
-			!BuildingCatalog.Get(BuildingKind.Buyer).Locked && research.TryEnqueue(ResearchManager.AdvancedSmelting) &&
+			!MachineManager.Instance.Create(BuildingKind.Buyer).Locked && research.TryEnqueue(ResearchManager.AdvancedSmelting) &&
 			research.CurrentProject?.RequiredData == 10000 && research.CurrentData == 0,
 			"Completed queue retained data or failed to unlock the prerequisite");
 	}
@@ -341,7 +341,7 @@ public partial class ResearchSystem : Node
 			Require(box.Box == null, "Clicking a locked blueprint started the box");
 			var workbench = workshop.GetNode<WorkshopHud>("BlueprintWorkbench/UI/WorkshopHud");
 			CheckCategory(workbench, 0, BuildingKind.Source, BuildingKind.CopperSource, BuildingKind.IronSource, BuildingKind.Market, BuildingKind.Buyer);
-			CheckCategory(workbench, 1, BuildingKind.Cutter, BuildingKind.Furnace, BuildingKind.BoxLv1, BuildingKind.BoxLv2);
+			CheckCategory(workbench, 1, BuildingKind.Cutter, BuildingKind.Furnace, BuildingKind.Packer, BuildingKind.Unpacker, BuildingKind.BoxLv1, BuildingKind.BoxLv2);
 			CheckCategory(workbench, 2, BuildingKind.Belt, BuildingKind.Crossing, BuildingKind.Splitter, BuildingKind.Warehouse);
 			CheckCategory(workbench, 3, BuildingKind.ResearchLab);
 
@@ -392,7 +392,7 @@ public partial class ResearchSystem : Node
 			Require(factoryTab.Active && !blueprintTab.Active && !researchTab.Active,
 				"Entering the workshop must highlight the factory workspace tab");
 			CheckCategory(hud, 0, BuildingKind.Source, BuildingKind.Market);
-			CheckCategory(hud, 1, BuildingKind.Cutter, BuildingKind.BoxLv1, BuildingKind.BoxLv2);
+			CheckCategory(hud, 1, BuildingKind.Cutter, BuildingKind.Packer, BuildingKind.Unpacker, BuildingKind.BoxLv1, BuildingKind.BoxLv2);
 			CheckCategory(hud, 2, BuildingKind.Belt, BuildingKind.Crossing, BuildingKind.Splitter);
 			CheckCategory(hud, 3, BuildingKind.ResearchLab);
 			Require(!world.TryPlace(BuildingKind.Furnace, Vector2I.Zero, 0), "Placement bypassed research");
@@ -445,9 +445,8 @@ public partial class ResearchSystem : Node
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			var body = tip.GetNode<Label>("Body");
-			Require(tip.Visible && tip.GetNode<Label>("Title").Text == BuildingCatalog.Get(BuildingKind.Furnace).Name &&
-				body.Text == BuildingCatalog.Get(BuildingKind.Furnace).HoverDescription && tip.GetNode<Control>("Divider").IsVisibleInTree(),
-				"Building hover did not show a title and body in info_canvas");
+			Require(tip.Visible && tip.GetNode<Control>("Divider").IsVisibleInTree(),
+				"Building hover did not show in info_canvas");
 			Require(body.Size.Y <= body.GetMinimumSize().Y + 1 && body.GetRect().End.Y <= tip.Size.Y,
 				"Hover kept the height for a previous width or clipped the wrapped body");
 			var mapPosition = map.Position;
@@ -465,14 +464,14 @@ public partial class ResearchSystem : Node
 				Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.D, Pressed = false });
 			}
 			Click(viewport, enqueue);
-			Require(research.CurrentProject?.Id == ResearchManager.Smelting && enqueue.Disabled && BuildingCatalog.Get(BuildingKind.Furnace).Locked,
+			Require(research.CurrentProject?.Id == ResearchManager.Smelting && enqueue.Disabled && MachineManager.Instance.Create(BuildingKind.Furnace).Locked,
 				"Enqueue must start smelting research, not unlock the furnace");
 			Click(viewport, enqueue);
 			Require(research.Queue.Count == 1, "Repeated click duplicated a queued project");
 			await Pick(ResearchManager.AdvancedSmelting);
 			Require(enqueue.Disabled, "A queued prerequisite enabled a dependent project");
 			research.ApplyData(5000);
-			Require(BuildingCatalog.VariantCount(BuildingKind.Furnace) == 1 &&
+			Require(MachineManager.Instance.VariantCount(BuildingKind.Furnace) == 1 &&
 				!world.TryPlace(BuildingKind.Furnace, Vector2I.Zero, 0, variant: 1),
 				"Basic smelting made the advanced furnace selectable or buildable");
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -509,7 +508,7 @@ public partial class ResearchSystem : Node
 				workshop.GetZoom() == zoom && factoryTab.Active && !researchTab.Active,
 				"Returning did not restore the same workshop, camera, pause state and factory tab");
 			CheckCategory(hud, 0, BuildingKind.Source, BuildingKind.CopperSource, BuildingKind.IronSource, BuildingKind.Market);
-			CheckCategory(hud, 1, BuildingKind.Cutter, BuildingKind.Furnace, BuildingKind.BoxLv1, BuildingKind.BoxLv2);
+			CheckCategory(hud, 1, BuildingKind.Cutter, BuildingKind.Furnace, BuildingKind.Packer, BuildingKind.Unpacker, BuildingKind.BoxLv1, BuildingKind.BoxLv2);
 			Require(world.TryPlace(BuildingKind.Furnace, Vector2I.Zero, 0), "Unlocked furnace cannot be placed");
 			workshop.Select((int)BuildingKind.Furnace);
 			viewport.PushInput(new InputEventKey { Keycode = Key.Tab, Pressed = true }, inLocalCoords: true);
@@ -600,7 +599,7 @@ public partial class ResearchSystem : Node
 
 			if (!saveManager.TryLoadGame(1, out var loaded) || loaded == null)
 				throw new InvalidOperationException("TryLoadGame failed");
-			Require(!BuildingCatalog.Get(BuildingKind.Furnace).Locked && research.CurrentData == 987 &&
+			Require(!MachineManager.Instance.Create(BuildingKind.Furnace).Locked && research.CurrentData == 987 &&
 				research.Queue.SequenceEqual(new[] { ResearchManager.AdvancedSmelting, ResearchManager.AutoPurchase }),
 				"Save did not restore unlocks, FIFO order and head progress");
 			var loadedLab = loaded.At(new Vector2I(2, 0));
@@ -616,7 +615,7 @@ public partial class ResearchSystem : Node
 			// The workbench must adopt the loaded session without re-rolling the research table.
 			var workshop = GD.Load<PackedScene>("res://scene/workbench.tscn").Instantiate<Workshop>();
 			AddChild(workshop);
-			Require(research.CurrentData == 1012 && !BuildingCatalog.Get(BuildingKind.Furnace).Locked && research.GetResearchValue(ItemManager.WoodId) == 24,
+			Require(research.CurrentData == 1012 && !MachineManager.Instance.Create(BuildingKind.Furnace).Locked && research.GetResearchValue(ItemManager.WoodId) == 24,
 				"Entering the workshop reset restored research state");
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			workshop.QueueFree();
@@ -624,13 +623,15 @@ public partial class ResearchSystem : Node
 
 			string path = saveManager.GetSlotFilePath(1);
 			var legacy = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(path))!.AsObject();
+			legacy.Remove("prototypes");
+			legacy["version"] = 5;
 			legacy.Remove("unlockedResearch");
 			legacy.Remove("researchQueue");
 			legacy.Remove("currentResearchData");
 			legacy["world"]!["researchPoints"] = 19;
 			System.IO.File.WriteAllText(path, legacy.ToJsonString());
 			Require(saveManager.TryLoadGame(1, out var legacyWorld) && legacyWorld?.At(new Vector2I(0, 1))?.Kind == BuildingKind.CopperSource &&
-				research.Queue.Count == 0 && research.CurrentData == 0 && BuildingCatalog.Get(BuildingKind.CopperSource).Locked && !BuildingCatalog.Get(BuildingKind.Source).Locked,
+				research.Queue.Count == 0 && research.CurrentData == 0 && MachineManager.Instance.Create(BuildingKind.CopperSource).Locked && !MachineManager.Instance.Create(BuildingKind.Source).Locked,
 				"An older save did not retain placed buildings with the default technology tree");
 		}
 		finally

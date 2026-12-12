@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="ItemResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ItemResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "wood"
+DisplayName = "木材"
+Value = 1
+ProcessingDifficulty = 1
+PackingLevel = 0
+ResearchValue = 520

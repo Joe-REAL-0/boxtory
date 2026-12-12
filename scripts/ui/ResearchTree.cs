@@ -16,6 +16,7 @@ public sealed partial class ResearchTree : Control
 	private readonly Dictionary<string, (ChamferPanelContainer Panel, Label Status)> _cards = new(StringComparer.Ordinal);
 	private bool _fromWorkshop;
 	private ResearchNode? _selected;
+	private IReadOnlyList<ResearchNode> _nodes = Array.Empty<ResearchNode>();
 	private int _shownQueueSize;
 	private Control _mapViewport = null!;
 	private GlobalSessionUI _sessionUi = null!;
@@ -34,6 +35,7 @@ public sealed partial class ResearchTree : Control
 
 	public override void _Ready()
 	{
+		_nodes = ResearchManager.Nodes;
 		_sessionUi = SceneManager.Instance.GetSessionUI(this);
 		_sessionUi.WorkspaceRequested += HandleWorkspaceRequested;
 		_sessionUi.SetActiveWorkspace(WorkspaceKind.Research);
@@ -82,7 +84,7 @@ public sealed partial class ResearchTree : Control
 		var tiers = new Dictionary<string, int>(StringComparer.Ordinal);
 		var columns = new List<List<ResearchNode>>();
 		int rowCount = 0;
-		foreach (var node in ResearchManager.Nodes)
+		foreach (var node in _nodes)
 		{
 			int tier = 0;
 			foreach (string prerequisite in node.Prerequisites)
@@ -183,7 +185,7 @@ public sealed partial class ResearchTree : Control
 					Name = kind.ToString(), CustomMinimumSize = new Vector2(64, 64), MouseFilter = MouseFilterEnum.Stop
 				};
 				icon.Configure(kind, 0);
-				var definition = BuildingCatalog.Get(kind);
+				var definition = MachineManager.Instance.Create(kind);
 				InfoManager.Instance.Register(icon, definition.Name, definition.HoverDescription);
 				_buildings.AddChild(icon);
 			}
@@ -206,13 +208,13 @@ public sealed partial class ResearchTree : Control
 		var style = StyleManager.Instance;
 		_shownQueueSize = research.Queue.Count;
 		_mapViewport.OffsetTop = QueueStripOffset();
-		foreach (var node in ResearchManager.Nodes)
+		foreach (var node in _nodes)
 		{
 			var (panel, status) = _cards[node.Id];
 			bool unlocked = research.IsUnlocked(node);
 			bool ready = research.HasPrerequisites(node);
 			int position = QueuePosition(node.Id);
-			panel.AccentSpine = node == _selected || unlocked || position > 0 ? style.SignalCyan : ready ? style.SignalAmber : null;
+			panel.AccentSpine = node.Id == _selected?.Id || unlocked || position > 0 ? style.SignalCyan : ready ? style.SignalAmber : null;
 			panel.QueueRedraw();
 			status.Text = unlocked ? "已解锁" : position == 1 ? $"研究中 · {research.CurrentData}/{node.RequiredData}" :
 				position > 1 ? $"队列第 {position} 项" : ready ? $"可加入 · {node.RequiredData} 数据" : "前置未解锁";
@@ -228,7 +230,8 @@ public sealed partial class ResearchTree : Control
 			requirements.Add($"{prerequisite.Name}（{(research.IsUnlocked(prerequisite) ? "已解锁" : "未解锁")}）");
 		}
 		_prerequisites.Text = requirements.Count == 0 ? "前置科技 · 无" : $"前置科技\n{string.Join("\n", requirements)}";
-		_requiredData.Text = $"所需研究数据 · {selected.RequiredData}";
+		_requiredData.Text = $"所需研究数据 · {selected.RequiredData}" +
+			(selected.Items.Count == 0 && selected.Recipes.Count == 0 ? "" : $"\n解锁物品 · {string.Join("、", selected.Items)}\n解锁配方 · {string.Join("、", selected.Recipes)}");
 		bool done = research.IsUnlocked(selected);
 		bool available = research.HasPrerequisites(selected);
 		int queued = QueuePosition(selected.Id);
@@ -316,7 +319,7 @@ public sealed partial class ResearchTree : Control
 	{
 		var style = StyleManager.Instance;
 		var research = ResearchManager.Instance;
-		foreach (var node in ResearchManager.Nodes)
+		foreach (var node in _nodes)
 		{
 			var target = _cards[node.Id].Panel.GetRect();
 			var end = new Vector2(target.Position.X - 4, target.GetCenter().Y);

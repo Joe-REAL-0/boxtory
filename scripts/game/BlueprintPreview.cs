@@ -43,8 +43,8 @@ internal sealed class BlueprintPreview
 	internal bool TrySetInput(int portIndex, string itemId)
 	{
 		if ((uint)portIndex >= _ports.Length || BlueprintBoundary.Find(World, _ports[portIndex], input: true) == null ||
-			!ItemManager.Instance.TryGetInfo(itemId, out var item)) return false;
-		_items[portIndex] = item;
+			!ItemManager.Instance.TryGetInfo(itemId, out _)) return false;
+		_items[portIndex] = ItemManager.Instance.Create(itemId);
 		Playing = true;
 		return true;
 	}
@@ -90,7 +90,7 @@ internal sealed class BlueprintPreview
 	private static PlacedBuilding OutsideBelt(BuildingPort port, Vector2I facing)
 	{
 		int rotation = facing == Vector2I.Right ? 0 : facing == Vector2I.Down ? 1 : facing == Vector2I.Left ? 2 : 3;
-		return new(BuildingCatalog.Get(BuildingKind.Belt), port.Opposite.Cell, rotation, mirrored: false);
+		return new(MachineManager.Instance.Create(BuildingKind.Belt), port.Opposite.Cell, rotation, mirrored: false);
 	}
 
 	internal void PrepareBelts()

@@ -19,6 +19,8 @@ public partial class BuildCard : Button
 	public int SlotNumber { get; init; }
 
 	private bool _affordable = true;
+	private BuildingDefinition? _definition;
+	private long _definitionRevision = -1;
 	public bool Affordable
 	{
 		get => _affordable;
@@ -46,7 +48,13 @@ public partial class BuildCard : Button
 
 	public override void _Draw()
 	{
-		var def = BuildingCatalog.Get(Kind);
+		long revision = PrototypeCatalog.Revision;
+		if (_definition == null || _definitionRevision != revision)
+		{
+			_definition = MachineManager.Instance.Create(Kind);
+			_definitionRevision = revision;
+		}
+		var def = _definition;
 		bool hovered = IsHovered();
 		bool pressed = IsPressed();
 

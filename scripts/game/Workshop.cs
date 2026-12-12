@@ -33,6 +33,7 @@ public partial class Workshop : Node2D
 	private bool _timePaused;
 	private bool _worldChanged;
 	private long _lastRenderedTick = -1;
+	private bool _prototypeUiDirty;
 	private MapEditor _editor = null!;
 
 	public int GetMoney() => _world.Money;
@@ -162,7 +163,13 @@ public partial class Workshop : Node2D
 
 	public override void _Process(double delta)
 	{
-		if (_escapeMenu.Visible) return;
+		if (_prototypeUiDirty)
+		{
+			_prototypeUiDirty = false;
+			_hud.RebuildCategoryCards();
+			if (_editingBlueprint) _blueprints.Hud.RebuildCategoryCards();
+			_board.Refresh();
+		}
 		if (!_editingBlueprint) UpdateFactoryView(delta);
 		if (_lastRenderedTick == _world.CurrentTick) return;
 		_lastRenderedTick = _world.CurrentTick;
@@ -271,11 +278,11 @@ public partial class Workshop : Node2D
 			return;
 		}
 		// Handle placement variants before Tab can move UI focus.
-		if (e is InputEventKey { Keycode: Key.Tab } tab && _selected is BuildingKind kind && BuildingCatalog.VariantCount(kind) > 1)
+		if (e is InputEventKey { Keycode: Key.Tab } tab && _selected is BuildingKind kind && MachineManager.Instance.VariantCount(kind) > 1)
 		{
 			if (tab.Pressed && !tab.Echo)
 			{
-				_board.PlacementVariant = (_board.PlacementVariant + 1) % BuildingCatalog.VariantCount(kind);
+				_board.PlacementVariant = (_board.PlacementVariant + 1) % MachineManager.Instance.VariantCount(kind);
 				RefreshPlacement();
 			}
 			GetViewport().SetInputAsHandled();
@@ -387,7 +394,7 @@ public partial class Workshop : Node2D
 	private void Select(BuildingKind kind)
 	{
 		if (_mode != Mode.Build) return;
-		var def = BuildingCatalog.Get(kind);
+		var def = MachineManager.Instance.Create(kind);
 		if (def.Locked) return;
 		_editor.Clear();
 		_selected = _board.Selected = kind;
@@ -406,7 +413,7 @@ public partial class Workshop : Node2D
 	private void RefreshPlacementCost()
 	{
 		if (_selected is BuildingKind kind)
-			_hud.SetPlacementCost(_world.PlacementCost(BuildingCatalog.Get(kind, _board.PlacementVariant), _hover, out _));
+			_hud.SetPlacementCost(_world.PlacementCost(MachineManager.Instance.Create(kind, _board.PlacementVariant), _hover, out _));
 	}
 
 	private void ClearBuildSelection()
@@ -478,9 +485,9 @@ public partial class Workshop : Node2D
 		_hud = GetNode<WorkshopHud>("UI/WorkshopHud");
 		GameManager.Instance.PauseChanged += OnGamePauseChanged;
 		BlueprintManager.Instance.BlueprintsChanged += _hud.InvalidateBoxBlueprintOptions;
+		PrototypeCatalog.Changed += RefreshPrototypeUi;
 		if (_sessionUi != null)
 		{
-			// Returning from the research tree: the suspended scene re-binds the global tabs.
 			_sessionUi.WorkspaceRequested += HandleWorkspaceRequested;
 			_sessionUi.SetActiveWorkspace(_editingBlueprint ? WorkspaceKind.Blueprints : WorkspaceKind.Factory);
 		}
@@ -493,21 +500,21 @@ public partial class Workshop : Node2D
 		if (_escapeMenu != null) DetachEscapeMenuHandlers();
 		GameManager.Instance.PauseChanged -= OnGamePauseChanged;
 		BlueprintManager.Instance.BlueprintsChanged -= _hud.InvalidateBoxBlueprintOptions;
+		PrototypeCatalog.Changed -= RefreshPrototypeUi;
 	}
+
+	private void RefreshPrototypeUi() => _prototypeUiDirty = true;
 
 	private void AttachEscapeMenuHandlers()
 	{
 		_escapeMenu.ResumeRequested += CloseEscapeMenu;
-		_escapeMenu.ReturnToMainMenuRequested += OnReturnToMainMenuRequested;
 	}
 
 	private void DetachEscapeMenuHandlers()
 	{
 		_escapeMenu.ResumeRequested -= CloseEscapeMenu;
-		_escapeMenu.ReturnToMainMenuRequested -= OnReturnToMainMenuRequested;
 	}
 
-	private void OnReturnToMainMenuRequested() => GameManager.Instance.OpenMainMenu();
 
 	private void OnGamePauseChanged(bool paused)
 	{
