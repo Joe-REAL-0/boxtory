@@ -162,6 +162,8 @@ public partial class Workshop : Node2D
 
 	public override void _Process(double delta)
 	{
+		_board.UpdateItemAnimation(_escapeMenu.Visible || _timePaused || GameManager.Instance.IsPaused
+			? null : Engine.GetPhysicsInterpolationFraction());
 		if (_escapeMenu.Visible) return;
 		if (!_editingBlueprint) UpdateFactoryView(delta);
 		if (_lastRenderedTick == _world.CurrentTick) return;
@@ -177,7 +179,6 @@ public partial class Workshop : Node2D
 		if (changed) RefreshWorld();
 		else
 		{
-			if (_world.HasMovingItems) _board.RefreshItems();
 			_hud.RefreshProcessingProgress();
 		}
 	}

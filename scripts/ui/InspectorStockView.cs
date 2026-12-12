@@ -28,6 +28,8 @@ internal sealed partial class InspectorStockView : VBoxContainer
 				_crossingCaptions[2 * lane + 1] = $"{name} · {WorkshopHud.PortSide(building.OutputPorts[lane].Facing)}侧输出";
 			}
 		}
+		else if (building.Kind == BuildingKind.Belt)
+			_grid.Columns = 2;
 		AddChild(_grid);
 		AddChild(_empty);
 		Refresh(building);
@@ -86,11 +88,14 @@ internal sealed partial class InspectorStockView : VBoxContainer
 		}
 		else if (building.Kind == BuildingKind.Belt)
 		{
-			for (int i = 0; i < building.BeltInputSlots.Count; i++)
-				if (building.BeltInputSlots[i] is ItemDefinition item)
-					ShowItem(item.Id, 1, "输入段", StockArea.Input, i);
-			if (building.OutputBuffer.Count != 0)
-				ShowItem(building.OutputBuffer[0].Id, building.OutputBuffer.Count, "输出缓存", StockArea.Output);
+			int inputIndex = 0;
+			var inputs = building.BeltInputSlots;
+			// The three directions share capacity for one waiting item. Keep its actual slot for sales.
+			while (inputIndex < inputs.Count - 1 && inputs[inputIndex] == null) inputIndex++;
+			var input = inputs[inputIndex];
+			ShowItem(input?.Id, input == null ? 0 : 1, "输入", StockArea.Input, inputIndex);
+			var output = building.GetOutputSlot(0);
+			ShowItem(output.Item?.Id, output.Count, "输出", StockArea.Output);
 		}
 		else if (_crossingCaptions != null)
 		{
