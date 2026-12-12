@@ -146,6 +146,11 @@ internal sealed class MapEditor(FactoryBoard board, Func<Vector2, Vector2I> cell
 			selected.Add(building);
 			origin = origin.Min(building.Cell);
 		}
+		if (!cut && selected.Count == 0 && board.World.At(board.HoverCell) is { } hovered)
+		{
+			selected.Add(hovered);
+			origin = hovered.Cell;
+		}
 		if (selected.Count == 0) return;
 		var stamp = new BlueprintBuildingData[selected.Count];
 		for (int i = 0; i < selected.Count; i++)

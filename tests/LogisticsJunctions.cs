@@ -175,10 +175,12 @@ public partial class LogisticsJunctions : Node
         Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
         world.AdvanceTicks(3 * RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks); // The next supply is staged while the first belt item travels.
         Require(world.TryGetDelivery(belt, 0, out _, out _) && world.TryGetDelivery(source, 0, out _, out _), "Expected two active belt transfers");
+        Require(world.TryPlace(BuildingKind.Belt, Center, 0) && world.TryGetDelivery(belt, 0, out _, out _), "Repeat build interrupted an active belt delivery");
         int balance = world.Money;
         Require(world.CanPlace(kind, Center, 0) && world.TryPlace(kind, Center, 0), "Could not replace active belt");
         Require(world.Buildings.Count == 3 && world.Money == balance - expectedCost && !world.HasMovingItems, "Wrong replacement cost or stale shipment");
-        Require(!world.TryPlace(kind, Center, 0) && !world.TryPlace(kind, source.Cell, 0), "Replaced a non-belt");
+        Require(world.TryPlace(kind, Center, 0) && world.Money == balance - expectedCost, "Repeat build charged for the junction twice");
+        Require(!world.TryPlace(kind, source.Cell, 0), "Junction replaced a supply crate");
         world.AdvanceTicks(MachineManager.Instance.Create(BuildingKind.Source).InputStackLimit * (BuildingManager.TravelTicks + RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks));
         Require(world.Earned == 10, "Replacement failed to settle one belt item and nine subsequent deliveries");
     }

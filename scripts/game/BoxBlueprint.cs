@@ -101,6 +101,34 @@ public sealed class BlueprintBuildingData
 		BlueprintId = building.BlueprintId,
 		StampBlueprint = building.Blueprint,
 	};
+
+	internal bool MatchesPlacement(PlacedBuilding building, Vector2I cell)
+	{
+		if (building.Cell != cell || building.Kind != Kind || building.Definition.Variant != Variant ||
+			building.Rotation != Rotation || building.Mirrored != Mirrored || building.BlueprintId != BlueprintId)
+			return false;
+		if (Kind == BuildingKind.Splitter && building.PriorityOutputPort != PriorityOutputPort) return false;
+		if (Kind == BuildingKind.Warehouse)
+		{
+			for (int port = 0; port < building.OutputPorts.Count; port++)
+			{
+				int direction = WarehouseFiltersUseWorldDirections ? port : MachineManager.RestoreWarehouseDirection(port, Rotation, Mirrored);
+				var filter = WarehouseFilters != null && port < WarehouseFilters.Length ? WarehouseFilters[port] : null;
+				if (building.GetOutputFilter(direction) != filter) return false;
+			}
+		}
+		if (building.Machine is { } machine)
+			for (int slot = 0; slot < machine.InputSlotCount; slot++)
+			{
+				var actual = building.GetInputSlotAcceptedItemIds(slot);
+				IReadOnlyList<string> expected = InputSlotAcceptedItemIds is { } slots && slot < slots.Length
+					? slots[slot] ?? Array.Empty<string>() : GetInputSlotAcceptedItemIds(slot);
+				if (actual.Count != expected.Count) return false;
+				for (int i = 0; i < actual.Count; i++)
+					if (actual[i] != expected[i]) return false;
+			}
+		return true;
+	}
 	public IReadOnlyList<string> GetInputSlotAcceptedItemIds(int index)
 	{
 		if (InputSlotAcceptedItemIds != null && (uint)index < InputSlotAcceptedItemIds.Length)

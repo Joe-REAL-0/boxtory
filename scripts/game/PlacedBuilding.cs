@@ -144,8 +144,8 @@ public sealed class PlacedBuilding
 
 	public BuildingKind Kind => Definition.Kind;
 	public Vector2I Cell { get; }
-	public int Rotation { get; }
-	public bool Mirrored { get; }
+	public int Rotation { get; private set; }
+	public bool Mirrored { get; private set; }
 	public Vector2I Size => Definition.RotatedSize(Rotation);
 	public int RemainingStock => Definition.SourceItemId == null ? 0 : _input.Count + _output.Count;
 	public int ProcessingElapsedTicks => _machine?.FirstActive?.ElapsedTicks ?? 0;
@@ -162,8 +162,8 @@ public sealed class PlacedBuilding
 			return false;
 		}
 	}
-	public IReadOnlyList<BuildingPort> InputPorts { get; }
-	public IReadOnlyList<BuildingPort> OutputPorts { get; }
+	public IReadOnlyList<BuildingPort> InputPorts { get; private set; }
+	public IReadOnlyList<BuildingPort> OutputPorts { get; private set; }
 	public IReadOnlyList<ItemDefinition> InputBuffer { get; }
 	public IReadOnlyList<ItemDefinition> OutputBuffer { get; }
 	public IReadOnlyList<ItemDefinition?> BeltInputSlots { get; }
@@ -487,6 +487,14 @@ public sealed class PlacedBuilding
 		InputBuffer = _input.AsReadOnly();
 		OutputBuffer = _output.AsReadOnly();
 		BeltInputSlots = Array.AsReadOnly(_beltInputs);
+	}
+
+	internal void SetOrientation(int rotation, bool mirrored)
+	{
+		Rotation = rotation & 3;
+		Mirrored = mirrored;
+		InputPorts = ResolvePorts(Definition.InputPorts);
+		OutputPorts = ResolvePorts(Definition.OutputPorts);
 	}
 
 	private IReadOnlyList<BuildingPort> ResolvePorts(IReadOnlyList<BuildingPort> localPorts)
