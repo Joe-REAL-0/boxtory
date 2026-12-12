@@ -122,6 +122,7 @@ public partial class PrototypePersistence : Node
                 "New game inherited another session's prototypes");
             Require(saves.TryLoadGame(1, out _) && ItemManager.Instance.GetInfo(ItemManager.WoodId).Value == 23,
                 "Switching save slots lost prototype isolation");
+            LegacyTransportSnapshot(saves);
             GD.Print("Prototype persistence: full snapshots, research item/recipe grants, pre-world restore, load/new-game rollback, mandatory menu autosave, resource reset and slot isolation passed.");
             GetTree().Quit();
         }
@@ -138,6 +139,45 @@ public partial class PrototypePersistence : Node
             main?.QueueFree();
             directory.Delete(recursive: true);
         }
+    }
+
+    private static void LegacyTransportSnapshot(SaveManager saves)
+    {
+        var document = saves.ReadSaveDocument(1)!;
+        document.Version = 6;
+        var machines = document.Prototypes!.Machines;
+        machines.RemoveAll(m => m.Kind switch
+        {
+            BuildingKind.Belt or BuildingKind.Splitter => m.Variant > 0,
+            BuildingKind.Crossing => m.Variant >= 3,
+            _ => false,
+        });
+        foreach (var m in machines.Where(m => BuildingDefinition.IsTransportKind(m.Kind)))
+        {
+            m.Name = $"Saved {m.Kind} route {m.Variant}";
+            m.Price = 30 + m.Variant;
+            m.Unlocked = m.Kind != BuildingKind.Splitter && m.Variant != 1;
+        }
+        File.WriteAllText(saves.GetSlotFilePath(2), JsonSerializer.Serialize(document, SaveManager.JsonOptions));
+        Require(saves.TryLoadGame(2, out _), "Could not load the version-six machine snapshot");
+        var manager = MachineManager.Instance;
+        foreach (var kind in new[] { BuildingKind.Belt, BuildingKind.Splitter, BuildingKind.Crossing })
+        {
+            int routes = kind == BuildingKind.Crossing ? 3 : 1;
+            Require(manager.VariantCount(kind, freeBuild: true) == 3 * routes, $"Migration did not restore every {kind} tier");
+            for (int variant = 0; variant < 3 * routes; variant++)
+            {
+                int route = variant % routes, level = variant / routes + 1;
+                var definition = manager.Create(kind, variant);
+                Require(definition.Price == 30 + route && definition.TransportLevel == level &&
+                    manager.IsUnlocked(kind, variant) == (kind != BuildingKind.Splitter && route != 1) &&
+                    definition.Copy().Name == $"Saved {kind} route {route} Lv.{level}",
+                    $"Migration or copying lost the saved prototype for {kind}:{variant}");
+            }
+        }
+        Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out _) &&
+            manager.Create(BuildingKind.Crossing, 8).Name == "Saved Crossing route 2 Lv.3",
+            "Resaving a migrated prototype duplicated its level suffix");
     }
 
     private static void Require(bool condition, string message)

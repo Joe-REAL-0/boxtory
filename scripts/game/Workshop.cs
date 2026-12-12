@@ -163,13 +163,16 @@ public partial class Workshop : Node2D
 
 	public override void _Process(double delta)
 	{
+		_board.UpdateItemAnimation(_escapeMenu.Visible || _timePaused || GameManager.Instance.IsPaused
+			? null : Engine.GetPhysicsInterpolationFraction());
 		if (_prototypeUiDirty)
 		{
 			_prototypeUiDirty = false;
 			_hud.RebuildCategoryCards();
-			if (_editingBlueprint) _blueprints.Hud.RebuildCategoryCards();
+			_blueprints.Hud.RebuildCategoryCards();
 			_board.Refresh();
 		}
+		if (_escapeMenu.Visible) return;
 		if (!_editingBlueprint) UpdateFactoryView(delta);
 		if (_lastRenderedTick == _world.CurrentTick) return;
 		_lastRenderedTick = _world.CurrentTick;
@@ -184,7 +187,6 @@ public partial class Workshop : Node2D
 		if (changed) RefreshWorld();
 		else
 		{
-			if (_world.HasMovingItems) _board.RefreshItems();
 			_hud.RefreshProcessingProgress();
 		}
 	}

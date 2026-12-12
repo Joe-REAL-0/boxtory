@@ -19,10 +19,12 @@ public sealed partial class FactoryWorld
 	private readonly Stack<LayoutEdit> _editHistory = new();
 
 	internal bool CanEditPlace(BlueprintBuildingData layout, Vector2I cell) =>
-		CanPlace(MachineManager.Instance.GetInfo(layout.Kind, layout.Variant), cell, layout.Rotation) &&
+		CanEditPlace(layout, cell, MachineManager.Instance.GetInfo(layout.Kind, layout.Variant));
+
+	private bool CanEditPlace(BlueprintBuildingData layout, Vector2I cell, BuildingDefinition definition) =>
+		CanPlace(definition, cell, layout.Rotation) &&
 		(layout.BlueprintId == null || ResolveStampBlueprint(layout) is { } blueprint &&
-		 blueprint.Level == MachineManager.Instance.GetInfo(layout.Kind, layout.Variant).BoxLevel &&
-		 (FreeBuild || !ResearchManager.Instance.IsBlueprintLocked(blueprint)));
+		 blueprint.Level == definition.BoxLevel && (FreeBuild || !ResearchManager.Instance.IsBlueprintLocked(blueprint)));
 
 	private static BoxBlueprint? ResolveStampBlueprint(BlueprintBuildingData layout) =>
 		BlueprintManager.Instance?.Get(layout.BlueprintId) ?? layout.StampBlueprint;
@@ -33,15 +35,15 @@ public sealed partial class FactoryWorld
 		{
 			var layout = group[i];
 			var cell = anchor + new Vector2I(layout.X, layout.Y);
-			if (!CanEditPlace(layout, cell)) return false;
-			if (At(cell) is { } existing && existing.Kind == MachineManager.Instance.GetInfo(layout.Kind, layout.Variant).Kind &&
-				!layout.MatchesPlacement(existing, cell)) return false;
-			var bounds = new Rect2I(cell, MachineManager.Instance.GetInfo(layout.Kind, layout.Variant).RotatedSize(layout.Rotation));
+			var definition = MachineManager.Instance.GetInfo(layout.Kind, layout.Variant);
+			if (!CanEditPlace(layout, cell, definition)) return false;
+			if (At(cell) is { } existing && existing.Kind == definition.Kind && !layout.MatchesPlacement(existing, cell)) return false;
+			var bounds = new Rect2I(cell, definition.RotatedSize(layout.Rotation));
 			for (int j = 0; j < i; j++)
 			{
 				var other = group[j];
 				if (bounds.Intersects(new Rect2I(anchor + new Vector2I(other.X, other.Y),
-					MachineManager.Instance.GetInfo(other.Kind, other.Variant).RotatedSize(other.Rotation)))) return false;
+					MachineManager.Instance.GetRotatedSize(other.Kind, other.Variant, other.Rotation)))) return false;
 			}
 		}
 		return group.Count != 0;
@@ -49,11 +51,12 @@ public sealed partial class FactoryWorld
 
 	internal bool EditPlace(BlueprintBuildingData layout, Vector2I cell)
 	{
-		if (!CanEditPlace(layout, cell)) return false;
-		if (MatchingBuilding(MachineManager.Instance.GetInfo(layout.Kind, layout.Variant), cell, layout.Rotation) is { } existing)
+		var definition = MachineManager.Instance.Create(layout.Kind, layout.Variant);
+		if (!CanEditPlace(layout, cell, definition)) return false;
+		if (MatchingBuilding(definition, cell, layout.Rotation) is { } existing)
 			return OrientBuilding(existing, layout.Rotation, layout.Mirrored, recordEdit: true);
 		var edit = new LayoutEdit();
-		ApplyPlacement(CreateFromLayout(layout, cell), edit);
+		ApplyPlacement(CreateFromLayout(layout, cell, definition), edit);
 		_editHistory.Push(edit);
 		SettlePendingPurchases(edit);
 		return true;
@@ -81,7 +84,7 @@ public sealed partial class FactoryWorld
 			// After validation, a same-kind occupant is an exact match; a replaceable belt is a different kind.
 			if (At(cell)?.Kind == layout.Kind) continue;
 			edit ??= new LayoutEdit();
-			ApplyPlacement(CreateFromLayout(layout, cell), edit);
+			ApplyPlacement(CreateFromLayout(layout, cell, MachineManager.Instance.Create(layout.Kind, layout.Variant)), edit);
 		}
 		if (edit == null) return true;
 		_editHistory.Push(edit);
@@ -89,9 +92,9 @@ public sealed partial class FactoryWorld
 		return true;
 	}
 
-	private static PlacedBuilding CreateFromLayout(BlueprintBuildingData layout, Vector2I cell)
+	private static PlacedBuilding CreateFromLayout(BlueprintBuildingData layout, Vector2I cell, BuildingDefinition definition)
 	{
-		var building = new PlacedBuilding(MachineManager.Instance.Create(layout.Kind, layout.Variant), cell, layout.Rotation, layout.Mirrored);
+		var building = new PlacedBuilding(definition, cell, layout.Rotation, layout.Mirrored);
 		layout.Configure(building);
 		if (layout.BlueprintId != null && ResolveStampBlueprint(layout) is { } blueprint)
 			building.SetBlueprint(blueprint, false, building.PrepareBlueprint(blueprint, false));
@@ -168,6 +171,8 @@ public sealed partial class FactoryWorld
 			if (At(building.Cell) != building || edit.Removed.Contains(building)) return false;
 			edit.Removed.Add(building);
 		}
+		// Settle machine intakes before a selected upstream belt can claim the same cargo.
+		foreach (var building in edit.Removed) SettleBeltIntakesForDemolition(building);
 		foreach (var building in edit.Removed)
 		{
 			int sale = FreeBuild || building.PendingPurchase ? 0 : InventorySaleValue(building);

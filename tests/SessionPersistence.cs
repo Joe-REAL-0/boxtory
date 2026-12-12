@@ -28,7 +28,7 @@ public partial class SessionPersistence : Node
             }
             Require(Engine.PhysicsTicksPerSecond == BuildingManager.TicksPerSecond && Engine.PhysicsTicksPerSecond == 20,
                 "Physics and simulation must use the same fixed rate");
-            Require(BuildingManager.TravelTicks == 20 && RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks == 13, "Applying player preferences changed the simulation timing");
+            Require(MachineManager.Instance.GetInfo(BuildingKind.Belt).HalfTransferTicks == 20 && RecipeManager.Instance.GetInfo(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks == 13, "Applying player preferences changed the simulation timing");
             CheckResourceBoxPersistence();
 
             gm.StartingFunds = 123;
@@ -76,7 +76,7 @@ public partial class SessionPersistence : Node
             restored.AdvanceTicks(1);
             Require(restored.At(Vector2I.Zero)!.IsProducing && restored.At(Vector2I.Zero)!.DisplayOutput() == null,
                 "Selected purchase did not start on the first tick");
-            restored.AdvanceTicks(RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks);
+            restored.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.PlankId)).DurationTicks);
             Require(restored.Money == world.Money - ItemManager.Instance.GetInfo(ItemManager.PlankId).Value &&
                 restored.At(Vector2I.Zero)!.DisplayOutput()?.Id == ItemManager.PlankId, "Valid purchase was not restored");
             var activeWorld = new FactoryWorld(3, 3, freeBuild: true);
@@ -87,14 +87,14 @@ public partial class SessionPersistence : Node
             activeBuyer.SetInputSlotAcceptedItemIds(0, new[] { ItemManager.PlankId });
             Require(activeBuyer.IsProducing, "Changing buyer selection cancelled its paid purchase");
             var activeRestore = FactoryWorld.Deserialize(activeWorld.Serialize());
-            activeRestore.AdvanceTicks(RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks);
+            activeRestore.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId)).DurationTicks);
             var restoredActiveBuyer = activeRestore.At(Vector2I.Zero)!;
             Require(activeRestore.Money == activeWorld.Money && restoredActiveBuyer.GetInputSlotAcceptedItemIds(0) is [ItemManager.PlankId] &&
                 restoredActiveBuyer.DisplayOutput()?.Id == ItemManager.WoodId,
                 "Selection change lost the active purchase or restored the wrong recipe");
             restoredActiveBuyer.SetInputSlotAcceptedItemIds(0, Array.Empty<string>());
             var bufferedRestore = FactoryWorld.Deserialize(activeRestore.Serialize());
-            bufferedRestore.AdvanceTicks(RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks);
+            bufferedRestore.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId)).DurationTicks);
             Require(bufferedRestore.Money == activeRestore.Money &&
                 bufferedRestore.At(Vector2I.Zero)!.DisplayOutput()?.Id == ItemManager.WoodId,
                 "Clearing buyer selection lost or charged again for its restored buffered purchase");
@@ -118,14 +118,14 @@ public partial class SessionPersistence : Node
             Require(inFlightWorld.TryPlace(BuildingKind.Belt, Vector2I.Right, 0), "Could not place purchase receiver");
             var inFlightBuyer = inFlightWorld.At(Vector2I.Zero)!;
             inFlightBuyer.SetInputSlotAcceptedItemIds(0, new[] { ItemManager.WoodId });
-            inFlightWorld.AdvanceTicks(1 + RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks);
+            inFlightWorld.AdvanceTicks(1 + RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId)).DurationTicks);
             inFlightBuyer.SetInputSlotAcceptedItemIds(0, new[] { ItemManager.PlankId });
             var inFlightRestore = FactoryWorld.Deserialize(inFlightWorld.Serialize());
             Require(inFlightRestore.HasMovingItems, "Buyer selection change cancelled an in-flight shipment");
-            inFlightRestore.AdvanceTicks(BuildingManager.TravelTicks);
             var deliveredBelt = inFlightRestore.At(Vector2I.Right)!;
-            Require(deliveredBelt.OutputBuffer.Count == 1 && deliveredBelt.DisplayOutput()?.Id == ItemManager.WoodId,
-                "Restored in-flight purchase was rerouted to the newly selected recipe");
+            inFlightRestore.AdvanceTicks(deliveredBelt.Definition.HalfTransferTicks + 1);
+            Require(deliveredBelt.BeltMovingItem?.Id == ItemManager.WoodId && deliveredBelt.GetInputSlot(0).Count == 0,
+                "Restored in-flight purchase was rerouted to the newly selected recipe or failed to enter belt motion");
 
             GD.Print("Session persistence: fixed ticks, legacy migration, save-as rollback, resource stock and active/buffered/in-flight buyer restoration passed.");
             GetTree().Quit();
@@ -174,7 +174,8 @@ public partial class SessionPersistence : Node
                 receiver.ReserveInput(0, item);
                 Require(source.StoredItemValue == remaining * unitValue && receiver.StoredItemValue == 0,
                     $"{kind} lost ownership before delivery");
-                source.DeliverTo(0, receiver, 0, item);
+                source.CompleteOutputDelivery(0, item);
+                receiver.AcceptDelivery(0, item);
                 int balance = 0;
                 var market = receiver.Machine!;
                 market.Start(ref balance);

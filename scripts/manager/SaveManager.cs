@@ -26,6 +26,9 @@ public sealed class BufferSlotSaveData
 /// <summary>JSON DTO for a placed building and all of its operational buffers/configuration.</summary>
 public sealed class BuildingSaveData
 {
+	// Version 4 records moving A separately and only in-flight deliveries own dispatched B.
+	internal const int CurrentBeltMotionVersion = 4;
+
 	public BuildingKind Kind { get; set; }
 	public int Variant { get; set; }
 	public int CellX { get; set; }
@@ -47,12 +50,28 @@ public sealed class BuildingSaveData
 	public int ProcessingSlot { get; set; }
 	public ItemSaveData?[] BeltInputs { get; set; } = Array.Empty<ItemSaveData?>();
 	public ItemSaveData?[] CrossingInputs { get; set; } = Array.Empty<ItemSaveData?>();
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public ItemSaveData?[]? BeltOutputs { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public ItemSaveData? BeltMovingItem { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public long[]? BeltInputReadyTicks { get; set; } // Legacy directional intake timing.
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public long BeltAReadyTick { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int BeltNextInput { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int BeltMotionVersion { get; set; }
+	public int BeltIntakePort { get; set; } = -1;
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public long[]? TransportNextDispatchTicks { get; set; } // Splitters and crossings only.
 	public ItemSaveData?[] CrossingOutputs { get; set; } = Array.Empty<ItemSaveData?>();
 
 	public int? PriorityOutputPort { get; set; }
 	public int DisabledOutputMask { get; set; }
 	public bool LogisticsInputOnly { get; set; }
-	public int NextInputPort { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int NextInputPort { get; set; } // Legacy belt round-robin state.
 	public int NextSplitterOutputPort { get; set; }
 
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -102,9 +121,23 @@ public sealed class InFlightDeliverySaveData
 	public int? TravelTicks { get; set; }
 	public long Sequence { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public float DockDistance { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double RemainingArrivalSeconds { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double TravelSeconds { get; set; }
+}
+
+public sealed class DockMotionSaveData
+{
+	public int SenderX { get; set; }
+	public int SenderY { get; set; }
+	public string? SenderDevice { get; set; }
+	public int SenderPort { get; set; }
+	public string ItemId { get; set; } = string.Empty;
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int PackingLevel { get; set; }
+	public long StartTick { get; set; }
 }
 
 /// <summary>JSON DTO for the factory board simulation world.</summary>
@@ -120,6 +153,8 @@ public sealed class FactoryWorldSaveData
 	public double WorldTime { get; set; }
 	public List<BuildingSaveData> Buildings { get; set; } = new();
 	public List<InFlightDeliverySaveData> InFlightDeliveries { get; set; } = new();
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public List<DockMotionSaveData>? WaitingDocks { get; set; }
 }
 
 /// <summary>Complete JSON document written per save slot (1..3).</summary>
@@ -163,7 +198,7 @@ public sealed record SaveSlotSummary(
 public partial class SaveManager : Node
 {
 	public const int MaxSlots = 3;
-	public const int CurrentSaveVersion = 6;
+	public const int CurrentSaveVersion = 7;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
 	{
@@ -368,7 +403,7 @@ public partial class SaveManager : Node
 			var research = ResearchManager.Instance;
 			previous = ResearchState.Capture(research);
 			previousPrototypes = PrototypeCatalog.Capture();
-			if (doc.Prototypes != null) PrototypeCatalog.Restore(doc.Prototypes);
+			if (doc.Prototypes != null) PrototypeCatalog.Restore(doc.Prototypes, upgradeLegacyTransport: doc.Version <= 6);
 			else PrototypeCatalog.ResetToResources();
 			if (doc.Prototypes == null)
 				new ResearchState(doc.ResearchValues, doc.UnlockedResearch, doc.ResearchQueue, doc.CurrentResearchData).Restore(research);

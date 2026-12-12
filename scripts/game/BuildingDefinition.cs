@@ -42,15 +42,33 @@ public sealed class BuildingDefinition
     public const int MaxAcceptedLevelGap = 2;
     public BuildingKind Kind { get; }
     public int Variant { get; }
-    internal bool IsTransport => Kind is BuildingKind.Belt or BuildingKind.Crossing or BuildingKind.Splitter;
+    internal bool IsTransport => IsTransportKind(Kind);
+    internal static bool IsTransportKind(BuildingKind kind) => kind is BuildingKind.Belt or BuildingKind.Crossing or BuildingKind.Splitter;
+    public int TransportLevel => TransportLevelFor(Kind, Variant);
+    internal static int TransportLevelFor(BuildingKind kind, int variant) => IsTransportKind(kind) ? (kind == BuildingKind.Crossing ? variant / 3 : variant) + 1 : 0;
+    private static int DispatchIntervalFor(BuildingKind kind, int variant) => TransportLevelFor(kind, variant) switch { 1 => 20, 2 => 10, 3 => 4, _ => 1 };
+    private static int TransferTicksFor(BuildingKind kind, int variant) => (kind == BuildingKind.Belt ? 2 : 1) * DispatchIntervalFor(kind, variant);
+    internal static int HalfTransferTicksFor(BuildingKind kind, int variant) => Math.Max(1, TransferTicksFor(kind, variant) / 2);
+    internal static int TravelTicksBetween(BuildingKind sender, int senderVariant, BuildingKind receiver, int receiverVariant) =>
+        sender == BuildingKind.Belt ? HalfTransferTicksFor(sender, senderVariant) :
+        receiver == BuildingKind.Belt ? HalfTransferTicksFor(receiver, receiverVariant) + (IsTransportKind(sender) ? HalfTransferTicksFor(sender, senderVariant) : 0) :
+        TransferTicksFor(sender, senderVariant);
+    internal int TransferTicks => TransferTicksFor(Kind, Variant);
+    internal int HalfTransferTicks => HalfTransferTicksFor(Kind, Variant);
+    internal int TravelTicksTo(BuildingDefinition receiver) => TravelTicksBetween(Kind, Variant, receiver.Kind, receiver.Variant);
+    internal int ItemsPerMinute => BuildingManager.TicksPerSecond * 60 / DispatchIntervalFor(Kind, Variant);
+    internal string TransportRate => $"{ItemsPerMinute} 件/min · {(Kind == BuildingKind.Belt ? "整格用时" : "发货间隔")} {TransferTicks} tick";
     internal bool IsBox => Kind is BuildingKind.BoxLv1 or BuildingKind.BoxLv2;
     public int BoxLevel => Kind switch { BuildingKind.BoxLv1 => 1, BuildingKind.BoxLv2 => 2, _ => 0 };
+    internal string BaseName { get; }
     public string Name { get; }
     public int Price { get; }
     internal IReadOnlyList<ResourceAmount> InitialItems { get; }
     internal int PlacementPrice { get; }
     public bool Locked => !MachineManager.Instance.IsUnlocked(Kind, Variant);
-    internal string HoverDescription => $"{Size.X}×{Size.Y} · ¥{PlacementPrice}\n{Description}";
+    internal string HoverDescription => IsTransport
+        ? $"Lv.{TransportLevel} · {TransportRate} · {Size.X}×{Size.Y} · ¥{PlacementPrice}\n{Description}"
+        : $"{Size.X}×{Size.Y} · ¥{PlacementPrice}\n{Description}";
 
     internal string Description { get; }
     public Vector2I Size { get; }
@@ -77,7 +95,8 @@ public sealed class BuildingDefinition
     {
         Kind = kind;
         Variant = variant;
-        Name = name;
+        BaseName = name;
+        Name = IsTransport ? $"{name} Lv.{TransportLevel}" : name;
         Price = price;
         Description = description;
         if (inputStackLimit < 1 || outputStackLimit < 1) throw new ArgumentOutOfRangeException(nameof(inputStackLimit));
@@ -162,7 +181,7 @@ public sealed class BuildingDefinition
     {
         var recipes = new Recipe[Recipes.Count];
         for (int i = 0; i < recipes.Length; i++) recipes[i] = Recipes[i].Copy();
-        return new(Kind, Name, Price, Size, CopyArray(InputPorts), CopyArray(OutputPorts),
+        return new(Kind, BaseName, Price, Size, CopyArray(InputPorts), CopyArray(OutputPorts),
             Array.AsReadOnly(CopyArray(_acceptedItemIds)), SourceItemId, ProcessingLevel,
             Array.AsReadOnly(recipes), AllowsConcurrentInputs, Variant,
             CopyArray(InputBufferSlots), CopyArray(OutputBufferSlots), CopyArray(InitialItems),
@@ -176,4 +195,5 @@ public sealed class BuildingDefinition
         return copy;
     }
 }
+
 

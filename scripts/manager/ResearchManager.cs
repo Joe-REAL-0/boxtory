@@ -139,12 +139,11 @@ public partial class ResearchManager : Node
 	public static ResearchNode GetNode(string id) => Instance.NodesById[id].Copy();
 	public ResearchNode Create(string id) => NodesById[id].Copy();
 	public bool IsUnlocked(ResearchNode node) => _unlocked.Contains(node.Id);
-	internal bool IsBuildingLocked(BuildingKind kind) => !MachineManager.Instance.IsUnlocked(kind);
 
 	internal bool IsBlueprintLocked(BoxBlueprint blueprint)
 	{
 		foreach (var device in blueprint.Compiled.Devices)
-			if (IsBuildingLocked(MachineManager.Instance.GetInfo(device.Layout.Kind, device.Layout.Variant).Kind)) return true;
+			if (!MachineManager.Instance.IsUnlocked(device.Layout.Kind, device.Layout.Variant)) return true;
 		return false;
 	}
 

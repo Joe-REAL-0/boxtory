@@ -5,7 +5,7 @@ using Godot;
 public partial class FactoryBoard
 {
 	private static Image? _beltPixels;
-	private static Image BeltPixels => _beltPixels ??= (_beltAtlas ??= LoadBeltAtlas()).GetImage();
+	private static Image BeltPixels => _beltPixels ??= GetBeltAtlas(0).GetImage();
 	private static Color BaseMetal => BeltPixels.GetPixel(2, 48);
 	private static Color BaseOutline => BeltPixels.GetPixel(0, 48);
 	private static Texture2D? _metalBase;
@@ -52,12 +52,12 @@ public partial class FactoryBoard
 			for (int i = 0; i < group.Count; i++)
 			{
 				var layout = group[i];
-                AddPortBuilding(MachineManager.Instance.Create(layout.Kind, layout.Variant), _hover + new Vector2I(layout.X, layout.Y),
+				AddPortBuilding(DrawDefinition(layout.Kind, layout.Variant), _hover + new Vector2I(layout.X, layout.Y),
 					layout.Rotation, layout.Mirrored, _world.Buildings.Count + i, true, blueprint: layout.StampBlueprint);
 			}
 		}
 		else if (_selected is { } kind && _world.CanPlace(kind, _hover, _rotation, _variant))
-            AddPortBuilding(MachineManager.Instance.Create(kind, _variant), _hover, _rotation, _mirrored, _world.Buildings.Count, true);
+			AddPortBuilding(DrawDefinition(kind, _variant), _hover, _rotation, _mirrored, _world.Buildings.Count, true);
 	}
 
 	private void AddPortBuilding(BuildingDefinition definition, Vector2I cell, int rotation, bool mirrored,

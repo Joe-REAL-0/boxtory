@@ -595,13 +595,14 @@ public partial class BlueprintWorkbench : Node2D
 		if (_preview.Playing && !GameManager.Instance.IsPaused)
 		{
 			if (_preview.AdvanceTicks(1)) RefreshWorld();
-			else if (_world.HasMovingItems) _board.RefreshItems();
 			_hud.RefreshProcessingProgress();
 		}
 	}
 
 	public override void _Process(double delta)
 	{
+		_board.UpdateItemAnimation(_preview.Playing && !GameManager.Instance.IsPaused
+			? Engine.GetPhysicsInterpolationFraction() : null);
 		bool typing = _nameInput.HasFocus();
 		var direction = (_hud.IsPickerOpen || typing) ? Vector2.Zero : new Vector2(
 			(Input.IsPhysicalKeyPressed(Key.D) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.A) ? 1 : 0),

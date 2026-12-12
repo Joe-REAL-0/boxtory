@@ -49,6 +49,9 @@ public partial class BoxMachines : Node
         }
     }
 
+    private static int WoodSupplyTicks => RecipeManager.Instance.GetInfo(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks;
+    private static int WoodPurchaseTicks => RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId)).DurationTicks;
+
     private static void TransportGraphSnapshot()
     {
         var layout = new FactoryWorld(3, 3, freeBuild: true);
@@ -82,7 +85,7 @@ public partial class BoxMachines : Node
         var box = Place(world, BuildingKind.BoxLv1, 1, 1);
         Require(world.AssignBoxBlueprint(box, blueprint), "Could not install the graph-backed box");
         Place(world, BuildingKind.Market, 2, 1);
-        int arrival = RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks + 2 * BuildingManager.TravelTicks;
+        int arrival = WoodSupplyTicks + entry.DelayTicks;
         var stage = box.Box!.Devices[entry.StageId];
         world.AdvanceTicks(arrival - 1);
         Require(!stage.IsProducing && stage.InputCount == 0, "Graph transport bypassed a physical hop");
@@ -95,23 +98,32 @@ public partial class BoxMachines : Node
 
     private static void EntryDelays()
     {
+        foreach (int tier in new[] { 0, 1, 2, 3 }) // 3 mixes all tiers along the route.
         foreach (int hops in new[] { 0, 1, 3 })
         {
             int level = hops == 3 ? 2 : 1;
             int size = BoxGeometry.InteriorSize(level);
             var layout = new FactoryWorld(size, size, freeBuild: true);
-            for (int x = 0; x < size; x++) Place(layout, x == hops ? BuildingKind.Cutter : BuildingKind.Belt, x, 1);
+            int inletDelay = 0;
+            for (int x = 0; x < size; x++)
+            {
+                int variant = tier == 3 ? x % 3 : tier;
+                Require(layout.TryPlace(x == hops ? BuildingKind.Cutter : BuildingKind.Belt, new(x, 1), 0,
+                    x == hops ? 0 : variant), "Could not place tiered inlet");
+                int ticks = variant switch { 0 => 40, 1 => 20, _ => 8 };
+                if (x < hops) inletDelay += ticks + (x == 0 ? ticks / 2 : 0);
+            }
             var blueprint = Compile(layout, $"latency-{hops}", level);
             var route = blueprint.Compiled.EntryRoutes.Single();
             Require(route.PortIndex == 0 && route.SlotIndex == 0 && route.ResourceId == ItemManager.WoodId &&
-                route.TransportUnits == hops, $"Wrong compiled inlet for {hops} hops");
+                route.TransportUnits == hops && route.DelayTicks == inletDelay, $"Wrong compiled inlet for {hops} hops at tier {tier}");
 
             var world = new FactoryWorld(5, 5, freeBuild: true);
             Place(world, BuildingKind.Source, 0, 1);
             var outer = Place(world, level == 1 ? BuildingKind.BoxLv1 : BuildingKind.BoxLv2, 1, 1);
             world.AssignBoxBlueprint(outer, blueprint);
             var stage = outer.Box!.Devices[route.StageId];
-			int arrival = RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks + (1 + hops) * BuildingManager.TravelTicks;
+            int arrival = WoodSupplyTicks + (hops == 0 ? 1 : inletDelay);
             world.AdvanceTicks(arrival - 1);
             Require(!outer.IsProducing, "Internal transport before the first job must not signal production");
             Require(!stage.IsProducing && stage.InputCount == 0, $"{hops} hops arrived before their deadline");
@@ -123,13 +135,24 @@ public partial class BoxMachines : Node
 
     private static void ExitDelays()
     {
+        foreach (int tier in new[] { 0, 1, 2, 3 })
         foreach (int hops in new[] { 0, 1, 3 })
         {
             int level = hops == 3 ? 2 : 1;
             int size = BoxGeometry.InteriorSize(level);
             int stageX = size - 1 - hops;
             var layout = new FactoryWorld(size, size, freeBuild: true);
-            for (int x = 0; x < size; x++) Place(layout, x == stageX ? BuildingKind.Cutter : BuildingKind.Belt, x, 1);
+            int inletDelay = 0;
+            int outletDelay = 0;
+            for (int x = 0; x < size; x++)
+            {
+                int variant = tier == 3 ? x % 3 : tier;
+                Require(layout.TryPlace(x == stageX ? BuildingKind.Cutter : BuildingKind.Belt, new(x, 1), 0,
+                    x == stageX ? 0 : variant), "Could not place tiered outlet");
+                int ticks = variant switch { 0 => 40, 1 => 20, _ => 8 };
+                if (x < stageX) inletDelay += ticks + (x == 0 ? ticks / 2 : 0);
+                if (x > stageX) outletDelay += ticks + (x == stageX + 1 ? ticks / 2 : 0) - (x == size - 1 ? ticks / 2 : 0);
+            }
             var blueprint = Compile(layout, $"exit-latency-{hops}", level);
 
             var world = new FactoryWorld(5, 5, freeBuild: true);
@@ -140,10 +163,11 @@ public partial class BoxMachines : Node
             var core = box.Box!.Cores.Single();
             var route = core.ExitRoutes.Single();
             Require(route.PortIndex == 2 * level && route.CoreId == core.Id && route.StageId == $"{stageX},1" &&
-                route.SlotIndex == 0 && route.ResourceId == ItemManager.PlankId && route.TransportUnits == hops,
+                route.SlotIndex == 0 && route.ResourceId == ItemManager.PlankId && route.TransportUnits == hops &&
+                route.DelayTicks == outletDelay,
                 $"Wrong compiled outlet for {hops} hops");
 
-			int finished = RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks + (1 + stageX) * BuildingManager.TravelTicks + 40;
+            int finished = WoodSupplyTicks + (stageX == 0 ? 1 : inletDelay) + RecipeManager.Instance.GetInfo(RecipeManager.SawingId).DurationTicks;
             int boundary = finished + route.DelayTicks;
             world.AdvanceTicks(boundary - 1);
             Require(!world.TryGetDelivery(box, route.PortIndex, out _, out _), $"{hops}-hop outlet sent before its deadline");
@@ -440,7 +464,8 @@ public partial class BoxMachines : Node
         world.AssignBoxBlueprint(box, blueprint);
         var saw = box.Box!.Devices["1,2"];
         var sorter = box.Box.Devices["1,1"];
-        world.AdvanceTicks(1 + RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks + 2 * BuildingManager.TravelTicks);
+        var inlet = box.Box.Devices["0,1"].Definition;
+        world.AdvanceTicks(1 + WoodPurchaseTicks + inlet.TransferTicks + inlet.HalfTransferTicks);
         var shipment = world.Serialize().InFlightDeliveries.Single(d => d.SenderDevice == "1,1");
         Require(shipment.SenderPort == 1 && shipment.ReceiverDevice == "1,2" &&
             saw.GetInputSlot(0).Reserved == 1 && saw.InputCount == 0, "Preferred branch did not reserve the saw without delivering early");
@@ -524,7 +549,7 @@ public partial class BoxMachines : Node
         var parent = Compile(layout, "nested-parent", level: 2);
         Require(parent.Compiled.Cores.Any(core => core.StageIds.Contains("1,1/2,1")), "Nested stage did not retain its instance path");
         var exit = parent.Compiled.ExitRoutes.Single(route => route.StageId == "1,1/2,1" && route.ResourceId == ItemManager.PlankId);
-        Require(exit.StageId == "1,1/2,1" && exit.PortIndex == 4 && exit.TransportUnits == 3 &&
+        Require(exit.StageId == "1,1/2,1" && exit.PortIndex == 4 && exit.TransportUnits == 3 && exit.DelayTicks == 120 &&
             exit.Edges.Select(edge => edge.From.DeviceId).SequenceEqual(new[] { "1,1/2,1", "2,1", "3,1" }),
             "Exit route did not follow the nested stage through the parent in shipping order");
 
@@ -578,7 +603,7 @@ public partial class BoxMachines : Node
         var box = Place(world, BuildingKind.BoxLv1, 1, 1);
         Place(world, BuildingKind.Market, 2, 1);
         world.AssignBoxBlueprint(box, original);
-        world.AdvanceTicks(16);
+        world.AdvanceTicks(WoodSupplyTicks);
         Require(world.HasMovingItems && box.Box!.Devices["0,1"].GetInputSlot(0).Reserved == 1,
             "The save point did not reserve an input from outside the box");
         var saved = world.Serialize();
@@ -596,8 +621,8 @@ public partial class BoxMachines : Node
         Require(!world.HasMovingItems && !loaded.HasMovingItems && loaded.LoadWarnings.Count == 1 &&
             source.RemainingStock == 10 && loaded.At(source.Cell)!.RemainingStock == 10,
             "Rebinding or loading a changed graph did not cancel the old reservation and retain supplier stock");
-        world.AdvanceTicks(400);
-        loaded.AdvanceTicks(400);
+        world.AdvanceTicks(800);
+        loaded.AdvanceTicks(800);
         Require(world.Earned == 10 && loaded.Earned == 10, "The replacement graph lost or duplicated cancelled cargo");
     }
 
@@ -619,7 +644,7 @@ public partial class BoxMachines : Node
             else throw new InvalidOperationException("Receipt appeared over an unrelated building");
         };
         Require(world.AssignBoxBlueprint(box, original) && world.Money == 15, "Initial blueprint stock was not charged");
-        world.AdvanceTicks(RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks);
+        world.AdvanceTicks(WoodSupplyTicks);
         Require(world.HasMovingItems && world.RemovalRefund(box) == 40 && world.RemovalRefund(market) == 7,
             "In-flight wood must count exactly once, at its sender");
         var runtime = box.Box;
@@ -632,7 +657,7 @@ public partial class BoxMachines : Node
             proceeds == 0 && world.Money == 15, "An unaffordable switch altered the current shipment or balance");
         Require(world.AssignBoxBlueprint(box, copy) && box.Box != runtime && !world.HasMovingItems &&
             proceeds == 10 && world.Money == 15, "Switching between identical layouts lost or duplicated cargo");
-        world.AdvanceTicks(RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks + BuildingManager.TravelTicks);
+        world.AdvanceTicks(WoodSupplyTicks + 1);
         Require(world.RemovalRefund(box) == 39 && world.RemovalRefund(market) == 7 && marketProceeds == 1,
             "The delivered wood must pay the market immediately and leave only its body refund");
         Require(world.AssignBoxBlueprint(box, null) && proceeds == 19 && world.Money == 25,
@@ -757,7 +782,7 @@ public partial class BoxMachines : Node
         var buyerBox = Place(oneSidedWorld, BuildingKind.BoxLv1, 1, 2);
         oneSidedWorld.AssignBoxBlueprint(buyerBox, buyer);
         Place(oneSidedWorld, BuildingKind.Market, 2, 2);
-        oneSidedWorld.AdvanceTicks(RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks + BuildingManager.TravelTicks);
+        oneSidedWorld.AdvanceTicks(WoodPurchaseTicks + 1);
         Require(oneSidedWorld.Earned == 0 && oneSidedWorld.HasMovingItems, "Sale settled before the purchase arrived");
         oneSidedWorld.AdvanceTicks(1);
         Require(oneSidedWorld.Earned == 1,
@@ -766,9 +791,9 @@ public partial class BoxMachines : Node
         var sellerWorld = new FactoryWorld(5, 5, freeBuild: true);
         var sellerBox = Place(sellerWorld, BuildingKind.BoxLv1, 1, 2);
         sellerWorld.AssignBoxBlueprint(sellerBox, seller);
-        Place(sellerWorld, BuildingKind.Source, 0, 2);
-        sellerWorld.AdvanceTicks(MachineManager.Instance.Create(BuildingKind.Source).InputStackLimit * (BuildingManager.TravelTicks + RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks));
-        Require(sellerWorld.Earned == MachineManager.Instance.Create(BuildingKind.Source).InputStackLimit && !sellerWorld.HasMovingItems,
+        int stock = Place(sellerWorld, BuildingKind.Source, 0, 2).RemainingStock;
+        sellerWorld.AdvanceTicks(stock * WoodSupplyTicks + 1);
+        Require(sellerWorld.Earned == stock * ItemManager.Instance.GetInfo(ItemManager.WoodId).Value && !sellerWorld.HasMovingItems,
             "An input-only seller failed to sell each supplied item exactly once");
 
         var world = new FactoryWorld(5, 5, freeBuild: true);
@@ -784,12 +809,12 @@ public partial class BoxMachines : Node
             Require(owner == restored.At(new Vector2I(2, 2)), "Internal sale receipt was not attributed to its factory box");
             receipt += value;
         };
-        restored.AdvanceTicks(RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks);
+        restored.AdvanceTicks(WoodPurchaseTicks);
         Require(restored.Earned == 0 && restored.HasMovingItems, "Restored purchase did not dispatch at its saved deadline");
         var inFlight = JsonSerializer.Deserialize<FactoryWorldSaveData>(JsonSerializer.Serialize(restored.Serialize()))!;
         var resumed = FactoryWorld.Deserialize(inFlight, blueprintResolver: id => id == buyer.Id ? buyer : seller);
-        restored.AdvanceTicks(BuildingManager.TravelTicks);
-        resumed.AdvanceTicks(BuildingManager.TravelTicks);
+        restored.AdvanceTicks(1);
+        resumed.AdvanceTicks(1);
         Require(restored.Earned == 1 && receipt == 1 && resumed.Earned == 1,
             "Restored buyer did not produce exactly one settled sale");
         restored.AdvanceTicks(100);
@@ -818,7 +843,7 @@ public partial class BoxMachines : Node
         var restoredNestedBox = nestedRestored.At(nestedBox.Cell)!.Box!;
         Require(nestedRestored.LoadWarnings.Count == 0 && restoredNestedBox.Devices["2,1"].IsProducing,
             "Legacy nested buyer job was not restored");
-        nestedRestored.AdvanceTicks(RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks - 4);
+        nestedRestored.AdvanceTicks(WoodPurchaseTicks - 4);
         Require(restoredNestedBox.Devices["2,1"].DisplayOutput()?.Id == ItemManager.WoodId,
             "Legacy nested buyer purchase did not complete");
     }
@@ -1023,7 +1048,7 @@ public partial class BoxMachines : Node
         world.AssignBoxBlueprint(box, blueprint);
         var furnace = box.Box!.Devices["2,1"];
         warehouse.SetOutputFilter(1, ItemManager.CopperOreId);
-        world.AdvanceTicks(1 + 3 * BuildingManager.TravelTicks + 5);
+        world.AdvanceTicks(1 + 2 * 40 + 20 + 5);
         Require(furnace.IsProducing && furnace.DisplayInput()?.Id == ItemManager.CopperOreId &&
             furnace.InputSlotCount == 1 && furnace.OutputSlotCount == 1 && furnace.InputCapacity == 10 && furnace.OutputCapacity == 1,
             $"Boxed {kind} did not start copper in its shared slot");
@@ -1047,8 +1072,9 @@ public partial class BoxMachines : Node
             furnace.DisplayOutput()?.Id == ItemManager.CopperIngotId, $"Boxed {kind} bypassed output backpressure");
         var belt = Place(world, BuildingKind.Belt, 2, 1);
         world.AdvanceTicks(160);
-        Require(belt.DisplayOutput()?.Id == ItemManager.CopperIngotId && furnace.InputCount == 0 &&
-            furnace.DisplayOutput()?.Id == ItemManager.IronIngotId, $"Boxed {kind} did not resume the iron recipe");
+        Require(belt.GetInputSlot(0).Item?.Id == ItemManager.IronIngotId &&
+            belt.GetOutputSlot(0).Item?.Id == ItemManager.CopperIngotId && furnace.InputCount == 0 && furnace.OutputCount == 0,
+            $"Boxed {kind} did not preserve both ingots in belt input/output slots");
     }
 
     private static void WarehouseRoundTrip()
@@ -1064,13 +1090,13 @@ public partial class BoxMachines : Node
         Place(world, BuildingKind.Source, 0, 1);
         world.AssignBoxBlueprint(Place(world, BuildingKind.BoxLv1, 1, 1), blueprint);
         Place(world, BuildingKind.Market, 2, 1);
-        world.AdvanceTicks(14);
+        world.AdvanceTicks(WoodSupplyTicks);
         var inbound = world.Serialize().InFlightDeliveries!.Single();
         Require(inbound.ReceiverDevice == "0,1" && inbound.WarehouseDestinationSlot == 0,
             "Shipment into the box did not reserve the warehouse stock slot");
         var resumed = RoundTrip(world);
 
-        resumed.AdvanceTicks(BuildingManager.TravelTicks);
+        resumed.AdvanceTicks(1);
         var outbound = resumed.Serialize().InFlightDeliveries!.Single();
         Require(outbound.SenderDevice == "0,1" && outbound.WarehouseSourceSlot == 0,
             "Restored input did not reach the warehouse and ship from its stock slot");
@@ -1152,14 +1178,14 @@ public partial class BoxMachines : Node
         int elapsed = 0;
         while (!second.IsProducing && elapsed < 200) { world.AdvanceTicks(1); elapsed++; }
         Require(!first.IsProducing && second.IsProducing && packed.IsProducing, "The box must signal production even when only its second core runs");
-        world.AdvanceTicks(500 - elapsed);
-        Require(second.GetInputSlot(0).Count == MachineManager.Instance.Create(BuildingKind.Cutter).InputStackLimit && !world.HasMovingItems &&
+        world.AdvanceTicks(1200 - elapsed);
+        Require(second.GetInputSlot(0).Count == second.Definition.InputStackLimit && !world.HasMovingItems &&
             first.InputCount == 0 && first.OutputCount == 0 && world.Earned == 0,
             "A full wood slot consumed capacity or leaked cargo into the disconnected sibling slot");
 
         Place(world, BuildingKind.Source, 0, 1);
         Place(world, BuildingKind.Market, 3, 2);
-        for (int i = 0; i < 120 && !(first.IsProducing && second.IsProducing); i++) world.AdvanceTicks(1);
+        for (int i = 0; i < 300 && !(first.IsProducing && second.IsProducing); i++) world.AdvanceTicks(1);
         Require(first.IsProducing && second.IsProducing, "Independent cores could not run the same recipe concurrently");
         world.AdvanceTicks(800);
         Require(world.Earned > 40, "The two branches did not recover sustained sales");

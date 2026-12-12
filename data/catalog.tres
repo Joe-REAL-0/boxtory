@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="CatalogResource" load_steps=69 format=3]
+[gd_resource type="Resource" script_class="CatalogResource" load_steps=79 format=3]
 
 [ext_resource type="Script" path="res://scripts/resources/CatalogResource.cs" id="Catalog"]
 [ext_resource type="Script" path="res://scripts/resources/ItemResource.cs" id="ItemsType"]
@@ -58,6 +58,16 @@
 [ext_resource type="Resource" path="res://data/machines/research_lab.tres" id="Machines_16"]
 [ext_resource type="Resource" path="res://data/machines/packer.tres" id="Machines_17"]
 [ext_resource type="Resource" path="res://data/machines/unpacker.tres" id="Machines_18"]
+[ext_resource type="Resource" path="res://data/machines/belt_lv2.tres" id="Machines_19"]
+[ext_resource type="Resource" path="res://data/machines/belt_lv3.tres" id="Machines_20"]
+[ext_resource type="Resource" path="res://data/machines/splitter_lv2.tres" id="Machines_21"]
+[ext_resource type="Resource" path="res://data/machines/splitter_lv3.tres" id="Machines_22"]
+[ext_resource type="Resource" path="res://data/machines/crossing_3.tres" id="Machines_23"]
+[ext_resource type="Resource" path="res://data/machines/crossing_4.tres" id="Machines_24"]
+[ext_resource type="Resource" path="res://data/machines/crossing_5.tres" id="Machines_25"]
+[ext_resource type="Resource" path="res://data/machines/crossing_6.tres" id="Machines_26"]
+[ext_resource type="Resource" path="res://data/machines/crossing_7.tres" id="Machines_27"]
+[ext_resource type="Resource" path="res://data/machines/crossing_8.tres" id="Machines_28"]
 [ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="ResearchType"]
 [ext_resource type="Resource" path="res://data/research/basic_trade.tres" id="Research_0"]
 [ext_resource type="Resource" path="res://data/research/basic_resources.tres" id="Research_1"]
@@ -73,5 +83,5 @@
 script = ExtResource("Catalog")
 Items = Array[ExtResource("ItemsType")]([ExtResource("Items_0"), ExtResource("Items_1"), ExtResource("Items_2"), ExtResource("Items_3"), ExtResource("Items_4"), ExtResource("Items_5")])
 Recipes = Array[ExtResource("RecipesType")]([ExtResource("Recipes_0"), ExtResource("Recipes_1"), ExtResource("Recipes_2"), ExtResource("Recipes_3"), ExtResource("Recipes_4"), ExtResource("Recipes_5"), ExtResource("Recipes_6"), ExtResource("Recipes_7"), ExtResource("Recipes_8"), ExtResource("Recipes_9"), ExtResource("Recipes_10"), ExtResource("Recipes_11"), ExtResource("Recipes_12"), ExtResource("Recipes_15"), ExtResource("Recipes_16"), ExtResource("Recipes_17"), ExtResource("Recipes_18"), ExtResource("Recipes_21"), ExtResource("Recipes_22"), ExtResource("Recipes_23"), ExtResource("Recipes_24"), ExtResource("Recipes_27"), ExtResource("Recipes_28"), ExtResource("Recipes_29"), ExtResource("Recipes_30"), ExtResource("Recipes_33"), ExtResource("Recipes_34"), ExtResource("Recipes_35"), ExtResource("Recipes_36")])
-Machines = Array[ExtResource("MachinesType")]([ExtResource("Machines_0"), ExtResource("Machines_1"), ExtResource("Machines_2"), ExtResource("Machines_3"), ExtResource("Machines_4"), ExtResource("Machines_5"), ExtResource("Machines_6"), ExtResource("Machines_7"), ExtResource("Machines_8"), ExtResource("Machines_9"), ExtResource("Machines_10"), ExtResource("Machines_11"), ExtResource("Machines_12"), ExtResource("Machines_13"), ExtResource("Machines_14"), ExtResource("Machines_15"), ExtResource("Machines_16"), ExtResource("Machines_17"), ExtResource("Machines_18")])
+Machines = Array[ExtResource("MachinesType")]([ExtResource("Machines_0"), ExtResource("Machines_1"), ExtResource("Machines_2"), ExtResource("Machines_3"), ExtResource("Machines_4"), ExtResource("Machines_5"), ExtResource("Machines_6"), ExtResource("Machines_7"), ExtResource("Machines_8"), ExtResource("Machines_9"), ExtResource("Machines_10"), ExtResource("Machines_11"), ExtResource("Machines_12"), ExtResource("Machines_13"), ExtResource("Machines_14"), ExtResource("Machines_15"), ExtResource("Machines_16"), ExtResource("Machines_17"), ExtResource("Machines_18"), ExtResource("Machines_19"), ExtResource("Machines_20"), ExtResource("Machines_21"), ExtResource("Machines_22"), ExtResource("Machines_23"), ExtResource("Machines_24"), ExtResource("Machines_25"), ExtResource("Machines_26"), ExtResource("Machines_27"), ExtResource("Machines_28")])
 Research = Array[ExtResource("ResearchType")]([ExtResource("Research_0"), ExtResource("Research_1"), ExtResource("Research_2"), ExtResource("Research_3"), ExtResource("Research_4"), ExtResource("Research_5"), ExtResource("Research_6"), ExtResource("Research_7"), ExtResource("Research_8")])

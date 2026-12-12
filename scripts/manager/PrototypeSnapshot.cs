@@ -83,7 +83,7 @@ public sealed class MachinePrototypeSnapshot
 	public int OutputStackLimit { get; set; } = 1;
 	internal static MachinePrototypeSnapshot Capture(BuildingDefinition d, bool unlocked) => new()
 	{
-		Kind = d.Kind, Variant = d.Variant, Name = d.Name, Description = d.Description, Price = d.Price, Unlocked = unlocked,
+		Kind = d.Kind, Variant = d.Variant, Name = d.BaseName, Description = d.Description, Price = d.Price, Unlocked = unlocked,
 		SizeX = d.Size.X, SizeY = d.Size.Y, InputPorts = PortPrototypeSnapshot.Capture(d.InputPorts), OutputPorts = PortPrototypeSnapshot.Capture(d.OutputPorts),
 		AcceptedItemIds = d.AcceptedItemIds.ToList(), SourceItemId = d.SourceItemId, ProcessingLevel = d.ProcessingLevel,
 		RecipeIds = d.Recipes.Select(r => r.Id).ToList(), AllowsConcurrentInputs = d.AllowsConcurrentInputs,
@@ -91,6 +91,13 @@ public sealed class MachinePrototypeSnapshot
 		OutputBufferSlots = d.OutputBufferSlots.Select(s => s.AcceptedItemIds.ToList()).ToList(),
 		InitialItems = AmountPrototypeSnapshot.Capture(d.InitialItems), InputStackLimit = d.InputStackLimit, OutputStackLimit = d.OutputStackLimit,
 	};
+	// Used only during import. Create() materializes independent definitions from these saved lists.
+	internal MachinePrototypeSnapshot WithVariant(int variant)
+	{
+		var copy = (MachinePrototypeSnapshot)MemberwiseClone();
+		copy.Variant = variant;
+		return copy;
+	}
 	internal BuildingDefinition Create() => new(Kind, Name, Price, new(SizeX, SizeY), InputPorts.Select(p => p.Create()).ToArray(),
 		OutputPorts.Select(p => p.Create()).ToArray(), Array.AsReadOnly(AcceptedItemIds.ToArray()), SourceItemId, ProcessingLevel,
 		Array.AsReadOnly(RecipeIds.Select(id => RecipeManager.Instance.Create(id)).ToArray()), AllowsConcurrentInputs, Variant,
@@ -121,15 +128,18 @@ public static class PrototypeCatalog
 		Items = ItemManager.Instance.ExportPrototypeSnapshot(), Recipes = RecipeManager.Instance.ExportPrototypeSnapshot(),
 		Machines = MachineManager.Instance.ExportPrototypeSnapshot(), Research = ResearchManager.Instance.ExportPrototypeSnapshot(),
 	};
-	public static void Restore(PrototypeSnapshot snapshot)
+	public static void Restore(PrototypeSnapshot snapshot, bool upgradeLegacyTransport = false)
 	{
-		Validate(snapshot);
+		ArgumentNullException.ThrowIfNull(snapshot);
+		var baseline = CatalogLoader.Load();
+		var machines = upgradeLegacyTransport ? UpgradeTransport(snapshot.Machines, baseline) : snapshot.Machines;
+		Validate(snapshot, machines, baseline);
 		BeginChange();
 		try
 		{
 			ItemManager.Instance.ImportPrototypeSnapshot(snapshot.Items);
 			RecipeManager.Instance.ImportPrototypeSnapshot(snapshot.Recipes);
-			MachineManager.Instance.ImportPrototypeSnapshot(snapshot.Machines);
+			MachineManager.Instance.ImportPrototypeSnapshot(machines);
 			ResearchManager.Instance.ImportPrototypeSnapshot(snapshot.Research);
 		}
 		finally { EndChange(); }
@@ -137,6 +147,27 @@ public static class PrototypeCatalog
 	public static void ResetToResources()
 	{
 		ResearchManager.Instance.Reset();
+	}
+	private static List<MachinePrototypeSnapshot> UpgradeTransport(List<MachinePrototypeSnapshot> saved, CatalogResource baseline)
+	{
+		// V6 had one belt/splitter and three crossing routes. Only migrate that exact schema;
+		// missing entries in other snapshots still fail validation. New tiers inherit saved overrides.
+		var byKey = saved.ToDictionary(m => (m.Kind, m.Variant));
+		var oldKeys = baseline.Machines.Where(m => BuildingDefinition.TransportLevelFor(m.Kind, m.Variant) <= 1)
+			.Select(m => (m.Kind, m.Variant)).ToHashSet();
+		if (!oldKeys.SetEquals(byKey.Keys)) return saved;
+		var upgraded = new List<MachinePrototypeSnapshot>(baseline.Machines.Count);
+		foreach (var resource in baseline.Machines)
+		{
+			var key = (resource.Kind, resource.Variant);
+			if (byKey.TryGetValue(key, out var existing)) upgraded.Add(existing);
+			else
+			{
+				int baseRoute = resource.Kind == BuildingKind.Crossing ? resource.Variant % 3 : 0;
+				upgraded.Add(byKey[(resource.Kind, baseRoute)].WithVariant(resource.Variant));
+			}
+		}
+		return upgraded;
 	}
 	private static HashSet<T> Unique<T>(IEnumerable<T> ids) where T : notnull
 	{
@@ -148,12 +179,10 @@ public static class PrototypeCatalog
 	{
 		foreach (var id in Unique(ids)) if (!known.Contains(id)) throw new ArgumentException($"Unknown prototype reference '{id}'.");
 	}
-	private static void Validate(PrototypeSnapshot s)
+	private static void Validate(PrototypeSnapshot s, List<MachinePrototypeSnapshot> machineSnapshots, CatalogResource baseline)
 	{
-		ArgumentNullException.ThrowIfNull(s);
-		var baseline = CatalogLoader.Load();
 		var items = Unique(s.Items.Select(x => x.Id)); var recipes = Unique(s.Recipes.Select(x => x.Id));
-		var machines = Unique(s.Machines.Select(x => (x.Kind, x.Variant))); var research = Unique(s.Research.Select(x => x.Id));
+		var machines = Unique(machineSnapshots.Select(x => (x.Kind, x.Variant))); var research = Unique(s.Research.Select(x => x.Id));
 		if (!items.SetEquals(baseline.Items.Select(x => x.Id)) || !recipes.SetEquals(baseline.Recipes.Select(x => x.Id)) ||
 			!machines.SetEquals(baseline.Machines.Select(x => (x.Kind, x.Variant))) || !research.SetEquals(baseline.Research.Select(x => x.Id)))
 			throw new ArgumentException("Prototype snapshot must contain exactly the catalog definitions.");
@@ -175,7 +204,7 @@ public static class PrototypeCatalog
 			Amounts(r.Inputs, r.Inputs.Count); Amounts(r.Outputs, r.Inputs.Count);
 			if (!string.IsNullOrEmpty(r.StudyItemId) && !items.Contains(r.StudyItemId)) throw new ArgumentException("Unknown study item.");
 		}
-		foreach (var m in s.Machines)
+		foreach (var m in machineSnapshots)
 		{
 			References(m.AcceptedItemIds, items); References(m.RecipeIds, recipes);
 			if (!string.IsNullOrEmpty(m.SourceItemId) && !items.Contains(m.SourceItemId)) throw new ArgumentException("Unknown source item.");

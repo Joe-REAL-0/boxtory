@@ -108,6 +108,20 @@ public sealed class BlueprintBuildingData
 			building.Rotation != Rotation || building.Mirrored != Mirrored || building.BlueprintId != BlueprintId)
 			return false;
 		if (Kind == BuildingKind.Splitter && building.PriorityOutputPort != PriorityOutputPort) return false;
+		if (Kind == BuildingKind.Belt && building.LogisticsInputOnly != LogisticsInputOnly) return false;
+		if (Kind is BuildingKind.Splitter or BuildingKind.Warehouse)
+			for (int port = 0; port < building.OutputPorts.Count; port++)
+			{
+				if (building.IsOutputEnabled(port) != ((DisabledOutputMask & (1 << port)) == 0)) return false;
+				if (Kind != BuildingKind.Splitter) continue;
+				var actual = building.GetOutputAllowlist(port);
+				var expected = SplitterAllowlist(port);
+				if (actual == null || expected == null)
+				{
+					if (actual != expected) return false;
+				}
+				else if (actual.Count != expected.Count || expected.Any(id => !actual.Contains(id))) return false;
+			}
 		if (Kind == BuildingKind.Warehouse)
 		{
 			for (int port = 0; port < building.OutputPorts.Count; port++)
@@ -146,6 +160,10 @@ public sealed class BlueprintBuildingData
 		return building;
 	}
 
+	private IReadOnlyList<string>? SplitterAllowlist(int port) =>
+		SplitterAllowlists != null && port < SplitterAllowlists.Length ? SplitterAllowlists[port] :
+		SplitterFilters != null && port < SplitterFilters.Length && SplitterFilters[port] is string legacy ? [legacy] : null;
+
 	internal void Configure(PlacedBuilding building)
 	{
 		building.RestoreInputSlotAcceptedItemIds(InputSlotAcceptedItemIds, PurchaseItemId);
@@ -160,9 +178,7 @@ public sealed class BlueprintBuildingData
 		{
 			building.PriorityOutputPort = PriorityOutputPort;
 			for (int port = 0; port < building.OutputPorts.Count; port++)
-				building.SetOutputAllowlist(port, SplitterAllowlists != null && port < SplitterAllowlists.Length
-					? SplitterAllowlists[port] : SplitterFilters != null && port < SplitterFilters.Length && SplitterFilters[port] is string legacy
-						? new[] { legacy } : null);
+				building.SetOutputAllowlist(port, SplitterAllowlist(port));
 		}
 		if (Kind == BuildingKind.Belt) building.LogisticsInputOnly = LogisticsInputOnly;
 	}
@@ -193,10 +209,10 @@ public sealed record CoreBoundaryRoute(int PortIndex, string ResourceId, string 
 {
 	public int TransportUnits => Edges.Count;
 	[System.Text.Json.Serialization.JsonIgnore]
-	internal int DelayTicks => TransportUnits * BuildingManager.TravelTicks;
+	internal int DelayTicks { get; init; }
 }
 
-public sealed class CompiledBoxData
+public sealed class CompiledBoxData : IJsonOnDeserialized
 {
 	public const int CurrentVersion = 1;
 	// DTO collections remain the save format and revision source. Published compiled definitions
@@ -219,6 +235,34 @@ public sealed class CompiledBoxData
 	public int TotalBuildingCount { get; set; }
 	public int InstallationCost { get; set; }
 	public string Summary { get; set; } = "";
+
+	void IJsonOnDeserialized.OnDeserialized()
+	{
+		// A save's prototypes may not be installed yet while its blueprints are decoded.
+		var layouts = new Dictionary<string, BlueprintBuildingData>(Devices.Count, StringComparer.Ordinal);
+		foreach (var device in Devices) layouts.Add(device.Id, device.Layout);
+		RestoreDelays(EntryRoutes, input: true);
+		RestoreDelays(ExitRoutes, input: false);
+
+		void RestoreDelays(List<CoreBoundaryRoute> routes, bool input)
+		{
+			for (int i = 0; i < routes.Count; i++)
+			{
+				int delay = 0;
+				if (input && routes[i].Edges.Count > 0 && layouts[routes[i].Edges[0].From.DeviceId] is { Kind: BuildingKind.Belt } first)
+					delay += BuildingDefinition.HalfTransferTicksFor(first.Kind, first.Variant);
+				foreach (var edge in routes[i].Edges)
+				{
+					var from = layouts[edge.From.DeviceId];
+					var to = layouts[edge.To.DeviceId];
+					delay += BuildingDefinition.TravelTicksBetween(from.Kind, from.Variant, to.Kind, to.Variant);
+					var belt = input ? from : to;
+					if (belt.Kind == BuildingKind.Belt) delay += BuildingDefinition.HalfTransferTicksFor(belt.Kind, belt.Variant);
+				}
+				routes[i] = routes[i] with { DelayTicks = delay };
+			}
+		}
+	}
 }
 
 public sealed class BoxBlueprint

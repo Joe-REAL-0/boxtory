@@ -24,6 +24,8 @@ internal sealed class BlueprintPreview
 	private readonly PlacedBuilding?[] _drains;
 	private readonly ItemDefinition?[] _items;
 	private readonly Func<int, string, bool>? _accepts;
+	internal ReadOnlySpan<PlacedBuilding?> FeederBelts => _feeders;
+	internal ReadOnlySpan<PlacedBuilding?> DrainBelts => _drains;
 	internal FactoryWorld World { get; }
 	internal bool Playing { get; private set; }
 
@@ -43,8 +45,8 @@ internal sealed class BlueprintPreview
 	internal bool TrySetInput(int portIndex, string itemId)
 	{
 		if ((uint)portIndex >= _ports.Length || BlueprintBoundary.Find(World, _ports[portIndex], input: true) == null ||
-			!ItemManager.Instance.TryGetInfo(itemId, out _)) return false;
-		_items[portIndex] = ItemManager.Instance.Create(itemId);
+			!ItemManager.Instance.TryGetInfo(itemId, out var item)) return false;
+		_items[portIndex] = item;
 		Playing = true;
 		return true;
 	}
@@ -105,18 +107,5 @@ internal sealed class BlueprintPreview
 			}
 			_drains[i]?.DiscardPreviewArrival();
 		}
-	}
-
-	internal bool TryGetIncoming(int portIndex, out ItemDefinition item, out Vector2 cellPosition)
-	{
-		if ((uint)portIndex < _ports.Length && _feeders[portIndex] is { } feeder &&
-			World.TryGetDelivery(feeder, 0, out item, out var offset))
-		{
-			cellPosition = (Vector2)feeder.Cell + Vector2.One * 0.5f + offset;
-			return true;
-		}
-		item = null!;
-		cellPosition = Vector2.Zero;
-		return false;
 	}
 }

@@ -30,15 +30,18 @@ public sealed class BuildingManager
 			RecordInputs(device);
 		}
 		WalkUpstream(0);
-		// Dead ends should still accept cargo. Seed them before closed transport loops.
-		int start = _belts.Count;
+		// Unconnected outputs (including isolated belts) seed the same traversal.
+		// Seed by connectivity, not current cargo, so the cached order stays valid.
+		int tailStart = _belts.Count;
 		foreach (var device in devices)
 			if (device.Definition.IsTransport && !world.HasConnectedOutput(device)) Record(device);
-		WalkUpstream(start);
+		WalkUpstream(tailStart);
+		// Pure loops have neither a production inlet nor a dead end. Pick an unvisited
+		// member as a seed and reuse the same visited-set traversal.
 		foreach (var device in devices)
 		{
 			if (!device.Definition.IsTransport || _visited.Contains(device)) continue;
-			start = _belts.Count;
+			int start = _belts.Count;
 			Record(device);
 			WalkUpstream(start);
 		}

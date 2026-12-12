@@ -93,12 +93,8 @@ public partial class MachineManager : Node
 		PrototypeCatalog.NotifyChanged();
 	}
 
-	public BuildingDefinition Create(BuildingKind kind, int variant = 0)
-	{
-		// Preserve the furnace selector and saved kind/variant identity.
-		if (kind == BuildingKind.Furnace && variant == 1) return _prototypes[(BuildingKind.FurnaceMkII, 0)].Copy();
-		return _prototypes[(kind, variant)].Copy();
-	}
+	public BuildingDefinition Create(BuildingKind kind, int variant = 0) => _prototypes[Key(kind, variant)].Copy();
+	internal Vector2I GetRotatedSize(BuildingKind kind, int variant, int rotation) => _prototypes[Key(kind, variant)].RotatedSize(rotation);
 
 	public BuildingDefinition GetInfo(BuildingKind kind, int variant = 0) => Create(kind, variant);
 

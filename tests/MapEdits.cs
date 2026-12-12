@@ -153,10 +153,35 @@ public partial class MapEdits : Node
 			Check(journal.EditRemove([journal.At(Vector2I.Zero)!]) && journal.Money == 0, "Cancelled plan minted stock or cash");
 			Check(journal.UndoEdit() && journal.At(Vector2I.Zero) is { PendingPurchase: true }, "Undo did not restore the plan");
 			Check(journal.UndoEdit() && journal.At(Vector2I.Zero) == null && journal.UndoEdit() && journal.Money == 15, "Multi-step undo lost prior placement history");
+			ConfiguredStampOverlap();
 			GD.Print("Map edits passed: contextual Shift placement, batch demolition, selection, cut/copy/recall, undo and pending purchases.");
 			GetTree().Quit();
 		}
 		catch (Exception error) { GD.PushError(error.ToString()); GetTree().Quit(1); }
+	}
+
+	private static void ConfiguredStampOverlap()
+	{
+		CheckOverlap(BuildingKind.Belt, b => b.LogisticsInputOnly = true);
+		CheckOverlap(BuildingKind.Splitter, b => b.SetOutputEnabled(1, false));
+		CheckOverlap(BuildingKind.Splitter, b => b.SetOutputAllowlist(1, [])); // Empty and unrestricted are distinct.
+		CheckOverlap(BuildingKind.Warehouse, b => b.SetOutputEnabled(2, false));
+		CheckOverlap(BuildingKind.Warehouse, b => b.SetOutputFilter(2, ItemManager.WoodId));
+
+		static void CheckOverlap(BuildingKind kind, Action<PlacedBuilding> configure)
+		{
+			var world = new FactoryWorld(freeBuild: true);
+			Check(world.TryPlace(kind, Vector2I.Zero, 0), $"Cannot seed {kind} overlap");
+			var occupant = world.At(Vector2I.Zero)!;
+			var original = BlueprintBuildingData.Snapshot(occupant);
+			var extra = new BlueprintBuildingData { Kind = BuildingKind.Belt, X = 1 };
+			configure(occupant);
+			Check(!world.EditPlaceGroup([extra, original], Vector2I.Zero) && world.At(Vector2I.Right) == null,
+				$"Overlapping {kind} with mismatched settings allowed a partial stamp");
+			Check(world.EditPlaceGroup([extra, BlueprintBuildingData.Snapshot(occupant)], Vector2I.Zero) &&
+				world.At(Vector2I.Zero) == occupant && world.At(Vector2I.Right)?.Kind == BuildingKind.Belt,
+				$"Matching {kind} settings did not allow the stamp to reuse its occupant");
+		}
 	}
 
 	private static void Check(bool condition, string message)

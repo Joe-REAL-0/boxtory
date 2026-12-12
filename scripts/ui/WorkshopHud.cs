@@ -210,13 +210,13 @@ public partial class WorkshopHud : Control
 			int variantCount = MachineManager.Instance.VariantCount(k, _freeBuildMode);
 			_placementIcon.Configure(def.Kind, _rotationSteps, def.Variant, mirrored);
 			_variantChip.Visible = variantCount > 1;
-			_variantChip.ActionText = k == BuildingKind.Furnace ? "换级" : "换线";
+			_variantChip.ActionText = k == BuildingKind.Crossing ? "换线/换级" : "换级";
 			var size = def.RotatedSize(_rotationSteps);
 			string facing = FacingLabel(_rotationSteps, mirrored);
 			_placementTitleLabel.Text = k switch
 			{
 				BuildingKind.Furnace => $"{def.Name} · {def.ProcessingLevel} 级 · ¥{def.PlacementPrice} · {facing}",
-				BuildingKind.Crossing => $"{def.Name} ({size.X}×{size.Y}) · {facing} · 线路 {variant + 1}/{variantCount}",
+				BuildingKind.Crossing => $"{def.Name} ({size.X}×{size.Y}) · {facing} · 线路 {variant % 3 + 1}/3",
 				_ => $"{def.Name} ({size.X}×{size.Y}) · {facing}"
 			};
 		}
@@ -717,6 +717,7 @@ public partial class WorkshopHud : Control
 	{
 		_stockSale.Hide();
 		_inspectTitle.Text = building.Definition.Name;
+		_inspectTitle.TooltipText = building.Kind == BuildingKind.Belt ? "" : building.Definition.HoverDescription;
 		_inspectFacingBadge.Text = FacingLabel(building.Rotation, building.Mirrored);
 		RefreshProductionLight();
 		ClearInspectorContent();
@@ -794,7 +795,7 @@ public partial class WorkshopHud : Control
 				ButtonPressed = building.LogisticsInputOnly
 			};
 			InfoManager.Instance.Register(inputOnly, "仅接收物流设备输入",
-				"开启后仅接收传送带、交叉带和分流器的物品。默认关闭，可直接接收生产设备等建筑的输出。");
+				"只接收传送带、交叉器和分流器的来料。");
 			inputOnly.Toggled += enabled =>
 			{
 				if (_inspected != building) return;
@@ -980,7 +981,8 @@ public partial class WorkshopHud : Control
 		{
 			BuildingKind.Warehouse => $"仓库缓存 ({building.InputCount}/{building.InputCapacity})",
 			BuildingKind.Market => "交易状态",
-			BuildingKind.Crossing => $"线路 {building.Definition.Variant + 1}/3 · 独立缓存",
+			BuildingKind.Crossing => $"线路 {building.Definition.Variant % 3 + 1}/3 · {building.Definition.TransportRate} · 独立缓存",
+			BuildingKind.Belt => $"运力 {building.Definition.ItemsPerMinute} 物品/min",
 			_ => "运行缓存槽"
 		};
 	}

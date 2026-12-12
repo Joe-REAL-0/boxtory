@@ -36,7 +36,7 @@ public partial class MachineBufferSlots : Node
         Require(world.TryPlace(BuildingKind.Source, WarehouseCell, 0) && world.TryPlace(BuildingKind.Cutter, FurnaceCell, 0),
             "Could not place the direct saw line");
         var saw = world.At(FurnaceCell)!;
-		world.AdvanceTicks(RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks + BuildingManager.TravelTicks - 1);
+        world.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks);
         Require(saw.GetInputSlot(0) is { Count: 0, Reserved: 1 } && !saw.IsProducing,
             "The saw received wood before its upstream shipment arrived");
         world.AdvanceTicks(1);
@@ -63,7 +63,7 @@ public partial class MachineBufferSlots : Node
         var furnace = world.At(FurnaceCell)!;
         var warehouse = world.At(WarehouseCell)!;
         warehouse.SetOutputFilter(1, ItemManager.CopperOreId);
-        world.AdvanceTicks(BuildingManager.TravelTicks);
+        world.AdvanceTicks(1);
         Require(furnace.GetInputSlot(0) is { Count: 0, Reserved: 1 } && !furnace.IsProducing,
             "The furnace received copper before its upstream shipment arrived");
         world.AdvanceTicks(1);
@@ -135,10 +135,12 @@ public partial class MachineBufferSlots : Node
         Require(world.RemovalRefund(furnace) == bodyRefund + 6, "Furnace refund must include both input ore and buffered ingot");
 
         Require(world.TryPlace(BuildingKind.Belt, BeltCell, 0), "Could not place a receiver for the iron ingot");
-        world.AdvanceTicks(100);
-        Require(world.At(BeltCell)!.OutputBuffer[0].Id == ItemManager.IronIngotId && furnace.InputCount == 0 &&
-            furnace.GetOutputSlot(0).Item?.Id == ItemManager.CopperIngotId,
-            "The furnace did not switch from iron to copper after the shared output slot cleared");
+        world.AdvanceTicks(140);
+        var belt = world.At(BeltCell)!;
+        Require(belt.GetInputSlot(0).Item?.Id == ItemManager.CopperIngotId &&
+            belt.GetOutputSlot(0).Item?.Id == ItemManager.IronIngotId && furnace.InputCount == 0 &&
+            furnace.GetOutputSlot(0).Count == 0,
+            "The second ingot overwrote or overtook the first on the blocked belt");
     }
 
     private static void RestoreSharedFurnaceSlots(bool splitSlots)
@@ -274,7 +276,7 @@ public partial class MachineBufferSlots : Node
         int paidBalance = funds;
         buyer.SetInputSlotAcceptedItemIds(0, Array.Empty<string>());
         foreach (var option in stage.Recipes) Require(!option.Enabled, "Clearing the list left a purchase recipe enabled");
-        Require(stage.FirstActive != null && stage.AdvanceTicks(RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks) && stage.OutputCount > 0,
+        Require(stage.FirstActive is { } purchase && stage.AdvanceTicks(purchase.DurationTicks) && stage.OutputCount > 0,
             "Clearing input selection cancelled a paid purchase");
         stage.Start(ref funds);
         Require(stage.FirstActive == null && funds == paidBalance, "An empty input list started another purchase");

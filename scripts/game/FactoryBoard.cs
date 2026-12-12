@@ -21,10 +21,11 @@ public partial class FactoryBoard : Control
 	// Atlas bits in building-local space: forward, right side, rear, left side.
 	private static readonly Vector2I[] BeltSides = { Vector2I.Right, Vector2I.Down, Vector2I.Left, Vector2I.Up };
 	// Godot can construct this script before the style autoload enters the tree.
-	private static Texture2D? _beltAtlas, _productionAtlas, _woodTexture, _plankTexture;
+	private static Texture2D? _beltAtlas, _beltAtlasLv2, _beltAtlasLv3, _productionAtlas;
 	private static readonly Color Copper = new("dc875b");
 	private static readonly Color Iron = new("9bb7c8");
-	private static Texture2D? _copperOreTexture, _ironOreTexture, _copperIngotTexture, _ironIngotTexture;
+	private readonly record struct ItemArt(Texture2D Texture, Rect2I Bounds);
+	private static ItemArt? _woodArt, _plankArt, _copperOreArt, _ironOreArt, _copperIngotArt, _ironIngotArt;
 	private static readonly Dictionary<(BuildingKind Kind, int Variant), BuildingDefinition> DrawDefinitions = new();
 	private static long _drawDefinitionsRevision = -1;
 	private FactoryWorld? _world;
@@ -35,6 +36,22 @@ public partial class FactoryBoard : Control
 	private Node2D? _overlay;
 	private Node2D? _ports;
 	private Node2D? _items;
+	private double _itemTickFraction;
+	private long _itemTick = -1;
+
+	// The simulation advances once per Godot physics tick. The engine owns the
+	// remainder of that tick; adding a render-frame delta would count it twice.
+	internal void UpdateItemAnimation(double? physicsFraction)
+	{
+		if (_world == null) return;
+		long tick = _world.CurrentTick;
+		if (tick == _itemTick && !physicsFraction.HasValue) return;
+		// Physics may keep ticking while gameplay is paused. Never rewind an
+		// unchanged world tick when gameplay resumes at a different engine phase.
+		_itemTickFraction = Math.Max(tick == _itemTick ? _itemTickFraction : 0, physicsFraction ?? 0);
+		_itemTick = tick;
+		if (IsVisibleInTree()) _items?.QueueRedraw();
+	}
 	private BuildingKind? _selected;
 	private int _rotation;
 	private int _variant;
@@ -71,18 +88,20 @@ public partial class FactoryBoard : Control
 	internal IReadOnlyList<PlacedBuilding> GroupSelection { get => _groupSelection; set { _groupSelection = value; _overlay?.QueueRedraw(); } }
 	internal Rect2I? SelectionBox { get => _selectionBox; set { _selectionBox = value; Refresh(); } }
 	internal IReadOnlyList<BlueprintBuildingData>? PlacementGroup { get => _placementGroup; set { _placementGroup = value; Refresh(); } }
-	public static Texture2D GetItemTexture(string itemId) => itemId switch
+	public static Texture2D GetItemTexture(string itemId) => GetItemArt(itemId).Texture;
+
+	private static ItemArt GetItemArt(string itemId) => itemId switch
 	{
-		ItemManager.WoodId => _woodTexture ??= CreateItemTexture(new Color("c98b50")),
-		ItemManager.PlankId => _plankTexture ??= CreateItemTexture(new Color("d9b66c")),
-		ItemManager.CopperOreId => _copperOreTexture ??= CreateMetalTexture(Copper, false),
-		ItemManager.IronOreId => _ironOreTexture ??= CreateMetalTexture(Iron, false),
-		ItemManager.CopperIngotId => _copperIngotTexture ??= CreateMetalTexture(Copper, true),
-		ItemManager.IronIngotId => _ironIngotTexture ??= CreateMetalTexture(Iron, true),
+		ItemManager.WoodId => _woodArt ??= CreateItemArt(new Color("c98b50")),
+		ItemManager.PlankId => _plankArt ??= CreateItemArt(new Color("d9b66c")),
+		ItemManager.CopperOreId => _copperOreArt ??= CreateMetalArt(Copper, false),
+		ItemManager.IronOreId => _ironOreArt ??= CreateMetalArt(Iron, false),
+		ItemManager.CopperIngotId => _copperIngotArt ??= CreateMetalArt(Copper, true),
+		ItemManager.IronIngotId => _ironIngotArt ??= CreateMetalArt(Iron, true),
 		_ => throw new ArgumentOutOfRangeException(nameof(itemId), itemId, "Unrecognized item icon.")
 	};
 
-	private static Texture2D CreateItemTexture(Color color)
+	private static ItemArt CreateItemArt(Color color)
 	{
 		using var image = Image.CreateEmpty(16, 16, false, Image.Format.Rgba8);
 		image.Fill(Colors.Transparent);
@@ -90,10 +109,10 @@ public partial class FactoryBoard : Control
 		image.FillRect(new Rect2I(3, 3, 10, 10), new Color("302923"));
 		image.FillRect(new Rect2I(4, 4, 8, 8), color);
 		image.FillRect(new Rect2I(4, 4, 8, 2), color.Lightened(0.22f));
-		return ImageTexture.CreateFromImage(image);
+		return new(ImageTexture.CreateFromImage(image), image.GetUsedRect());
 	}
 
-	private static Texture2D CreateMetalTexture(Color metal, bool ingot)
+	private static ItemArt CreateMetalArt(Color metal, bool ingot)
 	{
 		// '.' transparent, '#' outline, '-' shadow, '+' metal, '*' polished face.
 		const string oreShape =
@@ -129,14 +148,19 @@ public partial class FactoryBoard : Control
 			var color = shape[i] switch { '#' => StyleManager.Instance.OutlineHard, '-' => shadow, '*' => light, _ => metal };
 			image.SetPixel(i % 16, top + i / 16, color);
 		}
-		return ImageTexture.CreateFromImage(image);
+		return new(ImageTexture.CreateFromImage(image), image.GetUsedRect());
 	}
 
-	private static Texture2D LoadBeltAtlas()
+	private static Texture2D GetBeltAtlas(int variant) => variant switch
 	{
-		var texture = ResourceLoader.Load<Texture2D>("res://assets/conveyors.png");
-		return texture ?? throw new InvalidOperationException("Unable to load conveyor atlas.");
-	}
+		0 => _beltAtlas ??= LoadBeltAtlas("res://assets/conveyors.png"),
+		1 => _beltAtlasLv2 ??= LoadBeltAtlas("res://assets/conveyors_lv2.png"),
+		2 => _beltAtlasLv3 ??= LoadBeltAtlas("res://assets/conveyors_lv3.png"),
+		_ => throw new ArgumentOutOfRangeException(nameof(variant))
+	};
+
+	private static Texture2D LoadBeltAtlas(string path) => ResourceLoader.Load<Texture2D>(path)
+		?? throw new InvalidOperationException($"Unable to load conveyor atlas: {path}");
 
 	public FactoryWorld World
 	{
@@ -150,6 +174,8 @@ public partial class FactoryBoard : Control
 				ClearIncomeLabels();
 				ClearPurchaseTweens();
 				_world = value;
+				_itemTick = -1;
+				_itemTickFraction = 0;
 				if (IsInsideTree()) { _world.FundsGained += OnFundsGained; _world.PurchaseCompleted += OnPurchaseCompleted; }
 			}
 			if (IsNodeReady() && sizeChanged) RebuildFloor();
@@ -239,7 +265,7 @@ public partial class FactoryBoard : Control
 		node = new Node2D { ZIndex = 4, Modulate = new Color(0.30f, 0.68f, 1f, 0.54f) };
 		node.Draw += () => {
 			var rect = Footprint(building.Cell, building.Size);
-			if (building.Kind == BuildingKind.Belt) DrawBelt(node, rect, BeltMask(building.Cell, building.Rotation, building.Mirrored), building.Rotation, building.Mirrored);
+			if (building.Kind == BuildingKind.Belt) DrawBelt(node, rect, BeltMask(building.Cell, building.Rotation, building.Mirrored), building.Rotation, building.Mirrored, building.Definition.Variant);
 			else DrawMachine(node, building.Kind, rect, building.Rotation, variant: building.Definition.Variant, mirrored: building.Mirrored);
 		};
 		_ghosts.Add(building, node);
@@ -334,25 +360,27 @@ public partial class FactoryBoard : Control
 		_items?.QueueRedraw();
 		_ports?.QueueRedraw();
 	}
-	public void RefreshItems() => _items?.QueueRedraw();
 
 	private void DrawItems()
 	{
 		if (_world == null) return;
 		if (Preview is { Playing: true } preview)
-			for (int port = 0; port < _blueprintBoxLevel * 4; port++)
-				if (preview.TryGetIncoming(port, out var item, out var position)) DrawItem(_items!, item, position);
+		{
+			foreach (var belt in preview.FeederBelts)
+				if (belt != null) DrawBeltItems(belt);
+			foreach (var belt in preview.DrainBelts)
+				if (belt != null) DrawBeltItems(belt);
+		}
 		foreach (var building in _world.Buildings)
 		{
 			if (building.PendingPurchase || _ghosts.ContainsKey(building)) continue;
-			var center = (Vector2)building.Cell + (Vector2)building.Size * 0.5f;
 			if (building.Kind == BuildingKind.Belt)
 			{
-				for (int slot = 0; slot < building.BeltInputSlots.Count; slot++)
-					if (building.BeltInputSlots[slot] is ItemDefinition item)
-						DrawItem(_items!, item, center);
+				DrawBeltItems(building);
+				continue;
 			}
-			else if (building.Kind == BuildingKind.Crossing)
+			var center = (Vector2)building.Cell + (Vector2)building.Size * 0.5f;
+			if (building.Kind == BuildingKind.Crossing)
 			{
 				for (int lane = 0; lane < building.InputPorts.Count; lane++)
 					if (building.CrossingInputSlots[lane] is ItemDefinition incoming)
@@ -364,18 +392,49 @@ public partial class FactoryBoard : Control
 			bool moving = false;
 			for (int port = 0; port < building.OutputPorts.Count; port++)
 			{
-				if (!_world.TryGetDelivery(building, port, out var shipment, out var offset))
+				if (_world.TryGetMachineBeltDock(building, port, out var dockItem, out float distance, _itemTickFraction))
 				{
-					if (building.Kind == BuildingKind.Crossing && building.CrossingOutputSlots[port] is ItemDefinition waiting)
+					moving = true; // Suppress the generic output fallback even while the dock is hidden.
+					if (dockItem != null)
+					{
+						var outlet = building.OutputPorts[port];
+						DrawItem(_items!, dockItem, (Vector2)outlet.Cell + Vector2.One * 0.5f + (Vector2)outlet.Facing * distance, onBelt: true);
+					}
+					continue;
+				}
+				if (!_world.TryGetDelivery(building, port, out var shipment, out var offset, _itemTickFraction))
+				{
+					if (_world.TryGetBeltOffer(building, port, out var offered))
+					{
+						var outlet = building.OutputPorts[port];
+						DrawItem(_items!, offered, (Vector2)outlet.Cell + Vector2.One * 0.5f + (Vector2)outlet.Facing * 0.5f, onBelt: true);
+						moving = true;
+					}
+					else if (building.Kind == BuildingKind.Crossing && building.CrossingOutputSlots[port] is ItemDefinition waiting)
 						DrawItem(_items!, waiting, center + (Vector2)building.OutputPorts[port].Facing * 0.3f);
 					continue;
 				}
-				DrawItem(_items!, shipment, center + offset);
 				moving = true;
+				// Direct machine transfers finish in one tick and stay behind the machinery.
+				if (!_world.IsLogisticsDelivery(building, port, out bool touchesBelt)) continue;
+				DrawItem(_items!, shipment, center + offset, onBelt: touchesBelt);
 			}
 			if (!moving && building.Kind != BuildingKind.Warehouse && !building.Definition.ProcessingLevel.HasValue && building.DisplayOutput() is ItemDefinition output)
 				DrawItem(_items!, output, center);
 		}
+	}
+
+	private void DrawBeltItems(PlacedBuilding belt)
+	{
+		var center = (Vector2)belt.Cell + Vector2.One * 0.5f;
+		var facing = (Vector2)belt.OutputPorts[0].Facing;
+		for (int port = 0; port < belt.BeltInputSlots.Count; port++)
+			if (belt.BeltInputSlots[port] is { } input) DrawItem(_items!, input, center, onBelt: true);
+		if (belt.BeltMovingItem is { } moving)
+			DrawItem(_items!, moving, center + facing * _world!.BeltAVisualOffset(belt, _itemTickFraction), onBelt: true);
+		if (belt.GetOutputSlot(0).Item is { } output) DrawItem(_items!, output, center + facing * 0.5f, onBelt: true);
+		if (_world!.TryGetDelivery(belt, 0, out var shipment, out var offset, _itemTickFraction))
+			DrawItem(_items!, shipment, center + offset, onBelt: true);
 	}
 
 	private static void DrawMachineStocks(CanvasItem canvas, PlacedBuilding building, Vector2 center, bool input)
@@ -394,13 +453,22 @@ public partial class FactoryBoard : Control
 		}
 	}
 
-	private static void DrawItem(CanvasItem canvas, ItemDefinition item, Vector2 cellCenter)
+	private static void DrawItem(CanvasItem canvas, ItemDefinition item, Vector2 cellCenter, bool onBelt = false)
 	{
-		var texture = GetItemTexture(item.Id);
-		canvas.DrawTextureRect(texture, new Rect2(cellCenter * CellSize - Vector2.One * 8, Vector2.One * 16), false);
+		var art = GetItemArt(item.Id);
+		var center = cellCenter * CellSize;
+		if (onBelt)
+		{
+			// Size the visible silhouette, independent of the icon's transparent margins.
+			var bounds = art.Bounds;
+			var size = (Vector2)bounds.Size * (CellSize * 0.5f / Math.Max(bounds.Size.X, bounds.Size.Y));
+			canvas.DrawTextureRectRegion(art.Texture, new Rect2(center - size * 0.5f, size), bounds);
+		}
+		else
+			canvas.DrawTextureRect(art.Texture, new Rect2(center - Vector2.One * 8, Vector2.One * 16), false);
 		if (item.PackingLevel > 0)
 		{
-			var rect = new Rect2(cellCenter * CellSize - Vector2.One * 10, Vector2.One * 20);
+			var rect = new Rect2(center - Vector2.One * 10, Vector2.One * 20);
 			canvas.DrawRect(rect, StyleManager.Instance.SignalCyan, false, 2);
 			canvas.DrawLine(rect.Position + new Vector2(10, 0), rect.Position + new Vector2(10, 20), StyleManager.Instance.SignalCyan, 2);
 		}
@@ -461,7 +529,7 @@ public partial class FactoryBoard : Control
 		return false;
 	}
 
-	private static void DrawBelt(CanvasItem canvas, Rect2 rect, int mask, int rotation, bool mirrored)
+	private static void DrawBelt(CanvasItem canvas, Rect2 rect, int mask, int rotation, bool mirrored, int variant)
 	{
 		bool front = (mask & 1) != 0, right = (mask & 2) != 0;
 		bool rear = (mask & 4) != 0, left = (mask & 8) != 0;
@@ -479,7 +547,7 @@ public partial class FactoryBoard : Control
 		DrawMetalBase(canvas, rect.GetCenter(), Vector2I.One, rotation, mirrored, scale);
 		// The atlas faces up rather than right, so the building-local X reflection is atlas-local Y.
 		canvas.DrawSetTransform(rect.GetCenter(), ((rotation + 1) & 3) * Mathf.Pi / 2f, new Vector2(scale, mirrored ? -scale : scale));
-		canvas.DrawTextureRectRegion(_beltAtlas ??= LoadBeltAtlas(), new Rect2(-16, -16, 32, 32), new Rect2(tile * 32, new Vector2I(32, 32)));
+		canvas.DrawTextureRectRegion(GetBeltAtlas(variant), new Rect2(-16, -16, 32, 32), new Rect2(tile * 32, new Vector2I(32, 32)));
 		canvas.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
 	}
 
@@ -492,7 +560,7 @@ public partial class FactoryBoard : Control
 			if (!belt.Definition.IsTransport || belt.PendingPurchase || _ghosts.ContainsKey(belt)) continue;
 			var rect = Footprint(belt.Cell, belt.Size);
 			if (belt.Kind == BuildingKind.Belt)
-				DrawBelt(_belts!, rect, BeltMask(belt.Cell, belt.Rotation, belt.Mirrored, belt.LogisticsInputOnly), belt.Rotation, belt.Mirrored);
+				DrawBelt(_belts!, rect, BeltMask(belt.Cell, belt.Rotation, belt.Mirrored, belt.LogisticsInputOnly), belt.Rotation, belt.Mirrored, belt.Definition.Variant);
 			else
 			{
 				DrawMachine(_belts!, belt.Kind, rect, belt.Rotation, variant: belt.Definition.Variant, mirrored: belt.Mirrored, placed: belt);
@@ -581,7 +649,7 @@ public partial class FactoryBoard : Control
 			{
 				var item = group[i];
 				var cell = _hover + new Vector2I(item.X, item.Y);
-				var rect = Footprint(cell, MachineManager.Instance.Create(item.Kind, item.Variant).RotatedSize(item.Rotation));
+				var rect = Footprint(cell, DrawDefinition(item.Kind, item.Variant).RotatedSize(item.Rotation));
 				DrawMachine(canvas, item.Kind, rect, item.Rotation, variant: item.Variant, mirrored: item.Mirrored);
 				var color = groupValid ? StyleManager.Instance.SignalCyan : StyleManager.Instance.SignalCoral;
 				canvas.DrawRect(rect, new Color(color, 0.35f));
@@ -625,14 +693,14 @@ public partial class FactoryBoard : Control
 			return;
 		}
 
-		var definition = MachineManager.Instance.Create(kind, _variant);
+		var definition = DrawDefinition(kind, _variant);
 		var preview = Footprint(_hover, definition.RotatedSize(_rotation));
 		bool valid = _world?.CanPlace(kind, _hover, _rotation, _variant) == true;
 		Color accent = valid ? StyleManager.Instance.SignalCyan : StyleManager.Instance.SignalCoral;
 
 		if (valid)
 		{
-			if (kind == BuildingKind.Belt) DrawBelt(canvas, preview, BeltMask(_hover, _rotation, _mirrored), _rotation, _mirrored);
+			if (kind == BuildingKind.Belt) DrawBelt(canvas, preview, BeltMask(_hover, _rotation, _mirrored), _rotation, _mirrored, definition.Variant);
 			else DrawMachine(canvas, definition.Kind, preview, _rotation, variant: definition.Variant, mirrored: _mirrored);
 			canvas.DrawRect(preview, new Color(StyleManager.Instance.BgCanvas, 0.36f));
 			canvas.DrawRect(preview, new Color(StyleManager.Instance.SignalCyan, 0.12f));
@@ -654,23 +722,33 @@ public partial class FactoryBoard : Control
 		DrawDefinitions.Clear();
 		_drawDefinitionsRevision = PrototypeCatalog.Revision;
 	}
+
+	private static BuildingDefinition DrawDefinition(BuildingKind kind, int variant)
+	{
+		if (_drawDefinitionsRevision != PrototypeCatalog.Revision) InvalidateDrawDefinitions();
+		if (!DrawDefinitions.TryGetValue((kind, variant), out var definition))
+			DrawDefinitions.Add((kind, variant), definition = MachineManager.Instance.Create(kind, variant));
+		return definition;
+	}
+
 	public static void DrawMachine(CanvasItem canvas, BuildingKind kind, Rect2 rect, int rotation, bool producing = false, int variant = 0, bool mirrored = false, PlacedBuilding? placed = null)
 	{
 		if (kind == BuildingKind.Belt)
 		{
-			DrawBelt(canvas, rect, 0, rotation, mirrored);
+			DrawBelt(canvas, rect, 0, rotation, mirrored, variant);
 			return;
 		}
-		if (_drawDefinitionsRevision != PrototypeCatalog.Revision) InvalidateDrawDefinitions();
-		if (!DrawDefinitions.TryGetValue((kind, variant), out var definition))
-			DrawDefinitions.Add((kind, variant), definition = MachineManager.Instance.Create(kind, variant));
+		var definition = placed?.Definition ?? DrawDefinition(kind, variant);
+		kind = definition.Kind;
 		var rotatedSize = definition.RotatedSize(rotation);
 		float baseScale = Mathf.Min(rect.Size.X / rotatedSize.X, rect.Size.Y / rotatedSize.Y) / 32f;
 		if (baseScale <= 0) return;
 		DrawMetalBase(canvas, rect.GetCenter(), definition.Size, rotation, mirrored, baseScale);
 		// Artwork keeps its native proportions and size when a rectangular base turns.
 		float scale = 0.9f * baseScale * 32f / (kind == BuildingKind.Warehouse ? 156f : CellSize);
-		canvas.DrawSetTransform(rect.GetCenter(), 0, new Vector2(mirrored ? -scale : scale, scale));
+		// Junction tracks describe local port directions; rotate them with their ports.
+		float artRotation = definition.IsTransport ? (rotation & 3) * Mathf.Pi / 2 : 0;
+		canvas.DrawSetTransform(rect.GetCenter(), artRotation, new Vector2(mirrored ? -scale : scale, scale));
 		switch (kind)
 		{
 			case BuildingKind.Source:
@@ -751,6 +829,18 @@ public partial class FactoryBoard : Control
 			DrawArrow(canvas, output * 17, output, color);
 		}
 		if (!crossing) Panel(canvas, new Rect2(-5, -5, 10, 10), StyleManager.Instance.SignalAmber);
+		DrawTransportLevel(canvas, new Rect2(-24, -24, 48, 48), definition.TransportLevel);
+	}
+
+	private static void DrawTransportLevel(CanvasItem canvas, Rect2 rect, int level)
+	{
+		var style = StyleManager.Instance;
+		var color = level switch { 1 => style.SignalCyan, 2 => style.SignalAmber, _ => style.SignalCoral };
+		float unit = rect.Size.X / 32f;
+		var origin = rect.Position + new Vector2(2, 2) * unit;
+		canvas.DrawRect(new Rect2(origin, new Vector2(12, 6) * unit), style.OutlineHard);
+		for (int i = 0; i < level; i++)
+			canvas.DrawRect(new Rect2(origin + new Vector2(1 + i * 4, 1) * unit, new Vector2(2, 4) * unit), color);
 	}
 
 
