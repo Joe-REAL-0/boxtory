@@ -1,0 +1,147 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Godot;
+
+public partial class PrototypePersistence : Node
+{
+    public override async void _Ready()
+    {
+        var saves = SaveManager.Instance;
+        string previousDirectory = saves.SaveDirectoryPath;
+        var directory = Directory.CreateTempSubdirectory("boxtory-prototypes-");
+        MainScene? main = null;
+        try
+        {
+            saves.SaveDirectoryPath = directory.FullName;
+            PrototypeCatalog.ResetToResources();
+            var baseline = PrototypeCatalog.Capture();
+            var gm = GameManager.Instance;
+            Require(saves.TryStartNewSavedSession(1, "snapshot A"), "New session failed");
+            var originalWorld = gm.ActiveWorld!;
+            Require(originalWorld.TryPlace(BuildingKind.Cutter, new(1, 1), 0), "Cannot create saved machine");
+            Require(originalWorld.At(new(1, 1))!.Machine!.Accept(ItemManager.Instance.Create(ItemManager.WoodId)), "Cannot stage saved inventory");
+
+            var changed = PrototypeCatalog.Capture();
+            changed.Items.Single(i => i.Id == ItemManager.WoodId).Value = 17;
+            changed.Items.Single(i => i.Id == ItemManager.PlankId).Unlocked = false;
+            changed.Recipes.Single(r => r.Id == RecipeManager.SawingId).DurationTicks = 75;
+            changed.Recipes.Single(r => r.Id == RecipeManager.SawingId).Unlocked = false;
+            changed.Machines.Single(m => m.Kind == BuildingKind.Cutter && m.Variant == 0).Price = 77;
+            changed.Machines.Single(m => m.Kind == BuildingKind.Buyer && m.Variant == 0).Unlocked = true;
+            var grant = changed.Research.Single(n => n.Id == ResearchManager.Smelting);
+            grant.Items.Add(ItemManager.PlankId);
+            grant.Recipes.Add(RecipeManager.SawingId);
+            PrototypeCatalog.Restore(changed);
+            ResearchManager.Instance.SetResearchValue(ItemManager.WoodId, 42);
+            Require(saves.SaveCurrentGame(), "Cannot save prototype changes");
+            var savedDocument = saves.ReadSaveDocument(1)!;
+            Require(savedDocument.Prototypes != null && savedDocument.Prototypes.Items.Single(i => i.Id == ItemManager.WoodId).Value == 17,
+                "Save omitted current prototype values");
+            string json = File.ReadAllText(saves.GetSlotFilePath(1));
+            Require(!json.Contains("nativeInstance") && !json.Contains("resourcePath"), "Save serialized Godot object internals");
+
+            PrototypeCatalog.ResetToResources();
+            Require(saves.TryLoadGame(1, out var loaded) && loaded != null, "Cannot load prototype snapshot");
+            Require(ItemManager.Instance.GetInfo(ItemManager.WoodId).Value == 17 && ResearchManager.Instance.GetResearchValue(ItemManager.WoodId) == 42,
+                "Load lost prototype item values");
+            Require(!ItemManager.Instance.IsUnlocked(ItemManager.PlankId) && !RecipeManager.Instance.IsUnlocked(RecipeManager.SawingId) &&
+                MachineManager.Instance.Create(BuildingKind.Cutter).Price == 77 && !MachineManager.Instance.Create(BuildingKind.Buyer).Locked,
+                "Load lost item/recipe/building prototype unlocks or price");
+            Require(loaded!.At(new(1, 1))!.Definition.Price == 77 && loaded.At(new(1, 1))!.GetInputSlot(0).Item?.Value == 17,
+                "World reconstructed before saved prototypes were applied");
+			RecipeManager.Instance.SetUnlocked(RecipeManager.SawingId, true);
+			int itemLockFunds = 0;
+			loaded.At(new(1, 1))!.Machine!.Start(ref itemLockFunds);
+			Require(!loaded.At(new(1, 1))!.IsProducing, "Unlocked recipe produced a locked item");
+			RecipeManager.Instance.SetUnlocked(RecipeManager.SawingId, false);
+            int funds = 0;
+            loaded.At(new(1, 1))!.Machine!.Start(ref funds);
+            Require(!loaded.At(new(1, 1))!.IsProducing, "Locked recipe started production");
+            Require(ResearchManager.Instance.TryEnqueue(ResearchManager.Smelting), "Could not enqueue unlock fixture");
+            ResearchManager.Instance.ApplyData(grant.RequiredData);
+            Require(ItemManager.Instance.IsUnlocked(ItemManager.PlankId) && RecipeManager.Instance.IsUnlocked(RecipeManager.SawingId),
+                "Research did not unlock both item and recipe");
+            loaded.At(new(1, 1))!.Machine!.Start(ref funds);
+            Require(loaded.At(new(1, 1))!.ProcessingDurationTicks == 75, "Unlocked process ignored saved recipe prototype");
+            Require(saves.SaveCurrentGame(), "Cannot save newly unlocked active process");
+			ItemManager.Instance.SetUnlocked(ItemManager.WoodId, false);
+			RecipeManager.Instance.SetUnlocked(RecipeManager.SawingId, false);
+			Require(saves.SaveCurrentGame() && saves.TryLoadGame(1, out loaded) && loaded!.At(new(1, 1))!.IsProducing,
+				"A newly locked recipe or input discarded already active work on reload");
+			ItemManager.Instance.SetUnlocked(ItemManager.WoodId, true);
+			RecipeManager.Instance.SetUnlocked(RecipeManager.SawingId, true);
+
+            var heldWorld = gm.ActiveWorld;
+            gm.IsPaused = true;
+            var bad = saves.ReadSaveDocument(1)!;
+            bad.Prototypes!.Items.Single(i => i.Id == ItemManager.WoodId).Value = 999;
+            bad.World.Buildings[0].Kind = (BuildingKind)999;
+            File.WriteAllText(saves.GetSlotFilePath(2), JsonSerializer.Serialize(bad, SaveManager.JsonOptions));
+            Require(!saves.TryLoadGame(2, out _) && ReferenceEquals(gm.ActiveWorld, heldWorld) && gm.IsPaused &&
+                ItemManager.Instance.GetInfo(ItemManager.WoodId).Value == 17 && RecipeManager.Instance.IsUnlocked(RecipeManager.SawingId),
+                "Failed world load polluted active session prototypes");
+
+            string blockedTarget = saves.GetSlotFilePath(2);
+            File.Delete(blockedTarget);
+            Directory.CreateDirectory(blockedTarget);
+            Require(!saves.TryStartNewSavedSession(2, "blocked new game") && ReferenceEquals(gm.ActiveWorld, heldWorld) &&
+                ItemManager.Instance.GetInfo(ItemManager.WoodId).Value == 17 && RecipeManager.Instance.IsUnlocked(RecipeManager.SawingId),
+                "Failed new-game save reset active prototypes");
+            Directory.Delete(blockedTarget);
+
+            main = GD.Load<PackedScene>("res://scene/main.tscn").Instantiate<MainScene>();
+            main.InitialScene = GD.Load<PackedScene>("res://scene/workbench.tscn");
+            AddChild(main);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            gm.ApplySettings(new GameSettingsData { AutoSaveOnExit = false }, persist: false);
+            ItemManager.Instance.SetValue(ItemManager.WoodId, 23);
+            string originalSlot = saves.GetSlotFilePath(1);
+            File.Move(originalSlot, originalSlot + ".backup");
+            Directory.CreateDirectory(originalSlot);
+            Require(!gm.OpenMainMenu() && gm.ActiveWorld != null && ItemManager.Instance.GetInfo(ItemManager.WoodId).Value == 23 &&
+                main.GetNode<Node>("SceneContent").GetChild(0) is Workshop,
+                "Failed menu save discarded session or switched scenes");
+            Directory.Delete(originalSlot);
+            File.Move(originalSlot + ".backup", originalSlot);
+            Require(gm.OpenMainMenu(), "Return to main menu failed");
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            Require(gm.ActiveWorld == null && main.GetNode<Node>("SceneContent").GetChild(0) is MainMenu,
+                "Return did not detach world and display main menu");
+            var menuSave = saves.ReadSaveDocument(1)!;
+            Require(menuSave.Prototypes!.Items.Single(i => i.Id == ItemManager.WoodId).Value == 23,
+                "Returning to menu skipped autosave when AutoSaveOnExit was disabled");
+            Require(ItemManager.Instance.GetInfo(ItemManager.WoodId).Value == baseline.Items.Single(i => i.Id == ItemManager.WoodId).Value &&
+                RecipeManager.Instance.Create(RecipeManager.SawingId).DurationTicks == baseline.Recipes.Single(r => r.Id == RecipeManager.SawingId).DurationTicks &&
+                MachineManager.Instance.Create(BuildingKind.Buyer).Locked,
+                "Menu retained prototypes from previous session");
+            Require(saves.TryLoadGame(1, out _) && ItemManager.Instance.GetInfo(ItemManager.WoodId).Value == 23,
+                "Menu reset changed the persisted prototype snapshot");
+            Require(saves.TryStartNewSavedSession(3, "fresh B") && ItemManager.Instance.GetInfo(ItemManager.WoodId).Value == baseline.Items.Single(i => i.Id == ItemManager.WoodId).Value,
+                "New game inherited another session's prototypes");
+            Require(saves.TryLoadGame(1, out _) && ItemManager.Instance.GetInfo(ItemManager.WoodId).Value == 23,
+                "Switching save slots lost prototype isolation");
+            GD.Print("Prototype persistence: full snapshots, research item/recipe grants, pre-world restore, load/new-game rollback, mandatory menu autosave, resource reset and slot isolation passed.");
+            GetTree().Quit();
+        }
+        catch (Exception error)
+        {
+            GD.PushError(error.ToString());
+            GetTree().Quit(1);
+        }
+        finally
+        {
+            GameManager.Instance.EndSession();
+            PrototypeCatalog.ResetToResources();
+            saves.SaveDirectoryPath = previousDirectory;
+            main?.QueueFree();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+}

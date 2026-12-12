@@ -174,11 +174,14 @@ public partial class GameManager : Node
 		ActiveWorld = null;
 	}
 
-	public void OpenMainMenu()
+	public bool OpenMainMenu()
 	{
-		EndSession();
+		if (ActiveWorld != null && !SaveManager.Instance.SaveCurrentGame()) return false;
 		var menuScene = GD.Load<PackedScene>("res://scene/main_menu.tscn");
+		EndSession();
+		PrototypeCatalog.ResetToResources();
 		SceneManager.Instance.SwitchScene(menuScene);
+		return true;
 	}
 
 	public void LaunchSessionInWorkshop()

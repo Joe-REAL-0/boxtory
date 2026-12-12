@@ -33,6 +33,7 @@ public partial class Workshop : Node2D
 	private bool _timePaused;
 	private bool _worldChanged;
 	private long _lastRenderedTick = -1;
+	private bool _prototypeUiDirty;
 	private MapEditor _editor = null!;
 
 	public int GetMoney() => _world.Money;
@@ -162,7 +163,13 @@ public partial class Workshop : Node2D
 
 	public override void _Process(double delta)
 	{
-		if (_escapeMenu.Visible) return;
+		if (_prototypeUiDirty)
+		{
+			_prototypeUiDirty = false;
+			_hud.RebuildCategoryCards();
+			if (_editingBlueprint) _blueprints.Hud.RebuildCategoryCards();
+			_board.Refresh();
+		}
 		if (!_editingBlueprint) UpdateFactoryView(delta);
 		if (_lastRenderedTick == _world.CurrentTick) return;
 		_lastRenderedTick = _world.CurrentTick;
@@ -478,9 +485,9 @@ public partial class Workshop : Node2D
 		_hud = GetNode<WorkshopHud>("UI/WorkshopHud");
 		GameManager.Instance.PauseChanged += OnGamePauseChanged;
 		BlueprintManager.Instance.BlueprintsChanged += _hud.InvalidateBoxBlueprintOptions;
+		PrototypeCatalog.Changed += RefreshPrototypeUi;
 		if (_sessionUi != null)
 		{
-			// Returning from the research tree: the suspended scene re-binds the global tabs.
 			_sessionUi.WorkspaceRequested += HandleWorkspaceRequested;
 			_sessionUi.SetActiveWorkspace(_editingBlueprint ? WorkspaceKind.Blueprints : WorkspaceKind.Factory);
 		}
@@ -493,21 +500,21 @@ public partial class Workshop : Node2D
 		if (_escapeMenu != null) DetachEscapeMenuHandlers();
 		GameManager.Instance.PauseChanged -= OnGamePauseChanged;
 		BlueprintManager.Instance.BlueprintsChanged -= _hud.InvalidateBoxBlueprintOptions;
+		PrototypeCatalog.Changed -= RefreshPrototypeUi;
 	}
+
+	private void RefreshPrototypeUi() => _prototypeUiDirty = true;
 
 	private void AttachEscapeMenuHandlers()
 	{
 		_escapeMenu.ResumeRequested += CloseEscapeMenu;
-		_escapeMenu.ReturnToMainMenuRequested += OnReturnToMainMenuRequested;
 	}
 
 	private void DetachEscapeMenuHandlers()
 	{
 		_escapeMenu.ResumeRequested -= CloseEscapeMenu;
-		_escapeMenu.ReturnToMainMenuRequested -= OnReturnToMainMenuRequested;
 	}
 
-	private void OnReturnToMainMenuRequested() => GameManager.Instance.OpenMainMenu();
 
 	private void OnGamePauseChanged(bool paused)
 	{

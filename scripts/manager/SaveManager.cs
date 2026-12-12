@@ -141,6 +141,7 @@ public sealed class GameSaveDocument
 	public List<string>? UnlockedResearch { get; set; }
 	public List<string>? ResearchQueue { get; set; }
 	public int CurrentResearchData { get; set; }
+	public PrototypeSnapshot? Prototypes { get; set; }
 	public FactoryWorldSaveData World { get; set; } = new();
 }
 
@@ -162,7 +163,7 @@ public sealed record SaveSlotSummary(
 public partial class SaveManager : Node
 {
 	public const int MaxSlots = 3;
-	public const int CurrentSaveVersion = 5;
+	public const int CurrentSaveVersion = 6;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
 	{
@@ -223,10 +224,10 @@ public partial class SaveManager : Node
 		internal static ResearchState Capture(ResearchManager research) =>
 			new(research.ExportValues(), research.ExportUnlocks(), new(research.Queue), research.CurrentData);
 
-		internal void Restore(ResearchManager research)
+		internal void Restore(ResearchManager research, bool applyGrants = true)
 		{
-			research.ImportValues(Values);
-			research.ImportUnlocks(Unlocks);
+			if (applyGrants) research.ImportValues(Values);
+			research.ImportUnlocks(Unlocks, applyGrants);
 			research.ImportQueue(Queue, CurrentData);
 		}
 	}
@@ -238,11 +239,13 @@ public partial class SaveManager : Node
 		var research = ResearchManager.Instance;
 		ValidateSlot(slotIndex);
 		var previous = ResearchState.Capture(research);
-		research.Reset();
+		var previousPrototypes = PrototypeCatalog.Capture();
+		PrototypeCatalog.ResetToResources();
 		var world = FactoryWorld.CreateForSession(gm);
 		if (!TryWriteWorld(slotIndex, world, saveName, 0))
 		{
-			previous.Restore(research);
+			PrototypeCatalog.Restore(previousPrototypes);
+			previous.Restore(research, applyGrants: false);
 			return false;
 		}
 
@@ -301,6 +304,7 @@ public partial class SaveManager : Node
 			UnlockedResearch = research.Unlocks,
 			ResearchQueue = research.Queue,
 			CurrentResearchData = research.CurrentData,
+			Prototypes = PrototypeCatalog.Capture(),
 			World = world.Serialize()
 		};
 
@@ -353,21 +357,31 @@ public partial class SaveManager : Node
 		ValidateSlot(slotIndex);
 		world = null;
 		ResearchState? previous = null;
+		PrototypeSnapshot? previousPrototypes = null;
 		try
 		{
 			var doc = ReadSaveDocument(slotIndex);
 			if (doc?.World == null) return false;
+			if (doc.Version >= 6 && doc.Prototypes == null)
+				throw new ArgumentException("Save document is missing its prototype snapshot.");
 
 			var research = ResearchManager.Instance;
 			previous = ResearchState.Capture(research);
-			new ResearchState(doc.ResearchValues, doc.UnlockedResearch, doc.ResearchQueue, doc.CurrentResearchData).Restore(research);
+			previousPrototypes = PrototypeCatalog.Capture();
+			if (doc.Prototypes != null) PrototypeCatalog.Restore(doc.Prototypes);
+			else PrototypeCatalog.ResetToResources();
+			if (doc.Prototypes == null)
+				new ResearchState(doc.ResearchValues, doc.UnlockedResearch, doc.ResearchQueue, doc.CurrentResearchData).Restore(research);
+			else
+				research.ImportQueue(doc.ResearchQueue, doc.CurrentResearchData);
 			world = FactoryWorld.Deserialize(doc.World);
 			GameManager.Instance.AttachSession(slotIndex, doc.SaveName, doc.PlayTimeTicks, world);
 			return true;
 		}
 		catch (Exception ex)
 		{
-			previous?.Restore(ResearchManager.Instance);
+			if (previousPrototypes != null) PrototypeCatalog.Restore(previousPrototypes);
+			previous?.Restore(ResearchManager.Instance, applyGrants: false);
 			GD.PushError($"Failed to load save slot {slotIndex}: {ex}");
 			world = null;
 			return false;
