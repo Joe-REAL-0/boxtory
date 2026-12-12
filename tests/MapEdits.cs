@@ -35,6 +35,16 @@ public partial class MapEdits : Node
 			Click(1, 1);
 			Click(3, 1);
 			Check(world.Buildings.Count == 1 && world.At(new(3, 1)) == null, "Plain clicks kept placing the cutter");
+			var cutter = world.At(new(1, 1))!;
+			workshop.Select((int)BuildingKind.Cutter);
+			KeyPress(Key.R); Click(1, 1);
+			Check(board.Selected == null && world.At(new(1, 1)) == cutter && cutter.Rotation == 1 && !cutter.Mirrored && world.Money == 70,
+				"Rebuilding the cutter did not apply the selected orientation for free");
+			workshop.Select((int)BuildingKind.Cutter);
+			KeyPress(Key.R); Click(1, 1);
+			KeyPress(Key.Z, true);
+			Check(cutter.Rotation == 0 && cutter.Mirrored && world.Money == 70,
+				"Undo did not restore the original orientation after an identical repeat build");
 			workshop.Select((int)BuildingKind.Market);
 			Click(1, 1); // Occupied: retain the tool so the next valid click can place.
 			Click(4, 1, shift: true);
@@ -59,11 +69,23 @@ public partial class MapEdits : Node
 			// Undo the three market placements and re-create only the market used by the clipboard scenario.
 			KeyPress(Key.Z, true); KeyPress(Key.Z, true); KeyPress(Key.Z, true);
 			workshop.Select((int)BuildingKind.Market); Click(2, 1);
+			var originalCutter = world.At(new(1, 1));
+			board.HoverCell = new(1, 1);
+			KeyPress(Key.C, true); Click(1, 2);
+			Check(world.At(new(1, 2)) is { Kind: BuildingKind.Cutter, Mirrored: true } && world.Money == 25,
+				"Hover copy failed to place the mirrored cutter");
+			KeyPress(Key.V, true); Click(1, 2);
+			Check(board.PlacementGroup == null && world.Money == 25, "Identical paste was rejected or charged twice");
+			KeyPress(Key.Z, true);
+			Check(world.At(new(1, 2)) == null && world.Money == 55, "Identical paste consumed an undo step");
 			Click(1, 1, shift: true); Click(2, 1, shift: true);
 			Check(board.GroupSelection.Count == 2, "Inspect Shift-click replaced the earlier selection");
 			KeyPress(Key.Escape);
 			SelectPair();
 			KeyPress(Key.C, true);
+			Click(2, 1);
+			Check(world.At(new(2, 1))?.Kind == BuildingKind.Market && world.At(new(3, 1)) == null && world.Money == 55,
+				"Conflicting occupant allowed a partial paste");
 			Click(4, 2);
 			Check(world.Buildings.Count == 2 && world.Money == 55, "Invalid group partially placed or charged");
 			Click(1, 2);
@@ -71,6 +93,14 @@ public partial class MapEdits : Node
 				"Group stamp lost relative geometry, mirror, or price");
 			KeyPress(Key.Z, true);
 			Check(world.Buildings.Count == 2 && world.Money == 55, "Paste was not undone as one edit");
+			KeyPress(Key.X); Click(2, 1);
+			KeyPress(Key.V, true); Click(1, 1);
+			Check(world.At(new(1, 1)) == originalCutter && world.At(new(2, 1))?.Kind == BuildingKind.Market && world.Money == 47,
+				"Partial overlap did not reuse the cutter and purchase just the market");
+			KeyPress(Key.Z, true);
+			Check(world.At(new(1, 1)) == originalCutter && world.At(new(2, 1)) == null && world.Money == 62,
+				"Undo of partial overlap changed the existing cutter or its cost");
+			KeyPress(Key.Z, true);
 			SelectPair();
 			KeyPress(Key.X, true);
 			Check(world.Buildings.Count == 0 && world.Money == 77, "Cut did not remove/refund the selection");
@@ -84,6 +114,9 @@ public partial class MapEdits : Node
 			Click(3, 2);
 			var ghost = world.At(new(3, 2));
 			Check(ghost is { PendingPurchase: true } && world.Money == 10, "Pending placement charged money");
+			workshop.Select((int)BuildingKind.Cutter); KeyPress(Key.R); Click(3, 2);
+			Check(world.At(new(3, 2)) == ghost && ghost is { PendingPurchase: true, Rotation: 1 } && world.Money == 10,
+				"Rebuilding an unpaid cutter changed its purchase status or price");
 			var loaded = FactoryWorld.Deserialize(world.Serialize());
 			Check(loaded.At(new(3, 2)) is { PendingPurchase: true } && loaded.Money == 10, "Save/load activated unpaid building");
 			int purchases = 0;

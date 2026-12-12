@@ -398,7 +398,7 @@ public partial class Workshop : Node2D
 	private void RefreshPlacementCost()
 	{
 		if (_selected is BuildingKind kind)
-			_hud.SetPlacementCost(_world.PlacementCost(BuildingCatalog.Get(kind, _board.PlacementVariant), _hover, out _));
+			_hud.SetPlacementCost(_world.PlacementCost(BuildingCatalog.Get(kind, _board.PlacementVariant), _hover, _rotation, out _));
 	}
 
 	private void ClearBuildSelection()

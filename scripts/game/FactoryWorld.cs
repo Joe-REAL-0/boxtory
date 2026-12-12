@@ -167,10 +167,10 @@ public sealed partial class FactoryWorld
 	public bool CanPlace(BuildingKind kind, Vector2I cell, int rotation, int variant = 0) =>
 		CanPlace(BuildingCatalog.Get(kind, variant), cell, rotation);
 
-	internal int PlacementCost(BuildingDefinition definition, Vector2I cell, out PlacedBuilding? replaced)
+	internal int PlacementCost(BuildingDefinition definition, Vector2I cell, int rotation, out PlacedBuilding? replaced)
 	{
 		replaced = ReplaceableBelt(definition, cell);
-		if (FreeBuild) return 0;
+		if (FreeBuild || MatchingBuilding(definition, cell, rotation) != null) return 0;
 		if (replaced == null || replaced.PendingPurchase) return definition.PlacementPrice;
 		// A crossing exchanges the belt body at full price; its cargo is still sold.
 		int exchangeCredit = definition.Kind == BuildingKind.Crossing ? replaced.Definition.Price : replaced.Definition.Price / 2;
@@ -208,6 +208,10 @@ public sealed partial class FactoryWorld
 		return funds >= cost;
 	}
 
+	private PlacedBuilding? MatchingBuilding(BuildingDefinition definition, Vector2I cell, int rotation) =>
+		At(cell) is { } building && building.Cell == cell && building.Definition == definition &&
+		building.Size == definition.RotatedSize(rotation) ? building : null;
+
 	private PlacedBuilding? ReplaceableBelt(BuildingDefinition definition, Vector2I cell) =>
 		definition.Size == Vector2I.One && definition.Kind is BuildingKind.Crossing or BuildingKind.Splitter &&
 		At(cell) is { Kind: BuildingKind.Belt } belt ? belt : null;
@@ -217,7 +221,7 @@ public sealed partial class FactoryWorld
 		if (!FreeBuild && definition.Locked) return false;
 		var size = definition.RotatedSize(rotation);
 		if (cell.X < 0 || cell.Y < 0 || cell.X > Width - size.X || cell.Y > Height - size.Y) return false;
-		if (ReplaceableBelt(definition, cell) != null) return true;
+		if (MatchingBuilding(definition, cell, rotation) != null || ReplaceableBelt(definition, cell) != null) return true;
 		for (int x = cell.X; x < cell.X + size.X; x++)
 			for (int y = cell.Y; y < cell.Y + size.Y; y++) if (_cells[x, y] != null) return false;
 		return true;
@@ -227,6 +231,8 @@ public sealed partial class FactoryWorld
 	{
 		var definition = BuildingCatalog.Get(kind, variant);
 		if (!CanPlace(definition, cell, rotation)) return false;
+		if (MatchingBuilding(definition, cell, rotation) is { } existing)
+			return OrientBuilding(existing, rotation, mirrored, recordEdit: false);
 		ApplyPlacement(new PlacedBuilding(definition, cell, rotation, mirrored), edit: null);
 		SettlePendingPurchases();
 		return true;
