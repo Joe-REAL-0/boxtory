@@ -22,7 +22,7 @@ public sealed partial class FactoryWorld
 	private BlueprintPreview? _preview;
 	private readonly record struct Inlet(PlacedBuilding Receiver, int Port);
 	private readonly record struct Outlet(PlacedBuilding Sender, int Port);
-	private readonly record struct DispatchLink(Outlet Outlet, Inlet Inlet, List<string>? Resources);
+	private readonly record struct DispatchLink(Outlet Outlet, Inlet Inlet, IReadOnlyList<string>? Resources);
 	private readonly record struct Delivery(Inlet Inlet, ItemDefinition Item, long ArrivalTick, int TravelTicks, long Sequence);
 	private readonly Dictionary<Outlet, Delivery> _inFlight = new();
 	private long _deliverySequence;
@@ -351,7 +351,7 @@ public sealed partial class FactoryWorld
 		(_owners.TryGetValue(device, out var owner) && owner.Owner == building);
 
 	private static bool TryResolvePort(PlacedBuilding building, int port, bool input, out PlacedBuilding device,
-		out int leafPort, out List<string>? resources)
+		out int leafPort, out IReadOnlyList<string>? resources)
 	{
 		var binding = building.ResolveMachinePort(port, input);
 		device = binding?.Device ?? building;
@@ -380,8 +380,8 @@ public sealed partial class FactoryWorld
 				_devices.Add(device);
 				_owners.Add(device, (building, id));
 			}
-			foreach (var edge in box.Definition.Edges)
-				AddLink(new Outlet(box.Devices[edge.From.DeviceId], edge.From.Port),
+			foreach (var (outlet, edge) in box.Definition.TransportGraph.OutgoingHops)
+				AddLink(new Outlet(box.Devices[outlet.DeviceId], outlet.Port),
 					new Inlet(box.Devices[edge.To.DeviceId], edge.To.Port), edge.ResourceIds);
 		}
 		foreach (var building in _buildings)
@@ -396,7 +396,7 @@ public sealed partial class FactoryWorld
 				{
 					if (neighbor.InputPorts[candidate] != opposite ||
 						!TryResolvePort(neighbor, candidate, input: true, out var receiver, out int input, out var receiveItems)) continue;
-					List<string>? resources = IntersectResources(sendItems, receiveItems);
+					var resources = IntersectResources(sendItems, receiveItems);
 					if (resources is not { Count: 0 }) AddLink(new Outlet(sender, output), new Inlet(receiver, input), resources);
 					break;
 				}
@@ -423,10 +423,17 @@ public sealed partial class FactoryWorld
 		}
 	}
 
-	private static List<string>? IntersectResources(List<string>? a, List<string>? b) =>
-		a == null ? b : b == null ? a : a.FindAll(b.Contains);
+	private static IReadOnlyList<string>? IntersectResources(IReadOnlyList<string>? a, IReadOnlyList<string>? b)
+	{
+		if (a == null) return b;
+		if (b == null) return a;
+		var common = new List<string>(Math.Min(a.Count, b.Count));
+		foreach (string item in a)
+			if (b.Contains(item)) common.Add(item);
+		return common;
+	}
 
-	private void AddLink(Outlet outlet, Inlet inlet, List<string>? resources)
+	private void AddLink(Outlet outlet, Inlet inlet, IReadOnlyList<string>? resources)
 	{
 		var link = new DispatchLink(outlet, inlet, resources);
 		_outgoing.Add(outlet, link);

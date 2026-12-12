@@ -13,7 +13,7 @@ internal enum StockArea { Input, Output }
 
 internal readonly record struct StockLocation(PlacedBuilding Owner, PlacedBuilding Device, StockArea Area, int Index);
 
-internal sealed record MachinePort(PlacedBuilding Device, int Port, List<string>? ResourceIds,
+internal sealed record MachinePort(PlacedBuilding Device, int Port, IReadOnlyList<string>? ResourceIds,
 	IReadOnlyList<ProcessingCore> Cores);
 
 public sealed class PlacedBuilding
@@ -105,18 +105,12 @@ public sealed class PlacedBuilding
 				return;
 			}
 			if (_box is not { } box) return;
-			var active = input ? box.Definition.ActiveInputPorts : box.Definition.ActiveOutputPorts;
-			foreach (var binding in input ? box.Definition.Inputs : box.Definition.Outputs)
+			var graph = box.Definition.TransportGraph;
+			foreach (var binding in input ? graph.Inputs : graph.Outputs)
 			{
-				if (!active.Contains(binding.PortIndex)) continue;
 				var cores = new List<ProcessingCore>();
 				foreach (var core in box.Cores)
-					foreach (var route in input ? core.EntryRoutes : core.ExitRoutes)
-					{
-						if (route.PortIndex != binding.PortIndex) continue;
-						cores.Add(core);
-						break;
-					}
+					if (graph.RoutesBetween(binding.PortIndex, core.Id, input).Count != 0) cores.Add(core);
 				ports[binding.PortIndex] = new(box.Devices[binding.Endpoint.DeviceId], binding.Endpoint.Port,
 					binding.ResourceIds, cores.ToArray());
 			}
@@ -136,14 +130,14 @@ public sealed class PlacedBuilding
 	{
 		if (PendingPurchase) return false;
 		if (!Definition.IsBox) return (uint)portIndex < InputPorts.Count;
-		return _box?.Definition.ActiveInputPorts.Contains(portIndex) == true;
+		return _box?.Definition.TransportGraph.Port(portIndex, input: true) != null;
 	}
 
 	public bool IsOutputPortActive(int portIndex)
 	{
 		if (PendingPurchase) return false;
 		if (!Definition.IsBox) return IsOutputEnabled(portIndex);
-		if (_box?.Definition.ActiveOutputPorts.Contains(portIndex) != true) return false;
+		if (_box?.Definition.TransportGraph.Port(portIndex, input: false) == null) return false;
 		var binding = ResolveMachinePort(portIndex, input: false);
 		return binding != null && binding.Device.IsOutputEnabled(binding.Port);
 	}
@@ -727,7 +721,7 @@ public sealed class PlacedBuilding
 		_isProducing = true;
 	}
 
-	internal ItemDefinition? GetDispatchItem(int outputPort, PlacedBuilding receiver, int inputPort, List<string>? edgeResources)
+	internal ItemDefinition? GetDispatchItem(int outputPort, PlacedBuilding receiver, int inputPort, IReadOnlyList<string>? edgeResources)
 	{
 		if (Definition.IsBox || !IsOutputEnabled(outputPort) || receiver.LogisticsInputOnly && !Definition.IsTransport) return null;
 		if (_machine is { } machine)

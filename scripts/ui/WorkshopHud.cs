@@ -85,6 +85,7 @@ public partial class WorkshopHud : Control
 	public bool IsPickerOpen => _openPicker != null || _splitterView?.MenuVisible == true || (_stockSale?.Visible ?? false);
 	private InspectorStockView? _stockView;
 	private ProductionStockView? _productionView;
+	private BoxPortInspector? _boxPortInspector;
 	private WarehouseView? _warehouseView;
 	private SplitterView? _splitterView;
 	private int _warehouseInputMask;
@@ -707,6 +708,7 @@ public partial class WorkshopHud : Control
 		_inspectorDynamic.Clear();
 		_stockView = null;
 		_productionView = null;
+		_boxPortInspector = null;
 		_warehouseView = null;
 		_splitterView = null;
 	}
@@ -723,6 +725,28 @@ public partial class WorkshopHud : Control
 		_inspectedCompiledBox = building.CompiledBox;
 		_inspectedBox = building.Box;
 		_boxBlueprintOptionsDirty = false;
+
+		if (building.Definition.IsBox && building.Blueprint != null)
+		{
+			_boxPortInspector = new BoxPortInspector(building, OpenStockSale);
+			_productionView = _boxPortInspector.Production;
+			var scroll = new ScrollContainer
+			{
+				Name = "BoxInspectionScroll", HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+				CustomMinimumSize = new Vector2(0, Mathf.Clamp(Size.Y - 230, 240, 560)),
+				MouseForcePassScrollEvents = false
+			};
+			_inspectorContent.AddChild(scroll);
+			_inspectorDynamic.Add(scroll);
+			scroll.AddChild(_boxPortInspector);
+			_boxPortInspector.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+			BuildBoxBlueprintSelector(building);
+			// Keep the full blueprint picker reachable without extending below the viewport.
+			for (int i = 1; i < _inspectorDynamic.Count; i++)
+				_inspectorDynamic[i].Reparent(_boxPortInspector);
+			_inspectorDynamic.RemoveRange(1, _inspectorDynamic.Count - 1);
+			return;
+		}
 
 		if (building.ProcessingCores.Length <= 1 && building.Kind != BuildingKind.Splitter)
 		{
@@ -930,6 +954,7 @@ public partial class WorkshopHud : Control
 		if (_inspectorDynamic.Count > 0 && _inspectorDynamic[0] is Label stockHeader)
 			stockHeader.Text = StockHeading(building);
 		_productionView?.Refresh();
+		_boxPortInspector?.Refresh();
 		_stockView?.Refresh(building);
 		_warehouseView?.Refresh(building, _warehouseInputMask);
 		_splitterView?.Refresh();

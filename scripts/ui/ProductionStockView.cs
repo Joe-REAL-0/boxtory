@@ -37,13 +37,13 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	private int _selected = -1;
 	private readonly Action<ItemInfo, StockLocation> _sellRequested;
 
-	internal ProductionStockView(PlacedBuilding building, Action<ItemInfo, StockLocation> sellRequested)
+	internal ProductionStockView(PlacedBuilding building, Action<ItemInfo, StockLocation> sellRequested, bool graphSelection = false)
 	{
 		Name = "ProductionStock";
 		_building = building;
 		_sellRequested = sellRequested;
 		var cores = building.ProcessingCores;
-		_tabs = cores.Length > 1 ? new TactileTabButton[cores.Length] : Array.Empty<TactileTabButton>();
+		_tabs = !graphSelection && cores.Length > 1 ? new TactileTabButton[cores.Length] : Array.Empty<TactileTabButton>();
 		if (cores.IsEmpty)
 		{
 			AddLine(this, !building.Definition.IsBox || building.Box != null ? "无加工核心"
@@ -88,7 +88,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			Name = "CoreDetails",
 			HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
 			VerticalScrollMode = ScrollContainer.ScrollMode.Reserve,
-			CustomMinimumSize = new Vector2(0, building.Definition.IsBox ? 300 : 228),
+			CustomMinimumSize = new Vector2(0, graphSelection ? 180 : building.Definition.IsBox ? 300 : 228),
 			MouseForcePassScrollEvents = false
 		};
 		AddChild(_scroll);
@@ -125,6 +125,13 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			row.AddChild(button);
 			InfoManager.Instance.Register(button, $"加工核心 {i + 1}", $"核心编号：{core.Id}");
 		}
+	}
+
+	internal void SelectCore(string id)
+	{
+		var cores = _building.ProcessingCores;
+		for (int i = 0; i < cores.Length; i++)
+			if (cores[i].Id == id) { SelectCore(i, cores[i]); return; }
 	}
 
 	private void SelectCore(int index, ProcessingCore core)
