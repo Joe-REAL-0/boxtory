@@ -13,6 +13,7 @@ public partial class BoxMachines : Node
         try
         {
 			AdmissionOverrides();
+            TransportGraphSnapshot();
             EntryDelays();
             ExitDelays();
             ExitRouteIsolation();
@@ -46,6 +47,50 @@ public partial class BoxMachines : Node
             GD.PushError(error.ToString());
             GetTree().Quit(1);
         }
+    }
+
+    private static void TransportGraphSnapshot()
+    {
+        var layout = new FactoryWorld(3, 3, freeBuild: true);
+        Place(layout, BuildingKind.Belt, 0, 1);
+        Place(layout, BuildingKind.Cutter, 1, 1);
+        Place(layout, BuildingKind.Belt, 2, 1);
+        var blueprint = Compile(layout, "graph-snapshot");
+        var data = blueprint.Compiled;
+        var graph = data.TransportGraph;
+        var entry = graph.RoutesForPort(0, input: true).Single();
+        var exit = graph.RoutesForPort(2, input: false).Single();
+		Require(graph.RoutesBetween(0, entry.CoreId, input: true).Single().ResourceId == ItemManager.WoodId &&
+			graph.RoutesForCore(exit.CoreId, input: false).Single().ResourceId == ItemManager.PlankId &&
+			graph.RoutesForPort(0, input: false).Count == 0 && graph.RoutesForPort(2, input: true).Count == 0,
+			"Sparse graph mixed resource routes or boundary direction");
+        string saved = JsonSerializer.Serialize(data);
+        var restored = JsonSerializer.Deserialize<CompiledBoxData>(saved)!.TransportGraph;
+        Require(restored.EntryRoutes.Single().ResourceId == ItemManager.WoodId &&
+            restored.ExitRoutes.Single().ResourceId == ItemManager.PlankId && restored.OutgoingHops.Count == 2,
+            "A deserialized blueprint did not rebuild its typed transport matrix");
+
+        // Once published, graph routing must not retain mutable DTO lists or read those lists
+        // during topology construction. The mutated DTO is deliberately not saved or recompiled.
+        data.Inputs.Single().ResourceIds.Clear();
+        data.Outputs.Single().ResourceIds.Clear();
+        data.Edges.Clear();
+        data.EntryRoutes.Clear();
+        data.ExitRoutes.Clear();
+        var world = new FactoryWorld(4, 3, freeBuild: true);
+        Place(world, BuildingKind.Source, 0, 1);
+        var box = Place(world, BuildingKind.BoxLv1, 1, 1);
+        Require(world.AssignBoxBlueprint(box, blueprint), "Could not install the graph-backed box");
+        Place(world, BuildingKind.Market, 2, 1);
+        int arrival = RecipeManager.SourceSupplyTicks + 2 * BuildingManager.TravelTicks;
+        var stage = box.Box!.Devices[entry.StageId];
+        world.AdvanceTicks(arrival - 1);
+        Require(!stage.IsProducing && stage.InputCount == 0, "Graph transport bypassed a physical hop");
+        world.AdvanceTicks(1);
+        Require(stage.IsProducing && stage.ProcessingElapsedTicks == 0,
+            "Dispatch did not follow immutable graph adjacency at the physical arrival deadline");
+        world.AdvanceTicks(200);
+        Require(world.Earned > 0, "Graph-backed boundary output failed to deliver production");
     }
 
     private static void EntryDelays()

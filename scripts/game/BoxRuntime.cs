@@ -50,8 +50,6 @@ internal sealed class BoxRuntime
 			}
 			_devices.Add(id, device);
 		}
-		var entriesByCore = definition.EntryRoutes.ToLookup(route => route.CoreId);
-		var exitsByCore = definition.ExitRoutes.ToLookup(route => route.CoreId);
 		Cores = new ProcessingCore[definition.Cores.Count];
 		for (int i = 0; i < Cores.Length; i++)
 		{
@@ -62,7 +60,8 @@ internal sealed class BoxRuntime
 				string id = core.StageIds[j];
 				stages[j] = (id, _devices[id].Machine ?? throw new ArgumentException($"Missing processing stage: {id}."));
 			}
-			Cores[i] = new(core.Id, stages, entriesByCore[core.Id].ToArray(), exitsByCore[core.Id].ToArray(), core.HasInternalSupply);
+			Cores[i] = new(core.Id, stages, definition.TransportGraph.RoutesForCore(core.Id, input: true),
+				definition.TransportGraph.RoutesForCore(core.Id, input: false), core.HasInternalSupply);
 		}
 	}
 
@@ -102,7 +101,7 @@ internal sealed class BoxRuntime
 		{
 			var stage = Unique(stage => stage.OutputSlotFor(id) >= 0);
 			if (stage == null) return null;
-			if (reserved?.GetValueOrDefault(id) > 0 && !definition.Outputs.Any(binding =>
+			if (reserved?.GetValueOrDefault(id) > 0 && !definition.TransportGraph.Outputs.Any(binding =>
 				binding.ResourceIds.Contains(id) && runtime.Devices[binding.Endpoint.DeviceId].Machine == stage)) return null;
 			states[stage].Outputs.Add(new() { ItemId = id, Count = outputs.GetValueOrDefault(id), Reserved = reserved?.GetValueOrDefault(id) ?? 0 });
 		}

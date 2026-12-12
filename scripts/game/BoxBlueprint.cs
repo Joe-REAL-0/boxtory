@@ -154,7 +154,7 @@ public sealed record CompiledDevice(string Id, BlueprintBuildingData Layout);
 public readonly record struct CompiledEndpoint(string DeviceId, int Port);
 
 /// <summary>A physical hop. Null means unrestricted; an empty resource list means a blocked box boundary.</summary>
-public sealed record CompiledEdge(CompiledEndpoint From, CompiledEndpoint To, List<string>? ResourceIds = null);
+public sealed record CompiledEdge(CompiledEndpoint From, CompiledEndpoint To, IReadOnlyList<string>? ResourceIds = null);
 
 public sealed record CompiledCore(string Id, List<string> StageIds)
 {
@@ -171,6 +171,11 @@ public sealed record CoreBoundaryRoute(int PortIndex, string ResourceId, string 
 public sealed class CompiledBoxData
 {
 	public const int CurrentVersion = 1;
+	// DTO collections remain the save format and revision source. Published compiled definitions
+	// are replaced on recompilation; runtime routing uses this shared, nonserialized snapshot only.
+	private BlueprintTransportGraph? _transportGraph;
+	[JsonIgnore]
+	internal BlueprintTransportGraph TransportGraph => _transportGraph ??= new(this);
 	public int Version { get; set; }
 	public string Revision { get; set; } = "";
 	public List<CompiledDevice> Devices { get; set; } = new();
