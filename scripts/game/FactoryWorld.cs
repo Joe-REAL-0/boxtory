@@ -23,7 +23,15 @@ public sealed partial class FactoryWorld
 	private readonly record struct Inlet(PlacedBuilding Receiver, int Port);
 	private readonly record struct Outlet(PlacedBuilding Sender, int Port);
 	private readonly record struct DispatchLink(Outlet Outlet, Inlet Inlet, List<string>? Resources);
-	private readonly record struct Delivery(Inlet Inlet, ItemDefinition Item, long ArrivalTick, int TravelTicks, long Sequence);
+	// Visual only: the item still belongs to the sender until Dispatch reserves the belt input.
+	private readonly record struct DockMotion(Inlet Inlet, ItemDefinition Item, long StartTick)
+	{
+		public float Distance(long tick, double fraction = 0) =>
+			(float)Math.Clamp((tick - StartTick + fraction) / Inlet.Receiver.Definition.HalfTransferTicks, 0, 0.5);
+	}
+	private readonly Dictionary<Outlet, DockMotion> _docks = new();
+	private readonly List<DispatchLink> _machineBeltLinks = new();
+	private readonly record struct Delivery(Inlet Inlet, ItemDefinition Item, long ArrivalTick, int TravelTicks, long Sequence, float DockDistance);
 	private readonly Dictionary<Outlet, Delivery> _inFlight = new();
 	private long _deliverySequence;
 	private bool _topologyDirty = true;
@@ -47,7 +55,7 @@ public sealed partial class FactoryWorld
 	public event Action<PlacedBuilding, int>? FundsGained;
 	public event Action<PlacedBuilding>? PurchaseCompleted;
 
-	public bool TryGetDelivery(PlacedBuilding sender, int port, out ItemDefinition item, out Vector2 offset)
+	public bool TryGetDelivery(PlacedBuilding sender, int port, out ItemDefinition item, out Vector2 offset, double tickFraction = 0)
 	{
 		if (sender.Definition.IsBox)
 		{
@@ -57,34 +65,87 @@ public sealed partial class FactoryWorld
 				offset = Vector2.Zero;
 				return false;
 			}
-			if (!TryGetDeliveryOn(new Outlet(device, leafPort), out var outgoing) ||
+			if (!_inFlight.TryGetValue(new Outlet(device, leafPort), out var outgoing) ||
 				(_owners.TryGetValue(outgoing.Inlet.Receiver, out var owner) && owner.Owner == sender))
 			{
 				item = null!;
 				offset = Vector2.Zero;
 				return false;
 			}
-			return Display(outgoing, out item, out offset);
+			return Display(outgoing, device.Definition, out item, out offset);
 		}
-		if (!TryGetDeliveryOn(new Outlet(sender, port), out var delivery))
+		if (!_inFlight.TryGetValue(new Outlet(sender, port), out var delivery))
 		{
 			item = null!;
 			offset = Vector2.Zero;
 			return false;
 		}
-		return Display(delivery, out item, out offset);
+		return Display(delivery, sender.Definition, out item, out offset);
 
-		bool Display(Delivery shipment, out ItemDefinition cargo, out Vector2 position)
+		bool Display(Delivery shipment, BuildingDefinition source, out ItemDefinition cargo, out Vector2 position)
 		{
 			var start = sender.OutputPorts[port];
-			float progress = Math.Clamp(1f - (float)(shipment.ArrivalTick - CurrentTick) / shipment.TravelTicks, 0f, 1f);
-			position = (Vector2)(start.Cell - sender.Cell - sender.Size / 2) + (Vector2)start.Facing * progress;
+			float progress = (float)Math.Clamp(1 - ((shipment.ArrivalTick - CurrentTick) - tickFraction) / shipment.TravelTicks, 0, 1);
+			if (source.Kind == BuildingKind.Belt)
+				progress = 0.5f + progress * 0.5f;
+			else if (!source.IsTransport && shipment.Inlet.Receiver.Kind == BuildingKind.Belt)
+			{
+				// Finish at belt speed regardless of how far the waiting item has emerged.
+				// At the boundary (d = 0.5) this is exactly a linear half-cell transfer.
+				float d = shipment.DockDistance;
+				progress += (1 - progress) * (d + (0.5f - d) * progress);
+			}
+			else if (shipment.Inlet.Receiver.Kind == BuildingKind.Belt)
+			{
+				// Junction -> belt: each half-cell uses the speed of the cell it is in.
+				float elapsed = progress * shipment.TravelTicks;
+				progress = elapsed <= source.HalfTransferTicks ? 0.5f * elapsed / source.HalfTransferTicks :
+					0.5f + 0.5f * (elapsed - source.HalfTransferTicks) / shipment.Inlet.Receiver.Definition.HalfTransferTicks;
+			}
+			position = (Vector2)(start.Cell - sender.Cell) + Vector2.One * 0.5f - (Vector2)sender.Size * 0.5f + (Vector2)start.Facing * progress;
 			cargo = shipment.Item;
 			return true;
 		}
 	}
 
-	private bool TryGetDeliveryOn(Outlet outlet, out Delivery delivery) => _inFlight.TryGetValue(outlet, out delivery);
+	internal bool IsLogisticsDelivery(PlacedBuilding sender, int port, out bool touchesBelt)
+	{
+		touchesBelt = false;
+		if (!TryResolvePort(sender, port, input: false, out var device, out int output, out _) ||
+			!_inFlight.TryGetValue(new Outlet(device, output), out var delivery)) return false;
+		var receiver = delivery.Inlet.Receiver;
+		touchesBelt = device.Kind == BuildingKind.Belt || receiver.Kind == BuildingKind.Belt;
+		return device.Definition.IsTransport || receiver.Definition.IsTransport;
+	}
+
+	internal float BeltAVisualOffset(PlacedBuilding belt, double tickFraction) =>
+		0.5f * belt.BeltAVisualProgress(CurrentTick, tickFraction);
+
+	internal bool TryGetMachineBeltDock(PlacedBuilding sender, int port, out ItemDefinition? item, out float distance, double tickFraction = 0)
+	{
+		item = null;
+		distance = 0;
+		if (!TryResolvePort(sender, port, input: false, out var device, out int output, out _) ||
+			device.Definition.IsTransport || !_outgoing.TryGetValue(new Outlet(device, output), out var link) ||
+			link.Inlet.Receiver.Kind != BuildingKind.Belt || _inFlight.ContainsKey(link.Outlet)) return false;
+		if (_docks.TryGetValue(link.Outlet, out var dock) && dock.Inlet == link.Inlet && WaitingDockItem(link)?.Id == dock.Item.Id)
+		{
+			item = dock.Item;
+			distance = dock.Distance(CurrentTick, tickFraction);
+		}
+		return true;
+	}
+
+	internal bool TryGetBeltOffer(PlacedBuilding sender, int port, out ItemDefinition item)
+	{
+		item = null!;
+		if (!TryResolvePort(sender, port, input: false, out var device, out int output, out _) ||
+			!_outgoing.TryGetValue(new Outlet(device, output), out var link) ||
+			link.Inlet.Receiver.Kind != BuildingKind.Belt || link.Inlet.Receiver.BeltInputSlots[link.Inlet.Receiver.DirectionalPort(link.Inlet.Port)] != null) return false;
+		// Offers ignore free input capacity: a blocked belt must still show what is waiting.
+		item = DispatchItem(link)!;
+		return item != null;
+	}
 	public IReadOnlyList<PlacedBuilding> Buildings { get; }
 	private int _money;
 	private int _earned;
@@ -141,6 +202,7 @@ public sealed partial class FactoryWorld
 	internal void ClearPreviewItems()
 	{
 		_inFlight.Clear();
+		_docks.Clear();
 		_arrivals.Clear();
 		foreach (var building in _buildings) building.ClearItems();
 		// Undo restores these building instances, including any cargo they held at removal.
@@ -196,18 +258,42 @@ public sealed partial class FactoryWorld
 		return definition.PlacementPrice - exchangeCredit - InventorySaleValue(replaced);
 	}
 
-	internal int RemovalRefund(PlacedBuilding building) => FreeBuild || building.PendingPurchase ? 0 : building.Definition.Price / 2 + InventorySaleValue(building);
+	internal int RemovalRefund(PlacedBuilding building) => FreeBuild || building.PendingPurchase ? 0 :
+		building.Definition.Price / 2 + InventorySaleValue(building, includeBeltIntakes: true);
 
-	private int InventorySaleValue(PlacedBuilding building)
+	private int InventorySaleValue(PlacedBuilding building, bool includeBeltIntakes = false)
 	{
 		int value = building.StoredItemValue;
-		// Only machines and warehouses take the item out of its slot at dispatch.
-		// All other senders retain it in their output buffer until arrival.
 		foreach (var (outlet, shipment) in _inFlight)
-			if ((outlet.Sender.Machine != null || outlet.Sender.Kind == BuildingKind.Warehouse) && BelongsTo(outlet.Sender, building))
+			if ((ShipmentOwnsItem(outlet.Sender) && BelongsTo(outlet.Sender, building)) ||
+				includeBeltIntakes && IsIncomingBeltDelivery(building, outlet, shipment))
 				value += shipment.Item.Value;
 		return value;
 	}
+
+	private bool IsIncomingBeltDelivery(PlacedBuilding building, Outlet outlet, Delivery shipment) =>
+		!building.Definition.IsTransport && outlet.Sender.Kind == BuildingKind.Belt &&
+		BelongsTo(shipment.Inlet.Receiver, building) && !BelongsTo(outlet.Sender, building);
+
+	private void SettleBeltIntakesForDemolition(PlacedBuilding building)
+	{
+		if (building.Definition.IsTransport) return;
+		_arrivals.Clear();
+		foreach (var (outlet, shipment) in _inFlight)
+			if (IsIncomingBeltDelivery(building, outlet, shipment)) _arrivals.Add(outlet);
+		foreach (var outlet in _arrivals)
+		{
+			_inFlight.Remove(outlet, out var shipment);
+			outlet.Sender.CompleteOutputDelivery(outlet.Port, shipment.Item);
+			// Keep the cargo with the removed machine so undo can restore it without reviving the animation.
+			shipment.Inlet.Receiver.AcceptDelivery(shipment.Inlet.Port, shipment.Item);
+		}
+		_arrivals.Clear();
+	}
+
+	// Other senders retain a copy of the shipped item in their output until arrival.
+	private static bool ShipmentOwnsItem(PlacedBuilding sender) =>
+		sender.Machine != null || sender.Kind is BuildingKind.Warehouse or BuildingKind.Belt;
 
 	private void CreditFunds(PlacedBuilding building, int sale, int bodyRefund = 0)
 	{
@@ -256,6 +342,7 @@ public sealed partial class FactoryWorld
 		var building = At(cell);
 		if (building == null)
 			return false;
+		SettleBeltIntakesForDemolition(building);
 		int sale = FreeBuild || building.PendingPurchase ? 0 : InventorySaleValue(building);
 		Remove(building);
 		CreditFunds(building, sale, FreeBuild || building.PendingPurchase ? 0 : building.Definition.Price / 2);
@@ -268,7 +355,7 @@ public sealed partial class FactoryWorld
 			!IsLiveStockLocation(location)) return 0;
 		var device = location.Device;
 		int count = device.AvailableForSale(location.Area, location.Index, itemId);
-		if (count == 0 || location.Area != StockArea.Output || device.Machine != null || device.Kind == BuildingKind.Warehouse)
+		if (count == 0 || location.Area != StockArea.Output || ShipmentOwnsItem(device))
 			return count;
 		// These senders retain the shipped item in their visible output until arrival.
 		foreach (var (outlet, _) in _inFlight)
@@ -336,6 +423,8 @@ public sealed partial class FactoryWorld
 	private void CancelDeliveriesFor(PlacedBuilding building)
 	{
 		_arrivals.Clear();
+		foreach (var (outlet, dock) in _docks)
+			if (BelongsTo(outlet.Sender, building) || BelongsTo(dock.Inlet.Receiver, building)) _docks.Remove(outlet);
 		foreach (var (outlet, delivery) in _inFlight)
 			if (BelongsTo(outlet.Sender, building) || BelongsTo(delivery.Inlet.Receiver, building)) _arrivals.Add(outlet);
 		foreach (var outlet in _arrivals)
@@ -344,7 +433,7 @@ public sealed partial class FactoryWorld
 			outlet.Sender.CancelDelivery(outlet.Port, delivery.Item);
 			delivery.Inlet.Receiver.CancelInput(delivery.Inlet.Port);
 		}
-
+		_arrivals.Clear();
 	}
 
 	private bool BelongsTo(PlacedBuilding device, PlacedBuilding building) => device == building ||
@@ -369,6 +458,7 @@ public sealed partial class FactoryWorld
 		_owners.Clear();
 		_incoming.Clear();
 		_outgoing.Clear();
+		_machineBeltLinks.Clear();
 		foreach (var building in _buildings)
 		{
 			if (building.PendingPurchase) continue;
@@ -409,6 +499,16 @@ public sealed partial class FactoryWorld
 			_preview.ConnectBelts();
 		}
 		_buildingManager.Rebuild(this, _devices);
+		foreach (var (outlet, dock) in _docks)
+			if (!_outgoing.TryGetValue(outlet, out var link) || link.Inlet != dock.Inlet) _docks.Remove(outlet);
+		foreach (var belt in _buildingManager.TransportOrder)
+		{
+			if (belt.Kind != BuildingKind.Belt) continue;
+			int mask = 0;
+			for (int port = 0; port < belt.InputPorts.Count; port++)
+				if (_incoming.ContainsKey(new Inlet(belt, port))) mask |= 1 << belt.DirectionalPort(port);
+			belt.SetConnectedBeltInputs(mask);
+		}
 	}
 
 	internal void ConnectPreviewBelt(PlacedBuilding belt, BlueprintBoundary boundary, bool input, bool overrideAdmission)
@@ -431,6 +531,7 @@ public sealed partial class FactoryWorld
 		var link = new DispatchLink(outlet, inlet, resources);
 		_outgoing.Add(outlet, link);
 		_incoming.Add(inlet, link);
+		if (!outlet.Sender.Definition.IsTransport && inlet.Receiver.Kind == BuildingKind.Belt) _machineBeltLinks.Add(link);
 	}
 	private void FillFootprint(PlacedBuilding footprint, PlacedBuilding? occupant)
 	{
@@ -507,11 +608,14 @@ public sealed partial class FactoryWorld
 		foreach (var (outlet, delivery) in _inFlight)
 			if (delivery.ArrivalTick <= CurrentTick) _arrivals.Add(outlet);
 		if (_arrivals.Count > 1) _arrivals.Sort(CompareArrivals);
+		// Release every due B before any arriving item can reuse a vacating A slot.
+		foreach (var outlet in _arrivals) outlet.Sender.CompleteOutputDelivery(outlet.Port, _inFlight[outlet].Item);
 		foreach (var outlet in _arrivals)
 		{
 			_inFlight.Remove(outlet, out var delivery);
 			var sender = outlet.Sender;
-			sender.DeliverTo(outlet.Port, delivery.Inlet.Receiver, delivery.Inlet.Port, delivery.Item);
+			var (receiver, port) = delivery.Inlet;
+			receiver.AcceptDelivery(port, delivery.Item);
 			if (_preview == null && sender.Definition.SourceItemId != null && sender.RemainingStock == 0 && !_owners.ContainsKey(sender))
 			{
 				FillFootprint(sender, null);
@@ -530,11 +634,18 @@ public sealed partial class FactoryWorld
 		_preview?.PrepareBelts();
 		long before = _deliverySequence;
 		bool changed = false;
+		// Settle every completed motion before resolving demand, regardless of placement order.
+		foreach (var belt in _buildingManager.TransportOrder)
+			changed |= belt.SettleTransportOutput(CurrentTick);
 		foreach (var building in _buildingManager.ProductionBuildings)
 			if (building.InputPorts.Count != 0) _openReceivers.Enqueue(building);
 		foreach (var belt in _buildingManager.TransportOrder)
 		{
-			changed |= belt.PrepareTransportOutput();
+			if (belt.Kind == BuildingKind.Belt)
+			{
+				belt.BeginBeltTick();
+				changed |= belt.PrepareTransportOutput(CurrentTick);
+			}
 			_openReceivers.Enqueue(belt);
 		}
 
@@ -542,7 +653,9 @@ public sealed partial class FactoryWorld
 		do
 		{
 			while (_openReceivers.TryDequeue(out var receiver))
+			{
 				RequestInputs(receiver);
+			}
 			// A splitter dispatch opens demand further upstream, including on warehouse outlets.
 			if (_splitterRequests.Count != 0) DispatchNextSplitterRequest();
 			else DispatchWarehouseRequests();
@@ -557,19 +670,41 @@ public sealed partial class FactoryWorld
 			_releasedProcessingOutput = false;
 			StartMachines();
 		}
+		UpdateMachineDocks();
 		return changed || before != _deliverySequence;
+	}
+
+	private ItemDefinition? WaitingDockItem(DispatchLink link)
+	{
+		// Warehouse routing may borrow another port's stock on demand. Only draw cargo staged at this port.
+		var (sender, port) = link.Outlet;
+		return _inFlight.ContainsKey(link.Outlet) ? null : sender.GetDispatchItem(port, link.Inlet.Receiver, link.Inlet.Port, link.Resources, stagedOnly: true);
+	}
+
+	private void UpdateMachineDocks()
+	{
+		foreach (var link in _machineBeltLinks)
+		{
+			if (CanReceive(link) || WaitingDockItem(link) is not { } item)
+				_docks.Remove(link.Outlet);
+			else if (!_docks.TryGetValue(link.Outlet, out var dock) || dock.Item.Id != item.Id)
+				_docks[link.Outlet] = new DockMotion(link.Inlet, item, CurrentTick);
+		}
 	}
 
 	private void RequestInputs(PlacedBuilding receiver)
 	{
+		bool belt = receiver.Kind == BuildingKind.Belt;
 		for (int offset = 0; offset < receiver.InputPorts.Count; offset++)
 		{
-			int input = (receiver.NextInputPort + offset) % receiver.InputPorts.Count;
-			if (!receiver.CanReceiveAt(input)) continue;
-			if (!_incoming.TryGetValue(new Inlet(receiver, input), out var link)) continue;
+			int input = belt ? receiver.TakeNextBeltInput() : offset;
+			if (input < 0) break;
+			if (!_incoming.TryGetValue(new Inlet(receiver, input), out var link) || !CanReceive(link)) continue;
 			var outlet = link.Outlet;
 			var sender = outlet.Sender;
 			if (DispatchItem(link) is not { } item) continue;
+			if (belt && sender.Kind is BuildingKind.Warehouse or BuildingKind.Splitter)
+				receiver.SetBeltRequestPending(true);
 			if (sender.Kind == BuildingKind.Warehouse)
 				_warehouseRequests[outlet] = 0;
 			else if (sender.Kind == BuildingKind.Splitter)
@@ -604,6 +739,7 @@ public sealed partial class FactoryWorld
 
 	private void RetryMerge(PlacedBuilding receiver)
 	{
+		receiver.SetBeltRequestPending(false);
 		if (!receiver.Definition.AllowsConcurrentInputs && receiver.InputPorts.Count > 1)
 			_openReceivers.Enqueue(receiver);
 	}
@@ -630,14 +766,14 @@ public sealed partial class FactoryWorld
 		if (!_examinedOutlets.Add(outlet)) return false; // A closed transport loop has no demand of its own.
 		if (!_outgoing.TryGetValue(outlet, out var link) || DispatchItem(link) == null) return false;
 		var (next, input) = link.Inlet;
-		if (_splitterRequests.ContainsKey(outlet) && next.CanReceiveAt(input) && DispatchItem(link) != null)
+		if (_splitterRequests.ContainsKey(outlet) && CanReceive(link) && DispatchItem(link) != null)
 		{
 			chosen = outlet;
 			return true;
 		}
 
 		if (!next.Definition.IsTransport) return false;
-		if (next.CanReceiveAt(input) && next.InputPorts.Count > 1 && !next.Definition.AllowsConcurrentInputs)
+		if (CanReceive(link) && next.InputPorts.Count > 1 && !next.Definition.AllowsConcurrentInputs)
 		{
 			foreach (var alternative in _splitterRequests.Keys)
 				if (alternative != outlet && _outgoing[alternative].Inlet.Receiver == next)
@@ -665,27 +801,36 @@ public sealed partial class FactoryWorld
 				if (warehouse.GetOutputFilter(port) != id || !_warehouseRequests.Remove(outlet)) continue;
 				var link = _outgoing[outlet];
 				var (receiver, input) = link.Inlet;
-				if (receiver.CanReceiveAt(input) && DispatchItem(link) is { } item)
+				if (CanReceive(link) && DispatchItem(link) is { } item)
 					Dispatch(link, item);
-				else if (!receiver.Definition.AllowsConcurrentInputs)
-					_openReceivers.Enqueue(receiver); // A merge can still pull from a different supplier.
+				else RetryMerge(receiver);
 			}
 		}
 	}
 
-	private ItemDefinition? DispatchItem(DispatchLink link) => _inFlight.ContainsKey(link.Outlet) ? null :
+	private static bool CanReceive(DispatchLink link) => link.Inlet.Receiver.CanReceiveAt(link.Inlet.Port);
+
+	private ItemDefinition? DispatchItem(DispatchLink link) => _inFlight.ContainsKey(link.Outlet) ||
+		!link.Outlet.Sender.CanDispatchAt(link.Outlet.Port, CurrentTick) ? null :
 		link.Outlet.Sender.GetDispatchItem(link.Outlet.Port, link.Inlet.Receiver, link.Inlet.Port, link.Resources);
 
 	private void Dispatch(DispatchLink link, ItemDefinition item)
 	{
 		var outlet = link.Outlet;
 		var (receiver, input) = link.Inlet;
-		item = outlet.Sender.BeginDelivery(outlet.Port, item);
+		float dockDistance = _docks.Remove(outlet, out var dock) && dock.Inlet == link.Inlet && dock.Item.Id == item.Id
+			&& WaitingDockItem(link)?.Id == item.Id ? dock.Distance(CurrentTick) : 0;
+		item = outlet.Sender.BeginDelivery(outlet.Port, item, CurrentTick);
 		_releasedProcessingOutput |= outlet.Sender.Machine != null;
 		receiver.ReserveInput(input, item);
-		const int travel = BuildingManager.TravelTicks;
-		_inFlight.Add(outlet, new Delivery(link.Inlet, item, checked(CurrentTick + travel), travel, ++_deliverySequence));
-		if (outlet.Sender.Definition.IsTransport) _openReceivers.Enqueue(outlet.Sender);
+		int travel = outlet.Sender.Definition.TravelTicksTo(receiver.Definition);
+		_inFlight.Add(outlet, new Delivery(link.Inlet, item, checked(CurrentTick + travel), travel, ++_deliverySequence, dockDistance));
+		if (outlet.Sender.Definition.IsTransport)
+		{
+			// B leaving lets A move immediately, concurrently with this shipment.
+			outlet.Sender.PrepareTransportOutput(CurrentTick);
+			_openReceivers.Enqueue(outlet.Sender);
+		}
 	}
 
 	public FactoryWorldSaveData Serialize()
@@ -721,6 +866,18 @@ public sealed partial class FactoryWorld
 				RemainingArrivalTicks = checked((int)(delivery.ArrivalTick - CurrentTick)),
 				TravelTicks = delivery.TravelTicks,
 				Sequence = delivery.Sequence,
+				DockDistance = delivery.DockDistance,
+			});
+		}
+
+		foreach (var (outlet, dock) in _docks)
+		{
+			if (!_outgoing.TryGetValue(outlet, out var link) || WaitingDockItem(link)?.Id != dock.Item.Id) continue;
+			var (cell, deviceId) = SavedAddress(outlet.Sender);
+			(data.WaitingDocks ??= new()).Add(new DockMotionSaveData
+			{
+				SenderX = cell.X, SenderY = cell.Y, SenderDevice = deviceId, SenderPort = outlet.Port,
+				ItemId = dock.Item.Id, StartTick = dock.StartTick,
 			});
 		}
 
@@ -808,6 +965,7 @@ public sealed partial class FactoryWorld
 				if (legacyBoxes.Contains(senderAddress!) && sender.Machine is { } stage && stage.ReservedShipmentCount(item.Id) == 0)
 					migrate = nativeSlotSave = true;
 				if (!sender.RestoreOutgoingDelivery(output, item, migrate, nativeSlotSave, savedDelivery.WarehouseSourceSlot)) continue;
+				int remaining = Math.Max(0, savedDelivery.RemainingArrivalTicks ?? LegacyTravelTicks(savedDelivery.RemainingArrivalSeconds));
 				if (!ResolveSavedPort(receiverAddress, savedDelivery.ReceiverDevice, savedDelivery.ReceiverInputPort, true,
 					out var receiver, out int input) || !world._outgoing.TryGetValue(outlet, out var link) ||
 					link.Inlet != new Inlet(receiver, input) || (link.Resources != null && !link.Resources.Contains(item.Id)) ||
@@ -817,12 +975,12 @@ public sealed partial class FactoryWorld
 					continue;
 				}
 				receiver.ReserveInput(input, item, savedDelivery.WarehouseDestinationSlot);
-				int remaining = Math.Max(0, savedDelivery.RemainingArrivalTicks ?? LegacyTravelTicks(savedDelivery.RemainingArrivalSeconds));
 				int travel = Math.Max(remaining, savedDelivery.TravelTicks is > 0 ? savedDelivery.TravelTicks.Value :
 					savedDelivery.TravelSeconds > 0 ? LegacyTravelTicks(savedDelivery.TravelSeconds) : BuildingManager.TravelTicks);
 				long sequence = savedDelivery.Sequence > 0 ? savedDelivery.Sequence : world._deliverySequence + 1;
 				world._deliverySequence = Math.Max(world._deliverySequence, sequence);
-				world._inFlight.Add(outlet, new Delivery(link.Inlet, item, checked(world.CurrentTick + remaining), travel, sequence));
+				world._inFlight.Add(outlet, new Delivery(link.Inlet, item, checked(world.CurrentTick + remaining), travel, sequence,
+					Math.Clamp(savedDelivery.DockDistance, 0, 0.5f)));
 			}
 		}
 
@@ -832,6 +990,16 @@ public sealed partial class FactoryWorld
 		// Slot saves can hold a waiting ingredient without an active job. Rebuild
 		// output reservations before deciding whether processing can start.
 		foreach (var machine in migratedMachines.Keys) machine.Machine!.Start(ref world._money);
+
+		if (data.WaitingDocks != null)
+			foreach (var saved in data.WaitingDocks)
+			{
+				if (!ResolveSavedPort(world.At(new(saved.SenderX, saved.SenderY)), saved.SenderDevice, saved.SenderPort, false,
+					out var sender, out int port) || sender.Definition.IsTransport ||
+					!world._outgoing.TryGetValue(new(sender, port), out var link) || link.Inlet.Receiver.Kind != BuildingKind.Belt ||
+					world.WaitingDockItem(link) is not { } item || item.Id != saved.ItemId) continue;
+				world._docks[link.Outlet] = new(link.Inlet, item, Math.Clamp(saved.StartTick, 0, world.CurrentTick));
+			}
 
 		if (bindToGameManager)
 			world.BindToGameManager(true);

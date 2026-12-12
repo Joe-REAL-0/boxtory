@@ -46,7 +46,7 @@ public partial class WarehouseInputs : Node
             Place(world, BuildingKind.Belt, Center - Inward[i], i);
             Place(world, sources[i], Center - Inward[i] * 2, i);
         }
-        world.AdvanceTicks(33); // Supply arrives at the belts and begins all four warehouse transfers.
+        world.AdvanceTicks(53); // Supply at 13, inlet-to-A and A-to-B each take 20 ticks.
         foreach (var direction in Inward)
             if (!world.TryGetDelivery(world.At(Center - direction)!, 0, out _, out _))
                 throw new Exception($"No simultaneous warehouse delivery from {Center - direction}");
@@ -146,11 +146,10 @@ public partial class WarehouseInputs : Node
         world.AdvanceTicks(13);
         for (int port = 0; port < 4; port++)
             Place(world, BuildingKind.Belt, Center + WorldDirections[port], Array.IndexOf(Inward, WorldDirections[port]));
-        world.AdvanceTicks(2);
+        world.AdvanceTicks(1);
         for (int port = 0; port < 4; port++)
         {
-            if (!world.TryGetDelivery(warehouse, port, out var item, out var offset) || item.Id != ItemManager.WoodId ||
-                !offset.Normalized().IsEqualApprox((Vector2)warehouse.OutputPorts[port].Facing))
+            if (!world.TryGetDelivery(warehouse, port, out var item, out _) || item.Id != ItemManager.WoodId)
                 throw new Exception($"Missing moving wood on rotated warehouse port {port}");
         }
         if (world.RemovalRefund(warehouse) != 30)
@@ -162,13 +161,16 @@ public partial class WarehouseInputs : Node
         warehouse = world.At(Center)!;
         if (warehouse.IsOutputEnabled(0) || !world.TryGetDelivery(warehouse, 0, out _, out _))
             throw new Exception("Warehouse switch or existing shipment was lost in the save");
-        world.TryRemove(Center + warehouse.OutputPorts[1].Facing);
-        world.TryRemove(Center + warehouse.OutputPorts[2].Facing);
+        if (world.TryRemove(Center + warehouse.OutputPorts[1].Facing) == false ||
+            world.TryRemove(Center + warehouse.OutputPorts[2].Facing) == false)
+            throw new Exception("Could not close cancelled warehouse output paths");
         world.AdvanceTicks(60);
-        if (Stock(warehouse, ItemManager.WoodId) + warehouse.OutputCount != 8 || warehouse.GetOutputSlot(2).Item?.Id != ItemManager.WoodId)
-            throw new Exception("Cancelled wood was not retained");
+        int heldWood = Stock(warehouse, ItemManager.WoodId) + warehouse.OutputCount +
+            WorldDirections.Sum(direction => world.At(Center + direction) is { } belt ? belt.InputCount + belt.OutputCount : 0);
+        if (heldWood != 10 || warehouse.GetOutputSlot(2).Item?.Id != ItemManager.WoodId)
+            throw new Exception($"Cancelled wood was lost or duplicated: total={heldWood}");
         for (int port = 0; port < 4; port++)
-            if (port != 1 && port != 2 && world.At(Center + warehouse.OutputPorts[port].Facing)!.OutputBuffer[0].Id != ItemManager.WoodId)
+            if (port != 1 && port != 2 && world.At(Center + warehouse.OutputPorts[port].Facing)!.GetOutputSlot(0).Item?.Id != ItemManager.WoodId)
                 throw new Exception("A sibling shipment failed to arrive");
         GD.Print($"Four simultaneous outputs retained cancelled wood, rotation {rotation}, mirrored {mirrored}.");
     }
@@ -186,13 +188,13 @@ public partial class WarehouseInputs : Node
             Place(world, BuildingKind.Market, Center + direction, Array.IndexOf(Inward, direction));
             warehouse.SetOutputFilter(port, ItemManager.WoodId);
         }
-        world.AdvanceTicks(RecipeManager.SourceSupplyTicks + BuildingManager.TravelTicks);
+        world.AdvanceTicks(RecipeManager.SourceSupplyTicks + 1);
         for (int shipment = 0; shipment < 10; shipment++)
         {
             for (int port = 0; port < 3; port++)
                 if (world.TryGetDelivery(warehouse, port, out _, out _) != (port == shipment % 3))
                     throw new Exception($"Scarce shipment {shipment} did not use port {shipment % 3}");
-            world.AdvanceTicks(2 * RecipeManager.SourceSupplyTicks);
+            world.AdvanceTicks(RecipeManager.SourceSupplyTicks);
         }
         world.AdvanceTicks(20);
         if (world.Earned != 10 || warehouse.InputCount + warehouse.OutputCount != 0) throw new Exception("Scarce wood was lost or duplicated");

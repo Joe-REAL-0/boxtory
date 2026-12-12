@@ -149,6 +149,8 @@ public sealed partial class FactoryWorld
 			if (At(building.Cell) != building || edit.Removed.Contains(building)) return false;
 			edit.Removed.Add(building);
 		}
+		// Settle machine intakes before a selected upstream belt can claim the same cargo.
+		foreach (var building in edit.Removed) SettleBeltIntakesForDemolition(building);
 		foreach (var building in edit.Removed)
 		{
 			int sale = FreeBuild || building.PendingPurchase ? 0 : InventorySaleValue(building);

@@ -24,6 +24,8 @@ internal sealed class BlueprintPreview
 	private readonly PlacedBuilding?[] _drains;
 	private readonly ItemDefinition?[] _items;
 	private readonly Func<int, string, bool>? _accepts;
+	internal ReadOnlySpan<PlacedBuilding?> FeederBelts => _feeders;
+	internal ReadOnlySpan<PlacedBuilding?> DrainBelts => _drains;
 	internal FactoryWorld World { get; }
 	internal bool Playing { get; private set; }
 

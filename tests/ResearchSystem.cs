@@ -69,7 +69,7 @@ public partial class ResearchSystem : Node
 		var world = new FactoryWorld(freeBuild: true);
 		Place(world, BuildingKind.CopperSource, Vector2I.Zero);
 		var lab = Place(world, BuildingKind.ResearchLab, Vector2I.Right);
-		world.AdvanceTicks(33 + 79);
+		world.AdvanceTicks(14 + 79);
 		Require(lab.ProcessingElapsedTicks == 79 && research.CurrentData == 0, "Level-two ore finished before its 80th study tick");
 		world.AdvanceTicks(1);
 		Require(research.CurrentData == 1 && lab.InputCount == 0, "Level-two ore did not finish on tick 80 at minimum research value");
@@ -98,7 +98,7 @@ public partial class ResearchSystem : Node
 		var verticalLab = Place(rotWorld, BuildingKind.ResearchLab, new Vector2I(3, 2), 1);
 		Require(verticalLab.Size == new Vector2I(1, 2), $"Expected 1x2 size when rotated, got {verticalLab.Size}");
 		Require(verticalLab.InputPorts[0] == new BuildingPort(new Vector2I(3, 2), Vector2I.Up), $"Unexpected rotated input port {verticalLab.InputPorts[0]}");
-		rotWorld.AdvanceTicks(53);
+		rotWorld.AdvanceTicks(74);
 		Require(verticalLab.InputCount == 1 && verticalLab.IsProducing, "Rotated 1x2 lab should accept item through top short-edge port");
 
 		// Mirrored rotation 0: size (2, 1), short-edge input flips to right cell (2, 2) facing Right -> fed from (3, 2) facing Left.
@@ -107,11 +107,11 @@ public partial class ResearchSystem : Node
 		Require(mirLab.InputPorts[0] == new BuildingPort(new Vector2I(2, 2), Vector2I.Right), $"Unexpected mirrored input port {mirLab.InputPorts[0]}");
 
 		// Two hops carry the first wood through the belt to the lab.
-		world.AdvanceTicks(RecipeManager.SourceSupplyTicks + 2 * BuildingManager.TravelTicks);
+		world.AdvanceTicks(RecipeManager.SourceSupplyTicks + 1 + 3 * BuildingManager.TravelTicks);
 		Require(lab.InputCount == 1 && lab.IsProducing, "Lab should hold 1 item in its buffer while studying");
 		world.AdvanceTicks(20);
-		Require(lab.InputCount == 1 && belt.OutputBuffer.Count == 1 && !world.TryGetDelivery(belt, 0, out _, out _),
-			"Single-slot buffer violated before the first study finished");
+		Require(lab.InputCount == 1 && belt.InputCount == 1 && belt.OutputCount == 1 && !world.TryGetDelivery(belt, 0, out _, out _),
+			"Belt retained A/B while the lab input stayed occupied");
 	}
 
 	private static void TestSharedLabSettlement()
@@ -130,7 +130,7 @@ public partial class ResearchSystem : Node
 			Place(world, BuildingKind.Source, new Vector2I(0, row));
 			Place(world, BuildingKind.ResearchLab, new Vector2I(1, row));
 		}
-		world.AdvanceTicks(33);
+		world.AdvanceTicks(14);
 		foreach (var lab in world.Buildings.Where(b => b.Kind == BuildingKind.ResearchLab))
 			Require(lab.IsProducing && lab.ProcessingDurationTicks == 40 && lab.OutputSlotCount == 0,
 				"Lab failed to snapshot start duration, or provides a transportable data output");
@@ -580,7 +580,7 @@ public partial class ResearchSystem : Node
 		Place(world, BuildingKind.Belt, new Vector2I(1, 0), 0);
 		var lab = Place(world, BuildingKind.ResearchLab, new Vector2I(2, 0), 0);
 
-		world.AdvanceTicks(62);
+		world.AdvanceTicks(82); // Supply at 13, three half-cell legs now take 20 ticks each, then nine study ticks.
 		Require(lab.IsProducing && lab.ProcessingElapsedTicks == 9, "Save fixture did not start its study");
 		research.SetResearchValue(ItemManager.WoodId, 25); // Change the yield during the active study.
 		Place(world, BuildingKind.CopperSource, new Vector2I(0, 1), 0);

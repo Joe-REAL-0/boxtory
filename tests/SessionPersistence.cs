@@ -122,10 +122,10 @@ public partial class SessionPersistence : Node
             inFlightBuyer.SetInputSlotAcceptedItemIds(0, new[] { ItemManager.PlankId });
             var inFlightRestore = FactoryWorld.Deserialize(inFlightWorld.Serialize());
             Require(inFlightRestore.HasMovingItems, "Buyer selection change cancelled an in-flight shipment");
-            inFlightRestore.AdvanceTicks(BuildingManager.TravelTicks);
+            inFlightRestore.AdvanceTicks(BuildingCatalog.Get(BuildingKind.Belt).HalfTransferTicks + 1);
             var deliveredBelt = inFlightRestore.At(Vector2I.Right)!;
-            Require(deliveredBelt.OutputBuffer.Count == 1 && deliveredBelt.DisplayOutput()?.Id == ItemManager.WoodId,
-                "Restored in-flight purchase was rerouted to the newly selected recipe");
+            Require(deliveredBelt.BeltMovingItem?.Id == ItemManager.WoodId && deliveredBelt.GetInputSlot(0).Count == 0,
+                "Restored in-flight purchase was rerouted to the newly selected recipe or failed to enter belt motion");
 
             GD.Print("Session persistence: fixed ticks, legacy migration, save-as rollback, resource stock and active/buffered/in-flight buyer restoration passed.");
             GetTree().Quit();
@@ -174,7 +174,8 @@ public partial class SessionPersistence : Node
                 receiver.ReserveInput(0, item);
                 Require(source.StoredItemValue == remaining * unitValue && receiver.StoredItemValue == 0,
                     $"{kind} lost ownership before delivery");
-                source.DeliverTo(0, receiver, 0, item);
+                source.CompleteOutputDelivery(0, item);
+                receiver.AcceptDelivery(0, item);
                 int balance = 0;
                 var market = receiver.Machine!;
                 market.Start(ref balance);
