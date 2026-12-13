@@ -4,35 +4,17 @@ using Godot;
 
 public partial class FactoryBoard
 {
-	private static Image? _beltPixels;
-	private static Image BeltPixels => _beltPixels ??= GetBeltAtlas(0).GetImage();
-	private static Color BaseMetal => BeltPixels.GetPixel(2, 48);
-	private static Color BaseOutline => BeltPixels.GetPixel(0, 48);
-	private static Texture2D? _metalBase;
+	private static Color BaseMetal => StyleManager.Instance.BorderStruct;
+	private static Color BaseOutline => StyleManager.Instance.BgCanvas;
 	private readonly Dictionary<Vector2I, bool> _portOccupants = new();
 	private readonly Dictionary<BuildingPort, PortVisual> _portVisuals = new();
-	private readonly record struct PortVisual(int Order, bool Input, bool Output, bool Preview);
+	private readonly record struct PortVisual(int Order, bool Input, bool Output);
 
-	private static Texture2D CreateMetalBase()
+	private static void DrawMetalBase(CanvasItem canvas, Rect2 footprint)
 	{
-		// Use only the conveyor's dark outline and muted metal colors; omit its yellow and white details.
-		using var image = Image.CreateEmpty(32, 32, false, Image.Format.Rgba8);
-		image.Fill(BaseMetal);
-		for (int y = 0; y < 32; y++)
-			for (int x = 0; x < 32; x++)
-				if (System.Math.Min(System.Math.Min(x, 31 - x), System.Math.Min(y, 31 - y)) == 0)
-					image.SetPixel(x, y, BaseOutline);
-		return ImageTexture.CreateFromImage(image);
-	}
-
-	private static void DrawMetalBase(CanvasItem canvas, Vector2 center, Vector2I size, int rotation, bool mirrored, float scale)
-	{
-		canvas.DrawSetTransform(center, (rotation & 3) * Mathf.Pi / 2, new Vector2(mirrored ? -scale : scale, scale));
-		var origin = (Vector2)size * -16;
-		for (int y = 0; y < size.Y; y++)
-			for (int x = 0; x < size.X; x++)
-				canvas.DrawTextureRect(_metalBase ??= CreateMetalBase(), new Rect2(origin + new Vector2(x, y) * 32, new Vector2(32, 32)), false);
-		canvas.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+		// One continuous backing plate, without seams between cells of a multi-cell device.
+		canvas.DrawRect(footprint, BaseOutline);
+		canvas.DrawRect(footprint.Grow(-1), BaseMetal);
 	}
 
 	private void PreparePortVisuals()
@@ -43,27 +25,15 @@ public partial class FactoryBoard
 		for (int i = 0; i < _world.Buildings.Count; i++)
 		{
 			var building = _world.Buildings[i];
-			AddPortBuilding(building.Definition, building.Cell, building.Rotation, building.Mirrored, i, false, building);
+			AddPortBuilding(building, i);
 		}
-		if (DeleteMode || SelectionBox != null || _hover == Outside) return;
-		if (PlacementGroup is { Count: > 0 } group)
-		{
-			if (!_world.CanEditPlace(group, _hover)) return;
-			for (int i = 0; i < group.Count; i++)
-			{
-				var layout = group[i];
-				AddPortBuilding(DrawDefinition(layout.Kind, layout.Variant), _hover + new Vector2I(layout.X, layout.Y),
-					layout.Rotation, layout.Mirrored, _world.Buildings.Count + i, true, blueprint: layout.StampBlueprint);
-			}
-		}
-		else if (_selected is { } kind && _world.CanPlace(kind, _hover, _rotation, _variant))
-			AddPortBuilding(DrawDefinition(kind, _variant), _hover, _rotation, _mirrored, _world.Buildings.Count, true);
 	}
 
-	private void AddPortBuilding(BuildingDefinition definition, Vector2I cell, int rotation, bool mirrored,
-		int order, bool preview, PlacedBuilding? placed = null, BoxBlueprint? blueprint = null)
+	private void AddPortBuilding(PlacedBuilding building, int order)
 	{
-		var size = definition.RotatedSize(rotation);
+		var cell = building.Cell;
+		var size = building.Size;
+		var definition = building.Definition;
 		for (int y = 0; y < size.Y; y++)
 			for (int x = 0; x < size.X; x++) _portOccupants[cell + new Vector2I(x, y)] = definition.IsTransport;
 		// Logistics remains a continuous track; only production-side sockets cover it.
@@ -71,19 +41,13 @@ public partial class FactoryBoard
 		for (int side = 0; side < 2; side++)
 		{
 			bool input = side == 0;
-			var ports = input ? definition.InputPorts : definition.OutputPorts;
+			var ports = input ? building.InputPorts : building.OutputPorts;
 			for (int i = 0; i < ports.Count; i++)
 			{
-				if (definition.IsBox)
-				{
-					bool active = placed != null ? (input ? placed.IsInputPortActive(i) : placed.IsOutputPortActive(i)) :
-						(input ? blueprint?.Compiled.ActiveInputPorts.Contains(i) : blueprint?.Compiled.ActiveOutputPorts.Contains(i)) == true;
-					if (!active) continue;
-				}
-				var port = definition.Kind == BuildingKind.Warehouse ? new BuildingPort(cell, ports[i].Facing) :
-					ports[i].InWorld(cell, definition.Size, rotation, mirrored);
+				if (definition.IsBox && !(input ? building.IsInputPortActive(i) : building.IsOutputPortActive(i))) continue;
+				var port = ports[i];
 				bool alsoInput = !input && _portVisuals.TryGetValue(port, out var existing) && existing.Input;
-				_portVisuals[port] = new(order, input || alsoInput, !input, preview);
+				_portVisuals[port] = new(order, input || alsoInput, !input);
 			}
 		}
 	}
@@ -91,20 +55,67 @@ public partial class FactoryBoard
 	private void DrawBuildingPorts()
 	{
 		PreparePortVisuals();
-		DrawPortVisuals(_ports!, false);
+		DrawPortVisuals(_ports!);
 	}
 
-	private void DrawPreviewPorts(CanvasItem canvas)
+	private static void DrawPreviewPorts(CanvasItem canvas, BuildingDefinition definition, Vector2I cell, int rotation,
+		bool mirrored, BoxBlueprint? blueprint = null)
 	{
-		PreparePortVisuals();
-		DrawPortVisuals(canvas, true);
+		DrawPorts(input: true, definition.InputPorts);
+		DrawPorts(input: false, definition.OutputPorts);
+
+		void DrawPorts(bool input, IReadOnlyList<BuildingPort> ports)
+		{
+			var compiled = blueprint?.Compiled;
+			var active = input ? compiled?.ActiveInputPorts : compiled?.ActiveOutputPorts;
+			var opposite = input ? definition.OutputPorts : definition.InputPorts;
+			var oppositeActive = input ? compiled?.ActiveOutputPorts : compiled?.ActiveInputPorts;
+			var style = StyleManager.Instance;
+			for (int i = 0; i < ports.Count; i++)
+			{
+				if (definition.IsBox && active?.Contains(i) != true) continue;
+				var port = ports[i];
+				bool bidirectional = false;
+				for (int j = 0; j < opposite.Count; j++)
+				{
+					if (opposite[j] != port || definition.IsBox && oppositeActive?.Contains(j) != true) continue;
+					bidirectional = true;
+					break;
+				}
+				port = definition.Kind == BuildingKind.Warehouse ? new BuildingPort(cell, port.Facing) :
+					port.InWorld(cell, definition.Size, rotation, mirrored);
+				DrawPreviewArrow(canvas, port, input, bidirectional, input ? style.SignalAmber : style.SignalCyan);
+			}
+		}
 	}
 
-	private void DrawPortVisuals(CanvasItem canvas, bool preview)
+	private static void DrawPreviewArrow(CanvasItem canvas, BuildingPort port, bool input, bool bidirectional, Color color)
+	{
+		var center = PortEdgeCenter(port);
+		float angle = ((Vector2)port.Facing).Angle();
+		canvas.DrawSetTransform(center, angle);
+		int y = bidirectional ? (input ? -5 : 5) : 0;
+		canvas.DrawRect(new Rect2(2, y - 4, 15, 8), StyleManager.Instance.OutlineHard);
+		// Three stepped chevrons. The local X axis points away from the building.
+		for (int x = 4; x <= 12; x += 4)
+		{
+			int tail = input ? x + 2 : x;
+			int tip = input ? x : x + 2;
+			canvas.DrawRect(new Rect2(tail, y - 3, 1, 2), color);
+			canvas.DrawRect(new Rect2(x + 1, y - 2, 1, 4), color);
+			canvas.DrawRect(new Rect2(tip, y - 1, 1, 2), color);
+			canvas.DrawRect(new Rect2(tail, y + 1, 1, 2), color);
+		}
+		canvas.DrawSetTransform(Vector2.Zero);
+	}
+
+	private static Vector2 PortEdgeCenter(BuildingPort port) =>
+		((Vector2)port.Cell + Vector2.One * 0.5f + (Vector2)port.Facing * 0.5f) * CellSize;
+
+	private void DrawPortVisuals(CanvasItem canvas)
 	{
 		foreach (var (port, visual) in _portVisuals)
 		{
-			if (visual.Preview != preview) continue;
 			bool joined = false;
 			if (_portOccupants.TryGetValue(port.Cell + port.Facing, out bool transport) && !transport)
 			{
@@ -119,10 +130,9 @@ public partial class FactoryBoard
 
 	private static void DrawSocket(CanvasItem canvas, BuildingPort port, bool input, bool output, bool joined)
 	{
-		float scale = CellSize / 32f;
-		var center = ((Vector2)port.Cell + Vector2.One * 0.5f + (Vector2)port.Facing * 0.5f) * CellSize;
+		var center = PortEdgeCenter(port);
 		// Horizontal: orange left / cyan right. Vertical: the same bar turned clockwise.
-		canvas.DrawSetTransform(center, port.Facing.X == 0 ? 0 : Mathf.Pi / 2, Vector2.One * scale);
+		canvas.DrawSetTransform(center, port.Facing.X == 0 ? 0 : Mathf.Pi / 2, Vector2.One);
 		canvas.DrawRect(new Rect2(-7, -3, 14, 6), BaseOutline);
 		canvas.DrawRect(new Rect2(-8, -2, 16, 4), BaseOutline);
 		canvas.DrawRect(new Rect2(-7, -2, 14, 4), BaseMetal);
