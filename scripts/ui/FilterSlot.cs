@@ -7,6 +7,7 @@ using Godot;
 internal sealed partial class FilterSlot : HBoxContainer
 {
 	private static PackedScene? _prefab;
+	private static StyleBoxFlat? _priorityStyle;
 	internal ItemInfo Item { get; private set; } = null!;
 	private VerticalSwitch _toggle = null!;
 	private SearchDropdown _picker = null!;
@@ -17,8 +18,16 @@ internal sealed partial class FilterSlot : HBoxContainer
 		var slot = (_prefab ??= GD.Load<PackedScene>("res://scene/prefab/filter_slot.tscn")).Instantiate<FilterSlot>();
 		slot.Item = slot.GetNode<ItemInfo>("Item");
 		slot.PriorityOutline = slot.Item.GetNode<Panel>("PriorityOutline");
+		var style = StyleManager.Instance;
+		if (_priorityStyle == null)
+		{
+			_priorityStyle = style.MakeFlatBox(Colors.Transparent, style.SignalAmber, 2, 0, 0);
+			_priorityStyle.DrawCenter = false;
+		}
+		slot.PriorityOutline.AddThemeStyleboxOverride("panel", _priorityStyle);
 		slot._picker = slot.Item.GetNode<SearchDropdown>("SearchDropdown");
 		slot.Item.Name = name;
+		slot.Item.CustomMinimumSize = new Vector2(42, 42);
 		slot._toggle = slot.GetNode<VerticalSwitch>("RightGutter/Enabled");
 		return slot;
 	}
@@ -42,6 +51,7 @@ internal sealed partial class FilterSlot : HBoxContainer
 			id => multi ? building.GetOutputAllowlist(port)?.Contains(id) == true : building.GetOutputFilter(port) == id,
 			closeOnSelect: !multi);
 		trackPicker(_picker);
+		Item.SetEmptyMark("+");
 		_toggle.TooltipText = WorkshopHud.PortSide(building.OutputPorts[port].Facing) + "侧出口开关";
 		_toggle.Toggled += enabled => { building.SetOutputEnabled(port, enabled); changed(); };
 		RefreshOutput(building, port);
@@ -56,6 +66,7 @@ internal sealed partial class FilterSlot : HBoxContainer
 		if (Item.Disabled == incoming) return;
 		Item.Disabled = incoming;
 		Item.FocusMode = incoming ? FocusModeEnum.None : FocusModeEnum.All;
+		Item.SetEmptyMark(incoming ? "" : "+");
 		Item.MouseDefaultCursorShape = incoming ? CursorShape.Forbidden : CursorShape.PointingHand;
 		if (incoming)
 		{

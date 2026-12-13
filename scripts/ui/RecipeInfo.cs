@@ -6,6 +6,8 @@ public partial class RecipeInfo : PanelContainer
 {
 	private static PackedScene? _prefab;
 	private static StyleBoxFlat? _stripStyle;
+	private static StyleBoxFlat? _dataStyle;
+	private static Texture2D? _researchTexture;
 	private Recipe? _recipe;
 	private HBoxContainer _inputs = null!;
 	private HBoxContainer _outputs = null!;
@@ -34,8 +36,12 @@ public partial class RecipeInfo : PanelContainer
 		_outputs = GetNode<HBoxContainer>("Flow/Outputs");
 		_arrow = GetNode<Label>("Flow/Arrow");
 		var style = StyleManager.Instance;
-		AddThemeStyleboxOverride("panel", _stripStyle ??= style.MakeFlatBox(style.SurfacePanelSolid, style.BorderStruct, 1, 6, 3));
-		style.ApplyLabelStyle(_arrow, style.UiFont, style.SizeBodyMeta, style.SignalCyan);
+		AddThemeStyleboxOverride("panel", _stripStyle ??= style.MakeFlatBox(style.SurfaceKeycap, style.BorderStruct, 1, 5, 3));
+		GetNode<HBoxContainer>("Flow").AddThemeConstantOverride("separation", 5);
+		_inputs.AddThemeConstantOverride("separation", 2);
+		_outputs.AddThemeConstantOverride("separation", 2);
+		_arrow.Text = "»»";
+		style.ApplyLabelStyle(_arrow, style.MonoBoldFont, style.SizeLabelControl, style.SignalCyan);
 		if (_recipe != null) Display(_recipe);
 	}
 
@@ -65,7 +71,7 @@ public partial class RecipeInfo : PanelContainer
 		if (_studyAmount == amount && _studyDuration == ticks) return;
 		_studyAmount = amount;
 		_studyDuration = ticks;
-		_studyOutput.Text = $"{amount} 研究数据 · {ticks} 刻";
+		_studyOutput.Text = $"{amount} 数据 · {ticks} 刻";
 	}
 
 	private void ShowResources(HBoxContainer side, IReadOnlyList<ResourceAmount> resources)
@@ -84,22 +90,24 @@ public partial class RecipeInfo : PanelContainer
 		}
 		for (int i = 0; i < resources.Count; i++)
 		{
+			if (i != 0) AddLabel(side, "+", style.InkMuted);
 			var (id, amount) = resources[i];
 			if (id == RecipeManager.FundsId)
 			{
-				var funds = AddLabel(side, $"¥{amount}", style.SignalAmber);
+				var funds = AddDataLabel(side, $"¥{amount}", style.SignalAmber);
 				funds.MouseFilter = MouseFilterEnum.Pass;
 				InfoManager.Instance.Register(funds, "资金", $"全局资源 · ¥{amount}，不占用物品缓存槽。");
 				continue;
 			}
 			if (id == RecipeManager.ResearchDataId)
 			{
-				_studyOutput = AddLabel(side, "", style.SignalAmber);
+				ResearchIcon(side);
+				_studyOutput = AddDataLabel(side, "", style.SignalCyan);
 				continue;
 			}
 			if (string.IsNullOrEmpty(id))
 			{
-				var wildcard = AddLabel(side, $"{WildcardName(resources[i])} ×{amount}", style.SignalAmber);
+				var wildcard = AddDataLabel(side, $"{WildcardName(resources[i])} ×{amount}", style.InkPrimary);
 				wildcard.MouseFilter = MouseFilterEnum.Pass;
 				InfoManager.Instance.Register(wildcard, "配方通配符", "多个通配符与物品 ID 条件同时满足时才匹配。");
 				continue;
@@ -136,11 +144,32 @@ public partial class RecipeInfo : PanelContainer
 		return parts.Count == 0 ? "任意物品" : string.Join(" 且 ", parts);
 	}
 
+	private static void ResearchIcon(HBoxContainer side)
+	{
+		var icon = new TextureRect
+		{
+			Texture = _researchTexture ??= GD.Load<Texture2D>("res://assets/research_data.svg"),
+			CustomMinimumSize = new Vector2(14, 14), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+			StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, SizeFlagsVertical = SizeFlags.ShrinkCenter,
+			MouseFilter = MouseFilterEnum.Pass
+		};
+		side.AddChild(icon);
+		InfoManager.Instance.Register(icon, "研究数据", "全局资源，不占用物品缓存槽。");
+	}
+
+	private static Label AddDataLabel(HBoxContainer side, string text, Color color)
+	{
+		var style = StyleManager.Instance;
+		var label = AddLabel(side, text, color);
+		label.AddThemeStyleboxOverride("normal", _dataStyle ??= style.MakeFlatBox(style.SurfaceRecessed, style.BorderStruct, 1, 4, 2));
+		return label;
+	}
+
 	private static Label AddLabel(HBoxContainer side, string text, Color color)
 	{
 		var style = StyleManager.Instance;
-		var label = style.ApplyLabelStyle(new Label { Text = text, MouseFilter = MouseFilterEnum.Ignore },
-			style.UiFont, style.SizeBodyMeta, color);
+		var label = style.ApplyLabelStyle(new Label { Text = text, MouseFilter = MouseFilterEnum.Ignore,
+			SizeFlagsVertical = SizeFlags.ShrinkCenter }, style.MonoFont, style.SizeBodyMeta, color);
 		side.AddChild(label);
 		return label;
 	}

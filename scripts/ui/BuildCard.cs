@@ -6,14 +6,15 @@ using Godot;
 /// - Raised keycap body with top-right 4px 45-degree chamfer, 2px top bevel highlight, 2px bottom dark thickness
 /// - Hover micro-float (-2px) and SignalCyan rim; Pressed physical sink (+2px)
 /// - Top micro tags: footprint size (e.g. 1x1) and numeric shortcut key
-/// - 52x52 recessed blueprint preview well with center crosshair and un-dimmed 1:1 nearest-neighbor machine art
-/// - Centered 13px building title
+/// - Recessed blueprint preview well with a center crosshair and undimmed machine art
+/// - Centered building title, reduced to fit the card width when needed
 /// - Bottom 20px semantic price slot: affordable SignalAmber vs. unaffordable SignalCoral + 45-degree hazard stripes
 /// </summary>
 public partial class BuildCard : Button
 {
 	public const int CardWidth = 92;
 	public const int CardHeight = 110;
+	private const int TitleWidth = CardWidth - 8;
 
 	public BuildingKind Kind { get; init; }
 	public int SlotNumber { get; init; }
@@ -21,6 +22,7 @@ public partial class BuildCard : Button
 	private bool _affordable = true;
 	private BuildingDefinition? _definition;
 	private long _definitionRevision = -1;
+	private int _titleFontSize;
 	public bool Affordable
 	{
 		get => _affordable;
@@ -53,6 +55,10 @@ public partial class BuildCard : Button
 		{
 			_definition = MachineManager.Instance.Create(Kind);
 			_definitionRevision = revision;
+			var typography = StyleManager.Instance;
+			_titleFontSize = typography.SizeLabelControl;
+			while (_titleFontSize > 1 && typography.UiBoldFont.GetStringSize(_definition.Name, fontSize: _titleFontSize).X > TitleWidth)
+				_titleFontSize--;
 		}
 		var def = _definition;
 		bool hovered = IsHovered();
@@ -88,7 +94,7 @@ public partial class BuildCard : Button
 			HorizontalAlignment.Left,
 			36,
 			10,
-			StyleManager.Instance.InkMuted);
+			StyleManager.Instance.InkSecondary);
 
 		if (SlotNumber > 0)
 		{
@@ -100,10 +106,10 @@ public partial class BuildCard : Button
 				HorizontalAlignment.Right,
 				26,
 				10,
-				hovered ? StyleManager.Instance.SignalCyan : StyleManager.Instance.InkMuted);
+				hovered ? StyleManager.Instance.SignalCyan : StyleManager.Instance.InkSecondary);
 		}
 
-		// 2. 52x52 Recessed blueprint preview well (with 56x56 outer housing so 52x52 art breathes cleanly)
+		// Recessed blueprint preview well.
 		var wellRect = new Rect2((CardWidth - 56) * 0.5f, topY + 16, 56, 54);
 		StyleManager.Instance.DrawRecessedWell(this, wellRect);
 
@@ -113,23 +119,18 @@ public partial class BuildCard : Button
 		DrawLine(new Vector2(wellRect.Position.X + 2, wellCenter.Y), new Vector2(wellRect.End.X - 2, wellCenter.Y), gridColor, 1f);
 		DrawLine(new Vector2(wellCenter.X, wellRect.Position.Y + 2), new Vector2(wellCenter.X, wellRect.End.Y - 2), gridColor, 1f);
 
-		// 1:1 native 52x52 sprite preview (or crisp 44x44 for 32px belt) - NEVER dimmed when unaffordable!
-		float iconSide = Kind == BuildingKind.Belt ? 40f : 48f;
-		var iconRect = new Rect2(
-			Mathf.Round(wellCenter.X - iconSide * 0.5f),
-			Mathf.Round(wellCenter.Y - iconSide * 0.5f),
-			iconSide,
-			iconSide);
-		FactoryBoard.DrawMachine(this, Kind, iconRect, 0, false);
+		// Show one-cell sprites at native size; fit larger footprints within the same well.
+		var iconSize = ((Vector2)(def.Size * FactoryBoard.CellSize)).Min(wellRect.Size - Vector2.One * 6);
+		FactoryBoard.DrawMachine(this, Kind, new Rect2(wellCenter - iconSize * 0.5f, iconSize), 0);
 
-		// 3. Building title (13px Medium InkPrimary centered)
+		// Use the catalog name so resource variants remain distinguishable.
 		DrawString(
 			StyleManager.Instance.UiBoldFont,
 			new Vector2(4, topY + 84),
 			def.Name,
 			HorizontalAlignment.Center,
-			CardWidth - 8,
-			StyleManager.Instance.SizeLabelControl,
+			TitleWidth,
+			_titleFontSize,
 			StyleManager.Instance.InkPrimary);
 
 		// 4. Bottom 20px price slot inside card bottom
@@ -141,32 +142,13 @@ public partial class BuildCard : Button
 			CardWidth - 8f,
 			priceHeight);
 
-		if (_affordable)
-		{
-			DrawRect(priceRect, StyleManager.Instance.SurfaceRecessed);
-			DrawRect(new Rect2(priceRect.Position.X, priceRect.Position.Y, priceRect.Size.X, 1f), StyleManager.Instance.BorderStruct);
-			DrawString(
-				StyleManager.Instance.MonoBoldFont,
-				new Vector2(priceRect.Position.X, priceRect.Position.Y + 13f),
-				$"¥{def.PlacementPrice}",
-				HorizontalAlignment.Center,
-				priceRect.Size.X,
-				StyleManager.Instance.SizeMicroTag,
-				StyleManager.Instance.SignalAmber);
-		}
-		else
-		{
-			DrawRect(priceRect, StyleManager.Instance.SignalCoralBacking);
-			StyleManager.Instance.DrawHazardHatching(this, priceRect, new Color(StyleManager.Instance.SignalCoral, 0.28f), 8f, 2f);
-			DrawRect(priceRect, new Color(StyleManager.Instance.SignalCoral, 0.55f), false, 1f);
-			DrawString(
-				StyleManager.Instance.MonoBoldFont,
-				new Vector2(priceRect.Position.X, priceRect.Position.Y + 13f),
-				$"¥{def.PlacementPrice}",
-				HorizontalAlignment.Center,
-				priceRect.Size.X,
-				StyleManager.Instance.SizeMicroTag,
-				StyleManager.Instance.SignalCoral);
-		}
+		var style = StyleManager.Instance;
+		style.DrawRecessedWell(this, priceRect, _affordable ? null : style.SignalCoralBacking,
+			_affordable ? null : style.SignalCoral.Darkened(0.4f));
+		if (!_affordable)
+			style.DrawHazardHatching(this, priceRect.Grow(-2f), new Color(style.SignalCoral, 0.18f), 8f, 2f);
+		DrawString(style.MonoBoldFont, new Vector2(priceRect.Position.X, priceRect.Position.Y + 13f),
+			$"¥{def.PlacementPrice}", HorizontalAlignment.Center, priceRect.Size.X,
+			style.SizeMicroTag, _affordable ? style.SignalAmber : style.SignalCoral);
 	}
 }

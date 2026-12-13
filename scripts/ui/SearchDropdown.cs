@@ -6,11 +6,16 @@ using Godot;
 public partial class SearchDropdown : CanvasLayer
 {
 	private static PackedScene? _prefab;
+	private const int ResultsWidth = 224;
+	private const int ResultsMaxHeight = 264;
 	private BaseButton _anchor = null!;
 	private PanelContainer _panel = null!;
 	private LineEdit _search = null!;
 	private ScrollContainer _scroll = null!;
 	private GridContainer _grid = null!;
+	private Label _results = null!;
+	private Label _noMatches = null!;
+	private int _shownMatches = -1;
 
 	private readonly System.Collections.Generic.List<(BaseButton Button, string Name, string Id)> _searchable = new();
 	private Action<SearchDropdown> _populate = null!;
@@ -44,6 +49,7 @@ public partial class SearchDropdown : CanvasLayer
 		{
 			var clear = ItemInfo.Create();
 			clear.Name = "Clear";
+			clear.SetEmptyMark("×");
 			clear.TooltipText = clearHint;
 			menu.AddOption(clear, () => { choose(null); RefreshSelection(); }, closeOnSelect: closeOnSelect);
 
@@ -75,16 +81,64 @@ public partial class SearchDropdown : CanvasLayer
 		if (_populate == null) return; // An input port has no picker actions.
 		_anchor = GetParent<BaseButton>();
 		var backdrop = GetNode<Control>("Backdrop");
-		_panel = backdrop.GetNode<PanelContainer>("Dropdown");
-		_search = _panel.GetNode<LineEdit>("Content/Search");
-		_scroll = _panel.GetNode<ScrollContainer>("Content/Scroll");
+		var oldPanel = backdrop.GetNode<PanelContainer>("Dropdown");
+		var content = oldPanel.GetNode<VBoxContainer>("Content");
+		_search = content.GetNode<LineEdit>("Search");
+		_scroll = content.GetNode<ScrollContainer>("Scroll");
 		_grid = _scroll.GetNode<GridContainer>("Options");
+		backdrop.RemoveChild(oldPanel);
+		oldPanel.RemoveChild(content);
+		oldPanel.QueueFree();
+		var shade = new ColorRect { Color = new Color(StyleManager.Instance.OutlineHard, 0.42f), MouseFilter = Control.MouseFilterEnum.Ignore };
+		backdrop.AddChild(shade);
+		shade.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+		_panel = new ChamferPanelContainer { Name = "Dropdown", Cut = 8f, AllCorners = true,
+			MouseFilter = Control.MouseFilterEnum.Stop, MouseForcePassScrollEvents = false };
+		backdrop.AddChild(_panel);
+		var padding = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+		padding.AddThemeConstantOverride("margin_left", 12);
+		padding.AddThemeConstantOverride("margin_top", 10);
+		padding.AddThemeConstantOverride("margin_right", 12);
+		padding.AddThemeConstantOverride("margin_bottom", 10);
+		_panel.AddChild(padding);
+		padding.AddChild(content);
+		StyleContents(content);
 		_anchor.FocusMode = Control.FocusModeEnum.All;
 		_anchor.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
 		_anchor.Pressed += Open;
 		_anchor.VisibilityChanged += OnAnchorVisibilityChanged;
 		backdrop.GuiInput += OnBackdropInput;
 		_search.TextChanged += Filter;
+	}
+
+	private void StyleContents(VBoxContainer content)
+	{
+		var style = StyleManager.Instance;
+		var head = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+		content.AddChild(head);
+		content.MoveChild(head, 0);
+		head.AddChild(style.ApplyLabelStyle(new Label { Text = "选择物品", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill },
+			style.UiBoldFont, style.SizeLabelControl, style.InkPrimary));
+		_results = style.ApplyLabelStyle(new Label(), style.MonoBoldFont, style.SizeBodyMeta, style.SignalCyan);
+		head.AddChild(_results);
+		var divider = new ColorRect { Color = style.BorderStruct, CustomMinimumSize = new Vector2(0, 1), MouseFilter = Control.MouseFilterEnum.Ignore };
+		content.AddChild(divider);
+		content.MoveChild(divider, _scroll.GetIndex());
+		_noMatches = style.ApplyLabelStyle(new Label { Text = "没有匹配项", Visible = false },
+			style.UiFont, style.SizeBodyMeta, style.InkSecondary);
+		content.AddChild(_noMatches);
+		content.MoveChild(_noMatches, _scroll.GetIndex());
+		_search.CustomMinimumSize = new Vector2(0, 32);
+		_search.ClearButtonEnabled = true;
+		_search.AddThemeFontOverride("font", style.UiFont);
+		_search.AddThemeFontSizeOverride("font_size", style.SizeLabelControl);
+		_search.AddThemeColorOverride("font_color", style.InkPrimary);
+		_search.AddThemeColorOverride("font_placeholder_color", style.InkSecondary);
+		_search.AddThemeColorOverride("caret_color", style.SignalCyan);
+		_search.AddThemeStyleboxOverride("normal", style.MakeFlatBox(style.SurfaceRecessed, style.BorderStruct, 1, 8, 3));
+		_search.AddThemeStyleboxOverride("focus", style.MakeFlatBox(Colors.Transparent, style.SignalCyan, 1, 8, 3));
+		_grid.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+		_scroll.VerticalScrollMode = ScrollContainer.ScrollMode.Reserve;
 	}
 
 	private void Open()
@@ -101,17 +155,7 @@ public partial class SearchDropdown : CanvasLayer
 				child.QueueFree();
 			}
 		}
-		if (_grid.GetChildCount() == 0)
-		{
-			_panel.AddThemeStyleboxOverride("panel", StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfacePanelSolid, StyleManager.Instance.BorderStruct, 2, 8, 8));
-			_search.AddThemeFontOverride("font", StyleManager.Instance.UiFont);
-			_search.AddThemeFontSizeOverride("font_size", StyleManager.Instance.SizeLabelControl);
-			_search.AddThemeColorOverride("font_color", StyleManager.Instance.InkPrimary);
-			_search.AddThemeColorOverride("font_placeholder_color", StyleManager.Instance.InkSecondary);
-			_search.AddThemeStyleboxOverride("normal", StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceRecessed, StyleManager.Instance.BorderStruct, 1, 6, 2));
-			_search.AddThemeStyleboxOverride("focus", StyleManager.Instance.MakeFlatBox(Colors.Transparent, StyleManager.Instance.SignalCyan, 1, 6, 2));
-			_populate(this);
-		}
+		if (_grid.GetChildCount() == 0) _populate(this);
 
 		_search.Clear();
 		Visible = true;
@@ -142,8 +186,18 @@ public partial class SearchDropdown : CanvasLayer
 	{
 		query = query.Trim();
 		// The clear/disable action is never filtered out.
+		int matches = 0;
 		foreach (var (button, name, id) in _searchable)
+		{
 			button.Visible = name.Contains(query, StringComparison.OrdinalIgnoreCase) || id.Contains(query, StringComparison.OrdinalIgnoreCase);
+			if (button.Visible) matches++;
+		}
+		if (matches != _shownMatches)
+		{
+			_shownMatches = matches;
+			_results.Text = $"{matches:D2} 项";
+			_noMatches.Visible = matches == 0;
+		}
 		_scroll.ScrollVertical = 0;
 		PositionDropdown();
 	}
@@ -153,16 +207,22 @@ public partial class SearchDropdown : CanvasLayer
 	private void PositionDropdown()
 	{
 		// The overlay uses viewport coordinates; the inspector may move as stocks change or the HUD tweens.
-		Vector2 below = _anchor.GetGlobalTransformWithCanvas() * new Vector2(0, _anchor.Size.Y) + new Vector2(0, 4);
+		var transform = _anchor.GetGlobalTransformWithCanvas();
+		Vector2 below = transform * new Vector2(0, _anchor.Size.Y) + new Vector2(0, 4);
+		Vector2 top = transform.Origin - new Vector2(0, 4);
 		Vector2 viewport = GetViewport().GetVisibleRect().Size;
-		float rowsHeight = _grid.GetCombinedMinimumSize().Y;
-		float headerHeight = 16 + _search.GetCombinedMinimumSize().Y + 6;
-		float height = Mathf.Min(rowsHeight, Mathf.Max(48, viewport.Y - below.Y - headerHeight));
-		var scrollSize = new Vector2(224, height);
+		float headerHeight = _panel.GetCombinedMinimumSize().Y - _scroll.CustomMinimumSize.Y;
+		float rowsHeight = Mathf.Min(ResultsMaxHeight, _grid.GetCombinedMinimumSize().Y);
+		float belowSpace = viewport.Y - below.Y;
+		bool above = headerHeight + rowsHeight > belowSpace && top.Y > belowSpace;
+		float height = Mathf.Min(rowsHeight, Mathf.Max(48, (above ? top.Y : belowSpace) - headerHeight));
+		float gridWidth = _grid.GetCombinedMinimumSize().X + _scroll.GetVScrollBar().GetCombinedMinimumSize().X;
+		var scrollSize = new Vector2(Mathf.Max(ResultsWidth, gridWidth), height);
 		if (_scroll.CustomMinimumSize != scrollSize) _scroll.CustomMinimumSize = scrollSize;
 		Vector2 panelSize = _panel.GetCombinedMinimumSize();
 		if (_panel.Size != panelSize) _panel.Size = panelSize;
-		Vector2 position = below.Clamp(Vector2.Zero, (viewport - panelSize).Max(Vector2.Zero));
+		Vector2 position = new Vector2(below.X, above ? top.Y - panelSize.Y : below.Y)
+			.Clamp(Vector2.Zero, (viewport - panelSize).Max(Vector2.Zero));
 		if (_panel.Position != position) _panel.Position = position;
 	}
 

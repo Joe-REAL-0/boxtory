@@ -17,6 +17,8 @@ public partial class ItemInfo : BaseButton
 	private int _quantity = 1;
 	private int _packingLevel;
 	private bool _reserved;
+	private int _capacity;
+	private string _emptyMark = "";
 	private string _slotDetails = "";
 	private string? _slotFilter;
 	private IReadOnlyList<string>? _acceptedItemIds;
@@ -35,6 +37,22 @@ public partial class ItemInfo : BaseButton
 		MouseDefaultCursorShape = CursorShape.PointingHand;
 	}
 
+	internal void ShowCapacity(int capacity)
+	{
+		if (_capacity == capacity) return;
+		_capacity = capacity;
+		UpdateIconLayout();
+		RefreshQuantity();
+		QueueRedraw();
+	}
+
+	internal void SetEmptyMark(string mark)
+	{
+		if (_emptyMark == mark) return;
+		_emptyMark = mark;
+		QueueRedraw();
+	}
+
 	public static ItemInfo Create() =>
 		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/item_info.tscn")).Instantiate<ItemInfo>();
 
@@ -44,7 +62,7 @@ public partial class ItemInfo : BaseButton
 		_badge.AddThemeFontOverride("font", StyleManager.Instance.MonoBoldFont);
 		_badge.AddThemeFontSizeOverride("font_size", StyleManager.Instance.SizeMicroTag);
 		_badge.AddThemeColorOverride("font_color", StyleManager.Instance.InkPrimary);
-		_badge.AddThemeStyleboxOverride("normal", _badgeStyle ??= StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceKeycap, StyleManager.Instance.BorderStruct, 1, 3, 0));
+		_badge.AddThemeStyleboxOverride("normal", _badgeStyle ??= StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceRecessed, StyleManager.Instance.BorderStruct, 1, 3, 0));
 		_packingBadge ??= GetNode<Label>("PackingLevel");
 		_packingBadge.AddThemeFontOverride("font", StyleManager.Instance.MonoBoldFont);
 		_packingBadge.AddThemeFontSizeOverride("font_size", StyleManager.Instance.SizeMicroTag);
@@ -54,6 +72,13 @@ public partial class ItemInfo : BaseButton
 		UpdateIconLayout();
 		UpdateGhostProcessing();
 		VisibilityChanged += UpdateGhostProcessing;
+		MouseEntered += QueueRedraw;
+		MouseExited += QueueRedraw;
+		FocusEntered += QueueRedraw;
+		FocusExited += QueueRedraw;
+		ButtonDown += QueueRedraw;
+		ButtonUp += QueueRedraw;
+		Toggled += _ => QueueRedraw();
 		MouseEntered += RefreshTooltip;
 		PrototypeCatalog.Changed += OnPrototypeChanged;
 		Pressed += () =>
@@ -156,21 +181,15 @@ public partial class ItemInfo : BaseButton
 	private void UpdateIconLayout()
 	{
 		_icon ??= GetNode<TextureRect>("Icon");
-		if (_itemId != null && _packingLevel > 0)
-		{
-			float side = Mathf.Min(Size.X, Size.Y);
-			float half = Mathf.Max(7f, Mathf.Round(side * 0.27f));
-			float yShift = Mathf.Round(side * 0.06f);
-			_icon.OffsetLeft = -half;
-			_icon.OffsetRight = half;
-			_icon.OffsetTop = -half + yShift;
-			_icon.OffsetBottom = half + yShift;
-			return;
-		}
-		_icon.OffsetLeft = -16f;
-		_icon.OffsetRight = 16f;
-		_icon.OffsetTop = -16f;
-		_icon.OffsetBottom = 16f;
+		bool packed = _itemId != null && _packingLevel > 0;
+		float side = Mathf.Min(Size.X, Size.Y);
+		bool compact = side < 40f;
+		float half = packed ? Mathf.Max(7f, Mathf.Round(side * 0.27f)) : compact || _capacity > 0 ? 12f : 16f;
+		float yShift = _capacity > 0 ? -5f : packed ? Mathf.Round(side * 0.04f) : compact ? -1f : 0f;
+		_icon.OffsetLeft = -half;
+		_icon.OffsetRight = half;
+		_icon.OffsetTop = -half + yShift;
+		_icon.OffsetBottom = half + yShift;
 	}
 
 	private void RefreshPackingBadge()
@@ -185,8 +204,8 @@ public partial class ItemInfo : BaseButton
 	private void RefreshQuantity()
 	{
 		_badge ??= GetNode<Label>("Quantity");
-		_badge.Visible = _itemId != null && _quantity != 1 && !_reserved;
-		if (_badge.Visible) _badge.Text = _quantity.ToString();
+		_badge.Visible = _itemId != null && (_capacity > 0 || _quantity != 1) && !_reserved;
+		if (_badge.Visible) _badge.Text = _capacity > 0 ? $"{_quantity}/{_capacity}" : $"×{_quantity}";
 	}
 
 	private void UpdateGhostProcessing() =>
@@ -218,20 +237,30 @@ public partial class ItemInfo : BaseButton
 	{
 		var rect = new Rect2(Vector2.Zero, Size);
 		var style = StyleManager.Instance;
-		if (ToggleMode && ButtonPressed)
-		{
-			DrawRect(rect, style.SignalCyanBacking);
-			DrawRect(rect.Grow(-1), style.SignalCyan, false, 2);
-		}
+		bool selected = ToggleMode && ButtonPressed;
+		bool highlighted = (!Disabled && IsHovered()) || HasFocus();
+		Color? fill = selected ? style.SignalCyanBacking : highlighted ? style.SurfaceActive : null;
+		style.DrawRecessedWell(this, rect, fillOverride: fill);
+		if (selected || highlighted)
+			DrawRect(rect.Grow(-1), style.SignalCyan, false, selected ? 2f : 1f);
 		else
 		{
-			DrawRect(rect, style.SurfaceRecessed);
-			DrawRect(rect.Grow(-0.5f), IsHovered() || HasFocus() ? style.SignalCyan : style.BorderStruct, false);
+			DrawRect(new Rect2(2, 3, 4, 1), style.BorderStruct);
+			DrawRect(new Rect2(2, 3, 1, 4), style.BorderStruct);
+		}
+		if (_itemId == null && _acceptedItemIds is not { Count: > 0 } && _emptyMark.Length > 0)
+		{
+			int fontSize = style.SizeTitlePanel;
+			float baseline = Mathf.Round((Size.Y + style.UiBoldFont.GetAscent(fontSize) - style.UiBoldFont.GetDescent(fontSize)) / 2f);
+			DrawString(style.UiBoldFont, new Vector2(0, baseline), _emptyMark, HorizontalAlignment.Center, Size.X,
+				fontSize, highlighted ? style.InkPrimary : style.InkSecondary);
 		}
 		if (_itemId != null && _packingLevel > 0)
 		{
-			float boxSide = Mathf.Max(16f, Mathf.Min(Size.X, Size.Y) - 6f);
-			var boxRect = new Rect2((Size - Vector2.One * boxSide) * 0.5f, Vector2.One * boxSide);
+			float boxSide = Mathf.Max(16f, Mathf.Min(Size.X, Size.Y) - (_capacity > 0 ? 12f : 6f));
+			var origin = ((Size - Vector2.One * boxSide) * 0.5f).Round();
+			if (_capacity > 0) origin.Y -= 5f;
+			var boxRect = new Rect2(origin, Vector2.One * boxSide);
 			var modulate = _reserved ? new Color(1f, 1f, 1f, 0.36f) : Colors.White;
 			DrawTextureRect(GetPackingBoxTexture(), boxRect, false, modulate);
 		}

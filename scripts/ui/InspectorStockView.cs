@@ -5,7 +5,7 @@ using Godot;
 /// <summary>Reusable stock cells for storage, trade, sources and transport.</summary>
 internal sealed partial class InspectorStockView : VBoxContainer
 {
-	private readonly GridContainer _grid = new() { Columns = 3 };
+	private readonly GridContainer _grid = new() { Columns = 2 };
 	private readonly List<(VBoxContainer Cell, ItemInfo Slot, Label Caption)> _cells = new();
 	private readonly Label _empty = MakeCaption("");
 	private readonly string[]? _crossingCaptions;
@@ -17,19 +17,30 @@ internal sealed partial class InspectorStockView : VBoxContainer
 	{
 		_building = building;
 		_sellRequested = sellRequested;
+		_grid.AddThemeConstantOverride("h_separation", 8);
+		_grid.AddThemeConstantOverride("v_separation", 6);
 		if (building.Kind == BuildingKind.Crossing)
 		{
-			_grid.Columns = 2;
+			_grid.Columns = 3;
 			_crossingCaptions = new string[building.InputPorts.Count * 2];
 			for (int lane = 0; lane < building.InputPorts.Count; lane++)
 			{
 				char name = (char)('A' + lane);
-				_crossingCaptions[2 * lane] = $"{name} · {WorkshopHud.PortSide(building.InputPorts[lane].Facing)}侧输入";
-				_crossingCaptions[2 * lane + 1] = $"{name} · {WorkshopHud.PortSide(building.OutputPorts[lane].Facing)}侧输出";
+				_crossingCaptions[2 * lane] = $"{WorkshopHud.PortSide(building.InputPorts[lane].Facing)}侧输入";
+				_crossingCaptions[2 * lane + 1] = $"{WorkshopHud.PortSide(building.OutputPorts[lane].Facing)}侧输出";
+				var style = StyleManager.Instance;
+				Color accent = lane == 0 ? style.SignalCyan : style.SignalAmber;
+				var badge = style.ApplyLabelStyle(new Label { Text = name.ToString(), CustomMinimumSize = new Vector2(28, 0),
+					HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+					style.MonoBoldFont, style.SizeLabelControl, accent);
+				badge.AddThemeStyleboxOverride("normal", style.MakeFlatBox(style.SurfaceRecessed, style.BorderStruct, 1, 3, 0));
+				_grid.AddChild(badge);
+				CreateCell();
+				CreateCell();
 			}
 		}
-		else if (building.Kind == BuildingKind.Belt)
-			_grid.Columns = 2;
+		else if (building.Kind is BuildingKind.Market or BuildingKind.Buyer)
+			_grid.Columns = 1;
 		AddChild(_grid);
 		AddChild(_empty);
 		Refresh(building);
@@ -42,22 +53,27 @@ internal sealed partial class InspectorStockView : VBoxContainer
 
 	private void ShowItem(string? id, int count, string caption, StockArea area, int index = 0, int packingLevel = 0)
 	{
-		if (_used == _cells.Count)
-		{
-			var cell = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-			cell.AddThemeConstantOverride("separation", 2);
-			var slot = ItemInfo.Create();
-			var label = MakeCaption("");
-			_grid.AddChild(cell);
-			cell.AddChild(slot);
-			cell.AddChild(label);
-			_cells.Add((cell, slot, label));
-		}
+		if (_used == _cells.Count) CreateCell();
 		var entry = _cells[_used++];
 		entry.Cell.Visible = true;
 		entry.Slot.SetItem(id, count, packingLevel: packingLevel);
 		entry.Slot.BindStock(new(_building, _building, area, index), _sellRequested);
 		entry.Caption.Text = caption;
+	}
+
+	private void CreateCell()
+	{
+		var cell = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+		cell.AddThemeConstantOverride("separation", 4);
+		var slot = ItemInfo.Create();
+		slot.CustomMinimumSize = new Vector2(44, 44);
+		if (_building.Definition.SourceItemId != null)
+			slot.ShowCapacity(_cells.Count == 0 ? _building.InputCapacity : _building.OutputCapacity);
+		var label = MakeCaption("");
+		_grid.AddChild(cell);
+		cell.AddChild(label);
+		cell.AddChild(slot);
+		_cells.Add((cell, slot, label));
 	}
 
 	public void Refresh(PlacedBuilding building)
@@ -69,8 +85,8 @@ internal sealed partial class InspectorStockView : VBoxContainer
 		{
 			var input = building.GetInputSlot(0);
 			var output = building.GetOutputSlot(0);
-			ShowItem(input.Item?.Id, input.Count, $"输入缓存 {input.Count}/{building.InputCapacity}", StockArea.Input, packingLevel: input.Item?.PackingLevel ?? 0);
-			ShowItem(output.Item?.Id, output.Count, $"输出缓存 {output.Count}/{building.OutputCapacity}", StockArea.Output, packingLevel: output.Item?.PackingLevel ?? 0);
+			ShowItem(input.Item?.Id, input.Count, "输入缓存", StockArea.Input, packingLevel: input.Item?.PackingLevel ?? 0);
+			ShowItem(output.Item?.Id, output.Count, "输出缓存", StockArea.Output, packingLevel: output.Item?.PackingLevel ?? 0);
 		}
 		else if (building.Kind == BuildingKind.Market)
 		{
