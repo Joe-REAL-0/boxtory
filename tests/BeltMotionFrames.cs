@@ -17,7 +17,7 @@ public partial class BeltMotionFrames : Node
         try
         {
             // Fixed viewport: window size, DPI scaling and editor embedding cannot change the samples.
-            var viewport = new SubViewport { Size = new(1340, 1400), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+            var viewport = new SubViewport { Size = new(1340, 1590), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
             AddChild(viewport);
             AddChild(new TextureRect { Texture = viewport.GetTexture(), Size = viewport.Size });
             for (int tier = 0; tier < 3; tier++)
@@ -52,10 +52,13 @@ public partial class BeltMotionFrames : Node
             var previewOrigin = new Vector2I(812, 556);
             SamplePreview(viewport, previewOrigin);
             for (int tier = 0; tier < 3; tier++)
-                SampleMachineExit(viewport, tier + 1, tier, 3, 0.75);
+                SampleMachineExit(viewport, tier + 1, tier, 1, 0.75);
             SampleMachineExit(viewport, 0, 0, 0);
-            SampleMachineExit(viewport, 4, 2, 4);
+            SampleMachineExit(viewport, 4, 2, 2);
             SampleBlockedMachineExit(viewport);
+            var junctionRow = new Vector2I(32, 1440);
+            SampleJunctions(viewport, junctionRow);
+            SampleFullSplitter(viewport, junctionRow + new Vector2I(780, 0));
 
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
@@ -80,7 +83,7 @@ public partial class BeltMotionFrames : Node
                 int edge = -1;
                 for (int x = Cell; x < 2 * Cell; x++)
                     if (frame.GetPixel(origin.X + x, origin.Y + Cell / 2).ToRgba32() == tip) edge = x;
-                // Hidden on departure; at +3.75 ticks faster belts expose more cargo; at +4 Lv3 reaches A.
+                // Hidden on departure; at +1.75 ticks faster belts expose more cargo; at +2 Lv3 reaches A.
                 if (column == 0 ? edge != -1 : column > 1 && edge <= previousEdge)
                     throw new InvalidOperationException($"Machine exit frame {column}: ore edge {edge}, previous {previousEdge}");
                 previousEdge = edge;
@@ -88,7 +91,20 @@ public partial class BeltMotionFrames : Node
             CheckSprite(frame, MachineExitOrigin(4), ore, 1.5f, null, "arrived ore", startX: SocketEndX);
             foreach (var (origin, oreX) in _dockSamples)
                 CheckSprite(frame, origin, ore, oreX, null, "docked ore", startX: SocketEndX, sampleX: oreX <= 1 ? 13 : 8);
-            GD.Print($"{_samples.Count} conveyor frames, 5 machine exit frames and {_dockSamples.Count} blocked exit frames passed.");
+            CheckSprite(frame, junctionRow, ore, 0.75f, null, "splitter internal motion");
+            CheckSprite(frame, junctionRow + new Vector2I(260, 0), ore, 1.25f, null, "splitter shipment");
+            // The same cargo and motion are under the crossing tracks, not on top of their centerline.
+            var crossing = junctionRow + new Vector2I(520, 0);
+            int cargoX = crossing.X + 3 * Cell / 4, cargoY = crossing.Y + Cell / 2;
+            if (frame.GetPixel(cargoX, cargoY) != frame.GetPixel(crossing.X + Cell / 4, cargoY) ||
+                frame.GetPixel(cargoX, cargoY - Cell / 8) != frame.GetPixel(junctionRow.X + 3 * Cell / 4, cargoY - Cell / 8))
+                throw new InvalidOperationException("Crossing track did not mask the moving ore at the centerline, or hid the entire item.");
+            var fullCenter = junctionRow + new Vector2I(780, 0) + new Vector2I(Cell / 2, Cell / 2);
+            CheckItemAt(frame, ingot, fullCenter, "splitter center");
+            CheckItemAt(frame, ore, fullCenter + new Vector2I(0, -Cell / 2), "rotated and mirrored front outlet");
+            CheckItemAt(frame, ore, fullCenter + new Vector2I(-Cell / 2, 0), "rotated and mirrored side outlet");
+            CheckItemAt(frame, ore, fullCenter + new Vector2I(Cell / 2, 0), "rotated and mirrored opposite outlet");
+            GD.Print($"{_samples.Count} conveyor frames, 5 machine exit frames, {_dockSamples.Count} blocked exit frames and 4 junction frames passed.");
             GetTree().Quit();
         }
         catch (Exception error) { GD.PushError(error.ToString()); GetTree().Quit(1); }
@@ -136,7 +152,7 @@ public partial class BeltMotionFrames : Node
         if (!world.TryPlace(BuildingKind.CopperSource, Vector2I.Zero, 0) ||
             !world.TryPlace(BuildingKind.Belt, Vector2I.Right, 0, variant: tier))
             throw new InvalidOperationException("Could not connect the resource box to its belt.");
-        world.AdvanceTicks(world.At(Vector2I.Zero)!.Definition.Recipes[0].DurationTicks + elapsed);
+        world.AdvanceTicks(1 + elapsed);
         var origin = MachineExitOrigin(column);
         viewport.AddChild(new Label { Text = $"Lv{tier + 1}: machine exit +{elapsed + fraction} ticks", Position = origin - new Vector2I(0, 29) });
         var board = new FactoryBoard { World = world, Position = origin, Scale = Vector2.One * ScaleFactor };
@@ -172,7 +188,7 @@ public partial class BeltMotionFrames : Node
             world.AdvanceTicks(1);
         }
 
-        world.AdvanceTicks(world.At(Vector2I.Zero)!.Definition.Recipes[0].DurationTicks);
+        world.AdvanceTicks(1);
         Capture("Dock starts behind source", 0.5f);
         int approachTicks = half / 2 - 2;
         world.AdvanceTicks(approachTicks);
@@ -197,6 +213,48 @@ public partial class BeltMotionFrames : Node
         Capture("Early shipment arrives on time", 1.5f);
     }
 
+    private static void SampleJunctions(SubViewport viewport, Vector2I origin)
+    {
+        var ore = new ItemSaveData { Id = ItemManager.CopperOreId };
+        foreach (var kind in new[] { BuildingKind.Splitter, BuildingKind.Crossing })
+        {
+            var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Width = 2, Height = 1, Buildings = [
+                new() { Kind = kind, InputBuffer = kind == BuildingKind.Splitter ? [ore] : [],
+                    CrossingInputs = kind == BuildingKind.Crossing ? [ore, null] : [] },
+                new() { Kind = BuildingKind.Belt, CellX = 1 }] });
+            int half = world.At(Vector2I.Zero)!.Definition.HalfTransferTicks;
+            world.AdvanceTicks(1 + half / 2);
+            Capture(kind == BuildingKind.Splitter ? 0 : 2, kind + " internal motion");
+            if (kind == BuildingKind.Splitter) { world.AdvanceTicks(half); Capture(1, "Splitter shipment"); }
+
+            void Capture(int column, string caption)
+            {
+                var position = origin + new Vector2I(column * 260, 0);
+                viewport.AddChild(new Label { Position = position - new Vector2I(0, 29), Text = caption });
+                viewport.AddChild(new FactoryBoard { World = FactoryWorld.Deserialize(world.Serialize()), Position = position, Scale = Vector2.One * ScaleFactor });
+            }
+        }
+    }
+
+    private static void SampleFullSplitter(SubViewport viewport, Vector2I origin)
+    {
+        var ore = new ItemSaveData { Id = ItemManager.CopperOreId };
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Width = 3, Height = 3, Buildings = [
+            new() { Kind = BuildingKind.Splitter, CellX = 1, CellY = 1, Rotation = 1, Mirrored = true,
+                InputBuffer = [new() { Id = ItemManager.IronIngotId }], SplitterOutputs = [ore, ore, ore] }] });
+        viewport.AddChild(new Label { Position = origin - new Vector2I(0, 29), Text = "Rotated/mirrored splitter: all four slots" });
+        viewport.AddChild(new FactoryBoard { World = world, Position = origin - new Vector2I(Cell, Cell), Scale = Vector2.One * ScaleFactor });
+    }
+
+    private static void CheckItemAt(Image frame, Image icon, Vector2I center, string slot)
+    {
+        var bounds = icon.GetUsedRect();
+        var middle = bounds.Position + bounds.Size / 2;
+        var expected = icon.GetPixel(middle.X, middle.Y).ToRgba32();
+        if (frame.GetPixel(center.X, center.Y).ToRgba32() != expected)
+            throw new InvalidOperationException($"Expected {slot} to show its item at {center}.");
+    }
+
     private void SamplePreview(SubViewport viewport, Vector2I origin)
     {
         var world = new FactoryWorld(3, 3, freeBuild: true);
@@ -205,7 +263,7 @@ public partial class BeltMotionFrames : Node
         if (!preview.TrySetInput(0, ItemManager.CopperOreId)) throw new InvalidOperationException("Preview inlet not connected.");
         preview.AdvanceTicks(1); // ore is in the feeder's world shipment
         if (!preview.TrySetInput(0, ItemManager.IronIngotId)) throw new InvalidOperationException("Preview inlet could not switch stock.");
-        preview.AdvanceTicks(30); // both shipments are halfway through their current half-cell
+        preview.AdvanceTicks(15); // both shipments are halfway through their current half-cell
         viewport.AddChild(new Label { Text = "Preview feeder + interior A", Position = origin - new Vector2I(0, 29) });
         var crop = new Control { Position = origin, Size = new(2 * Cell, Cell), ClipContents = true };
         viewport.AddChild(crop);

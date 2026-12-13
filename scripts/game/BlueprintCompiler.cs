@@ -836,8 +836,8 @@ public static class BlueprintCompiler
 					!edges.TryGetValue(new(endpoint.DeviceId, output), out var edge) ||
 					edge.ResourceIds != null && !edge.ResourceIds.Contains(item)) continue;
 				path.Add(edge);
-				int beltInternal = building.Kind == BuildingKind.Belt ? building.Definition.HalfTransferTicks : 0;
-				Visit(port, item, edge.To, delayTicks + building.Definition.TravelTicksTo(graph.Buildings[edge.To.DeviceId].Definition) + beltInternal);
+				int internalTicks = building.Definition.IsTransport ? building.Definition.HalfTransferTicks : 0;
+				Visit(port, item, edge.To, delayTicks + building.Definition.TravelTicksTo(graph.Buildings[edge.To.DeviceId].Definition) + internalTicks);
 				path.RemoveAt(path.Count - 1);
 			}
 			visited.Remove(state);
@@ -881,7 +881,7 @@ public static class BlueprintCompiler
 				var from = graph.Buildings[edge.From.DeviceId];
 				var destination = graph.Buildings[edge.To.DeviceId];
 				int delay = from.Definition.TravelTicksTo(destination.Definition);
-				if (destination.Kind == BuildingKind.Belt) delay += destination.Definition.HalfTransferTicks;
+				if (destination.Definition.IsTransport) delay += destination.Definition.HalfTransferTicks;
 				Visit(port, item, edge.From, delayTicks + delay);
 				path.RemoveAt(path.Count - 1);
 			}

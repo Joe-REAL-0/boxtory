@@ -74,7 +74,7 @@ public sealed class BuildingManager
 			{
 				if (building.Definition.SourceItemId == null) continue;
 				bool wasProducing = building.IsProducing;
-				building.Process(CurrentTick % building.Definition.Recipes[0].DurationTicks == 0);
+				building.RestockSourceOutput();
 				changed |= wasProducing != building.IsProducing;
 			}
 			if (unlocks != research.UnlockCount) world.RefreshUnlockedTopology();

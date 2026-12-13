@@ -65,7 +65,7 @@ internal sealed partial class SplitterView : VBoxContainer
 		Refresh();
 	}
 
-	private StockLocation Location(int port) => new(_building, _building, port < 0 ? StockArea.Input : StockArea.Output, 0);
+	private StockLocation Location(int port) => new(_building, _building, port < 0 ? StockArea.Input : StockArea.Output, Math.Max(0, port));
 
 	private void BindMenu(ItemInfo slot, int port) => slot.GuiInput += e =>
 	{
@@ -73,9 +73,7 @@ internal sealed partial class SplitterView : VBoxContainer
 		slot.AcceptEvent();
 		_menuSlot = slot;
 		_menuPort = port;
-		// The three filters route one shared output buffer; filter previews are never saleable stock.
-		var buffer = port < 0 ? _building.InputBuffer : _building.OutputBuffer;
-		_menuItem = buffer.Count == 0 ? null : buffer[0].Id;
+		_menuItem = (port < 0 ? _building.GetInputSlot(0) : _building.GetOutputSlot(port)).Item?.Id;
 		_menu.Clear();
 		_menu.AddItem(port < 0 ? "出售输入缓存物品" : "出售输出缓存物品", 0);
 		_menu.SetItemDisabled(0, _menuItem == null || (_world?.AvailableForSale(Location(port), _menuItem) ?? 0) == 0);
@@ -103,6 +101,11 @@ internal sealed partial class SplitterView : VBoxContainer
 	{
 		var item = _building.InputBuffer.Count == 0 ? null : _building.InputBuffer[0];
 		_input.Item.SetItem(item?.Id, packingLevel: item?.PackingLevel ?? 0);
+		for (int port = 0; port < _outputs.Length; port++)
+		{
+			var stock = _building.GetOutputSlot(port).Item;
+			_outputs[port].Item.SetItem(stock?.Id, packingLevel: stock?.PackingLevel ?? 0);
+		}
 		RefreshPriority();
 	}
 

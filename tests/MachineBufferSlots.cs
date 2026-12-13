@@ -16,6 +16,10 @@ public partial class MachineBufferSlots : Node
             NullableInputFilter();
             AssemblerRecipeSlots();
             BuyerInputSlotSelection();
+            InputLogisticsCooldown();
+            IndependentInputSlots();
+            OutputLogisticsCooldown();
+            GD.Print("Machine logistics: exact 20-tick spacing, independent slots, reload and production during cooldown passed.");
             GD.Print("Machine buffers: explicit recipe selection, reservation safety, scalar filters, assembly slots and legacy restoration passed.");
             GetTree().Quit();
         }
@@ -35,7 +39,7 @@ public partial class MachineBufferSlots : Node
         Require(saw.Machine == null && !saw.IsProducing && saw.InputSlotCount == 0, "New primitive was already configured");
         world.AdvanceTicks(1);
         Require(saw.TrySelectRecipe(RecipeManager.CopperSmeltingId), "Could not select sawing after topology was built");
-        world.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.SourceId(ItemManager.CopperOreId)).DurationTicks - 1);
+        world.AdvanceTicks(1);
         Require(saw.GetInputSlot(0) is { Count: 0, Reserved: 1 } && !saw.IsProducing,
             "The saw received wood before its upstream shipment arrived");
         Require(!saw.TrySelectRecipe(null), "An incoming reservation allowed recipe clearing");
@@ -174,6 +178,83 @@ public partial class MachineBufferSlots : Node
             "Clearing input selection cancelled a paid purchase");
         stage.Start(ref funds);
         Require(stage.FirstActive == null && funds == paidBalance, "An empty input list started another purchase");
+    }
+
+    private static void InputLogisticsCooldown()
+    {
+        const int interval = 20;
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData
+        {
+            Buildings =
+            [
+                new() { Kind = BuildingKind.Warehouse, CellX = 0, CellY = 1,
+                    InputSlots = [new() { ItemId = ItemManager.CopperOreId, Count = 10 }] },
+                new() { Kind = BuildingKind.Belt, CellX = 1, CellY = 1 },
+                new() { Kind = BuildingKind.Market, CellX = 2, CellY = 1 },
+            ],
+        });
+        world.At(new(0, 1))!.SetOutputFilter(1, ItemManager.CopperOreId);
+        int price = ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value;
+        world.AdvanceTicks(31);
+        Require(world.Earned == price && world.At(new(2, 1))!.InputCount == 0,
+            "The market did not process its first item on arrival");
+        world = FactoryWorld.Deserialize(world.Serialize());
+        world.AdvanceTicks(interval - 1);
+        Require(world.Earned == price, "The empty input slot lost its cooldown on reload or resold too soon");
+        world = FactoryWorld.Deserialize(world.Serialize());
+        world.AdvanceTicks(1);
+        Require(world.Earned == price * 2, "The market did not receive the second item at the cooldown deadline");
+        world.AdvanceTicks(interval);
+        Require(world.Earned == price * 3, "The belt or market did not sustain one arrival every 20 ticks");
+    }
+
+    private static void IndependentInputSlots()
+    {
+        var recipe = RecipeManager.Instance.GetInfo("singularity_battery");
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData
+        {
+            Buildings =
+            [
+                new() { Kind = BuildingKind.Warehouse, CellX = 1, CellY = 0,
+                    InputSlots = [new() { ItemId = recipe.Inputs[0].ResourceId, Count = 10 }] },
+                new() { Kind = BuildingKind.Warehouse, CellX = 1, CellY = 1,
+                    InputSlots = [new() { ItemId = recipe.Inputs[1].ResourceId, Count = 10 }] },
+                new() { Kind = BuildingKind.Warehouse, CellX = 1, CellY = 2,
+                    InputSlots = [new() { ItemId = recipe.Inputs[0].ResourceId, Count = 10 }] },
+                new() { Kind = BuildingKind.Assembler, CellX = 2, CellY = 0, SelectedRecipeId = recipe.Id },
+            ],
+        });
+        world.At(new(1, 0))!.SetOutputFilter(1, recipe.Inputs[0].ResourceId);
+        world.At(new(1, 1))!.SetOutputFilter(1, recipe.Inputs[1].ResourceId);
+        world.At(new(1, 2))!.SetOutputFilter(1, recipe.Inputs[0].ResourceId);
+        var assembler = world.At(new(2, 0))!;
+        world.AdvanceTicks(2);
+        Require(assembler.GetInputSlot(0).Count == 1 && assembler.GetInputSlot(1).Count == 1,
+            "Different input slots could not receive together, or two ports filled the same slot at once");
+        world.AdvanceTicks(19);
+        Require(assembler.InputCount == 2, "An alternate inlet bypassed an input slot's cooldown");
+        world.AdvanceTicks(1);
+        Require(assembler.GetInputSlot(0).Count == 2 && assembler.GetInputSlot(1).Count == 2,
+            "Independent input slots did not reopen together");
+    }
+
+    private static void OutputLogisticsCooldown()
+    {
+        var world = new FactoryWorld(freeBuild: true);
+        var cell = new Vector2I(2, 1);
+        Require(world.TryPlace(BuildingKind.Unpacker, cell, 0) &&
+            world.TryPlace(BuildingKind.Warehouse, cell + Vector2I.Left, 0) &&
+            world.TryPlace(BuildingKind.Warehouse, cell + Vector2I.Right, 0), "Could not place multi-port unpacker line");
+        var unpacker = world.At(cell)!;
+        Require(unpacker.Machine!.Accept(ItemManager.Instance.Create(ItemManager.CopperOreId, 1)), "Could not load packed ore");
+        world.AdvanceTicks(41);
+        Require(unpacker.GetOutputSlot(0) is { Count: 99, Reserved: 1 }, "Two outlets drew from one output slot in the same tick");
+        world = FactoryWorld.Deserialize(world.Serialize());
+        unpacker = world.At(cell)!;
+        world.AdvanceTicks(19);
+        Require(unpacker.GetOutputSlot(0) is { Count: 99, Reserved: 0 }, "Output cooldown was ignored after arrival or reload");
+        world.AdvanceTicks(1);
+        Require(unpacker.GetOutputSlot(0) is { Count: 98, Reserved: 1 }, "Output did not dispatch again at the cooldown deadline");
     }
 
 
