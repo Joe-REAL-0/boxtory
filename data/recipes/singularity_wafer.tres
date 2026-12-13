@@ -5,19 +5,19 @@
 
 [sub_resource type="Resource" id="Amount_0"]
 script = ExtResource("2")
-ResourceId = "funds"
+ResourceId = "singularity_crystal"
 Amount = 1
 
 [sub_resource type="Resource" id="Amount_1"]
 script = ExtResource("2")
-ResourceId = "wood"
+ResourceId = "singularity_wafer"
 Amount = 1
 
 [resource]
 script = ExtResource("1")
-Id = "purchase:wood"
+Id = "singularity_wafer"
 Inputs = Array[ExtResource("2")]([SubResource("Amount_0")])
 Outputs = Array[ExtResource("2")]([SubResource("Amount_1")])
-DurationTicks = 13
+DurationTicks = 40
 StudyItemId = ""
 PackingLevelDelta = 0

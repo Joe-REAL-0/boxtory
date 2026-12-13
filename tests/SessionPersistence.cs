@@ -22,13 +22,13 @@ public partial class SessionPersistence : Node
             foreach (var kind in Enum.GetValues<BuildingKind>())
             {
                 var building = new PlacedBuilding(MachineManager.Instance.Create(kind), Vector2I.Zero, 0, false);
-                bool production = kind is BuildingKind.Cutter or BuildingKind.Furnace or BuildingKind.FurnaceMkII or BuildingKind.ResearchLab or BuildingKind.Market or BuildingKind.Buyer or BuildingKind.Packer or BuildingKind.Unpacker;
+                bool production = kind is BuildingKind.Processor or BuildingKind.Furnace or BuildingKind.Assembler or BuildingKind.ResearchLab or BuildingKind.Market or BuildingKind.Buyer or BuildingKind.Packer or BuildingKind.Unpacker;
                 Require(defaults.ShowsProductionLight(building) == production && !preferences.ShowsProductionLight(building),
                     $"Incorrect light eligibility for {kind} without a blueprint");
             }
             Require(Engine.PhysicsTicksPerSecond == BuildingManager.TicksPerSecond && Engine.PhysicsTicksPerSecond == 20,
                 "Physics and simulation must use the same fixed rate");
-            Require(MachineManager.Instance.GetInfo(BuildingKind.Belt).HalfTransferTicks == 20 && RecipeManager.Instance.GetInfo(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks == 13, "Applying player preferences changed the simulation timing");
+            Require(MachineManager.Instance.GetInfo(BuildingKind.Belt).HalfTransferTicks == 20 && RecipeManager.Instance.GetInfo(RecipeManager.SourceId(ItemManager.CopperOreId)).DurationTicks == 13, "Applying player preferences changed the simulation timing");
             CheckResourceBoxPersistence();
 
             gm.StartingFunds = 123;
@@ -42,7 +42,7 @@ public partial class SessionPersistence : Node
             research.ApplyData(5000);
             Require(research.TryEnqueue(ResearchManager.Smelting) && research.TryEnqueue(ResearchManager.Warehousing), "Could not queue rollback fixture");
             research.ApplyData(123);
-            research.SetResearchValue(ItemManager.WoodId, 91);
+            research.SetResearchValue(ItemManager.CopperOreId, 91);
             Require(world.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place buyer");
             gm.AdvancePlayTime(350);
             gm.IsPaused = true;
@@ -57,7 +57,7 @@ public partial class SessionPersistence : Node
             Require(gm.CurrentSaveSlot == 1 && gm.CurrentSaveName == "Original" && gm.ActiveWorld == world && gm.Funds == world.Money && gm.PlayTimeTicks == 350 && gm.IsPaused, "Write failure changed the active session");
             Require(!MachineManager.Instance.Create(BuildingKind.Buyer).Locked && research.CurrentProject?.Id == ResearchManager.Smelting &&
                 research.Queue.Count == 2 && research.Queue[1] == ResearchManager.Warehousing && research.CurrentData == 123 &&
-                research.GetResearchValue(ItemManager.WoodId) == 91, "Failed restart lost the active session's research state");
+                research.GetResearchValue(ItemManager.CopperOreId) == 91, "Failed restart lost the active session's research state");
             Require(File.ReadAllBytes(saves.GetSlotFilePath(1)).AsSpan().SequenceEqual(oldBytes), "Write failure changed the original slot");
             Directory.Delete(blockedTarget);
             Require(saves.TrySaveCurrentGameAs(2, "Renamed") && gm.IsPaused && gm.ActiveWorld == world, "Retry did not preserve paused world");
@@ -65,38 +65,38 @@ public partial class SessionPersistence : Node
             Require(gm.CurrentSaveSlot == 2 && committed.SaveName == "Renamed" && committed.PlayTimeTicks == 350 && committed.World.Money == world.Money, "Save-as retry wrote the wrong session");
 
             var buyer = committed.World.Buildings[0];
-            buyer.InputSlotAcceptedItemIds = null;
+            buyer.InputSlotFilters = null;
             buyer.PurchaseItemId = "unknown-item";
             var restored = FactoryWorld.Deserialize(committed.World);
             restored.AdvanceTicks(13);
-            Require(restored.Money == world.Money && restored.At(Vector2I.Zero)!.GetInputSlotAcceptedItemIds(0).Count == 0, "Unknown item charged the buyer");
-            buyer.PurchaseItemId = ItemManager.PlankId;
+            Require(restored.Money == world.Money && restored.At(Vector2I.Zero)!.GetInputSlotFilter(0) == null, "Unknown item charged the buyer");
+            buyer.PurchaseItemId = ItemManager.CopperIngotId;
             restored = FactoryWorld.Deserialize(committed.World);
             Require(restored.Money == world.Money, "Loading a selected purchase charged the buyer before the first tick");
             restored.AdvanceTicks(1);
             Require(restored.At(Vector2I.Zero)!.IsProducing && restored.At(Vector2I.Zero)!.DisplayOutput() == null,
                 "Selected purchase did not start on the first tick");
-            restored.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.PlankId)).DurationTicks);
-            Require(restored.Money == world.Money - ItemManager.Instance.GetInfo(ItemManager.PlankId).Value &&
-                restored.At(Vector2I.Zero)!.DisplayOutput()?.Id == ItemManager.PlankId, "Valid purchase was not restored");
+            restored.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.CopperIngotId)).DurationTicks);
+            Require(restored.Money == world.Money - ItemManager.Instance.GetInfo(ItemManager.CopperIngotId).Value &&
+                restored.At(Vector2I.Zero)!.DisplayOutput()?.Id == ItemManager.CopperIngotId, "Valid purchase was not restored");
             var activeWorld = new FactoryWorld(3, 3, freeBuild: true);
             Require(activeWorld.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place active buyer");
             var activeBuyer = activeWorld.At(Vector2I.Zero)!;
-            activeBuyer.SetInputSlotAcceptedItemIds(0, new[] { ItemManager.WoodId });
+            activeBuyer.SetInputSlotFilter(0, ItemManager.CopperOreId);
             activeWorld.AdvanceTicks(1);
-            activeBuyer.SetInputSlotAcceptedItemIds(0, new[] { ItemManager.PlankId });
+            activeBuyer.SetInputSlotFilter(0, ItemManager.CopperIngotId);
             Require(activeBuyer.IsProducing, "Changing buyer selection cancelled its paid purchase");
             var activeRestore = FactoryWorld.Deserialize(activeWorld.Serialize());
-            activeRestore.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId)).DurationTicks);
+            activeRestore.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.CopperOreId)).DurationTicks);
             var restoredActiveBuyer = activeRestore.At(Vector2I.Zero)!;
-            Require(activeRestore.Money == activeWorld.Money && restoredActiveBuyer.GetInputSlotAcceptedItemIds(0) is [ItemManager.PlankId] &&
-                restoredActiveBuyer.DisplayOutput()?.Id == ItemManager.WoodId,
+            Require(activeRestore.Money == activeWorld.Money && restoredActiveBuyer.GetInputSlotFilter(0) == ItemManager.CopperIngotId &&
+                restoredActiveBuyer.DisplayOutput()?.Id == ItemManager.CopperOreId,
                 "Selection change lost the active purchase or restored the wrong recipe");
-            restoredActiveBuyer.SetInputSlotAcceptedItemIds(0, Array.Empty<string>());
+            restoredActiveBuyer.SetInputSlotFilter(0, null);
             var bufferedRestore = FactoryWorld.Deserialize(activeRestore.Serialize());
-            bufferedRestore.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId)).DurationTicks);
+            bufferedRestore.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.CopperOreId)).DurationTicks);
             Require(bufferedRestore.Money == activeRestore.Money &&
-                bufferedRestore.At(Vector2I.Zero)!.DisplayOutput()?.Id == ItemManager.WoodId,
+                bufferedRestore.At(Vector2I.Zero)!.DisplayOutput()?.Id == ItemManager.CopperOreId,
                 "Clearing buyer selection lost or charged again for its restored buffered purchase");
 
             File.WriteAllText(saves.GetSlotFilePath(3), """
@@ -117,14 +117,14 @@ public partial class SessionPersistence : Node
             Require(inFlightWorld.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place in-flight buyer");
             Require(inFlightWorld.TryPlace(BuildingKind.Belt, Vector2I.Right, 0), "Could not place purchase receiver");
             var inFlightBuyer = inFlightWorld.At(Vector2I.Zero)!;
-            inFlightBuyer.SetInputSlotAcceptedItemIds(0, new[] { ItemManager.WoodId });
-            inFlightWorld.AdvanceTicks(1 + RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.WoodId)).DurationTicks);
-            inFlightBuyer.SetInputSlotAcceptedItemIds(0, new[] { ItemManager.PlankId });
+            inFlightBuyer.SetInputSlotFilter(0, ItemManager.CopperOreId);
+            inFlightWorld.AdvanceTicks(1 + RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.CopperOreId)).DurationTicks);
+            inFlightBuyer.SetInputSlotFilter(0, ItemManager.CopperIngotId);
             var inFlightRestore = FactoryWorld.Deserialize(inFlightWorld.Serialize());
             Require(inFlightRestore.HasMovingItems, "Buyer selection change cancelled an in-flight shipment");
             var deliveredBelt = inFlightRestore.At(Vector2I.Right)!;
             inFlightRestore.AdvanceTicks(deliveredBelt.Definition.HalfTransferTicks + 1);
-            Require(deliveredBelt.BeltMovingItem?.Id == ItemManager.WoodId && deliveredBelt.GetInputSlot(0).Count == 0,
+            Require(deliveredBelt.BeltMovingItem?.Id == ItemManager.CopperOreId && deliveredBelt.GetInputSlot(0).Count == 0,
                 "Restored in-flight purchase was rerouted to the newly selected recipe or failed to enter belt motion");
 
             GD.Print("Session persistence: fixed ticks, legacy migration, save-as rollback, resource stock and active/buffered/in-flight buyer restoration passed.");
@@ -144,7 +144,7 @@ public partial class SessionPersistence : Node
 
     private static void CheckResourceBoxPersistence()
     {
-        foreach (var kind in new[] { BuildingKind.Source, BuildingKind.CopperSource, BuildingKind.IronSource })
+        foreach (var kind in new[] { BuildingKind.CopperSource, BuildingKind.IronSource, BuildingKind.SingularityOreSource })
         {
             var definition = MachineManager.Instance.Create(kind);
             string id = definition.SourceItemId!;

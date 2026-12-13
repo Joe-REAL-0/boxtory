@@ -14,7 +14,7 @@ public partial class BlueprintManager : Node
 	private static readonly JsonSerializerOptions JsonOptions = new()
 	{
 		WriteIndented = true,
-		Converters = { new JsonStringEnumConverter() }
+		Converters = { new BuildingKindJsonConverter(), new JsonStringEnumConverter() }
 	};
 
 	public static BlueprintManager Instance { get; private set; } = null!;
@@ -196,6 +196,7 @@ public partial class BlueprintManager : Node
 		foreach (var bp in list)
 		{
 			if (bp.AdmissionOverrides == null) bp.AdmissionOverrides = new();
+			RetiredMaterials.UpgradeBlueprint(bp);
 			if (_blueprints.TryAdd(bp.Id, bp)) _order.Add(bp.Id);
 		}
 

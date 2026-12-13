@@ -12,7 +12,6 @@ Facing = Vector2i(-1, 0)
 
 [sub_resource type="Resource" id="InputSlot_0"]
 script = ExtResource("Slot")
-AcceptedItemIds = PackedStringArray("wood", "plank", "copper_ore", "iron_ore", "copper_ingot", "iron_ingot")
 
 [resource]
 script = ExtResource("Machine")
@@ -27,7 +26,7 @@ OutputPorts = Array[ExtResource("Port")]([])
 AcceptedItemIds = PackedStringArray()
 SourceItemId = ""
 ProcessingLevel = 1
-RecipeIds = PackedStringArray("study:wood", "study:plank", "study:copper_ore", "study:iron_ore", "study:copper_ingot", "study:iron_ingot")
+RecipeIds = PackedStringArray("study:copper_ore", "study:iron_ore", "study:copper_ingot", "study:iron_ingot")
 AllowsConcurrentInputs = false
 InputBufferSlots = Array[ExtResource("Slot")]([SubResource("InputSlot_0")])
 OutputBufferSlots = Array[ExtResource("Slot")]([])

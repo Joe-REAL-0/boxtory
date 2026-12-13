@@ -131,8 +131,11 @@ public sealed partial class FactoryWorld
 	{
 		FillFootprint(building, building);
 		_buildings.Add(building);
+		building.RecipeSelectionChanged += InvalidateRecipeTopology;
 		_topologyDirty = true;
 	}
+
+	private void InvalidateRecipeTopology() => _topologyDirty = true;
 
 	private bool _settlingPurchases;
 	private void SettlePendingPurchases(LayoutEdit? edit = null)

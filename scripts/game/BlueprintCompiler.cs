@@ -241,6 +241,11 @@ public static class BlueprintCompiler
 			string id = string.Create(CultureInfo.InvariantCulture, $"{building.Cell.X},{building.Cell.Y}");
 			if (!building.Definition.IsBox)
 			{
+				if (building.Definition.RequiresRecipeSelection && building.SelectedRecipeId == null)
+				{
+					Fail($"请为 {BlueprintDiagnostics.Location(id)} 的{building.Definition.Name}选择配方。", building.Cell);
+					continue;
+				}
 				graph.AddNative(id, building);
 				continue;
 			}
@@ -388,7 +393,7 @@ public static class BlueprintCompiler
 		}
 	}
 
-	// Successful core routes alone cannot reveal a jam: wood diverted onto the furnace
+	// Successful core routes alone cannot reveal a jam: wrong cargo diverted onto the furnace
 	// belt never forms a valid route *to* that furnace. Trace both actual cargo arrivals
 	// and item-specific drains, stopping at every recipe (which changes the cargo).
 	private static IEnumerable<LogisticsConflict> FindLogisticsConflicts(LayoutGraph graph, AvailabilityGraph flow,
@@ -490,9 +495,15 @@ public static class BlueprintCompiler
 			int before = diagnostics.Count;
 			foreach (var building in child.Buildings)
 			{
-				if (building.Kind is not (BuildingKind.BoxLv1 or BuildingKind.BoxLv2)) continue;
+				var definition = MachineManager.Instance.GetInfo(building.Kind, building.Variant);
+				if (!definition.IsBox && (!definition.RequiresRecipeSelection || building.SelectedRecipeId != null)) continue;
 				string cell = string.Create(CultureInfo.InvariantCulture, $"{building.X},{building.Y}");
 				string path = $"{location}/{BlueprintDiagnostics.Location(cell)}";
+				if (definition.RequiresRecipeSelection)
+				{
+					Error(path, $"请为{definition.Name}选择配方。");
+					continue;
+				}
 				string? id = building.BlueprintId;
 				if (id != null && (id == selfId || stack.Contains(id)))
 				{
@@ -531,7 +542,7 @@ public static class BlueprintCompiler
 		{
 			if (string.IsNullOrEmpty(device.Id) || !Enum.IsDefined(device.Layout.Kind) ||
 				device.Layout.Kind is BuildingKind.BoxLv1 or BuildingKind.BoxLv2 || device.Layout.BlueprintId != null ||
-				(uint)device.Layout.Variant >= MachineManager.Instance.VariantCount(device.Layout.Kind, freeBuild: true) ||
+				(uint)device.Layout.Variant >= MachineManager.Instance.VariantCount(device.Layout.Kind) ||
 				device.Layout.Kind == BuildingKind.Splitter && device.Layout.PriorityOutputPort is int priority &&
 					(uint)priority >= MachineManager.Instance.GetInfo(BuildingKind.Splitter).OutputPorts.Count ||
 				!ValidTransportSettings(device.Layout) ||
@@ -904,12 +915,11 @@ public static class BlueprintCompiler
 	}
 
 	// Exit routes are a derived readout: adding them must not invalidate running box instances.
-	private static string ComputeRevision(CompiledBoxData data, IReadOnlyList<CoreBoundaryRoute>? entryRoutes = null,
-		bool legacyPurchaseSelection = false)
+	private static string ComputeRevision(CompiledBoxData data, bool previousSlotLists = false, bool legacyPurchaseSelection = false)
 	{
 		var payload = JsonSerializer.SerializeToNode(new
 		{
-			data.Version, data.Devices, data.Edges, data.Inputs, data.Outputs, data.Cores, EntryRoutes = entryRoutes ?? data.EntryRoutes,
+			data.Version, data.Devices, data.Edges, data.Inputs, data.Outputs, data.Cores, data.EntryRoutes,
 		})!;
 		// Keep the original revision for semantically identical old singleton filters, including property order.
 		foreach (var device in payload["Devices"]!.AsArray())
@@ -923,38 +933,28 @@ public static class BlueprintCompiler
 			layout.Remove("SplitterAllowlists");
 			layout.Insert(index, "SplitterFilters", filters);
 		}
-		if (legacyPurchaseSelection)
+		if (previousSlotLists || legacyPurchaseSelection)
 			foreach (var device in payload["Devices"]!.AsArray())
 			{
 				var layout = device!["Layout"]!.AsObject();
-				var selection = layout["InputSlotAcceptedItemIds"];
-				if (layout["Kind"]!.GetValue<int>() == (int)BuildingKind.Buyer &&
-					selection is System.Text.Json.Nodes.JsonArray slots && slots.Count != 0 &&
-					slots[0] is System.Text.Json.Nodes.JsonArray items && items.Count > 1) return "";
-				layout.Remove("InputSlotAcceptedItemIds");
-				if (selection is System.Text.Json.Nodes.JsonArray accepted && accepted.Count != 0 &&
-					accepted[0] is System.Text.Json.Nodes.JsonArray selected && selected.Count == 1 &&
-					device["Layout"]!["Kind"]!.GetValue<int>() == (int)BuildingKind.Buyer)
-					layout["PurchaseItemId"] = selected[0]!.DeepClone();
+				if (layout["SelectedRecipeId"] != null) return ""; // Old boxes never pinned production recipes.
+				int index = layout.IndexOf("InputSlotFilters");
+				var filters = layout["InputSlotFilters"] as System.Text.Json.Nodes.JsonArray;
+				layout.Remove("InputSlotFilters");
+				if (previousSlotLists)
+				{
+					var lists = filters == null ? null : new System.Text.Json.Nodes.JsonArray();
+					if (filters != null) foreach (var id in filters)
+						lists!.Add(id == null ? new System.Text.Json.Nodes.JsonArray() : new System.Text.Json.Nodes.JsonArray(id.DeepClone()));
+					layout.Insert(index, "InputSlotAcceptedItemIds", lists);
+				}
+				else if (filters is { Count: > 0 } && layout["Kind"]!.GetValue<int>() == (int)BuildingKind.Buyer)
+					layout["PurchaseItemId"] = filters[0]?.DeepClone();
 			}
 		return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(payload)));
 	}
 
-	// Authenticate historical selection and furnace-slot hashes before restoring saved devices and shipments.
-	internal static bool MatchesPreviousRevision(CompiledBoxData data, string revision)
-	{
-		if (ComputeRevision(data, legacyPurchaseSelection: true) == revision) return true;
-		var furnaces = data.Devices.Where(d => d.Layout.Kind is BuildingKind.Furnace or BuildingKind.FurnaceMkII)
-			.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
-		CoreBoundaryRoute[]? previous = null;
-		for (int i = 0; i < data.EntryRoutes.Count; i++)
-		{
-			var route = data.EntryRoutes[i];
-			if (route.SlotIndex != 0 || route.ResourceId != ItemManager.IronOreId || !furnaces.Contains(route.StageId)) continue;
-			previous ??= data.EntryRoutes.ToArray();
-			previous[i] = route with { SlotIndex = 1 };
-		}
-		return previous != null && (ComputeRevision(data, previous) == revision ||
-			ComputeRevision(data, previous, legacyPurchaseSelection: true) == revision);
-	}
+	internal static bool MatchesPreviousRevision(CompiledBoxData data, string revision) =>
+		!string.IsNullOrEmpty(revision) && (ComputeRevision(data, previousSlotLists: true) == revision ||
+		ComputeRevision(data, legacyPurchaseSelection: true) == revision);
 }

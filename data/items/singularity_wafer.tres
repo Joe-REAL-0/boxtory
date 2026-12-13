@@ -4,9 +4,9 @@
 
 [resource]
 script = ExtResource("1")
-Id = "wood"
-DisplayName = "木材"
-Value = 1
+Id = "singularity_wafer"
+DisplayName = "奇点薄片"
+Value = 7
 ProcessingDifficulty = 1
 PackingLevel = 0
-ResearchValue = 520
+ResearchValue = 0

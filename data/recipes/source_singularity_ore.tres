@@ -5,12 +5,12 @@
 
 [sub_resource type="Resource" id="Amount_0"]
 script = ExtResource("2")
-ResourceId = "wood"
+ResourceId = "singularity_ore"
 Amount = 1
 
 [resource]
 script = ExtResource("1")
-Id = "source:wood"
+Id = "source:singularity_ore"
 Inputs = Array[ExtResource("2")]([])
 Outputs = Array[ExtResource("2")]([SubResource("Amount_0")])
 DurationTicks = 13

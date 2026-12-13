@@ -20,7 +20,7 @@ public sealed record ItemDefinition
 	{
 		if (processingDifficulty is < 1 or > MaxLevel) throw new ArgumentOutOfRangeException(nameof(processingDifficulty));
 		if (packingLevel < 0 || packingLevel > int.MaxValue - processingDifficulty) throw new ArgumentOutOfRangeException(nameof(packingLevel));
-		if (researchValue < 1) throw new ArgumentOutOfRangeException(nameof(researchValue));
+		if (researchValue < 0) throw new ArgumentOutOfRangeException(nameof(researchValue));
 		Id = id;
 		Name = name;
 		Value = value;
@@ -46,7 +46,7 @@ public sealed record ItemDefinition
 /// <summary>Loads resource prototypes at startup and gives every caller an independent item.</summary>
 public partial class ItemManager : Node
 {
-	public const string WoodId = "wood", PlankId = "plank";
+	public const string SingularityOreId = "singularity_ore", SingularityCrystalId = "singularity_crystal";
 	public const string CopperOreId = "copper_ore", IronOreId = "iron_ore";
 	public const string CopperIngotId = "copper_ingot", IronIngotId = "iron_ingot";
 	[Export] private CatalogResource _catalog = null!;
@@ -85,7 +85,7 @@ public partial class ItemManager : Node
 	public void SetValue(string id, int value) { _prototypes[id] = _prototypes[id] with { Value = value }; PrototypeCatalog.NotifyChanged(); }
 	public void SetResearchValue(string id, int value)
 	{
-		if (value < 1) throw new ArgumentOutOfRangeException(nameof(value));
+		if (value < 0) throw new ArgumentOutOfRangeException(nameof(value));
 		_prototypes[id] = _prototypes[id] with { ResearchValue = value };
 		PrototypeCatalog.NotifyChanged();
 	}

@@ -30,17 +30,17 @@ public partial class MapEdits : Node
 				Check(board.GroupSelection.Count == 2, "Reverse Shift-drag missed a selected building");
 			}
 
-			workshop.Select((int)BuildingKind.Cutter);
+			workshop.Select((int)BuildingKind.Processor);
 			KeyPress(Key.F);
 			Click(1, 1);
 			Click(3, 1);
 			Check(world.Buildings.Count == 1 && world.At(new(3, 1)) == null, "Plain clicks kept placing the cutter");
 			var cutter = world.At(new(1, 1))!;
-			workshop.Select((int)BuildingKind.Cutter);
+			workshop.Select((int)BuildingKind.Processor);
 			KeyPress(Key.R); Click(1, 1);
 			Check(board.Selected == null && world.At(new(1, 1)) == cutter && cutter.Rotation == 1 && !cutter.Mirrored && world.Money == 70,
 				"Rebuilding the cutter did not apply the selected orientation for free");
-			workshop.Select((int)BuildingKind.Cutter);
+			workshop.Select((int)BuildingKind.Processor);
 			KeyPress(Key.R); Click(1, 1);
 			KeyPress(Key.Z, true);
 			Check(cutter.Rotation == 0 && cutter.Mirrored && world.Money == 70,
@@ -72,7 +72,7 @@ public partial class MapEdits : Node
 			var originalCutter = world.At(new(1, 1));
 			board.HoverCell = new(1, 1);
 			KeyPress(Key.C, true); Click(1, 2);
-			Check(world.At(new(1, 2)) is { Kind: BuildingKind.Cutter, Mirrored: true } && world.Money == 25,
+			Check(world.At(new(1, 2)) is { Kind: BuildingKind.Processor, Mirrored: true } && world.Money == 25,
 				"Hover copy failed to place the mirrored cutter");
 			KeyPress(Key.V, true); Click(1, 2);
 			Check(board.PlacementGroup == null && world.Money == 25, "Identical paste was rejected or charged twice");
@@ -89,7 +89,7 @@ public partial class MapEdits : Node
 			Click(4, 2);
 			Check(world.Buildings.Count == 2 && world.Money == 55, "Invalid group partially placed or charged");
 			Click(1, 2);
-			Check(world.At(new(1, 2)) is { Kind: BuildingKind.Cutter, Mirrored: true } && world.At(new(2, 2))?.Kind == BuildingKind.Market && world.Money == 10,
+			Check(world.At(new(1, 2)) is { Kind: BuildingKind.Processor, Mirrored: true } && world.At(new(2, 2))?.Kind == BuildingKind.Market && world.Money == 10,
 				"Group stamp lost relative geometry, mirror, or price");
 			KeyPress(Key.Z, true);
 			Check(world.Buildings.Count == 2 && world.Money == 55, "Paste was not undone as one edit");
@@ -110,11 +110,11 @@ public partial class MapEdits : Node
 			Click(1, 2);
 			Check(world.Buildings.Count == 4 && world.Money == 10, "Recall did not re-arm last placed group");
 
-			workshop.Select((int)BuildingKind.Cutter);
+			workshop.Select((int)BuildingKind.Processor);
 			Click(3, 2);
 			var ghost = world.At(new(3, 2));
 			Check(ghost is { PendingPurchase: true } && world.Money == 10, "Pending placement charged money");
-			workshop.Select((int)BuildingKind.Cutter); KeyPress(Key.R); Click(3, 2);
+			workshop.Select((int)BuildingKind.Processor); KeyPress(Key.R); Click(3, 2);
 			Check(world.At(new(3, 2)) == ghost && ghost is { PendingPurchase: true, Rotation: 1 } && world.Money == 10,
 				"Rebuilding an unpaid cutter changed its purchase status or price");
 			var loaded = FactoryWorld.Deserialize(world.Serialize());
@@ -129,25 +129,25 @@ public partial class MapEdits : Node
 			workshop.ShowWorkspace(blueprints: true);
 			board = workshop.GetNode<FactoryBoard>("BlueprintWorkbench/World/FactoryBoard");
 			var draft = board.World;
-			Check(draft.TryPlace(BuildingKind.Cutter, Vector2I.Zero, 0), "Could not seed blueprint draft");
+			Check(draft.TryPlace(BuildingKind.Processor, Vector2I.Zero, 0), "Could not seed blueprint draft");
 			Button(0, 0, true, true); Button(0, 0, false);
 			KeyPress(Key.C, true); Click(1, 1);
 			Check(board.PlacementGroup == null, "Plain group placement kept the stamp armed");
 			KeyPress(Key.V, true); Click(2, 1, shift: true); Click(2, 2);
 			Check(draft.Buildings.Count == 4 && board.PlacementGroup == null, "Blueprint stamp repeat or release failed");
 			KeyPress(Key.Z, true); KeyPress(Key.Z, true);
-			Check(draft.Buildings.Count == 2 && draft.At(Vector2I.One)?.Kind == BuildingKind.Cutter, "Blueprint stamp failed");
+			Check(draft.Buildings.Count == 2 && draft.At(Vector2I.One)?.Kind == BuildingKind.Processor, "Blueprint stamp failed");
 			KeyPress(Key.Z, true);
 			Check(draft.Buildings.Count == 1 && world.Money == 2, "Draft undo leaked into factory");
 			world.AdvanceTicks(2);
 			workshop.ShowWorkspace(blueprints: false);
 			KeyPress(Key.Z, true);
-			Check(ghost is { PendingPurchase: true } && world.Money == 17 && world.At(new(1, 1))?.Kind == BuildingKind.Cutter,
+			Check(ghost is { PendingPurchase: true } && world.Money == 17 && world.At(new(1, 1))?.Kind == BuildingKind.Processor,
 				"An idle simulation frame blocked undo of the demolition that funded a ghost");
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			var journal = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 15 });
 			Check(journal.EditPlace(new BlueprintBuildingData { Kind = BuildingKind.Market }, Vector2I.Right), "Cannot place sale station");
-			Check(journal.EditPlace(new BlueprintBuildingData { Kind = BuildingKind.Source }, Vector2I.Zero), "Cannot plan wood source");
+			Check(journal.EditPlace(new BlueprintBuildingData { Kind = BuildingKind.CopperSource }, Vector2I.Zero), "Cannot plan wood source");
 			journal.AdvanceTicks(12 * BuildingManager.TicksPerSecond);
 			Check(journal.Money == 0 && journal.At(Vector2I.Zero) is { PendingPurchase: true, RemainingStock: 10 }, "Unpaid source delivered or sold stock");
 			Check(journal.EditRemove([journal.At(Vector2I.Zero)!]) && journal.Money == 0, "Cancelled plan minted stock or cash");
@@ -162,11 +162,12 @@ public partial class MapEdits : Node
 
 	private static void ConfiguredStampOverlap()
 	{
+		CheckOverlap(BuildingKind.Processor, b => Check(b.TrySelectRecipe("iron_plate"), "Cannot configure processor stamp"));
 		CheckOverlap(BuildingKind.Belt, b => b.LogisticsInputOnly = true);
 		CheckOverlap(BuildingKind.Splitter, b => b.SetOutputEnabled(1, false));
 		CheckOverlap(BuildingKind.Splitter, b => b.SetOutputAllowlist(1, [])); // Empty and unrestricted are distinct.
 		CheckOverlap(BuildingKind.Warehouse, b => b.SetOutputEnabled(2, false));
-		CheckOverlap(BuildingKind.Warehouse, b => b.SetOutputFilter(2, ItemManager.WoodId));
+		CheckOverlap(BuildingKind.Warehouse, b => b.SetOutputFilter(2, ItemManager.CopperOreId));
 
 		static void CheckOverlap(BuildingKind kind, Action<PlacedBuilding> configure)
 		{

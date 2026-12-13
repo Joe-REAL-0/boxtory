@@ -18,6 +18,7 @@ public partial class ItemInfo : BaseButton
 	private int _packingLevel;
 	private bool _reserved;
 	private string _slotDetails = "";
+	private string? _slotFilter;
 	private IReadOnlyList<string>? _acceptedItemIds;
 	private int _ghostIndex;
 	private double _ghostElapsed;
@@ -83,6 +84,13 @@ public partial class ItemInfo : BaseButton
 		RefreshQuantity();
 	}
 
+	internal void SetSlotFilter(string? id)
+	{
+		if (_slotFilter == id) return;
+		_slotFilter = id;
+		if (_itemId == null) RefreshDisplay();
+	}
+
 	internal void SetAcceptedItems(IReadOnlyList<string>? itemIds)
 	{
 		if (ReferenceEquals(_acceptedItemIds, itemIds)) return;
@@ -116,6 +124,12 @@ public partial class ItemInfo : BaseButton
 			_researchValue = int.MinValue;
 			RefreshTooltip();
 		}
+		else if (_slotFilter is { } filter)
+		{
+			itemId = filter;
+			ghost = true;
+			RegisterTooltip("准入物品", ItemManager.Instance.GetInfo(filter).Name);
+		}
 		else if (_acceptedItemIds is { Count: > 0 } accepted)
 		{
 			itemId = accepted[0];
@@ -128,7 +142,7 @@ public partial class ItemInfo : BaseButton
 			}
 			RegisterTooltip("准入物品", text.ToString());
 		}
-		else RegisterTooltip(_slotDetails.Length == 0 ? "" : "缓存槽", "");
+		else RegisterTooltip(_slotDetails.Length == 0 ? "" : "缓存槽", _slotDetails.Length == 0 ? "" : "不限物品");
 		_icon ??= GetNode<TextureRect>("Icon");
 		_icon.Texture = itemId == null ? null : FactoryBoard.GetItemTexture(itemId);
 		_icon.SelfModulate = ghost ? new Color(1f, 1f, 1f, 0.36f) : Colors.White;

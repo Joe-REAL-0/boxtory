@@ -54,15 +54,13 @@ public partial class MachineManager : Node
 	private static BufferSlotDefinition[] ReadSlots(Godot.Collections.Array<BufferSlotResource> slots)
 	{
 		var result = new BufferSlotDefinition[slots.Count];
-		for (int i = 0; i < result.Length; i++) result[i] = new((string[])slots[i].AcceptedItemIds.Clone());
+		for (int i = 0; i < result.Length; i++) result[i] = new(string.IsNullOrEmpty(slots[i].FilterItemId) ? null : slots[i].FilterItemId);
 		return result;
 	}
-	private static (BuildingKind Kind, int Variant) Key(BuildingKind kind, int variant) =>
-		kind == BuildingKind.Furnace && variant == 1 ? (BuildingKind.FurnaceMkII, 0) : (kind, variant);
-	public bool IsUnlocked(BuildingKind kind, int variant = 0) => _unlocked[Key(kind, variant)];
+	public bool IsUnlocked(BuildingKind kind, int variant = 0) => _unlocked[(kind, variant)];
 	public void SetUnlocked(BuildingKind kind, bool unlocked, int variant = 0)
 	{
-		var key = Key(kind, variant);
+		var key = (kind, variant);
 		if (!_prototypes.ContainsKey(key)) throw new KeyNotFoundException($"Unknown machine '{kind}:{variant}'.");
 		_unlocked[key] = unlocked;
 		PrototypeCatalog.NotifyChanged();
@@ -93,14 +91,12 @@ public partial class MachineManager : Node
 		PrototypeCatalog.NotifyChanged();
 	}
 
-	public BuildingDefinition Create(BuildingKind kind, int variant = 0) => _prototypes[Key(kind, variant)].Copy();
-	internal Vector2I GetRotatedSize(BuildingKind kind, int variant, int rotation) => _prototypes[Key(kind, variant)].RotatedSize(rotation);
+	public BuildingDefinition Create(BuildingKind kind, int variant = 0) => _prototypes[(kind, variant)].Copy();
+	internal Vector2I GetRotatedSize(BuildingKind kind, int variant, int rotation) => _prototypes[(kind, variant)].RotatedSize(rotation);
 
 	public BuildingDefinition GetInfo(BuildingKind kind, int variant = 0) => Create(kind, variant);
 
-	public int VariantCount(BuildingKind kind, bool freeBuild = false) =>
-		kind == BuildingKind.Furnace && (freeBuild || IsUnlocked(BuildingKind.FurnaceMkII))
-			? 2 : _variantCounts[kind];
+	public int VariantCount(BuildingKind kind) => _variantCounts[kind];
 
 	internal static int RestoreWarehouseDirection(int legacyPort, int rotation, bool mirrored)
 	{

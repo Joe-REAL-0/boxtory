@@ -72,11 +72,11 @@ public static class BlueprintDiagnostics
 			foreach (var building in context.World.Buildings)
 			{
 				string cell = $"{(char)('A' + building.Cell.X)}{building.Cell.Y + 1}";
-				if (building.Kind == BuildingKind.Buyer && building.GetInputSlotAcceptedItemIds(0).Count == 0)
+				if (building.Kind == BuildingKind.Buyer && building.GetInputSlotFilter(0) == null)
 					yield return Unconfigured(cell, building.Cell);
 				if (!building.Definition.IsBox || building.CompiledBox == null) continue;
 				foreach (var device in building.CompiledBox.Devices)
-					if (device.Layout.Kind == BuildingKind.Buyer && device.Layout.GetInputSlotAcceptedItemIds(0).Count == 0)
+					if (device.Layout.Kind == BuildingKind.Buyer && device.Layout.BuyerItem == null)
 						yield return Unconfigured($"{cell}/{Location(device.Id)}", building.Cell);
 			}
 		}

@@ -12,11 +12,11 @@ Facing = Vector2i(1, 0)
 
 [sub_resource type="Resource" id="InputSlot_0"]
 script = ExtResource("Slot")
-AcceptedItemIds = PackedStringArray("iron_ore")
+FilterItemId = "iron_ore"
 
 [sub_resource type="Resource" id="OutputSlot_0"]
 script = ExtResource("Slot")
-AcceptedItemIds = PackedStringArray("iron_ore")
+FilterItemId = "iron_ore"
 
 [sub_resource type="Resource" id="Stock_0"]
 script = ExtResource("Amount")

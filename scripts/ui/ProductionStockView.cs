@@ -17,6 +17,8 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	private readonly TactileTabButton[] _tabs;
 	private readonly List<SlotReadout> _slots = new();
 	private readonly List<ProcessReadout> _processes = new();
+	private readonly List<MachineProgress> _machineProgress = new();
+	private readonly List<(ProcessingStage Stage, Label Empty)> _serviceStatus = new();
 	private readonly List<ResearchReadout> _research = new();
 	private readonly List<RecipeInfo> _studyCatalog = new();
 	private readonly List<(RecipeInfo Control, List<ProcessOption> Options)> _recipeCatalog = new();
@@ -33,7 +35,6 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	private readonly Label? _outputDelay;
 	private readonly int _inputColumns;
 	private readonly int _outputColumns;
-	private Label? _emptyProcesses;
 	private int _selected = -1;
 	private readonly Action<ItemInfo, StockLocation> _sellRequested;
 
@@ -53,14 +54,11 @@ internal sealed partial class ProductionStockView : VBoxContainer
 
 		foreach (var core in cores)
 		{
-			int inputs = 0, outputs = 0;
 			foreach (var (_, stage) in core.Stages)
 			{
-				inputs += stage.InputSlotCount;
-				outputs += stage.OutputSlotCount;
+				_inputColumns = Math.Max(_inputColumns, Math.Min(stage.InputSlotCount, BufferColumns));
+				_outputColumns = Math.Max(_outputColumns, Math.Min(stage.OutputSlotCount, BufferColumns));
 			}
-			_inputColumns = Math.Max(_inputColumns, Math.Min(inputs, BufferColumns));
-			_outputColumns = Math.Max(_outputColumns, Math.Min(outputs, BufferColumns));
 		}
 		if (building.Definition.IsBox)
 		{
@@ -78,6 +76,13 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		}
 		AddThemeConstantOverride("separation", 8);
 		if (_tabs.Length != 0) AddTabs(cores);
+		if (building.Definition.RequiresRecipeSelection)
+		{
+			_runtime = new VBoxContainer { Name = "CoreDetails" };
+			AddChild(_runtime);
+			SelectCore(0, cores[0]);
+			return;
+		}
 		var delays = new HBoxContainer { Name = "CoreDelays" };
 		delays.AddThemeConstantOverride("separation", 12);
 		AddChild(delays);
@@ -101,7 +106,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 
 		_runtime = new VBoxContainer();
 		content.AddChild(_runtime);
-		AddRecipeCatalog(content, cores);
+		if (!graphSelection) AddRecipeCatalog(content, cores);
 		SelectCore(0, cores[0]);
 	}
 
@@ -147,15 +152,21 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		_slots.Clear();
 		_processes.Clear();
 		_research.Clear();
+		_machineProgress.Clear();
+		_serviceStatus.Clear();
 
-		var row = new HBoxContainer { Name = "CoreRuntime" };
-		row.AddThemeConstantOverride("separation", 12);
-		_runtime!.AddChild(row);
-		AddBuffer(row, core, input: true);
-		AddProcesses(row, core);
-		if (_outputColumns != 0) AddBuffer(row, core, input: false);
 		foreach (var (id, stage) in core.Stages)
 		{
+			var row = new HBoxContainer { Name = "StageRow" };
+			row.AddThemeConstantOverride("separation", 8);
+			_runtime!.AddChild(row, forceReadableName: true);
+			var device = _building.Box is { } box ? box.Devices[id] : _building;
+			AddBuffer(row, id, stage, device, input: true);
+			if (stage.Definition.RequiresRecipeSelection)
+				AddMachineProgress(row, stage.Recipes[0]);
+			else
+				AddServiceProcesses(row, id, stage);
+			if (_outputColumns != 0) AddBuffer(row, id, stage, device, input: false);
 			if (stage.Definition.Kind != BuildingKind.ResearchLab) continue;
 			var title = _building.Definition.IsBox ? $"阶段 {id} · 当前研究项目" : "当前研究项目";
 			var column = new VBoxContainer();
@@ -168,9 +179,9 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			column.AddChild(gain);
 			_research.Add(new(stage, bar, gain));
 		}
-		_scroll!.ScrollVertical = 0;
+		if (_scroll != null) _scroll.ScrollVertical = 0;
 		Refresh();
-		RefreshDelays(core);
+		if (_inputDelay != null) RefreshDelays(core);
 	}
 
 	private static void Clear(Control container)
@@ -183,7 +194,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		}
 	}
 
-	private void AddBuffer(HBoxContainer row, ProcessingCore core, bool input)
+	private void AddBuffer(HBoxContainer row, string id, ProcessingStage stage, PlacedBuilding device, bool input)
 	{
 		int columns = input ? _inputColumns : _outputColumns;
 		var column = new VBoxContainer
@@ -192,31 +203,40 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			CustomMinimumSize = new Vector2(columns * BufferSlotSize + Math.Max(0, columns - 1) * SlotGap, 0)
 		};
 		row.AddChild(column);
-		column.AddChild(Caption(input ? "输入缓存" : "输出缓存"));
+		if (!stage.Definition.RequiresRecipeSelection) column.AddChild(Caption(input ? "输入缓存" : "输出缓存"));
 		var grid = new GridContainer { Name = "Slots", Columns = BufferColumns, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
 		grid.AddThemeConstantOverride("h_separation", SlotGap);
 		grid.AddThemeConstantOverride("v_separation", SlotGap);
 		column.AddChild(grid);
-		foreach (var (id, stage) in core.Stages)
+		int count = input ? stage.InputSlotCount : stage.OutputSlotCount;
+		for (int i = 0; i < count; i++)
 		{
-			int count = input ? stage.InputSlotCount : stage.OutputSlotCount;
-			for (int i = 0; i < count; i++)
-			{
-				var slot = ItemInfo.Create();
-				slot.CustomMinimumSize = new Vector2(BufferSlotSize, BufferSlotSize);
-				slot.SetAcceptedItems(input ? stage.GetInputSlotAcceptedItemIds(i) : stage.Definition.OutputBufferSlots[i].AcceptedItemIds);
-				var device = _building.Box is { } box ? box.Devices[id] : _building;
-				slot.BindStock(new(_building, device, input ? StockArea.Input : StockArea.Output, i), _sellRequested);
-				grid.AddChild(slot);
-				string title = $"{(input ? "输入槽" : "输出槽")} {i + 1}";
-				if (_building.Definition.IsBox) title = $"阶段 {id} · {stage.Definition.Name}\n{title}";
-				_slots.Add(new(stage, i, input, slot, title));
-			}
+			var slot = ItemInfo.Create();
+			slot.CustomMinimumSize = new Vector2(BufferSlotSize, BufferSlotSize);
+			slot.BindStock(new(_building, device, input ? StockArea.Input : StockArea.Output, i), _sellRequested);
+			grid.AddChild(slot);
+			string title = $"{(input ? "输入槽" : "输出槽")} {i + 1}";
+			if (_building.Definition.IsBox) title = $"阶段 {id} · {stage.Definition.Name}\n{title}";
+			_slots.Add(new(stage, i, input, slot, title));
 		}
-		if (grid.GetChildCount() == 0) column.AddChild(Caption("—"));
+		if (count == 0 && !stage.Definition.RequiresRecipeSelection) column.AddChild(Caption("—"));
 	}
 
-	private void AddProcesses(HBoxContainer row, ProcessingCore core)
+	private void AddMachineProgress(HBoxContainer row, ProcessOption option)
+	{
+		var column = new VBoxContainer { Name = "MachineProgress", CustomMinimumSize = new Vector2(104, 0),
+			SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+		column.AddThemeConstantOverride("separation", 1);
+		row.AddChild(column);
+		var percent = Caption("", StyleManager.Instance.SignalCyan);
+		percent.HorizontalAlignment = HorizontalAlignment.Right;
+		column.AddChild(percent);
+		var bar = new ProgressBar { Name = "Progress", ShowPercentage = false, CustomMinimumSize = new Vector2(0, 8) };
+		column.AddChild(bar);
+		_machineProgress.Add(new(option, bar, percent));
+	}
+
+	private void AddServiceProcesses(HBoxContainer row, string id, ProcessingStage stage)
 	{
 		var column = new VBoxContainer
 		{
@@ -226,36 +246,36 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		column.AddThemeConstantOverride("separation", 6);
 		row.AddChild(column);
 		column.AddChild(Caption("加工进程"));
-		_emptyProcesses = Caption("暂无加工进程", StyleManager.Instance.InkMuted);
-		column.AddChild(_emptyProcesses);
+		var empty = Caption("暂无加工进程", StyleManager.Instance.InkMuted);
+		column.AddChild(empty);
+		_serviceStatus.Add((stage, empty));
 		var style = StyleManager.Instance;
-		foreach (var (id, stage) in core.Stages)
-			foreach (var option in stage.Recipes)
-			{
-				var entry = new VBoxContainer { Name = $"Process_{option.Recipe.Id}", Visible = false };
-				entry.AddThemeConstantOverride("separation", 2);
-				column.AddChild(entry);
-				var top = new Control { MouseFilter = MouseFilterEnum.Ignore };
-				entry.AddChild(top);
-				var target = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-				target.AddChild(Caption("生产:"));
-				var targetIcon = CreateTargetIcon(option.Recipe.Outputs[0]);
-				target.AddChild(targetIcon);
-				top.AddChild(target);
-				target.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-				target.OffsetRight = -PercentWidth - SlotGap;
-				var status = Caption("", style.SignalCyan);
-				status.HorizontalAlignment = HorizontalAlignment.Right;
-				status.MouseFilter = MouseFilterEnum.Pass;
-				top.AddChild(status);
-				status.SetAnchorsAndOffsetsPreset(LayoutPreset.RightWide);
-				status.OffsetLeft = -PercentWidth;
-				top.CustomMinimumSize = new Vector2(0, BufferSlotSize);
-				var bar = new ProcessTickBar();
-				entry.AddChild(bar);
-				string detail = _building.Definition.IsBox ? $"阶段 {id} · {stage.Definition.Name}" : $"加工等级 {stage.Definition.ProcessingLevel}";
-				_processes.Add(new(option, entry, bar, status, detail, targetIcon as ItemInfo));
-			}
+		foreach (var option in stage.Recipes)
+		{
+			var entry = new VBoxContainer { Name = $"Process_{option.Recipe.Id}", Visible = false };
+			entry.AddThemeConstantOverride("separation", 2);
+			column.AddChild(entry);
+			var top = new Control { MouseFilter = MouseFilterEnum.Ignore };
+			entry.AddChild(top);
+			var target = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+			target.AddChild(Caption("生产:"));
+			var targetIcon = CreateTargetIcon(option.Recipe.Outputs[0]);
+			target.AddChild(targetIcon);
+			top.AddChild(target);
+			target.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+			target.OffsetRight = -PercentWidth - SlotGap;
+			var status = Caption("", style.SignalCyan);
+			status.HorizontalAlignment = HorizontalAlignment.Right;
+			status.MouseFilter = MouseFilterEnum.Pass;
+			top.AddChild(status);
+			status.SetAnchorsAndOffsetsPreset(LayoutPreset.RightWide);
+			status.OffsetLeft = -PercentWidth;
+			top.CustomMinimumSize = new Vector2(0, BufferSlotSize);
+			var bar = new ProcessTickBar();
+			entry.AddChild(bar);
+			string detail = _building.Definition.IsBox ? $"阶段 {id} · {stage.Definition.Name}" : $"加工等级 {stage.Definition.ProcessingLevel}";
+			_processes.Add(new(option, entry, bar, status, detail, targetIcon as ItemInfo));
+		}
 	}
 	private static Control CreateTargetIcon(ResourceAmount output)
 	{
@@ -306,6 +326,12 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			});
 		return string.Join(" 且 ", labels);
 	}
+	internal void AddBoxRecipeCatalog(VBoxContainer content)
+	{
+		AddRecipeCatalog(content, _building.ProcessingCores);
+		RefreshProgress();
+	}
+
 	private void AddRecipeCatalog(VBoxContainer content, ReadOnlySpan<ProcessingCore> cores)
 	{
 		var list = new VBoxContainer { Name = "ProductionRecipes" };
@@ -464,7 +490,6 @@ internal sealed partial class ProductionStockView : VBoxContainer
 
 	internal void RefreshProgress()
 	{
-		if (_emptyProcesses == null) return;
 		foreach (var study in _studyCatalog) study.RefreshStudy();
 		foreach (var (control, options) in _recipeCatalog)
 		{
@@ -473,10 +498,10 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			control.Visible = enabled;
 		}
 		RefreshBoxRates();
-		bool active = false;
-		foreach (var process in _processes) active |= process.Refresh();
+		foreach (var progress in _machineProgress) progress.Refresh();
+		foreach (var process in _processes) process.Refresh();
+		foreach (var (stage, empty) in _serviceStatus) empty.Visible = stage.FirstActive == null;
 		foreach (var research in _research) research.Refresh();
-		_emptyProcesses.Visible = !active;
 	}
 
 	private sealed class SlotReadout(ProcessingStage stage, int index, bool input, ItemInfo control, string title)
@@ -485,7 +510,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 
 		internal void Refresh()
 		{
-			if (input) control.SetAcceptedItems(stage.GetInputSlotAcceptedItemIds(index));
+			control.SetSlotFilter(input ? stage.GetInputSlotFilter(index) : stage.GetOutputSlotFilter(index));
 			var slot = input ? stage.GetInputSlot(index) : stage.GetOutputSlot(index);
 			if (_shown == slot) return;
 			_shown = slot;
@@ -494,6 +519,22 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			if (slot.Occupied > 0) text += $"\n{(input ? "加工占用" : "产出预留")} ×{slot.Occupied}";
 			if (slot.Reserved > 0) text += $"\n{(input ? "在途预留" : "发运中")} ×{slot.Reserved}";
 			control.SetSlotDetails(text);
+		}
+	}
+
+	private sealed class MachineProgress(ProcessOption option, ProgressBar bar, Label percent)
+	{
+		private int _elapsed = -1, _duration = -1;
+
+		internal void Refresh()
+		{
+			int elapsed = option.Active ? option.ElapsedTicks : -1;
+			int duration = option.Active ? option.DurationTicks : option.Recipe.DurationTicks;
+			if (elapsed == _elapsed && duration == _duration) return;
+			(_elapsed, _duration) = (elapsed, duration);
+			double value = elapsed < 0 ? 0 : duration == 0 ? 100 : 100.0 * elapsed / duration;
+			bar.Value = value;
+			percent.Text = $"{value:0.##}%";
 		}
 	}
 
@@ -525,20 +566,20 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		private int _shownDuration = -1;
 		private bool _shownPaused;
 
-		internal bool Refresh()
+		internal void Refresh()
 		{
 			int elapsed = option.Active ? option.ElapsedTicks : -1;
 			int duration = option.Active ? option.DurationTicks : -1;
 			bool paused = option.Active && option.Recipe.StudyItemId != null && ResearchManager.Instance.CurrentProject == null;
 			bool pauseChanged = paused != _shownPaused;
 			bool durationChanged = duration != _shownDuration;
-			if (_shownElapsed == elapsed && !durationChanged && !pauseChanged) return option.Active;
+			if (_shownElapsed == elapsed && !durationChanged && !pauseChanged) return;
 			_shownPaused = paused;
 			bool previouslyFinished = _shownElapsed >= 0 && _shownElapsed == _shownDuration;
 			_shownDuration = duration;
 			_shownElapsed = elapsed;
 			entry.Visible = option.Active;
-			if (!option.Active) return false;
+			if (!option.Active) return;
 			if (targetIcon != null && option.ActiveOutputCount > 0)
 			{
 				var output = option.ActiveOutputs[0];
@@ -556,7 +597,6 @@ internal sealed partial class ProductionStockView : VBoxContainer
 				string timing = $"{detail}\n耗时 {option.DurationTicks} 刻";
 				InfoManager.Instance.Register(status, "加工进程", paused ? $"{timing}\n队列为空，暂停研究" : finished ? $"{timing}\n已完成，等待输出" : timing);
 			}
-			return true;
 		}
 	}
 }
