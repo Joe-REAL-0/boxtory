@@ -24,8 +24,10 @@ public partial class FactoryBoard : Control
 	private static Texture2D? _beltAtlas, _beltAtlasLv2, _beltAtlasLv3, _productionAtlas;
 	private static readonly Color Copper = new("dc875b");
 	private static readonly Color Iron = new("9bb7c8");
+	private static readonly Color SingularityOre = new("78698e");
 	private readonly record struct ItemArt(Texture2D Texture, Rect2I Bounds);
-	private static ItemArt? _woodArt, _plankArt, _copperOreArt, _ironOreArt, _copperIngotArt, _ironIngotArt;
+	private static readonly Dictionary<string, ItemArt> ComponentArt = new(StringComparer.Ordinal);
+	private static ItemArt? _copperOreArt, _ironOreArt, _copperIngotArt, _ironIngotArt;
 	private static readonly Dictionary<(BuildingKind Kind, int Variant), BuildingDefinition> DrawDefinitions = new();
 	private static long _drawDefinitionsRevision = -1;
 	private FactoryWorld? _world;
@@ -92,24 +94,48 @@ public partial class FactoryBoard : Control
 
 	private static ItemArt GetItemArt(string itemId) => itemId switch
 	{
-		ItemManager.WoodId => _woodArt ??= CreateItemArt(new Color("c98b50")),
-		ItemManager.PlankId => _plankArt ??= CreateItemArt(new Color("d9b66c")),
 		ItemManager.CopperOreId => _copperOreArt ??= CreateMetalArt(Copper, false),
 		ItemManager.IronOreId => _ironOreArt ??= CreateMetalArt(Iron, false),
 		ItemManager.CopperIngotId => _copperIngotArt ??= CreateMetalArt(Copper, true),
 		ItemManager.IronIngotId => _ironIngotArt ??= CreateMetalArt(Iron, true),
-		_ => throw new ArgumentOutOfRangeException(nameof(itemId), itemId, "Unrecognized item icon.")
+		_ => GetComponentArt(itemId)
 	};
 
-	private static ItemArt CreateItemArt(Color color)
+	private static ItemArt GetComponentArt(string id)
 	{
+		if (ComponentArt.TryGetValue(id, out var art)) return art;
 		using var image = Image.CreateEmpty(16, 16, false, Image.Format.Rgba8);
 		image.Fill(Colors.Transparent);
-		image.FillRect(new Rect2I(2, 2, 12, 12), StyleManager.Instance.OutlineHard);
-		image.FillRect(new Rect2I(3, 3, 10, 10), new Color("302923"));
-		image.FillRect(new Rect2I(4, 4, 8, 8), color);
-		image.FillRect(new Rect2I(4, 4, 8, 2), color.Lightened(0.22f));
-		return new(ImageTexture.CreateFromImage(image), image.GetUsedRect());
+		void Bar(int x, int y, int w, int h, Color color) => image.FillRect(new Rect2I(x, y, w, h), color);
+		var dark = StyleManager.Instance.OutlineHard;
+		switch (id)
+		{
+			case "carbon_ore": case "graphite":
+				return ComponentArt[id] = CreateMetalArt(new Color("53525a"), id == "graphite");
+			case ItemManager.SingularityOreId:
+				return ComponentArt[id] = CreateMetalArt(SingularityOre, false);
+			case ItemManager.SingularityCrystalId:
+				var crystal = new Color("ad8de4");
+				Bar(6, 1, 4, 14, dark); Bar(4, 3, 8, 10, dark); Bar(2, 6, 12, 4, dark);
+				Bar(6, 2, 4, 12, crystal); Bar(4, 5, 8, 6, crystal); Bar(5, 5, 3, 4, crystal.Lightened(.4f)); break;
+			case "singularity_wafer":
+				Bar(2, 3, 12, 5, Colors.Black); Bar(2, 3, 12, 1, Iron); break;
+			case "iron_plate": case "copper_foil":
+				var metal = id == "iron_plate" ? Iron : Copper;
+				Bar(1, 5, 14, 7, dark); Bar(2, 5, 12, 5, metal); Bar(3, 5, 10, 1, metal.Lightened(.3f)); break;
+			case "iron_rotor": case "electric_motor":
+				Bar(0, 7, 16, 3, Iron); Bar(3, 3, 10, 10, dark); Bar(4, 4, 8, 8, Iron);
+				for (int x = 5; x < 12; x += 3) Bar(x, 4, 1, 8, id == "iron_rotor" ? dark : Copper); break;
+			case "copper_wire": case "copper_coil":
+				Bar(1, 10, 14, 2, Copper);
+				for (int x = 2; x < 13; x += id == "copper_wire" ? 8 : 3) Bar(x, 4, 2, 8, Copper);
+				Bar(2, 3, 11, 2, Copper.Lightened(.2f)); break;
+			case "singularity_battery":
+				Bar(5, 1, 6, 2, Copper); Bar(3, 3, 10, 12, dark); Bar(4, 4, 8, 10, Iron);
+				Bar(5, 7, 6, 5, Colors.Black); break;
+			default: throw new ArgumentOutOfRangeException(nameof(id), id, "Unrecognized item icon.");
+		}
+		return ComponentArt[id] = new(ImageTexture.CreateFromImage(image), image.GetUsedRect());
 	}
 
 	private static ItemArt CreateMetalArt(Color metal, bool ingot)
@@ -747,16 +773,14 @@ public partial class FactoryBoard : Control
 		// Artwork keeps its native proportions and size when a rectangular base turns.
 		float scale = 0.9f * baseScale * 32f / (kind == BuildingKind.Warehouse ? 156f : CellSize);
 		// Junction tracks describe local port directions; rotate them with their ports.
-		float artRotation = definition.IsTransport ? (rotation & 3) * Mathf.Pi / 2 : 0;
+		float artRotation = definition.IsTransport || kind == BuildingKind.Assembler ? (rotation & 3) * Mathf.Pi / 2 : 0;
 		canvas.DrawSetTransform(rect.GetCenter(), artRotation, new Vector2(mirrored ? -scale : scale, scale));
 		switch (kind)
 		{
-			case BuildingKind.Source:
-			case BuildingKind.Cutter:
-				// Atlas columns: idle, working. Rows: resource box, cutter.
+			case BuildingKind.Processor:
+				// Processor atlas: idle and working frames on the second row.
 				const int frameSize = 52;
-				bool cutter = kind == BuildingKind.Cutter;
-				var frame = new Rect2(cutter && producing ? frameSize : 0, cutter ? frameSize : 0, frameSize, frameSize);
+				var frame = new Rect2(producing ? frameSize : 0, frameSize, frameSize, frameSize);
 				canvas.DrawTextureRectRegion(_productionAtlas ??= GD.Load<Texture2D>("res://assets/production.png"), new Rect2(-CellSize / 2f, -CellSize / 2f, CellSize, CellSize), frame);
 				break;
 			case BuildingKind.Crossing:
@@ -768,8 +792,9 @@ public partial class FactoryBoard : Control
 			case BuildingKind.Buyer: DrawBuyer(canvas); break;
 			case BuildingKind.CopperSource: DrawOreBox(canvas, Copper, GetItemTexture(ItemManager.CopperOreId)); break;
 			case BuildingKind.IronSource: DrawOreBox(canvas, Iron, GetItemTexture(ItemManager.IronOreId)); break;
-			case BuildingKind.Furnace: DrawFurnace(canvas, false, producing); break;
-			case BuildingKind.FurnaceMkII: DrawFurnace(canvas, true, producing); break;
+			case BuildingKind.SingularityOreSource: DrawOreBox(canvas, SingularityOre, GetItemTexture(ItemManager.SingularityOreId)); break;
+			case BuildingKind.Furnace: DrawFurnace(canvas, producing); break;
+			case BuildingKind.Assembler: DrawAssembler(canvas, producing); break;
 			case BuildingKind.BoxLv1: DrawFactoryBox(canvas, 1, producing); break;
 			case BuildingKind.BoxLv2: DrawFactoryBox(canvas, 2, producing); break;
 			case BuildingKind.ResearchLab: DrawResearchLab(canvas, producing); break;
@@ -878,16 +903,25 @@ public partial class FactoryBoard : Control
 		c.DrawTextureRect(ore, new Rect2(-11, -11, 22, 22), false);
 	}
 
-	private static void DrawFurnace(CanvasItem c, bool mkII, bool producing)
+	private static void DrawAssembler(CanvasItem c, bool producing)
 	{
-		Color casing = mkII ? Iron : Rust;
-		Color trim = mkII ? StyleManager.Instance.SignalCyan : Copper;
-		// The upgraded furnace has paired flues and a bright steel jacket.
-		for (int x = mkII ? -17 : 7; x <= 7; x += 24)
+		var accent = producing ? StyleManager.Instance.SignalAmber : Copper;
+		Panel(c, new Rect2(-22, -75, 44, 150), Iron.Darkened(.45f));
+		for (int y = -52; y <= 52; y += 52)
 		{
-			Panel(c, new Rect2(x, -24, 10, 17), casing);
-			c.DrawRect(new Rect2(x - 1, -25, 12, 4), StyleManager.Instance.OutlineHard);
+			Panel(c, new Rect2(-21, y - 8, 26, 16), StyleManager.Instance.SurfaceRecessed);
+			DrawArrow(c, new Vector2(-10, y), Vector2.Right, accent);
 		}
+		c.DrawLine(new Vector2(6, -52), new Vector2(6, 52), Iron, 4);
+		Panel(c, new Rect2(0, -9, 17, 18), accent);
+		DrawArrow(c, new Vector2(15, 0), Vector2.Right, Iron);
+	}
+
+	private static void DrawFurnace(CanvasItem c, bool producing)
+	{
+		Color casing = Rust, trim = Copper;
+		Panel(c, new Rect2(7, -24, 10, 17), casing);
+		c.DrawRect(new Rect2(6, -25, 12, 4), StyleManager.Instance.OutlineHard);
 		Panel(c, new Rect2(-24, -12, 48, 36), casing);
 		c.DrawRect(new Rect2(-20, -9, 40, 4), trim);
 		// Stepped masonry arch and recessed grate; flames only during processing.

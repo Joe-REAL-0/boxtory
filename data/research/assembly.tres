@@ -4,8 +4,8 @@
 
 [resource]
 script = ExtResource("1")
-Id = "advanced_smelting"
-DisplayName = "进阶熔炼"
+Id = "assembly"
+DisplayName = "精密组装"
 RequiredData = 10000
-Buildings = Array[int]([9])
+Buildings = Array[int]([17])
 Prerequisites = PackedStringArray("smelting")

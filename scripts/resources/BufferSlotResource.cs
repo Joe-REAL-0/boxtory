@@ -3,5 +3,5 @@ using Godot;
 [GlobalClass]
 public partial class BufferSlotResource : Resource
 {
-	[Export] public string[] AcceptedItemIds { get; set; } = [];
+	[Export] public string FilterItemId { get; set; } = ""; // Empty in Godot's inspector means unrestricted.
 }

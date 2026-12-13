@@ -12,7 +12,7 @@ public partial class LogisticsJunctions : Node
     {
         try
         {
-            ResearchManager.Instance.ImportUnlocks(new[] { ResearchManager.Smelting, ResearchManager.AdvancedSmelting, ResearchManager.AutoPurchase });
+            ResearchManager.Instance.ImportUnlocks(new[] { ResearchManager.Smelting, ResearchManager.Assembly, ResearchManager.AutoPurchase });
             BeltInputsOpenOnDeparture();
             BeltMotionAndThroughput();
             BeltDispatchWithoutCooldown();
@@ -53,17 +53,19 @@ public partial class LogisticsJunctions : Node
         }
     }
 
-    private static int WoodSupplyTicks => RecipeManager.Instance.GetInfo(RecipeManager.SourceId(ItemManager.WoodId)).DurationTicks;
+    private static int OreSupplyTicks => RecipeManager.Instance.GetInfo(RecipeManager.SourceId(ItemManager.CopperOreId)).DurationTicks;
 
     private static void Require(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
     }
 
-    private static PlacedBuilding Place(FactoryWorld world, BuildingKind kind, Vector2I cell, int rotation, int variant = 0)
+    private static PlacedBuilding Place(FactoryWorld world, BuildingKind kind, Vector2I cell, int rotation, int variant = 0, string recipe = RecipeManager.CopperSmeltingId)
     {
         Require(world.TryPlace(kind, cell, rotation, variant), $"Cannot place {kind} at {cell}");
-        return world.At(cell)!;
+        var building = world.At(cell)!;
+        if (kind == BuildingKind.Furnace) Require(building.TrySelectRecipe(recipe), "Cannot configure processor");
+        return building;
     }
 
     private static void MachineBeltIntakeVisuals()
@@ -76,7 +78,7 @@ public partial class LogisticsJunctions : Node
             var belt = Place(world, BuildingKind.Belt, new(2, 2), 0, tier);
             world.AdvanceTicks(1);
             Require(!world.TryGetMachineBeltDock(sender, 1, out _, out _) &&
-                world.TryGetDelivery(sender, 1, out var incoming, out var start) && incoming.Id == ItemManager.WoodId &&
+                world.TryGetDelivery(sender, 1, out var incoming, out var start) && incoming.Id == ItemManager.CopperOreId &&
                 start.IsEqualApprox(Vector2.Zero), "Machine shipment did not start at its outlet cell center");
             string saved = System.Text.Json.JsonSerializer.Serialize(world.Serialize());
             world.TryGetDelivery(sender, 1, out _, out var next, 0.5);
@@ -88,27 +90,27 @@ public partial class LogisticsJunctions : Node
             Require(Math.Abs((1 - almostThere.X) / 0.01f - 1f / duration) < 0.001f,
                 "Machine shipment did not match the receiving belt speed at handoff");
             world.AdvanceTicks(1);
-            Require(belt.BeltMovingItem?.Id == ItemManager.WoodId && world.BeltAVisualOffset(belt, 0) == 0,
+            Require(belt.BeltMovingItem?.Id == ItemManager.CopperOreId && world.BeltAVisualOffset(belt, 0) == 0,
                 "Arrival did not start A movement from the directional intake");
             world.AdvanceTicks(duration / 2 - 1);
-            Require(belt.InputCount == 0 && belt.OutputCount == 0 && belt.BeltMovingItem?.Id == ItemManager.WoodId,
+            Require(belt.InputCount == 0 && belt.OutputCount == 0 && belt.BeltMovingItem?.Id == ItemManager.CopperOreId,
                 "Moving A occupied a waiting slot or settled before T/2");
             world.AdvanceTicks(1);
-            Require(belt.GetInputSlot(0).Item?.Id == ItemManager.WoodId && belt.GetOutputSlot(0).Item?.Id == ItemManager.WoodId && belt.BeltMovingItem == null &&
-                !world.HasMovingItems && world.TryGetMachineBeltDock(sender, 1, out var dock, out var dockDistance) && dock?.Id == ItemManager.WoodId &&
+            Require(belt.GetInputSlot(0).Item?.Id == ItemManager.CopperOreId && belt.GetOutputSlot(0).Item?.Id == ItemManager.CopperOreId && belt.BeltMovingItem == null &&
+                !world.HasMovingItems && world.TryGetMachineBeltDock(sender, 1, out var dock, out var dockDistance) && dock?.Id == ItemManager.CopperOreId &&
                 dockDistance >= 0 && dockDistance <= 0.5f,
                 "With B blocked, the second item must wait at A and the third at the warehouse dock");
         }
         for (int port = 0; port < 3; port++)
         {
             var inputs = new ItemSaveData?[3];
-            inputs[port] = new() { Id = ItemManager.WoodId };
+            inputs[port] = new() { Id = ItemManager.CopperOreId };
             var belt = PlacedBuilding.Deserialize(new BuildingSaveData
             {
                 Kind = BuildingKind.Belt, BeltInputs = inputs, BeltOutputs = new ItemSaveData?[1],
                 BeltInputReadyTicks = [10, 10, 10], BeltMotionVersion = 3, Rotation = 1, Mirrored = true,
             });
-            Require(belt.GetInputSlot(port).Item?.Id == ItemManager.WoodId &&
+            Require(belt.GetInputSlot(port).Item?.Id == ItemManager.CopperOreId &&
                 belt.BeltMovingInput == -1, "Legacy directional inputs or idle motion did not survive restore");
         }
     }
@@ -117,14 +119,14 @@ public partial class LogisticsJunctions : Node
     private static BuildingSaveData FullIntakeBelt(int tier) => new()
     {
         Kind = BuildingKind.Belt, CellX = Center.X, CellY = Center.Y, Variant = tier, BeltMotionVersion = 3,
-        BeltInputs = [new() { Id = ItemManager.CopperOreId }], BeltOutputs = [new() { Id = ItemManager.CopperOreId }],
+        BeltInputs = [new() { Id = ItemManager.IronOreId }], BeltOutputs = [new() { Id = ItemManager.IronOreId }],
     };
 
     private static FactoryWorld BlockedWarehouse(int tier, int grade = 0) => FactoryWorld.Deserialize(new FactoryWorldSaveData
     {
         Buildings = [new() { Kind = BuildingKind.Warehouse, CellX = Center.X - 1, CellY = Center.Y,
-            InputSlots = [new() { ItemId = ItemManager.WoodId, PackingLevel = grade, Count = 1 }],
-            OutputFilters = [null, ItemManager.WoodId, null, null], OutputSlots = new BufferSlotSaveData?[4] }, FullIntakeBelt(tier)],
+            InputSlots = [new() { ItemId = ItemManager.CopperOreId, PackingLevel = grade, Count = 1 }],
+            OutputFilters = [null, ItemManager.CopperOreId, null, null], OutputSlots = new BufferSlotSaveData?[4] }, FullIntakeBelt(tier)],
     });
 
     private static void BlockedMachineBeltMotion()
@@ -145,11 +147,11 @@ public partial class LogisticsJunctions : Node
                 {
                     float expected = (float)Math.Min(0.5, (elapsed + fraction) / half);
                     Require(world.TryGetMachineBeltDock(sender, 1, out var item, out var distance, fraction) &&
-                        item?.Id == ItemManager.WoodId && item.PackingLevel == grade && Math.Abs(distance - expected) < 0.0001f,
+                        item?.Id == ItemManager.CopperOreId && item.PackingLevel == grade && Math.Abs(distance - expected) < 0.0001f,
                         $"Tier {tier}: waiting dock at tick {elapsed}+{fraction} did not reach {expected}");
                 }
                 Require(sender.GetOutputSlot(1).Count == 1 && sender.InputCount == 0 &&
-                    !world.TryGetDelivery(sender, 1, out _, out _) && belt.GetInputSlot(0).Item?.Id == ItemManager.CopperOreId,
+                    !world.TryGetDelivery(sender, 1, out _, out _) && belt.GetInputSlot(0).Item?.Id == ItemManager.IronOreId,
                     "Waiting animation transferred or duplicated inventory");
                 if (elapsed == Math.Min(1, wait - 1) || elapsed == half / 2)
                     world = FactoryWorld.Deserialize(world.Serialize());
@@ -159,7 +161,7 @@ public partial class LogisticsJunctions : Node
             var warehouse = world.At(Center + Vector2I.Left)!;
             var receiver = world.At(Center)!;
             Require(world.TryGetMachineBeltDock(warehouse, 1, out var waiting, out var handoff, 1) &&
-                waiting?.Id == ItemManager.WoodId && waiting.PackingLevel == grade,
+                waiting?.Id == ItemManager.CopperOreId && waiting.PackingLevel == grade,
                 "Reload lost the waiting dock before dispatch");
             var staleDock = world.Serialize();
             staleDock.WaitingDocks!.Single().PackingLevel = grade == 0 ? 1 : 0;
@@ -167,9 +169,9 @@ public partial class LogisticsJunctions : Node
             Require(staleRestore.TryGetMachineBeltDock(staleRestore.At(warehouse.Cell)!, 1, out var stale, out _) && stale == null &&
                 staleRestore.At(warehouse.Cell)!.GetOutputSlot(1).Item?.PackingLevel == grade,
                 "A stale dock with the same item ID but a different packing grade claimed the staged item");
-            Require(world.TrySell(new(receiver, receiver, StockArea.Input, 0), ItemManager.CopperOreId, 1), "Failed to clear blocked intake");
+            Require(world.TrySell(new(receiver, receiver, StockArea.Input, 0), ItemManager.IronOreId, 1), "Failed to clear blocked intake");
             world.AdvanceTicks(1);
-            Require(world.TryGetDelivery(warehouse, 1, out var moving, out var start) && moving.Id == ItemManager.WoodId && moving.PackingLevel == grade &&
+            Require(world.TryGetDelivery(warehouse, 1, out var moving, out var start) && moving.Id == ItemManager.CopperOreId && moving.PackingLevel == grade &&
                 start.IsEqualApprox(new Vector2(handoff, 0)) && !world.TryGetMachineBeltDock(warehouse, 1, out _, out _) &&
                 warehouse.OutputCount == 0 && warehouse.InputCount == 0 && receiver.InputCount == 0,
                 "Dispatch jumped from the dock or left two owners of the staged item");
@@ -191,8 +193,8 @@ public partial class LogisticsJunctions : Node
                 world.AdvanceTicks(1);
             }
             Require(!world.TryGetDelivery(warehouse, 1, out _, out _) && warehouse.OutputCount == 0 &&
-                receiver.GetInputSlot(0).Item is { Id: ItemManager.WoodId } received && received.PackingLevel == grade &&
-                receiver.GetOutputSlot(0).Item?.Id == ItemManager.CopperOreId,
+                receiver.GetInputSlot(0).Item is { Id: ItemManager.CopperOreId } received && received.PackingLevel == grade &&
+                receiver.GetOutputSlot(0).Item?.Id == ItemManager.IronOreId,
                 "Dock shipment did not settle in the intake at its original transfer deadline");
         }
     }
@@ -201,14 +203,14 @@ public partial class LogisticsJunctions : Node
     {
         var world = BlockedWarehouse(0);
         var warehouse = world.At(Center + Vector2I.Left)!;
-        warehouse.SetOutputFilter(0, ItemManager.WoodId); // Port zero stages the only item first.
+        warehouse.SetOutputFilter(0, ItemManager.CopperOreId); // Port zero stages the only item first.
         world.AdvanceTicks(2);
         Require(warehouse.GetOutputSlot(0).Count == 1 && warehouse.GetOutputSlot(1).Count == 0 &&
             world.TryGetMachineBeltDock(warehouse, 1, out var borrowed, out _) && borrowed == null,
             "An empty outlet displayed another outlet's staged cargo");
         warehouse.SetOutputFilter(0, null);
         world.AdvanceTicks(1);
-        Require(world.TryGetMachineBeltDock(warehouse, 1, out var local, out _) && local?.Id == ItemManager.WoodId,
+        Require(world.TryGetMachineBeltDock(warehouse, 1, out var local, out _) && local?.Id == ItemManager.CopperOreId,
             "Locally staged stock was not displayed");
         warehouse.SetOutputEnabled(1, false);
         Require(!world.TryGetMachineBeltDock(warehouse, 1, out var disabled, out _) || disabled == null,
@@ -233,10 +235,10 @@ public partial class LogisticsJunctions : Node
         {
             var saved = new FactoryWorldSaveData { Width = 6, Height = 3 };
             saved.Buildings.Add(new() { Kind = BuildingKind.Warehouse, CellX = 0, CellY = 1,
-                InputSlots = [new() { ItemId = ItemManager.WoodId, Count = 100 }],
-                OutputFilters = [null, ItemManager.WoodId, null, null], OutputSlots = new BufferSlotSaveData?[4] });
+                InputSlots = [new() { ItemId = ItemManager.CopperOreId, Count = 100 }],
+                OutputFilters = [null, ItemManager.CopperOreId, null, null], OutputSlots = new BufferSlotSaveData?[4] });
             for (int x = 1; x <= 3; x++) saved.Buildings.Add(new() { Kind = BuildingKind.Belt, Variant = tier, CellX = x, CellY = 1,
-                BeltMotionVersion = 3, BeltInputs = [new() { Id = ItemManager.WoodId }], BeltOutputs = [new() { Id = ItemManager.CopperOreId }] });
+                BeltMotionVersion = 3, BeltInputs = [new() { Id = ItemManager.CopperOreId }], BeltOutputs = [new() { Id = ItemManager.IronOreId }] });
             saved.Buildings.Add(new() { Kind = BuildingKind.Market, CellX = 4, CellY = 1 });
             if (reverse != 0) saved.Buildings.Reverse();
             var world = FactoryWorld.Deserialize(saved);
@@ -250,8 +252,8 @@ public partial class LogisticsJunctions : Node
             for (int x = 1; x <= 3; x++)
             {
                 var belt = world.At(new(x, 1))!;
-                Require(world.TryGetDelivery(belt, 0, out var shipment, out _) && shipment.Id == ItemManager.CopperOreId &&
-                    belt.OutputCount == 0 && belt.InputCount == 0 && belt.BeltMovingItem?.Id == ItemManager.WoodId &&
+                Require(world.TryGetDelivery(belt, 0, out var shipment, out _) && shipment.Id == ItemManager.IronOreId &&
+                    belt.OutputCount == 0 && belt.InputCount == 0 && belt.BeltMovingItem?.Id == ItemManager.CopperOreId &&
                     belt.BeltAReadyTick == world.CurrentTick + belt.Definition.HalfTransferTicks,
                     $"Belt {x} did not release B and start A together");
             }
@@ -282,7 +284,7 @@ public partial class LogisticsJunctions : Node
         var loopState = branched.Serialize();
         var loopSaveBelt = loopState.Buildings.Single(b => b.CellX == 5 && b.CellY == 5);
         loopSaveBelt.BeltMotionVersion = 3;
-        loopSaveBelt.BeltOutputs = [new() { Id = ItemManager.WoodId }];
+        loopSaveBelt.BeltOutputs = [new() { Id = ItemManager.CopperOreId }];
         var loopWorld = FactoryWorld.Deserialize(loopState);
         bool loopMoved = false;
         for (int tick = 0; tick < 100; tick++)
@@ -290,7 +292,7 @@ public partial class LogisticsJunctions : Node
             loopWorld.AdvanceTicks(1);
             loopMoved |= loopWorld.HasMovingItems;
         }
-        Require(loopMoved && loopWorld.Earned == 0 && loopWorld.Buildings.Sum(b => b.StoredItemValue) + loopWorld.Serialize().InFlightDeliveries.Count == 1,
+        Require(loopMoved && loopWorld.Earned == 0 && loopWorld.Buildings.Sum(b => b.StoredItemValue) + 2 * loopWorld.Serialize().InFlightDeliveries.Count == 2,
             "Reusing traversal seeds stalled or duplicated cargo in a closed loop");
 
         // Fast A starts moving while its B takes longer to enter a slow receiver.
@@ -300,8 +302,8 @@ public partial class LogisticsJunctions : Node
         var state = mixed.Serialize();
         var mixedBeltSave = state.Buildings.Single(b => b.Kind == BuildingKind.Belt);
         mixedBeltSave.BeltMotionVersion = 3;
-        mixedBeltSave.BeltOutputs = [new() { Id = ItemManager.CopperOreId }];
-        mixedBeltSave.BeltInputs = [new() { Id = ItemManager.WoodId }];
+        mixedBeltSave.BeltOutputs = [new() { Id = ItemManager.IronOreId }];
+        mixedBeltSave.BeltInputs = [new() { Id = ItemManager.CopperOreId }];
         mixed = FactoryWorld.Deserialize(state);
         fast = mixed.At(Center)!;
         Place(mixed, BuildingKind.Belt, Center + Vector2I.Right, 0);
@@ -328,8 +330,8 @@ public partial class LogisticsJunctions : Node
             {
                 Width = 6, Height = 3,
                 Buildings = [new() { Kind = BuildingKind.Warehouse, CellX = 0, CellY = 1,
-                    InputSlots = [new() { ItemId = ItemManager.WoodId, Count = 100 }],
-                    OutputFilters = [null, ItemManager.WoodId, null, null], OutputSlots = new BufferSlotSaveData?[4] }],
+                    InputSlots = [new() { ItemId = ItemManager.CopperOreId, Count = 100 }],
+                    OutputFilters = [null, ItemManager.CopperOreId, null, null], OutputSlots = new BufferSlotSaveData?[4] }],
             });
             for (int x = 1; x <= 3; x++) Place(world, BuildingKind.Belt, new(x, 1), 0, tier);
             Place(world, BuildingKind.Market, new(4, 1), 0);
@@ -339,7 +341,7 @@ public partial class LogisticsJunctions : Node
             single.AdvanceTicks(7 * half);
             Require(single.Earned == 0, "Sparse cargo arrived before completing its seven half-cell legs");
             single.AdvanceTicks(1);
-            Require(single.Earned == 1, "Sparse cargo waited for a nonexistent follower");
+            Require(single.Earned == 2, "Sparse cargo waited for a nonexistent follower");
             int firstSale = 1 + 7 * half;
             for (int tick = 1; tick <= 40 * period; tick++)
             {
@@ -356,7 +358,7 @@ public partial class LogisticsJunctions : Node
                         Require(Math.Abs(later.X - offset.X - 0.5f / period) < 0.0001f, "Wrong half-cell speed");
                     }
                 }
-                Require(world.Earned == expectedSales,
+                Require(world.Earned == 2 * expectedSales,
                     $"Tier {tier + 1} chain sold {world.Earned} instead of {expectedSales} at tick {tick}");
             }
 
@@ -364,7 +366,7 @@ public partial class LogisticsJunctions : Node
             var blocked = FactoryWorld.Deserialize(new FactoryWorldSaveData
             {
                 Buildings = [new() { Kind = BuildingKind.Belt, Variant = tier, CellX = 2, CellY = 2,
-                    BeltMotionVersion = 3, BeltInputs = [new() { Id = ItemManager.CopperOreId }], BeltOutputs = [new() { Id = ItemManager.WoodId }] }],
+                    BeltMotionVersion = 3, BeltInputs = [new() { Id = ItemManager.IronOreId }], BeltOutputs = [new() { Id = ItemManager.CopperOreId }] }],
             });
             var sender = blocked.At(Center)!;
             Place(blocked, BuildingKind.Market, Center + Vector2I.Right, 0);
@@ -382,7 +384,7 @@ public partial class LogisticsJunctions : Node
                 blocked.AdvanceTicks(1);
                 resumed.AdvanceTicks(1);
             }
-            Require(blocked.Earned == 3 && sender.OutputCount == 0, "Parallel A/B motion lost or duplicated stock");
+            Require(blocked.Earned == 4 && sender.OutputCount == 0, "Parallel A/B motion lost or duplicated stock");
         }
     }
     private static void BeltDispatchWithoutCooldown()
@@ -393,22 +395,22 @@ public partial class LogisticsJunctions : Node
             var world = FactoryWorld.Deserialize(new FactoryWorldSaveData
             {
                 Buildings = [new() { Kind = BuildingKind.Belt, Variant = tier, CellX = 1, CellY = 2,
-                    BeltMotionVersion = 3, BeltOutputs = [new() { Id = ItemManager.WoodId }],
-                    BeltInputs = [new() { Id = ItemManager.CopperOreId }] }],
+                    BeltMotionVersion = 3, BeltOutputs = [new() { Id = ItemManager.CopperOreId }],
+                    BeltInputs = [new() { Id = ItemManager.IronOreId }] }],
             });
             var upstream = world.At(new(1, 2))!;
             var downstream = Place(world, BuildingKind.Belt, new(2, 2), 0, tier);
             Place(world, BuildingKind.Market, new(3, 2), 0);
 
             world.AdvanceTicks(1);
-            Require(world.TryGetDelivery(upstream, 0, out var first, out _) && first.Id == ItemManager.WoodId,
+            Require(world.TryGetDelivery(upstream, 0, out var first, out _) && first.Id == ItemManager.CopperOreId,
                 "First belt output did not leave immediately");
             world.AdvanceTicks(half);
-            Require(world.TryGetDelivery(upstream, 0, out var second, out _) && second.Id == ItemManager.CopperOreId,
+            Require(world.TryGetDelivery(upstream, 0, out var second, out _) && second.Id == ItemManager.IronOreId,
                 $"Tier {tier + 1} belt kept an unnecessary outlet cooldown after T/2");
             world.AdvanceTicks(half);
-            Require(downstream.GetInputSlot(0).Item?.Id == ItemManager.CopperOreId ||
-                downstream.BeltMovingItem?.Id == ItemManager.CopperOreId,
+            Require(downstream.GetInputSlot(0).Item?.Id == ItemManager.IronOreId ||
+                downstream.BeltMovingItem?.Id == ItemManager.IronOreId,
                 $"Tier {tier + 1} following belt did not receive the back-to-back shipment");
         }
     }
@@ -423,13 +425,13 @@ public partial class LogisticsJunctions : Node
             var b = Place(world, BuildingKind.Belt, Center + Vector2I.Right, 0, second);
             Place(world, BuildingKind.Market, Center + Vector2I.Right * 2, 0);
             int limit = 105 * Math.Max(a.Definition.TransferTicks, b.Definition.TransferTicks);
-            for (int tick = 0; tick < limit && world.Earned < 100; tick++)
+            for (int tick = 0; tick < limit && world.Earned < 200; tick++)
             {
                 world.AdvanceTicks(1);
                 Require(a.InputCount <= 1 && b.InputCount <= 1 && a.OutputCount <= 1 && b.OutputCount <= 1,
                     $"Mixed tiers {first}/{second} admitted more than one item into the shared inlet");
             }
-            Require(world.Earned == 100 && a.OutputCount + b.OutputCount == 0,
+            Require(world.Earned == 200 && a.OutputCount + b.OutputCount == 0,
                 $"Mixed tiers {first}/{second} lost cargo or failed to sustain the bottleneck rate");
         }
         for (int rotation = 0; rotation < 4; rotation++)
@@ -440,8 +442,8 @@ public partial class LogisticsJunctions : Node
             Require(world.TryPlace(BuildingKind.Belt, Center, rotation, mirrored: mirror != 0), "Cannot place transformed inlet");
             var belt = world.At(Center)!;
             var port = belt.InputPorts[inlet];
-            var source = Place(world, BuildingKind.Source, port.Cell + port.Facing, Array.IndexOf(Directions, -port.Facing));
-            world.AdvanceTicks(WoodSupplyTicks);
+            var source = Place(world, BuildingKind.CopperSource, port.Cell + port.Facing, Array.IndexOf(Directions, -port.Facing));
+            world.AdvanceTicks(OreSupplyTicks);
             Require(world.TryGetDelivery(source, 0, out _, out var start) && start.IsEqualApprox(Vector2.Zero),
                 "Transformed machine shipment did not start at its outlet cell center");
             world.AdvanceTicks(belt.Definition.HalfTransferTicks - 1);
@@ -452,7 +454,7 @@ public partial class LogisticsJunctions : Node
                 (Vector2)belt.OutputPorts[0].Facing * world.BeltAVisualOffset(belt, 0);
             int physicalPort = mirror != 0 && inlet != 0 ? 3 - inlet : inlet;
             Require(beforeArrival.DistanceTo(afterArrival) < 0.0001f && belt.BeltMovingInput == physicalPort &&
-                belt.BeltMovingItem?.Id == ItemManager.WoodId && belt.InputCount == 0,
+                belt.BeltMovingItem?.Id == ItemManager.CopperOreId && belt.InputCount == 0,
                 "Side/rotated/mirrored arrival did not enter motion from its physical intake");
         }
     }
@@ -483,11 +485,11 @@ public partial class LogisticsJunctions : Node
                 {
                     world.AdvanceTicks(1);
                     resumed.AdvanceTicks(1);
-                    Require(world.Earned == item && resumed.Earned == item,
+                    Require(world.Earned == 2 * item && resumed.Earned == 2 * item,
                         $"{kind} tier {level + 1} missed delivery {item}, including after reload");
                     world.AdvanceTicks(duration - 1);
                     resumed.AdvanceTicks(duration - 1);
-                    Require(world.Earned == item && resumed.Earned == item,
+                    Require(world.Earned == 2 * item && resumed.Earned == 2 * item,
                         $"{kind} tier {level + 1} exceeded its throughput");
                 }
             }
@@ -499,8 +501,8 @@ public partial class LogisticsJunctions : Node
         Buildings = [new()
         {
             Kind = BuildingKind.Warehouse, CellX = 1, CellY = 2,
-            InputSlots = [new() { ItemId = ItemManager.WoodId, Count = 100 }],
-            OutputFilters = [null, ItemManager.WoodId, null, null],
+            InputSlots = [new() { ItemId = ItemManager.CopperOreId, Count = 100 }],
+            OutputFilters = [null, ItemManager.CopperOreId, null, null],
             OutputSlots = new BufferSlotSaveData?[4],
         }],
     });
@@ -514,7 +516,7 @@ public partial class LogisticsJunctions : Node
         for (int tick = 1; tick <= 20; tick++)
         {
             world.AdvanceTicks(1);
-            Require(world.Earned == tick, $"Direct output failed to transfer one item on tick {tick}");
+            Require(world.Earned == 2 * tick, $"Direct output failed to transfer one item on tick {tick}");
         }
     }
 
@@ -536,7 +538,7 @@ public partial class LogisticsJunctions : Node
                 foreach (int input in result.Compiled.ActiveInputPorts)
                 {
                     var port = box.InputPorts[input];
-                    Place(world, BuildingKind.Source, port.Cell + port.Facing, Array.IndexOf(Directions, -port.Facing));
+                    Place(world, BuildingKind.CopperSource, port.Cell + port.Facing, Array.IndexOf(Directions, -port.Facing));
                 }
                 foreach (int output in result.Compiled.ActiveOutputPorts)
                 {
@@ -571,22 +573,22 @@ public partial class LogisticsJunctions : Node
         blocked.LogisticsInputOnly = true;
         Place(world, BuildingKind.Belt, new(1, 0), 1);
         var exit = Place(world, BuildingKind.Belt, new(1, 2), 1);
-        var source = Place(world, BuildingKind.Source, new(2, 0), 0);
-        var cutter = Place(world, BuildingKind.Cutter, new(1, 1), 1);
+        var source = Place(world, BuildingKind.CopperSource, new(2, 0), 0);
+        var cutter = Place(world, BuildingKind.Furnace, new(1, 1), 1);
         var preview = new BlueprintPreview(world, 1);
         Require(!preview.AdvanceTicks(10) && !world.HasMovingItems, "Idle preview advanced");
-        Require(preview.TrySetInput(0, ItemManager.CopperOreId) && preview.TrySetInput(1, ItemManager.WoodId), "Preview rejected physical inputs");
+        Require(preview.TrySetInput(0, ItemManager.IronOreId) && preview.TrySetInput(1, ItemManager.CopperOreId), "Preview rejected physical inputs");
         int departures = 0;
         bool moving = false;
         for (int tick = 0; tick < 20 * BuildingManager.TicksPerSecond; tick++)
         {
             preview.AdvanceTicks(1);
             bool next = world.TryGetDelivery(exit, 0, out var item, out _);
-            if (next && !moving && item.Id == ItemManager.PlankId) departures++;
+            if (next && !moving && item.Id == ItemManager.CopperIngotId) departures++;
             moving = next;
         }
         Require(departures >= 3 && cutter.InputCount > 0, "Continuous feed or exterior output stalled");
-        Require(blocked.DisplayOutput()?.Id == ItemManager.CopperOreId && !world.TryGetDelivery(preview.FeederBelts[0]!, 0, out _, out _),
+        Require(blocked.DisplayOutput()?.Id == ItemManager.IronOreId && !world.TryGetDelivery(preview.FeederBelts[0]!, 0, out _, out _),
             "Blocked lane overfilled or interfered with another inlet");
         Require(world.EditRemove([blocked]), "Could not remove the loaded preview belt");
         preview.Stop();
@@ -595,7 +597,7 @@ public partial class LogisticsJunctions : Node
                 world.Buildings.All(b => b.StoredItemValue == 0 && !b.IsProducing) && source.RemainingStock == 0 &&
                 world.At(source.Cell) == source && world.At(blocked.Cell) == blocked && blocked.LogisticsInputOnly,
             "Stop did not clear every item or retain configured layout");
-        Require(preview.TrySetInput(1, ItemManager.WoodId), "Could not restart preview");
+        Require(preview.TrySetInput(1, ItemManager.CopperOreId), "Could not restart preview");
         preview.AdvanceTicks(1);
         Require(world.HasMovingItems && !preview.IsPlaying(0), "Restart reused a stale feed or reservation");
     }
@@ -605,22 +607,22 @@ public partial class LogisticsJunctions : Node
         var world = new FactoryWorld(3, 3, freeBuild: true);
         var lab = Place(world, BuildingKind.ResearchLab, new(0, 1), 0);
         var buyer = Place(world, BuildingKind.Buyer, new(1, 0), 0);
-        buyer.SetInputSlotAcceptedItemIds(0, new[] { ItemManager.CopperOreId });
+        buyer.SetInputSlotFilter(0, ItemManager.IronOreId);
         Place(world, BuildingKind.Market, new(2, 0), 0);
         var preview = new BlueprintPreview(world, 1);
         // The lab should complete work even with an empty queue, without contributing session data.
         var research = ResearchManager.Instance;
-        int researchValue = research.GetResearchValue(ItemManager.WoodId);
+        int researchValue = research.GetResearchValue(ItemManager.CopperOreId);
         int researchData = research.CurrentData;
         int money = world.Money, earned = world.Earned;
         int credits = 0;
         world.FundsGained += (_, _) => credits++;
-        Require(preview.TrySetInput(0, ItemManager.WoodId), "Could not start lab preview");
+        Require(preview.TrySetInput(0, ItemManager.CopperOreId), "Could not start lab preview");
         preview.AdvanceTicks(1 + MachineManager.Instance.GetInfo(BuildingKind.Belt).HalfTransferTicks);
         Require(lab.IsProducing, "Preview lab did not start");
         preview.AdvanceTicks(12 * BuildingManager.TicksPerSecond);
         Require(money == world.Money && earned == world.Earned && credits == 0 &&
-                researchData == research.CurrentData && researchValue == research.GetResearchValue(ItemManager.WoodId),
+                researchData == research.CurrentData && researchValue == research.GetResearchValue(ItemManager.CopperOreId),
             "Preview changed economy or research");
         preview.Stop();
     }
@@ -633,11 +635,11 @@ public partial class LogisticsJunctions : Node
             for (int i = 0; i < 5; i++)
             {
                 int x = reverse == 0 ? i : 4 - i;
-                Place(world, x == 0 ? BuildingKind.Source : x == 4 ? BuildingKind.Cutter : BuildingKind.Belt, new Vector2I(x, 0), 0);
+                Place(world, x == 0 ? BuildingKind.CopperSource : x == 4 ? BuildingKind.Furnace : BuildingKind.Belt, new Vector2I(x, 0), 0);
             }
             var saw = world.At(new Vector2I(4, 0))!;
             // Machine dock -> three belt cells -> machine center: seven half-cell legs.
-            world.AdvanceTicks(WoodSupplyTicks + 7 * world.At(new(1, 0))!.Definition.HalfTransferTicks - 1);
+            world.AdvanceTicks(OreSupplyTicks + 7 * world.At(new(1, 0))!.Definition.HalfTransferTicks - 1);
             Require(saw.InputCount == 0 && !saw.IsProducing, "A shipment skipped a tick or a conveyor hop");
             world.AdvanceTicks(1);
             Require(saw.IsProducing && saw.ProcessingElapsedTicks == 0, "Conveyor placement order delayed the first batch");
@@ -653,31 +655,33 @@ public partial class LogisticsJunctions : Node
         var world = new FactoryWorld();
         var rear = new Vector2I(0, 2);
         var side = new Vector2I(2, 1);
-        Place(world, BuildingKind.Source, rear, 0);
+        Place(world, BuildingKind.CopperSource, rear, 0);
         Place(world, BuildingKind.Belt, rear + Vector2I.Right, 0);
         var sideSource = side + Vector2I.Up;
-        Place(world, BuildingKind.CopperSource, sideSource, 1);
+        Place(world, BuildingKind.IronSource, sideSource, 1);
         Place(world, BuildingKind.Belt, side, 1);
-        world.AdvanceTicks(WoodSupplyTicks + world.At(side)!.Definition.TransferTicks); // Both feeders hold cargo before the merge opens.
+        world.AdvanceTicks(OreSupplyTicks + world.At(side)!.Definition.TransferTicks); // Both feeders hold cargo before the merge opens.
         Place(world, BuildingKind.Belt, Center, 0);
         Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
 
-        var sales = new List<int>();
+        var sales = new List<string>();
+        long sequence = 0;
         for (int tick = 0; tick < 600; tick++)
         {
-            int before = world.Earned;
+            long previous = sequence;
             world.AdvanceTicks(1);
-            if (world.Earned != before) sales.Add(world.Earned - before);
+            var shipment = world.Serialize().InFlightDeliveries.SingleOrDefault(d => d.SenderX == Center.X && d.SenderY == Center.Y);
+            if (shipment != null && (sequence = shipment.Sequence) != previous) sales.Add(shipment.Item.Id);
         }
         Require(sales.Count == 20, $"Belt merge sold {sales.Count} items instead of 20");
         for (int i = 0; i < sales.Count; i++)
-            Require(sales[i] == 1 + i % 2, $"Belt merge did not alternate rear wood and side copper at sale {i}");
+            Require(sales[i] == (i % 2 == 0 ? ItemManager.CopperOreId : ItemManager.IronOreId), $"Belt merge did not settle both feeds at sale {i}");
 
-        Place(world, BuildingKind.Source, rear, 0);
+        Place(world, BuildingKind.CopperSource, rear, 0);
         Place(world, BuildingKind.Buyer, sideSource, 1); // An unconfigured buyer is idle.
         int beforeIdle = world.Earned;
         world.AdvanceTicks(800);
-        Require(world.Earned - beforeIdle == 10, "Idle buyer starved the rear belt");
+        Require(world.Earned - beforeIdle == 20, "Idle buyer starved the rear belt");
     }
 
     private static void OutputQueueCapacity()
@@ -686,9 +690,9 @@ public partial class LogisticsJunctions : Node
         {
             int duration = new[] { 40, 20, 8 }[tier];
             var world = new FactoryWorld(freeBuild: true);
-            var source = Place(world, BuildingKind.Source, Center + Vector2I.Left, 0);
+            var source = Place(world, BuildingKind.CopperSource, Center + Vector2I.Left, 0);
             var belt = Place(world, BuildingKind.Belt, Center, 0, tier);
-            world.AdvanceTicks(WoodSupplyTicks);
+            world.AdvanceTicks(OreSupplyTicks);
             Require(world.TryGetDelivery(source, 0, out _, out _) && belt.OutputCount == 0,
                 "New cargo skipped the incoming half-cell");
             world.AdvanceTicks(duration / 2 - 1);
@@ -696,17 +700,17 @@ public partial class LogisticsJunctions : Node
             var resumed = FactoryWorld.Deserialize(world.Serialize());
             resumed.AdvanceTicks(1);
             var resumedBelt = resumed.At(Center)!;
-            Require(resumedBelt.BeltMovingItem?.Id == ItemManager.WoodId && resumedBelt.GetInputSlot(0).Count == 0 && resumedBelt.GetOutputSlot(0).Count == 0,
+            Require(resumedBelt.BeltMovingItem?.Id == ItemManager.CopperOreId && resumedBelt.GetInputSlot(0).Count == 0 && resumedBelt.GetOutputSlot(0).Count == 0,
                 "Input-to-A deadline did not survive save/load");
             resumed = FactoryWorld.Deserialize(resumed.Serialize());
             resumedBelt = resumed.At(Center)!;
             resumed.AdvanceTicks(duration / 2 - 1);
             Require(resumedBelt.GetOutputSlot(0).Count == 0, "A reached B before its timer");
             resumed.AdvanceTicks(1);
-            Require(resumedBelt.GetOutputSlot(0).Item?.Id == ItemManager.WoodId && resumedBelt.BeltMovingItem == null,
+            Require(resumedBelt.GetOutputSlot(0).Item?.Id == ItemManager.CopperOreId && resumedBelt.BeltMovingItem == null,
                 "Reloaded A did not settle at B on its original deadline");
-            resumed.AdvanceTicks(WoodSupplyTicks + duration);
-            Require(resumedBelt.GetInputSlot(0).Item?.Id == ItemManager.WoodId && resumedBelt.InputCount == 1 && !resumedBelt.CanReceiveAt(0),
+            resumed.AdvanceTicks(OreSupplyTicks + duration);
+            Require(resumedBelt.GetInputSlot(0).Item?.Id == ItemManager.CopperOreId && resumedBelt.InputCount == 1 && !resumedBelt.CanReceiveAt(0),
                 "Blocked belt did not hold one further item in the shared intake");
         }
     }
@@ -718,14 +722,14 @@ public partial class LogisticsJunctions : Node
             Buildings = [new()
             {
                 Kind = BuildingKind.Belt, CellX = Center.X, CellY = Center.Y, Variant = tier,
-                BeltMotionVersion = 3, BeltOutputs = [new() { Id = ItemManager.CopperOreId }], BeltInputs = [new() { Id = ItemManager.WoodId }],
+                BeltMotionVersion = 3, BeltOutputs = [new() { Id = ItemManager.IronOreId }], BeltInputs = [new() { Id = ItemManager.CopperOreId }],
             }],
         });
         for (int tier = 0; tier < 3; tier++)
         {
             var world = Filled(tier);
             var belt = world.At(Center)!;
-            Require(belt.GetInputSlot(0).Item?.Id == ItemManager.WoodId && belt.GetOutputSlot(0).Item?.Id == ItemManager.CopperOreId,
+            Require(belt.GetInputSlot(0).Item?.Id == ItemManager.CopperOreId && belt.GetOutputSlot(0).Item?.Id == ItemManager.IronOreId,
                 "Restored stock did not retain its waiting-input and output ownership");
             Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
             world.AdvanceTicks(1);
@@ -734,39 +738,39 @@ public partial class LogisticsJunctions : Node
             belt = world.At(Center)!;
             int duration = new[] { 40, 20, 8 }[tier];
             world.AdvanceTicks(duration / 2 - 1);
-            Require(world.Earned == 0 && belt.OutputCount == 0 && belt.BeltMovingItem?.Id == ItemManager.WoodId, "B arrived or A settled early");
+            Require(world.Earned == 0 && belt.OutputCount == 0 && belt.BeltMovingItem?.Id == ItemManager.CopperOreId, "B arrived or A settled early");
             world.AdvanceTicks(1);
             Require(world.Earned == 2 && belt.OutputCount == 0 && belt.BeltMovingItem == null &&
-                world.TryGetDelivery(belt, 0, out var second, out _) && second.Id == ItemManager.WoodId,
+                world.TryGetDelivery(belt, 0, out var second, out _) && second.Id == ItemManager.CopperOreId,
                 "Reloaded B did not arrive and release the second item at its half-period deadline");
             world.AdvanceTicks(duration / 2);
-            Require(world.Earned == 3 && belt.OutputCount == 0, "A/B cargo did not settle once each");
+            Require(world.Earned == 4 && belt.OutputCount == 0, "A/B cargo did not settle once each");
         }
         var saleWorld = Filled(0);
         var saleBelt = saleWorld.At(Center)!;
         Place(saleWorld, BuildingKind.Market, Center + Vector2I.Right, 0);
         saleWorld.AdvanceTicks(1);
-        Require(!saleWorld.TrySell(new(saleBelt, saleBelt, StockArea.Output, 0), ItemManager.CopperOreId, 1), "Sold in-flight B");
-        Require(saleBelt.BeltMovingItem?.Id == ItemManager.WoodId &&
-            !saleWorld.TrySell(new(saleBelt, saleBelt, StockArea.Input, 0), ItemManager.WoodId, 1), "Moving A was sellable as waiting stock");
+        Require(!saleWorld.TrySell(new(saleBelt, saleBelt, StockArea.Output, 0), ItemManager.IronOreId, 1), "Sold in-flight B");
+        Require(saleBelt.BeltMovingItem?.Id == ItemManager.CopperOreId &&
+            !saleWorld.TrySell(new(saleBelt, saleBelt, StockArea.Input, 0), ItemManager.CopperOreId, 1), "Moving A was sellable as waiting stock");
         saleWorld.AdvanceTicks(saleBelt.Definition.TransferTicks);
-        Require(saleWorld.Earned == 3, "Sale of A duplicated or lost B");
+        Require(saleWorld.Earned == 4, "Sale of A duplicated or lost B");
         var demolition = Filled(0);
         var retained = demolition.At(Center)!;
         var market = Place(demolition, BuildingKind.Market, Center + Vector2I.Right, 0);
         demolition.AdvanceTicks(retained.Definition.HalfTransferTicks);
-        Require(demolition.TryGetDelivery(retained, 0, out var intake, out _) && intake.Id == ItemManager.CopperOreId,
+        Require(demolition.TryGetDelivery(retained, 0, out var intake, out _) && intake.Id == ItemManager.IronOreId,
             "Demolition must happen during the last tick of the intake animation");
         int refund = market.Definition.Price / 2 + intake.Value, money = demolition.Money;
         Require(demolition.RemovalRefund(market) == refund && demolition.TryRemove(market.Cell) && demolition.Money == money + refund &&
             demolition.Earned == intake.Value && !demolition.TryGetDelivery(retained, 0, out _, out _) && retained.OutputCount == 0,
             "Demolition did not sell the incoming item once or clear its animation");
         demolition.AdvanceTicks(1);
-        Require(retained.OutputCount == 1 && retained.DisplayOutput()?.Id == ItemManager.WoodId,
+        Require(retained.OutputCount == 1 && retained.DisplayOutput()?.Id == ItemManager.CopperOreId,
             "The next item did not settle alone at the belt end on schedule");
         Place(demolition, BuildingKind.Market, market.Cell, 0);
         demolition.AdvanceTicks(1 + retained.Definition.HalfTransferTicks);
-        Require(demolition.Earned == 3 && !demolition.HasMovingItems,
+        Require(demolition.Earned == 4 && !demolition.HasMovingItems,
             "Reconnecting sold the intake again or lost the retained item");
 
         foreach (bool beltFirst in new[] { false, true })
@@ -778,10 +782,10 @@ public partial class LogisticsJunctions : Node
             batch.FundsGained += (owner, proceeds) => { if (owner == receiver) receiverProceeds += proceeds; };
             batch.AdvanceTicks(1);
             Require(batch.EditRemove(beltFirst ? [belt, receiver] : [receiver, belt]) &&
-                receiverProceeds == refund && batch.Earned == 3,
+                receiverProceeds == refund && batch.Earned == 4,
                 "Grouped demolition paid for the in-flight item at the wrong building or more than once");
-            Require(batch.UndoEdit() && batch.Earned == 0 && receiver.DisplayInput()?.Id == ItemManager.CopperOreId &&
-                belt.BeltMovingItem?.Id == ItemManager.WoodId && belt.OutputCount == 0 && !batch.HasMovingItems,
+            Require(batch.UndoEdit() && batch.Earned == 0 && receiver.DisplayInput()?.Id == ItemManager.IronOreId &&
+                belt.BeltMovingItem?.Id == ItemManager.CopperOreId && belt.OutputCount == 0 && !batch.HasMovingItems,
                 "Undo did not return the sold intake to the machine without replaying its animation");
         }
     }
@@ -789,11 +793,11 @@ public partial class LogisticsJunctions : Node
     private static void ReplaceActiveBelt(BuildingKind kind)
     {
         var world = new FactoryWorld();
-        var source = Place(world, BuildingKind.Source, Center + Vector2I.Left, 0);
+        var source = Place(world, BuildingKind.CopperSource, Center + Vector2I.Left, 0);
         int startingStock = source.RemainingStock;
         var belt = Place(world, BuildingKind.Belt, Center, 0);
         Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
-        world.AdvanceTicks(WoodSupplyTicks + belt.Definition.TransferTicks);
+        world.AdvanceTicks(OreSupplyTicks + belt.Definition.TransferTicks);
         Require(world.TryGetDelivery(belt, 0, out var shipment, out _) && world.TryGetDelivery(source, 0, out _, out _),
             "Expected both an active belt output and the next incoming shipment");
         Require(world.TryPlace(BuildingKind.Belt, Center, 0) && world.At(Center) == belt &&
@@ -807,8 +811,8 @@ public partial class LogisticsJunctions : Node
         Require(world.Buildings.Count == 3 && world.Money == balance - replacementCost && !world.HasMovingItems, "Wrong replacement cost or stale shipment");
         Require(world.TryPlace(kind, Center, 0) && world.Money == balance - replacementCost, "Repeat build charged for the junction twice");
         Require(!world.TryPlace(kind, source.Cell, 0), "Junction replaced a supply crate");
-        world.AdvanceTicks(startingStock * (world.At(Center)!.Definition.TransferTicks + WoodSupplyTicks));
-        Require(world.Earned == startingStock * ItemManager.Instance.GetInfo(ItemManager.WoodId).Value,
+        world.AdvanceTicks(startingStock * (world.At(Center)!.Definition.TransferTicks + OreSupplyTicks));
+        Require(world.Earned == startingStock * ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value,
             "Replacement failed to settle belt cargo and subsequent deliveries exactly once");
     }
 
@@ -829,7 +833,7 @@ public partial class LogisticsJunctions : Node
             setup.AdvanceTicks(3);
             var snapshot = setup.Serialize();
             foreach (var feeder in snapshot.Buildings.Where(b => b.CellY != Center.Y))
-                feeder.BeltOutputs = [new() { Id = ItemManager.WoodId }];
+                feeder.BeltOutputs = [new() { Id = ItemManager.CopperOreId }];
             var resumed = FactoryWorld.Deserialize(snapshot);
             resumed.AdvanceTicks(1);
             var dispatch = resumed.Serialize().InFlightDeliveries.Single();
@@ -841,31 +845,31 @@ public partial class LogisticsJunctions : Node
         var contested = FactoryWorld.Deserialize(new FactoryWorldSaveData { Buildings = [
             new() { Kind = BuildingKind.Belt, CellX = 2, CellY = 2 },
             new() { Kind = BuildingKind.Splitter, CellX = 1, CellY = 2, PriorityOutputPort = 1,
-                OutputBuffer = [new() { Id = ItemManager.WoodId }] },
+                OutputBuffer = [new() { Id = ItemManager.CopperOreId }] },
             new() { Kind = BuildingKind.Market, CellX = 1, CellY = 3, Rotation = 1 },
             new() { Kind = BuildingKind.Belt, CellX = 2, CellY = 1, Rotation = 1,
-                BeltMotionVersion = BuildingSaveData.CurrentBeltMotionVersion, BeltOutputs = [new() { Id = ItemManager.CopperOreId }] }
+                BeltMotionVersion = BuildingSaveData.CurrentBeltMotionVersion, BeltOutputs = [new() { Id = ItemManager.IronOreId }] }
         ] });
         contested.AdvanceTicks(1);
         Require(contested.TryGetDelivery(contested.At(new(1, 2))!, 1, out _, out _) &&
-            contested.TryGetDelivery(contested.At(new(2, 1))!, 0, out var fallback, out _) && fallback.Id == ItemManager.CopperOreId,
+            contested.TryGetDelivery(contested.At(new(2, 1))!, 0, out var fallback, out _) && fallback.Id == ItemManager.IronOreId,
             "A deferred rear request that lost its cargo prevented same-tick side intake");
 
         var world = new FactoryWorld(freeBuild: true);
         var belt = Place(world, BuildingKind.Belt, Center, 0);
-        Place(world, BuildingKind.Source, Center + Vector2I.Left, 0);
-        Place(world, BuildingKind.CopperSource, Center + Vector2I.Down, 3);
+        Place(world, BuildingKind.CopperSource, Center + Vector2I.Left, 0);
+        Place(world, BuildingKind.IronSource, Center + Vector2I.Down, 3);
         Place(world, BuildingKind.IronSource, Center + Vector2I.Up, 1);
         var arrivals = new List<int>();
         var seen = new HashSet<long>();
-        for (int tick = 1; tick <= WoodSupplyTicks + belt.Definition.HalfTransferTicks; tick++)
+        for (int tick = 1; tick <= OreSupplyTicks + belt.Definition.HalfTransferTicks; tick++)
         {
             world.AdvanceTicks(1);
             foreach (var d in world.Serialize().InFlightDeliveries)
                 if (d.ReceiverX == Center.X && d.ReceiverY == Center.Y && seen.Add(d.Sequence)) arrivals.Add(d.ReceiverInputPort);
         }
         Require(arrivals.SequenceEqual(new[] { 0, 1 }), "Stocked feeds did not rotate after the first half-cell arrival");
-        Require(belt.OutputCount == 0 && belt.InputCount == 0 && belt.BeltMovingItem?.Id == ItemManager.WoodId, "Selected shared intake did not detach its arriving item into motion");
+        Require(belt.OutputCount == 0 && belt.InputCount == 0 && belt.BeltMovingItem?.Id == ItemManager.CopperOreId, "Selected shared intake did not detach its arriving item into motion");
         var reload = FactoryWorld.Deserialize(world.Serialize());
         Require(System.Text.Json.JsonSerializer.Serialize(reload.Serialize()) == System.Text.Json.JsonSerializer.Serialize(world.Serialize()), "Reload changed intake gate or reservations");
         Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
@@ -883,45 +887,43 @@ public partial class LogisticsJunctions : Node
         }
         Require(arrivals.SequenceEqual(Enumerable.Range(0, 30).Select(i => i % 3)),
             "Continuously stocked inlets did not wrap from the last accepted slot in 0,1,2 order");
-        Require(world.Earned == 50 && belt.InputCount + belt.OutputCount == 0 && !world.HasMovingItems,
+        Require(world.Earned == 60 && belt.InputCount + belt.OutputCount == 0 && !world.HasMovingItems,
             "Shared intake stalled, lost or duplicated cargo after opening its output");
     }
 
     private static void ReplaceOnBudget()
     {
-        var world = new FactoryWorld();
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money =
+            MachineManager.Instance.GetInfo(BuildingKind.Belt).PlacementPrice + MachineManager.Instance.GetInfo(BuildingKind.CopperSource).PlacementPrice });
         Place(world, BuildingKind.Belt, Center, 0);
-        Place(world, BuildingKind.FurnaceMkII, Vector2I.Zero, 0);
-        Place(world, BuildingKind.Cutter, Vector2I.Right, 0);
-        Place(world, BuildingKind.Belt, Vector2I.Down, 0);
-        Place(world, BuildingKind.Source, Vector2I.One, 0);
+        Place(world, BuildingKind.CopperSource, Vector2I.One, 0);
         var plannedCell = Center + Vector2I.Right;
         Require(world.Money == 0 && world.TryPlace(BuildingKind.Crossing, plannedCell, 0) && world.At(plannedCell) is { PendingPurchase: true }, "Unfunded crossing did not reserve empty ground");
         Require(world.CanPlace(BuildingKind.Crossing, Center, 1, 2) && world.TryPlace(BuildingKind.Crossing, Center, 1, 2, mirrored: true), "Could not upgrade a belt with zero funds");
         var crossing = world.At(Center)!;
         Require(crossing.Kind == BuildingKind.Crossing && crossing.Mirrored && crossing.Rotation == 1 && crossing.Definition.Variant == 2 && world.Money == 0, "Free upgrade changed the selected layout or balance");
-        Require(world.TryRemove(Vector2I.One) && world.Money == 5 && world.At(plannedCell) is { PendingPurchase: false }, "Ten wood should fund the reserved crossing for ¥5");
+        Require(world.TryRemove(Vector2I.One) && world.Money == 15 && world.At(plannedCell) is { PendingPurchase: false }, "Ten wood should fund the reserved crossing for ¥5");
     }
 
     private static void Crossing(int variant, int rotation)
     {
-        var world = new FactoryWorld();
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 120 });
         var cross = Place(world, BuildingKind.Crossing, Center, rotation, variant);
         int route = variant % 3;
         int bIn = route == 2 ? 0 : 1;
         int aOut = route == 0 ? 0 : 3;
         int bOut = route == 0 ? 3 : route == 1 ? 0 : 1;
         Vector2I Side(int side) => Directions[(side + rotation) & 3];
-        Place(world, BuildingKind.Source, Center + Side(2), rotation);
-        Place(world, BuildingKind.CopperSource, Center + Side(bIn), (bIn + rotation + 2) & 3);
-        var cutter = Place(world, BuildingKind.Cutter, Center + Side(aOut), (aOut + rotation) & 3);
-        var furnace = Place(world, BuildingKind.Furnace, Center + Side(bOut), (bOut + rotation) & 3);
-        world.AdvanceTicks(WoodSupplyTicks + 1); // Both sources deliver one tick after supply.
-        Require(world.TryGetDelivery(cross, 0, out var a, out _) && a.Id == ItemManager.WoodId &&
-                world.TryGetDelivery(cross, 1, out var b, out _) && b.Id == ItemManager.CopperOreId,
+        Place(world, BuildingKind.CopperSource, Center + Side(2), rotation);
+        Place(world, BuildingKind.IronSource, Center + Side(bIn), (bIn + rotation + 2) & 3);
+        var cutter = Place(world, BuildingKind.Furnace, Center + Side(aOut), (aOut + rotation) & 3);
+        var furnace = Place(world, BuildingKind.Furnace, Center + Side(bOut), (bOut + rotation) & 3, recipe: RecipeManager.IronSmeltingId);
+        world.AdvanceTicks(OreSupplyTicks + 1); // Both sources deliver one tick after supply.
+        Require(world.TryGetDelivery(cross, 0, out var a, out _) && a.Id == ItemManager.CopperOreId &&
+                world.TryGetDelivery(cross, 1, out var b, out _) && b.Id == ItemManager.IronOreId,
             $"Wrong dispatch at crossing variant {variant}, rotation {rotation}");
         world.AdvanceTicks(cross.Definition.TransferTicks);
-        Require(cutter.GetInputSlot(0).Item?.Id == ItemManager.WoodId && furnace.GetInputSlot(0).Item?.Id == ItemManager.CopperOreId,
+        Require(cutter.GetInputSlot(0).Item?.Id == ItemManager.CopperOreId && furnace.GetInputSlot(0).Item?.Id == ItemManager.IronOreId,
             "Crossing swapped machine inputs");
     }
 
@@ -929,45 +931,45 @@ public partial class LogisticsJunctions : Node
     {
         var world = new FactoryWorld();
         var cross = Place(world, BuildingKind.Crossing, Center, 0);
-        var source = Place(world, BuildingKind.Source, Center + Vector2I.Left, 0);
-        Place(world, BuildingKind.CopperSource, Center + Vector2I.Down, 3);
+        var source = Place(world, BuildingKind.CopperSource, Center + Vector2I.Left, 0);
+        Place(world, BuildingKind.IronSource, Center + Vector2I.Down, 3);
         Place(world, BuildingKind.Market, Center + Vector2I.Up, 3);
         Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
-        world.AdvanceTicks(WoodSupplyTicks + 1);
+        world.AdvanceTicks(OreSupplyTicks + 1);
         world.TryRemove(Center + Vector2I.Right); // Lane A and its next input may be in flight.
 		world.AdvanceTicks(280);
-		Require(world.Earned == 20 && cross.CrossingOutputSlots[0]?.Id == ItemManager.WoodId &&
+		Require(world.Earned == 20 && cross.CrossingOutputSlots[0]?.Id == ItemManager.CopperOreId &&
 				source.RemainingStock + (cross.CrossingInputSlots[0] != null ? 1 : 0) == 9,
 			$"Blocked crossing state: earned={world.Earned}, output={cross.CrossingOutputSlots[0]?.Id}, stock={source.RemainingStock}, input={cross.CrossingInputSlots[0]?.Id}");
         Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
-        world.AdvanceTicks((source.RemainingStock + cross.InputCount + cross.OutputCount) * (WoodSupplyTicks + cross.Definition.TransferTicks));
-        Require(world.Earned == 30, $"Reconnected crossing duplicated or discarded cargo: income={world.Earned}");
+        world.AdvanceTicks((source.RemainingStock + cross.InputCount + cross.OutputCount) * (OreSupplyTicks + cross.Definition.TransferTicks));
+        Require(world.Earned == 40, $"Reconnected crossing duplicated or discarded cargo: income={world.Earned}");
     }
 
     private static void RoundRobin()
     {
         var world = new FactoryWorld();
         var splitter = Place(world, BuildingKind.Splitter, Center, 1);
-        Place(world, BuildingKind.Source, Center + Vector2I.Up, 1);
+        Place(world, BuildingKind.CopperSource, Center + Vector2I.Up, 1);
         for (int port = 2; port >= 0; port--)
         {
             var facing = splitter.OutputPorts[port].Facing;
             Place(world, BuildingKind.Market, Center + facing, Array.IndexOf(Directions, facing));
         }
-        world.AdvanceTicks(WoodSupplyTicks + 1);
+        world.AdvanceTicks(OreSupplyTicks + 1);
         for (int n = 0; n < 10; n++)
         {
             for (int port = 0; port < 3; port++)
                 Require(world.TryGetDelivery(splitter, port, out _, out _) == (port == n % 3), $"Round robin: item {n}, port {port}");
             world.AdvanceTicks(splitter.Definition.TransferTicks);
         }
-        Require(world.Earned == 10, "Splitter duplicated or lost a sale");
+        Require(world.Earned == 20, "Splitter duplicated or lost a sale");
     }
 
     private static void ReopenedSplitters()
     {
         var world = new FactoryWorld();
-        Place(world, BuildingKind.Source, Center + Vector2I.Left * 2, 0);
+        Place(world, BuildingKind.CopperSource, Center + Vector2I.Left * 2, 0);
         var upstream = Place(world, BuildingKind.Splitter, Center + Vector2I.Left, 0);
         var downstream = Place(world, BuildingKind.Splitter, Center, 0);
         upstream.PriorityOutputPort = 0;
@@ -984,12 +986,12 @@ public partial class LogisticsJunctions : Node
     {
         var world = new FactoryWorld();
         var splitter = Place(world, BuildingKind.Splitter, Center, 0);
-        Place(world, BuildingKind.Source, Center + Vector2I.Left, 0);
+        Place(world, BuildingKind.CopperSource, Center + Vector2I.Left, 0);
         var deadEnd = Place(world, BuildingKind.Belt, Center + Vector2I.Down, 1);
         Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
         Place(world, BuildingKind.Market, Center + Vector2I.Up, 3);
         splitter.PriorityOutputPort = 1;
-        world.AdvanceTicks(WoodSupplyTicks + 1);
+        world.AdvanceTicks(OreSupplyTicks + 1);
         Require(world.TryGetDelivery(splitter, 1, out _, out _), "First item skipped an empty priority belt");
         var seen = new HashSet<long>();
         var fallbacks = new List<int>();
@@ -1003,7 +1005,7 @@ public partial class LogisticsJunctions : Node
         Require(fallbacks.Count > 0, "Blocked priority never used a fallback");
         for (int i = 1; i < fallbacks.Count; i++)
             Require(fallbacks[i] != fallbacks[i - 1], "Fallback outputs did not alternate");
-        Require(deadEnd.OutputCount == 1 && world.Earned + deadEnd.InputCount + deadEnd.OutputCount == 10,
+        Require(deadEnd.OutputCount == 1 && world.Earned / 2 + deadEnd.InputCount + deadEnd.OutputCount == 10,
             "Backpressure lost cargo across the three inputs and B");
     }
 
@@ -1011,23 +1013,23 @@ public partial class LogisticsJunctions : Node
     {
         var world = new FactoryWorld();
         var splitter = Place(world, BuildingKind.Splitter, Center, 0);
-        Place(world, BuildingKind.Source, Center + Vector2I.Left, 0);
+        Place(world, BuildingKind.CopperSource, Center + Vector2I.Left, 0);
         Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
-        var preferred = Place(world, BuildingKind.Cutter, Center + Vector2I.Down, 1);
+        var preferred = Place(world, BuildingKind.Furnace, Center + Vector2I.Down, 1);
         splitter.PriorityOutputPort = 1;
         world.AdvanceTicks(53);
         Require(world.Earned == 0 && preferred.InputCount > 0 && preferred.IsProducing,
             "Fallback used while preferred machine was open, or preferred input was not processed");
         world.TryRemove(preferred.Cell);
-        var blocked = Place(world, BuildingKind.Furnace, preferred.Cell, 1); // Connected but cannot accept wood.
+        var blocked = Place(world, BuildingKind.Furnace, preferred.Cell, 1, recipe: RecipeManager.IronSmeltingId); // Connected but cannot accept wood.
         world.AdvanceTicks(52);
         Require(!blocked.IsProducing && world.Earned > 0, "Rejected item did not fall back");
         world.TryRemove(blocked.Cell);
-        preferred = Place(world, BuildingKind.Cutter, preferred.Cell, 1);
-        int committedSales = world.Earned + (world.TryGetDelivery(splitter, 0, out _, out _) ? 1 : 0);
+        preferred = Place(world, BuildingKind.Furnace, preferred.Cell, 1);
+        int committedSales = world.Earned + (world.TryGetDelivery(splitter, 0, out _, out _) ? 2 : 0);
         world.AdvanceTicks(400);
         Require(world.Earned == committedSales && preferred.Machine!.OutputCount == 1 &&
-            preferred.InputCount + preferred.Machine.OutputCount + world.Earned == MachineManager.Instance.Create(BuildingKind.Source).InputStackLimit,
+            preferred.InputCount + preferred.Machine.OutputCount + world.Earned / 2 == MachineManager.Instance.Create(BuildingKind.CopperSource).InputStackLimit,
             $"Preference did not recover: input={preferred.InputCount}, output={preferred.Machine!.OutputCount}, sold={world.Earned}");
     }
 
@@ -1037,7 +1039,7 @@ public partial class LogisticsJunctions : Node
         {
             var world = new FactoryWorld();
             var splitter = Place(world, BuildingKind.Splitter, Center, rotation);
-            Place(world, BuildingKind.Source, Center - Directions[rotation], rotation);
+            Place(world, BuildingKind.CopperSource, Center - Directions[rotation], rotation);
             for (int port = 0; port < splitter.OutputPorts.Count; port++)
             {
                 var facing = splitter.OutputPorts[port].Facing;
@@ -1045,9 +1047,9 @@ public partial class LogisticsJunctions : Node
             }
             splitter.PriorityOutputPort = 0;
             splitter.SetOutputEnabled(0, false);
-            string[] ores = [ItemManager.CopperOreId, ItemManager.IronOreId];
+            string[] ores = [ItemManager.CopperIngotId, ItemManager.IronOreId];
             splitter.SetOutputAllowlist(1, ores);
-            splitter.SetOutputAllowlist(2, [ItemManager.WoodId, ItemManager.CopperOreId]);
+            splitter.SetOutputAllowlist(2, [ItemManager.CopperIngotId, ItemManager.CopperOreId]);
             Require(!splitter.IsOutputPortActive(0) && splitter.IsOutputPortActive(1), "Disabled splitter output remained active");
             var restored = PlacedBuilding.Deserialize(splitter.Serialize());
             Require(!restored.IsOutputEnabled(0) && restored.GetOutputAllowlist(1)!.SequenceEqual(ores) &&
@@ -1061,8 +1063,8 @@ public partial class LogisticsJunctions : Node
             restored.SetOutputAllowlist(1, []);
             Require(PlacedBuilding.Deserialize(restored.Serialize()).GetOutputAllowlist(1) is { Count: 0 },
                 "An empty allowlist became unrestricted on reload");
-            world.AdvanceTicks(WoodSupplyTicks + 1);
-            Require(world.TryGetDelivery(splitter, 2, out var item, out _) && item.Id == ItemManager.WoodId,
+            world.AdvanceTicks(OreSupplyTicks + 1);
+            Require(world.TryGetDelivery(splitter, 2, out var item, out _) && item.Id == ItemManager.CopperOreId,
                 $"Disabled or filtered splitter output received cargo at rotation {rotation}");
             splitter.SetOutputEnabled(0, true);
             world.AdvanceTicks(splitter.Definition.TransferTicks);
@@ -1073,7 +1075,7 @@ public partial class LogisticsJunctions : Node
     private static void LogisticsOnlyBelt()
     {
         var world = new FactoryWorld();
-        Place(world, BuildingKind.Source, Center + Vector2I.Left, 0);
+        Place(world, BuildingKind.CopperSource, Center + Vector2I.Left, 0);
         var belt = Place(world, BuildingKind.Belt, Center, 0);
         Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
         belt.LogisticsInputOnly = true;
@@ -1086,7 +1088,7 @@ public partial class LogisticsJunctions : Node
         Require(world.Earned > 0, "Reopened belt did not accept its source");
 
         var chain = new FactoryWorld();
-        Place(chain, BuildingKind.Source, new Vector2I(0, 2), 0);
+        Place(chain, BuildingKind.CopperSource, new Vector2I(0, 2), 0);
         Place(chain, BuildingKind.Belt, new Vector2I(1, 2), 0);
         var restricted = Place(chain, BuildingKind.Belt, Center, 0);
         restricted.LogisticsInputOnly = true;
@@ -1110,14 +1112,14 @@ public partial class LogisticsJunctions : Node
         Require(restored.Devices["0,1"].LogisticsInputOnly, "Box belt setting did not survive serialization");
 
         var world = new FactoryWorld(freeBuild: true);
-        var source = Place(world, BuildingKind.Source, Center + Vector2I.Left, 0);
+        var source = Place(world, BuildingKind.CopperSource, Center + Vector2I.Left, 0);
         var box = Place(world, BuildingKind.BoxLv1, Center, 0);
         Require(world.AssignBoxBlueprint(box, blueprint), "Could not assign transport blueprint");
         Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
         world.AdvanceTicks(3 * BuildingManager.TicksPerSecond);
         Require(world.Earned == 0 && box.InputCount == 0, "Box boundary admitted a direct physical source");
         Require(world.TryRemove(source.Cell), "Could not replace box source");
-        Place(world, BuildingKind.Source, new Vector2I(0, 2), 0);
+        Place(world, BuildingKind.CopperSource, new Vector2I(0, 2), 0);
         Place(world, BuildingKind.Belt, new Vector2I(1, 2), 0);
         world.AdvanceTicks(300);
         Require(world.Earned > 0, "Box boundary lost valid logistics hops");

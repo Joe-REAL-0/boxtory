@@ -32,6 +32,7 @@ internal sealed class BoxRuntime
 				if (!state.Devices.TryGetValue(id, out var saved) || saved.Kind != layout.Kind || saved.Variant != layout.Variant ||
 					saved.CellX != layout.X || saved.CellY != layout.Y || saved.Rotation != layout.Rotation || saved.Mirrored != layout.Mirrored ||
 					saved.PriorityOutputPort != layout.PriorityOutputPort || saved.DisabledOutputMask != layout.DisabledOutputMask ||
+					saved.SelectedRecipeId != layout.SelectedRecipeId ||
 					saved.LogisticsInputOnly != layout.LogisticsInputOnly ||
 					(layout.WarehouseFilters != null && !layout.WarehouseFilters.SequenceEqual(saved.OutputFilters)))
 					throw new ArgumentException($"Box device binding changed: {id}.");

@@ -42,15 +42,46 @@ public sealed class PlacedBuilding
 	private readonly int[] _warehouseOutputSources;
 	private readonly Dictionary<string, int>? _nextOutputByItem;
 	private readonly string?[] _outputFilters;
-	private readonly BufferSlotDefinition?[] _outputAllowlists;
+	private readonly IReadOnlyList<string>?[] _outputAllowlists;
 	private BoxBlueprint? _blueprint;
-	private readonly ProcessingStage? _machine;
-	private readonly ProcessingCore[] _nativeCores = Array.Empty<ProcessingCore>();
+	private readonly bool _insideBox;
+	private ProcessingStage? _machine;
+	private ProcessingCore[] _nativeCores = Array.Empty<ProcessingCore>();
 	private BoxRuntime? _box;
 	private readonly MachinePort?[] _machineInputs;
 	private readonly MachinePort?[] _machineOutputs;
 
 	public BuildingDefinition Definition { get; }
+	public string? SelectedRecipeId { get; private set; }
+	internal event Action? RecipeSelectionChanged;
+
+	public bool TrySelectRecipe(string? recipeId)
+	{
+		if (!Definition.RequiresRecipeSelection) return false;
+		if (SelectedRecipeId == recipeId) return true;
+		if (_machine?.HasCommittedStock == true) return false;
+		var recipe = recipeId == null ? null : Definition.FindRecipe(recipeId);
+		if (recipeId != null && (recipe == null || !Definition.CanSelectRecipe(recipe))) return false;
+		SelectRecipe(recipe);
+		return true;
+	}
+
+	internal bool RestoreRecipeSelection(string recipeId)
+	{
+		if (!Definition.RequiresRecipeSelection || Definition.FindRecipe(recipeId) is not { } recipe || _machine?.HasCommittedStock == true) return false;
+		SelectRecipe(recipe);
+		return true;
+	}
+
+	private void SelectRecipe(Recipe? recipe)
+	{
+		_machine = recipe == null ? null : new ProcessingStage(Definition, recipe);
+		SelectedRecipeId = recipe?.Id;
+		_nativeCores = _insideBox || _machine == null ? Array.Empty<ProcessingCore>() :
+			[ProcessingCore.Native(_machine, InputPorts.Count, OutputPorts.Count)];
+		RefreshMachinePorts();
+		RecipeSelectionChanged?.Invoke();
+	}
 	public string? BlueprintId => _blueprint?.Id;
 	public BoxBlueprint? Blueprint => _blueprint;
 	public CompiledBoxData? CompiledBox => _box?.Definition ?? _blueprint?.Compiled;
@@ -238,30 +269,40 @@ public sealed class PlacedBuilding
 	private static int SlotValue(BufferSlot slot) => slot.Count * (slot.Item?.Value ?? 0);
 
 	internal IReadOnlyList<BufferSlot> InputSlots { get; }
-	public IReadOnlyList<string> GetInputSlotAcceptedItemIds(int index) =>
-		(_machine ?? throw new InvalidOperationException("This building has no processing input slots.")).GetInputSlotAcceptedItemIds(index);
+	public string? GetInputSlotFilter(int index) =>
+		(_machine ?? throw new InvalidOperationException("This building has no processing input slots.")).GetInputSlotFilter(index);
 
-	public void SetInputSlotAcceptedItemIds(int index, IReadOnlyList<string> itemIds) =>
-		(_machine ?? throw new InvalidOperationException("This building has no processing input slots.")).SetInputSlotAcceptedItemIds(index, itemIds);
+	public void SetInputSlotFilter(int index, string? itemId)
+	{
+		var stage = _machine ?? throw new InvalidOperationException("This building has no processing input slots.");
+		if (stage.GetInputSlotFilter(index) == itemId) return;
+		stage.SetInputSlotFilter(index, itemId);
+		if (!_insideBox)
+		{
+			_nativeCores = [ProcessingCore.Native(stage, InputPorts.Count, OutputPorts.Count)];
+			RefreshMachinePorts();
+			RecipeSelectionChanged?.Invoke();
+		}
+	}
 
-	internal string[][]? SerializeInputSlotAcceptedItemIds() => _machine == null ? null :
-		Enumerable.Range(0, _machine.InputSlotCount).Select(index => GetInputSlotAcceptedItemIds(index).ToArray()).ToArray();
+	internal string?[]? SerializeInputSlotFilters()
+	{
+		if (_machine == null) return null;
+		var filters = new string?[_machine.InputSlotCount];
+		for (int i = 0; i < filters.Length; i++) filters[i] = _machine.GetInputSlotFilter(i);
+		return filters;
+	}
 
-	internal void RestoreInputSlotAcceptedItemIds(string[][]? slots, string? legacyPurchaseItemId)
+	internal void RestoreInputSlotFilters(string?[]? filters, string? legacyPurchaseItemId = null)
 	{
 		if (_machine == null) return;
-		if (slots != null)
+		if (filters != null)
 		{
-			for (int index = 0; index < Math.Min(slots.Length, _machine.InputSlotCount); index++)
-			{
-				int slot = index;
-				SetInputSlotAcceptedItemIds(index, (slots[index] ?? Array.Empty<string>()).Where(id =>
-					Kind == BuildingKind.Buyer ? RecipeManager.Instance.FindPurchaseForItem(id) != null :
-					Definition.InputBufferSlots[slot].Accepts(id)).ToArray());
-			}
+			if (filters.Length != _machine.InputSlotCount) throw new ArgumentException("Input filters do not match the machine's slots.");
+			for (int i = 0; i < filters.Length; i++) SetInputSlotFilter(i, filters[i]);
 		}
 		else if (Kind == BuildingKind.Buyer && RecipeManager.Instance.FindPurchaseForItem(legacyPurchaseItemId) != null)
-			SetInputSlotAcceptedItemIds(0, new[] { legacyPurchaseItemId! });
+			SetInputSlotFilter(0, legacyPurchaseItemId);
 	}
 	public string? GetOutputFilter(int portIndex) => _outputFilters[portIndex];
 	public void SetOutputFilter(int portIndex, string? itemId)
@@ -273,17 +314,17 @@ public sealed class PlacedBuilding
 		_outputFilters[portIndex] = itemId;
 	}
 
-	public IReadOnlyList<string>? GetOutputAllowlist(int portIndex) => _outputAllowlists[portIndex]?.AcceptedItemIds;
+	public IReadOnlyList<string>? GetOutputAllowlist(int portIndex) => _outputAllowlists[portIndex];
 
 	internal bool AllowsOutputItem(int portIndex, string id) =>
-		Kind != BuildingKind.Splitter || _outputAllowlists[portIndex]?.Accepts(id) != false;
+		Kind != BuildingKind.Splitter || _outputAllowlists[portIndex]?.Contains(id) != false;
 
 	public void SetOutputAllowlist(int portIndex, IReadOnlyList<string>? itemIds)
 	{
 		if (Kind != BuildingKind.Splitter || (uint)portIndex >= OutputPorts.Count)
 			throw new ArgumentOutOfRangeException(nameof(portIndex));
 		var items = itemIds?.Distinct(StringComparer.Ordinal).Where(id => ItemManager.Instance.TryGetInfo(id, out _)).ToArray();
-		_outputAllowlists[portIndex] = items == null ? null : new BufferSlotDefinition(items);
+		_outputAllowlists[portIndex] = items == null ? null : Array.AsReadOnly(items);
 	}
 	public int InputCount
 	{
@@ -321,8 +362,10 @@ public sealed class PlacedBuilding
 			return Kind == BuildingKind.Belt ? (_beltState!.Output == null ? 0 : 1) : _machine?.OutputCount ?? (Kind == BuildingKind.Warehouse ? CountBuffered(_warehouseOutputs) : _output.Count);
 		}
 	}
-	internal int InputSlotCount => Kind == BuildingKind.Belt ? 3 : Kind == BuildingKind.Warehouse ? _warehouseStock.Length : Definition.InputBufferSlots.Count;
-	internal int OutputSlotCount => Kind == BuildingKind.Belt ? 1 : Kind == BuildingKind.Warehouse ? _warehouseOutputs.Length : Definition.OutputBufferSlots.Count;
+	internal int InputSlotCount => Kind == BuildingKind.Belt ? 3 : Kind == BuildingKind.Warehouse ? _warehouseStock.Length :
+		_machine?.InputSlotCount ?? (Definition.RequiresRecipeSelection ? 0 : Definition.InputBufferSlots.Count);
+	internal int OutputSlotCount => Kind == BuildingKind.Belt ? 1 : Kind == BuildingKind.Warehouse ? _warehouseOutputs.Length :
+		_machine?.OutputSlotCount ?? (Definition.RequiresRecipeSelection ? 0 : Definition.OutputBufferSlots.Count);
 	internal BufferSlot GetOutputSlot(int index) => Kind == BuildingKind.Belt
 		? index == 0 && _beltState!.Output is { } item ? new(item, 1) : default
 		: Definition.SourceItemId != null ? SourceSlot(_output, index) : Kind == BuildingKind.Warehouse ? _warehouseOutputs[index] : _machine!.GetOutputSlot(index);
@@ -434,7 +477,7 @@ public sealed class PlacedBuilding
 			return false;
 		}
 		if (_machine != null) return _machine.CanReceive;
-		return _input.Count < _reservedInputs.Length;
+		return !Definition.RequiresRecipeSelection && _input.Count < _reservedInputs.Length;
 	}
 
 	// Single-input buildings share a reservation across all candidate ports (e.g. belt merges).
@@ -484,6 +527,7 @@ public sealed class PlacedBuilding
 	private PlacedBuilding(BuildingDefinition definition, Vector2I cell, int rotation, bool mirrored, bool insideBox, bool preload)
 	{
 		Definition = definition;
+		_insideBox = insideBox;
 		Cell = cell;
 		Rotation = rotation & 3;
 		Mirrored = mirrored;
@@ -505,14 +549,14 @@ public sealed class PlacedBuilding
 		InputSlots = warehouse ? Array.AsReadOnly(_warehouseStock) : _warehouseStock;
 		_warehouseOutputs = warehouse ? new BufferSlot[definition.OutputBufferSlots.Count] : Array.Empty<BufferSlot>();
 		_outputFilters = warehouse ? new string?[OutputPorts.Count] : Array.Empty<string?>();
-		_outputAllowlists = Kind == BuildingKind.Splitter ? new BufferSlotDefinition?[OutputPorts.Count] : Array.Empty<BufferSlotDefinition?>();
+		_outputAllowlists = Kind == BuildingKind.Splitter ? new IReadOnlyList<string>?[OutputPorts.Count] : Array.Empty<IReadOnlyList<string>?>();
 		_warehouseOutputSources = warehouse ? new int[definition.OutputBufferSlots.Count] : Array.Empty<int>();
 		_crossingInputs = Kind == BuildingKind.Crossing ? new ItemDefinition?[InputPorts.Count] : Array.Empty<ItemDefinition?>();
 		_crossingOutputs = Kind == BuildingKind.Crossing ? new ItemDefinition?[OutputPorts.Count] : Array.Empty<ItemDefinition?>();
 		CrossingInputSlots = Kind == BuildingKind.Crossing ? Array.AsReadOnly(_crossingInputs) : _crossingInputs;
 		CrossingOutputSlots = Kind == BuildingKind.Crossing ? Array.AsReadOnly(_crossingOutputs) : _crossingOutputs;
 		if (Kind == BuildingKind.Warehouse) _nextOutputByItem = new(StringComparer.Ordinal);
-		if (definition.ProcessingLevel.HasValue)
+		if (definition.ProcessingLevel.HasValue && !definition.RequiresRecipeSelection)
 		{
 			_machine = new ProcessingStage(definition);
 			if (!insideBox) _nativeCores = [ProcessingCore.Native(_machine, InputPorts.Count, OutputPorts.Count)];
@@ -631,7 +675,7 @@ public sealed class PlacedBuilding
 	{
 		if (Definition.IsBox || (uint)inputPort >= InputPorts.Count) return false;
 		if (Kind == BuildingKind.Warehouse) return FindWarehouseStorageSpace(item) >= 0;
-		return _machine?.CanAccept(item) ?? Definition.Accepts(item);
+		return _machine?.CanAccept(item) ?? (!Definition.RequiresRecipeSelection && Definition.Accepts(item));
 	}
 
 	internal bool CanRestoreInput(int port, ItemDefinition item, int? warehouseDestination = null) =>
@@ -848,8 +892,9 @@ public sealed class PlacedBuilding
 			NextSplitterOutputPort = NextSplitterOutputPort,
 			NextOutputByItem = _nextOutputByItem != null ? new Dictionary<string, int>(_nextOutputByItem, StringComparer.Ordinal) : null,
 			OutputFilters = (string?[])_outputFilters.Clone(),
-			OutputAllowlists = Kind == BuildingKind.Splitter ? _outputAllowlists.Select(slot => slot?.AcceptedItemIds.ToArray()).ToArray() : null,
-			InputSlotAcceptedItemIds = SerializeInputSlotAcceptedItemIds(),
+			OutputAllowlists = Kind == BuildingKind.Splitter ? _outputAllowlists.Select(ids => ids?.ToArray()).ToArray() : null,
+			SelectedRecipeId = SelectedRecipeId,
+			InputSlotFilters = SerializeInputSlotFilters(),
 			BlueprintId = _blueprint?.Id,
 			PendingPurchase = PendingPurchase,
 			PendingPurchasePrice = PendingPurchasePrice,
@@ -876,13 +921,20 @@ public sealed class PlacedBuilding
 			_logisticsInputOnly = data.Kind == BuildingKind.Belt && data.LogisticsInputOnly,
 			NextSplitterOutputPort = definition.OutputPorts.Count > 0 ? Math.Clamp(data.NextSplitterOutputPort, 0, definition.OutputPorts.Count - 1) : 0,
 		};
-		building.RestoreInputSlotAcceptedItemIds(data.InputSlotAcceptedItemIds, data.PurchaseItemId);
+		if (definition.RequiresRecipeSelection)
+		{
+			string? id = data.SelectedRecipeId ?? InferLegacyRecipe(data, definition);
+			if (id != null && !building.RestoreRecipeSelection(id)) throw new ArgumentException($"Unknown saved recipe '{id}' for {definition.Kind}.");
+			if (id == null && (data.Processing is { PendingFunds: not 0 } || data.Machine is { PendingFunds: not 0 } || data.IsProducing))
+				throw new ArgumentException("Saved manufacturing activity has no identifiable recipe.");
+		}
+		building.RestoreInputSlotFilters(data.InputSlotFilters, data.PurchaseItemId);
 
 		if (building._machine is { } machine)
 		{
 			if (data.Processing is { } state) machine.Restore(state);
 			else if (data.Machine is { } legacy) machine.RestoreLegacy(legacy);
-			else machine.Restore(MigrateMachineBuffers(data, machine), legacyBuffers: true);
+			else machine.Restore(MigrateMachineBuffers(data, machine));
 		}
 		else if (definition.SourceItemId is string sourceId)
 		{
@@ -936,6 +988,21 @@ public sealed class PlacedBuilding
 			}
 		}
 		return building;
+	}
+
+	private static string? InferLegacyRecipe(BuildingSaveData data, BuildingDefinition definition)
+	{
+		if (data.Processing?.Jobs is { Count: > 0 } jobs) return jobs[0].RecipeId;
+		if (data.Machine?.Jobs.FirstOrDefault(job => job != null) is { } active)
+			return active.RecipeId ?? definition.Recipes[active.RecipeIndex].Id;
+		string? ingredient = data.Processing?.Inputs.FirstOrDefault()?.ItemId ?? data.Machine?.Inputs.Keys.FirstOrDefault()
+			?? data.InputSlots?.ElementAtOrDefault(data.ProcessingSlot)?.ItemId ?? data.InputBuffer?.FirstOrDefault()?.Id;
+		string? product = data.Processing?.Outputs.FirstOrDefault()?.ItemId ?? data.Machine?.Outputs.Keys.FirstOrDefault()
+			?? data.Machine?.ReservedOutputs.Keys.FirstOrDefault() ?? data.OutputSlots?.FirstOrDefault(s => s != null)?.ItemId ?? data.OutputBuffer?.FirstOrDefault()?.Id;
+		if (ingredient == null && product == null) return null;
+		foreach (var recipe in definition.Recipes)
+			if (ingredient != null ? recipe.Inputs.Any(a => a.ResourceId == ingredient) : recipe.Outputs.Any(a => a.ResourceId == product)) return recipe.Id;
+		throw new ArgumentException($"Saved inventory for {definition.Kind} does not match any supported recipe.");
 	}
 
 	private void RestoreBelt(BuildingSaveData data, BeltState belt)

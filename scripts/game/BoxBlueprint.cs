@@ -56,7 +56,7 @@ public static class BoxGeometry
 	}
 }
 
-public sealed class BlueprintBuildingData
+public sealed class BlueprintBuildingData : IJsonOnDeserialized
 {
 	public BuildingKind Kind { get; set; }
 	public int X { get; set; }
@@ -64,8 +64,20 @@ public sealed class BlueprintBuildingData
 	public int Rotation { get; set; }
 	public int Variant { get; set; }
 	public bool Mirrored { get; set; }
-	public string[][]? InputSlotAcceptedItemIds { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public string? SelectedRecipeId { get; set; }
+	public string?[]? InputSlotFilters { get; set; }
 	public string? PurchaseItemId { get; set; }
+	// Legacy blueprints stored the buyer's purchase choice in its virtual input slot.
+	[JsonInclude, JsonPropertyName("InputSlotAcceptedItemIds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	internal string[][]? LegacyInputSlotLists { get => null; set => _legacyFirstItem = value is [{ Length: > 0 } first, ..] ? first[0] : null; }
+	private string? _legacyFirstItem;
+	internal string? BuyerItem => InputSlotFilters is [var filter, ..] ? filter : PurchaseItemId ?? _legacyFirstItem;
+	void IJsonOnDeserialized.OnDeserialized()
+	{
+		if (Kind == BuildingKind.Buyer && InputSlotFilters == null && BuyerItem is { } item) InputSlotFilters = [item];
+		_legacyFirstItem = null;
+	}
 	public string?[]? WarehouseFilters { get; set; }
 	public bool WarehouseFiltersUseWorldDirections { get; set; }
 	public int? PriorityOutputPort { get; set; }
@@ -88,7 +100,8 @@ public sealed class BlueprintBuildingData
 		Rotation = building.Rotation,
 		Variant = building.Definition.Variant,
 		Mirrored = building.Mirrored,
-		InputSlotAcceptedItemIds = building.SerializeInputSlotAcceptedItemIds(),
+		SelectedRecipeId = building.SelectedRecipeId,
+		InputSlotFilters = building.SerializeInputSlotFilters(),
 		WarehouseFilters = building.Kind == BuildingKind.Warehouse
 			? Enumerable.Range(0, building.OutputPorts.Count).Select(building.GetOutputFilter).ToArray() : null,
 		WarehouseFiltersUseWorldDirections = building.Kind == BuildingKind.Warehouse,
@@ -105,7 +118,8 @@ public sealed class BlueprintBuildingData
 	internal bool MatchesPlacement(PlacedBuilding building, Vector2I cell)
 	{
 		if (building.Cell != cell || building.Kind != Kind || building.Definition.Variant != Variant ||
-			building.Rotation != Rotation || building.Mirrored != Mirrored || building.BlueprintId != BlueprintId)
+			building.Rotation != Rotation || building.Mirrored != Mirrored || building.BlueprintId != BlueprintId ||
+			building.SelectedRecipeId != SelectedRecipeId)
 			return false;
 		if (Kind == BuildingKind.Splitter && building.PriorityOutputPort != PriorityOutputPort) return false;
 		if (Kind == BuildingKind.Belt && building.LogisticsInputOnly != LogisticsInputOnly) return false;
@@ -131,25 +145,14 @@ public sealed class BlueprintBuildingData
 				if (building.GetOutputFilter(direction) != filter) return false;
 			}
 		}
-		if (building.Machine is { } machine)
-			for (int slot = 0; slot < machine.InputSlotCount; slot++)
-			{
-				var actual = building.GetInputSlotAcceptedItemIds(slot);
-				IReadOnlyList<string> expected = InputSlotAcceptedItemIds is { } slots && slot < slots.Length
-					? slots[slot] ?? Array.Empty<string>() : GetInputSlotAcceptedItemIds(slot);
-				if (actual.Count != expected.Count) return false;
-				for (int i = 0; i < actual.Count; i++)
-					if (actual[i] != expected[i]) return false;
-			}
+		if (InputSlotFilters is { } filters && building.Machine is { } machine)
+		{
+			if (filters.Length != machine.InputSlotCount) return false;
+			for (int slot = 0; slot < filters.Length; slot++)
+				if (building.GetInputSlotFilter(slot) != filters[slot]) return false;
+		}
+		else if (Kind == BuildingKind.Buyer && building.GetInputSlotFilter(0) != BuyerItem) return false;
 		return true;
-	}
-	public IReadOnlyList<string> GetInputSlotAcceptedItemIds(int index)
-	{
-		if (InputSlotAcceptedItemIds != null && (uint)index < InputSlotAcceptedItemIds.Length)
-			return Array.AsReadOnly(InputSlotAcceptedItemIds[index] ?? Array.Empty<string>());
-		if (Kind == BuildingKind.Buyer && index == 0)
-			return RecipeManager.Instance.FindPurchaseForItem(PurchaseItemId) != null ? new[] { PurchaseItemId! } : Array.Empty<string>();
-		return MachineManager.Instance.GetInfo(Kind, Variant).InputBufferSlots[index].AcceptedItemIds;
 	}
 
 
@@ -166,7 +169,8 @@ public sealed class BlueprintBuildingData
 
 	internal void Configure(PlacedBuilding building)
 	{
-		building.RestoreInputSlotAcceptedItemIds(InputSlotAcceptedItemIds, PurchaseItemId);
+		if (SelectedRecipeId != null) building.RestoreRecipeSelection(SelectedRecipeId);
+		building.RestoreInputSlotFilters(InputSlotFilters, Kind == BuildingKind.Buyer ? BuyerItem : null);
 		if (Kind == BuildingKind.Warehouse && WarehouseFilters != null)
 			for (int port = 0; port < System.Math.Min(building.OutputPorts.Count, WarehouseFilters.Length); port++)
 				building.SetOutputFilter(WarehouseFiltersUseWorldDirections ? port :

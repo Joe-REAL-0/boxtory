@@ -10,7 +10,8 @@ public sealed class GameSettingsData
 	public bool AutoSaveOnExit { get; set; } = true;
 	public bool ShowProductionLights { get; set; } = true;
 
-	internal bool ShowsProductionLight(PlacedBuilding building) => ShowProductionLights && !building.ProcessingCores.IsEmpty;
+	internal bool ShowsProductionLight(PlacedBuilding building) => ShowProductionLights &&
+		(building.Definition.RequiresRecipeSelection || !building.ProcessingCores.IsEmpty);
 }
 
 /// <summary>

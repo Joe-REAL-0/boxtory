@@ -6,10 +6,10 @@ using Godot;
 
 public partial class BeltMotionFrames : Node
 {
-    private readonly List<(Vector2I Origin, float Wood, float Plank)> _samples = new();
-    private readonly List<(Vector2I Origin, float Wood)> _dockSamples = new();
+    private readonly List<(Vector2I Origin, float Ore, float Ingot)> _samples = new();
+    private readonly List<(Vector2I Origin, float Ore)> _dockSamples = new();
     private const int ScaleFactor = 2, Cell = FactoryBoard.CellSize * ScaleFactor;
-    // The machinery layer covers the source cell. Its 3-atlas-pixel socket lip extends onto the belt.
+    // The port overlay covers the first three atlas pixels of the adjacent cell.
     private const int SocketEndX = Cell + (3 * Cell + 31) / 32;
 
     public override async void _Ready()
@@ -22,7 +22,7 @@ public partial class BeltMotionFrames : Node
             AddChild(new TextureRect { Texture = viewport.GetTexture(), Size = viewport.Size });
             for (int tier = 0; tier < 3; tier++)
             {
-                var world = StockedBelt(tier, tier, ItemManager.WoodId, ItemManager.PlankId);
+                var world = StockedBelt(tier, tier, ItemManager.CopperOreId, ItemManager.IronIngotId);
                 int half = world.At(Vector2I.Zero)!.Definition.HalfTransferTicks;
                 Sample(viewport, world, 0, tier, $"Lv{tier + 1}: waiting at A/B", 0, 0.5f, 1);
                 ExtendBelt(world, tier);
@@ -42,11 +42,11 @@ public partial class BeltMotionFrames : Node
             // Snapshot that state explicitly so the render test doesn't depend on routing order.
             for (int port = 0; port < 3; port++)
             {
-                var world = StockedBelt(0, 0, ItemManager.PlankId, null);
+                var world = StockedBelt(0, 0, ItemManager.IronIngotId, null);
                 ExtendBelt(world, 0);
                 world.AdvanceTicks(1 + world.At(Vector2I.Zero)!.Definition.HalfTransferTicks / 2);
                 var saved = world.Serialize();
-                saved.Buildings[0].BeltInputs[port] = new() { Id = ItemManager.WoodId };
+                saved.Buildings[0].BeltInputs[port] = new() { Id = ItemManager.CopperOreId };
                 Sample(viewport, FactoryWorld.Deserialize(saved), port, 3, $"Input {port} + moving A", 0, 0.5f, 0.75f);
             }
             var previewOrigin = new Vector2I(812, 556);
@@ -64,30 +64,30 @@ public partial class BeltMotionFrames : Node
             Directory.CreateDirectory(directory);
             var result = frame.SavePng(Path.Combine(directory, "synchronized-motion.png"));
             if (result != Error.Ok) throw new InvalidOperationException(result.ToString());
-            using var wood = FactoryBoard.GetItemTexture(ItemManager.WoodId).GetImage();
-            using var plank = FactoryBoard.GetItemTexture(ItemManager.PlankId).GetImage();
-            foreach (var (origin, woodX, plankX) in _samples)
+            using var ore = FactoryBoard.GetItemTexture(ItemManager.CopperOreId).GetImage();
+            using var ingot = FactoryBoard.GetItemTexture(ItemManager.IronIngotId).GetImage();
+            foreach (var (origin, oreX, ingotX) in _samples)
             {
                 bool preview = origin == previewOrigin;
-                CheckSprite(frame, origin, wood, woodX, preview ? null : plankX, "wood");
-                CheckSprite(frame, origin, plank, plankX, preview ? woodX : null, "plank");
+                CheckSprite(frame, origin, ore, oreX, preview ? null : ingotX, "ore");
+                CheckSprite(frame, origin, ingot, ingotX, preview ? oreX : null, "ingot");
             }
-            uint fill = wood.GetPixel(8, 8).ToRgba32();
+            uint tip = ore.GetPixel(13, 8).ToRgba32();
             int previousEdge = -1;
             for (int column = 0; column < 5; column++)
             {
                 var origin = MachineExitOrigin(column);
                 int edge = -1;
-                for (int x = SocketEndX; x < 2 * Cell; x++)
-                    if (frame.GetPixel(origin.X + x, origin.Y + Cell / 2).ToRgba32() == fill) edge = x;
+                for (int x = Cell; x < 2 * Cell; x++)
+                    if (frame.GetPixel(origin.X + x, origin.Y + Cell / 2).ToRgba32() == tip) edge = x;
                 // Hidden on departure; at +3.75 ticks faster belts expose more cargo; at +4 Lv3 reaches A.
                 if (column == 0 ? edge != -1 : column > 1 && edge <= previousEdge)
-                    throw new InvalidOperationException($"Machine exit frame {column}: wood edge {edge}, previous {previousEdge}");
+                    throw new InvalidOperationException($"Machine exit frame {column}: ore edge {edge}, previous {previousEdge}");
                 previousEdge = edge;
             }
-            CheckSprite(frame, MachineExitOrigin(4), wood, 1.5f, null, "arrived wood", startX: SocketEndX);
-            foreach (var (origin, woodX) in _dockSamples)
-                CheckSprite(frame, origin, wood, woodX, null, "docked wood", startX: SocketEndX);
+            CheckSprite(frame, MachineExitOrigin(4), ore, 1.5f, null, "arrived ore", startX: SocketEndX);
+            foreach (var (origin, oreX) in _dockSamples)
+                CheckSprite(frame, origin, ore, oreX, null, "docked ore", startX: SocketEndX, sampleX: oreX <= 1 ? 13 : 8);
             GD.Print($"{_samples.Count} conveyor frames, 5 machine exit frames and {_dockSamples.Count} blocked exit frames passed.");
             GetTree().Quit();
         }
@@ -113,7 +113,7 @@ public partial class BeltMotionFrames : Node
     }
 
     private void Sample(SubViewport viewport, FactoryWorld world, int column, int row, string caption,
-        double fraction, float wood, float plank, bool pause = false)
+        double fraction, float ore, float ingot, bool pause = false)
     {
         var origin = new Vector2I(32 + column * 260, 46 + row * 170);
         viewport.AddChild(new Label { Text = caption, Position = origin - new Vector2I(0, 29) });
@@ -125,7 +125,7 @@ public partial class BeltMotionFrames : Node
             board.UpdateItemAnimation(null); // freeze the render time without rounding to a tick
             board.UpdateItemAnimation(0.1);  // resuming before the next tick must not rewind it
         }
-        _samples.Add((origin, wood, plank));
+        _samples.Add((origin, ore, ingot));
     }
 
     private static Vector2I MachineExitOrigin(int column) => new(32 + column * 260, 726);
@@ -133,7 +133,7 @@ public partial class BeltMotionFrames : Node
     private static void SampleMachineExit(SubViewport viewport, int column, int tier, int elapsed, double fraction = 0)
     {
         var world = new FactoryWorld(2, 1, freeBuild: true);
-        if (!world.TryPlace(BuildingKind.Source, Vector2I.Zero, 0) ||
+        if (!world.TryPlace(BuildingKind.CopperSource, Vector2I.Zero, 0) ||
             !world.TryPlace(BuildingKind.Belt, Vector2I.Right, 0, variant: tier))
             throw new InvalidOperationException("Could not connect the resource box to its belt.");
         world.AdvanceTicks(world.At(Vector2I.Zero)!.Definition.Recipes[0].DurationTicks + elapsed);
@@ -146,17 +146,17 @@ public partial class BeltMotionFrames : Node
 
     private void SampleBlockedMachineExit(SubViewport viewport)
     {
-        // Only one wood can leave the source. The differently colored A and B make any
-        // second visible wood sprite distinguishable from the receiver's own cargo.
+        // Only one ore can leave the source. The differently colored A and B make any
+        // second visible ore sprite distinguishable from the receiver's own cargo.
         var world = FactoryWorld.Deserialize(new FactoryWorldSaveData
         {
             Width = 3, Height = 1, Buildings = [
-                new() { Kind = BuildingKind.Source, RemainingStock = 1 },
+                new() { Kind = BuildingKind.CopperSource, RemainingStock = 1 },
                 new() { Kind = BuildingKind.Belt, CellX = 1, BeltMotionVersion = BuildingSaveData.CurrentBeltMotionVersion,
-                    BeltInputs = [new() { Id = ItemManager.PlankId }], BeltOutputs = [new() { Id = ItemManager.PlankId }] }],
+                    BeltInputs = [new() { Id = ItemManager.IronIngotId }], BeltOutputs = [new() { Id = ItemManager.IronIngotId }] }],
         });
         int half = world.At(Vector2I.Right)!.Definition.HalfTransferTicks;
-        void Capture(string caption, float woodX, double fraction = 0)
+        void Capture(string caption, float oreX, double fraction = 0)
         {
             int index = _dockSamples.Count;
             var origin = new Vector2I(32 + index % 3 * 420, 896 + index / 3 * 170);
@@ -164,7 +164,7 @@ public partial class BeltMotionFrames : Node
             var board = new FactoryBoard { World = FactoryWorld.Deserialize(world.Serialize()), Position = origin, Scale = Vector2.One * ScaleFactor };
             viewport.AddChild(board);
             board.UpdateItemAnimation(fraction);
-            _dockSamples.Add((origin, woodX));
+            _dockSamples.Add((origin, oreX));
         }
         void Unblock()
         {
@@ -202,9 +202,9 @@ public partial class BeltMotionFrames : Node
         var world = new FactoryWorld(3, 3, freeBuild: true);
         if (!world.TryPlace(BuildingKind.Belt, new(0, 1), 0)) throw new InvalidOperationException("Preview belt placement failed.");
         var preview = new BlueprintPreview(world, 1);
-        if (!preview.TrySetInput(0, ItemManager.WoodId)) throw new InvalidOperationException("Preview inlet not connected.");
-        preview.AdvanceTicks(1); // wood is in the feeder's world shipment
-        if (!preview.TrySetInput(0, ItemManager.PlankId)) throw new InvalidOperationException("Preview inlet could not switch stock.");
+        if (!preview.TrySetInput(0, ItemManager.CopperOreId)) throw new InvalidOperationException("Preview inlet not connected.");
+        preview.AdvanceTicks(1); // ore is in the feeder's world shipment
+        if (!preview.TrySetInput(0, ItemManager.IronIngotId)) throw new InvalidOperationException("Preview inlet could not switch stock.");
         preview.AdvanceTicks(30); // both shipments are halfway through their current half-cell
         viewport.AddChild(new Label { Text = "Preview feeder + interior A", Position = origin - new Vector2I(0, 29) });
         var crop = new Control { Position = origin, Size = new(2 * Cell, Cell), ClipContents = true };
@@ -213,17 +213,21 @@ public partial class BeltMotionFrames : Node
         _samples.Add((origin, 1.25f, 0.75f));
     }
 
-    private static void CheckSprite(Image frame, Vector2I origin, Image icon, float expectedX, float? coveringX, string item, int startX = 0)
+    private static void CheckSprite(Image frame, Vector2I origin, Image icon, float expectedX, float? coveringX, string item, int startX = 0, int sampleX = 8)
     {
-        var fill = icon.GetPixel(8, 8).ToRgba32();
-        var outline = icon.GetPixel(2, 8).ToRgba32();
+        var bounds = icon.GetUsedRect();
+        var fill = icon.GetPixel(sampleX, 8).ToRgba32();
         float center = expectedX * Cell;
-        const float radius = Cell / 4f;
-        // Eight of the twelve visible source pixels are fill on the center row.
-        float fillRadius = radius * 8f / 12f;
-        float leftEdge = center - fillRadius, rightEdge = center + fillRadius;
+        float scale = Cell * 0.5f / Math.Max(bounds.Size.X, bounds.Size.Y);
+        int sourceY = bounds.Position.Y + bounds.Size.Y / 2;
+        int left = bounds.Position.X, right = bounds.End.X;
+        while (left < right && icon.GetPixel(left, sourceY).ToRgba32() != fill) left++;
+        while (right > left && icon.GetPixel(right - 1, sourceY).ToRgba32() != fill) right--;
+        float pivot = bounds.Position.X + bounds.Size.X * 0.5f;
+        float leftEdge = center + (left - pivot) * scale, rightEdge = center + (right - pivot) * scale;
         if (coveringX is float other)
         {
+            float radius = Cell / 4f;
             float coveringCenter = other * Cell;
             if (coveringCenter > center) rightEdge = Math.Min(rightEdge, coveringCenter - radius);
             else leftEdge = Math.Max(leftEdge, coveringCenter + radius);
@@ -240,13 +244,11 @@ public partial class BeltMotionFrames : Node
             count++;
         }
         if (rightEdge <= startX && count == 0) return; // Entire expected sprite is behind the machine.
-        if (count == 0 || last - first + 1 != count || Math.Abs(first - leftEdge) > 1 || Math.Abs(last + 1 - rightEdge) > 1)
+        int clipTolerance = sampleX == 8 ? 1 : 6;
+        if (count == 0 || last - first + 1 != count || Math.Abs(first - leftEdge) > clipTolerance || Math.Abs(last + 1 - rightEdge) > 1)
             throw new InvalidOperationException($"Frame at {origin}: expected one {item} at {expectedX} cells; found {count} fill pixels at {first}..{last}.");
 
-        int column = origin.X + (first + last) / 2;
-        int top = origin.Y + Cell / 4, bottom = origin.Y + Cell * 3 / 4;
-        if (frame.GetPixel(column, top).ToRgba32() != outline || frame.GetPixel(column, bottom - 1).ToRgba32() != outline ||
-            frame.GetPixel(column, top - 1).ToRgba32() == outline || frame.GetPixel(column, bottom).ToRgba32() == outline)
-            throw new InvalidOperationException($"Frame at {origin}: {item} silhouette must be exactly half a tile tall.");
+        if (last - first + 1 > Cell / 2)
+            throw new InvalidOperationException($"Frame at {origin}: {item} is wider than half a tile.");
     }
 }

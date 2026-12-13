@@ -115,7 +115,7 @@ public partial class RecipeManager : Node
 {
 	public const string FundsId = "funds";
 	public const string ResearchDataId = "research_data";
-	public const string SawingId = "sawing";
+	public const string SingularitySmeltingId = "singularity_smelting";
 	public const string IronSmeltingId = "iron_smelting";
 	public const string CopperSmeltingId = "copper_smelting";
 	public const string PackId = "pack", UnpackId = "unpack";
@@ -140,9 +140,9 @@ public partial class RecipeManager : Node
 		get
 		{
 			var ids = ItemManager.Instance.ItemIds;
-			var purchases = new Recipe[ids.Count];
-			for (int i = 0; i < ids.Count; i++) purchases[i] = Create(PurchaseId(ids[i]));
-			return Array.AsReadOnly(purchases);
+			var purchases = new List<Recipe>(ids.Count);
+			for (int i = 0; i < ids.Count; i++) if (FindPurchaseForItem(ids[i]) is { } recipe) purchases.Add(recipe);
+			return purchases.AsReadOnly();
 		}
 	}
 

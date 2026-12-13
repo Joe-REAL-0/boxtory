@@ -5,17 +5,17 @@
 
 [sub_resource type="Resource" id="Amount_0"]
 script = ExtResource("2")
-ResourceId = "plank"
+ResourceId = "singularity_wafer"
 Amount = 1
 
 [sub_resource type="Resource" id="Amount_1"]
 script = ExtResource("2")
 ResourceId = "funds"
-Amount = 2
+Amount = 7
 
 [resource]
 script = ExtResource("1")
-Id = "sale:plank"
+Id = "sale:singularity_wafer"
 Inputs = Array[ExtResource("2")]([SubResource("Amount_0")])
 Outputs = Array[ExtResource("2")]([SubResource("Amount_1")])
 DurationTicks = 0

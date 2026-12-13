@@ -25,7 +25,7 @@ public partial class ResearchManager : Node
 {
 	public const string BasicTrade = "basic_trade", BasicResources = "basic_resources", BasicProcessing = "basic_processing";
 	public const string BasicLogistics = "basic_logistics", BasicResearch = "basic_research";
-	public const string AutoPurchase = "auto_purchase", Smelting = "smelting", Warehousing = "warehousing", AdvancedSmelting = "advanced_smelting";
+	public const string AutoPurchase = "auto_purchase", Smelting = "smelting", Warehousing = "warehousing", Assembly = "assembly";
 
 	private readonly List<ResearchNode> _nodes = new();
 	public static IReadOnlyList<ResearchNode> Nodes
@@ -252,7 +252,7 @@ public partial class ResearchManager : Node
 	public int AdjustResearchValue(string itemId, int delta)
 	{
 		int current = GetResearchValue(itemId);
-		int next = (int)Math.Clamp((long)current + delta, 1, int.MaxValue);
+		int next = (int)Math.Clamp((long)current + delta, current == 0 ? 0 : 1, int.MaxValue);
 		SetResearchValue(itemId, next);
 		return next;
 	}
@@ -271,6 +271,6 @@ public partial class ResearchManager : Node
 		foreach (var item in CatalogLoader.Load().Items) ItemManager.Instance.SetResearchValue(item.Id, item.ResearchValue);
 		if (values != null)
 			foreach (var (id, value) in values)
-				if (ItemManager.Instance.TryGetInfo(id, out _) && value >= 0) ItemManager.Instance.SetResearchValue(id, Math.Max(1, value));
+				if (ItemManager.Instance.TryGetInfo(id, out _) && value >= 0) ItemManager.Instance.SetResearchValue(id, value);
 	}
 }

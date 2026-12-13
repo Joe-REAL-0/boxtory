@@ -17,26 +17,24 @@ Facing = Vector2i(1, 0)
 
 [sub_resource type="Resource" id="InputSlot_0"]
 script = ExtResource("Slot")
-AcceptedItemIds = PackedStringArray("copper_ore", "iron_ore")
 
 [sub_resource type="Resource" id="OutputSlot_0"]
 script = ExtResource("Slot")
-AcceptedItemIds = PackedStringArray("copper_ingot", "iron_ingot")
 
 [resource]
 script = ExtResource("Machine")
-Kind = 9
+Kind = 2
 Variant = 0
-DisplayName = "熔炉 Mk.II"
-Description = "以更高加工等级冶炼铜矿石或铁矿石"
-Price = 50
+DisplayName = "加工机"
+Description = "按所选配方切割、轧制或拉丝。"
+Price = 30
 Size = Vector2i(1, 1)
 InputPorts = Array[ExtResource("Port")]([SubResource("InputPort_0")])
 OutputPorts = Array[ExtResource("Port")]([SubResource("OutputPort_0")])
 AcceptedItemIds = PackedStringArray()
 SourceItemId = ""
-ProcessingLevel = 2
-RecipeIds = PackedStringArray("copper_smelting", "iron_smelting")
+ProcessingLevel = 1
+RecipeIds = PackedStringArray("iron_plate", "copper_wire", "iron_rotor", "singularity_wafer", "copper_foil")
 AllowsConcurrentInputs = false
 InputBufferSlots = Array[ExtResource("Slot")]([SubResource("InputSlot_0")])
 OutputBufferSlots = Array[ExtResource("Slot")]([SubResource("OutputSlot_0")])

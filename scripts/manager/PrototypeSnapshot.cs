@@ -76,8 +76,8 @@ public sealed class MachinePrototypeSnapshot
 	public int? ProcessingLevel { get; set; }
 	public List<string> RecipeIds { get; set; } = new();
 	public bool AllowsConcurrentInputs { get; set; }
-	public List<List<string>> InputBufferSlots { get; set; } = new();
-	public List<List<string>> OutputBufferSlots { get; set; } = new();
+	public List<string?> InputBufferSlots { get; set; } = new();
+	public List<string?> OutputBufferSlots { get; set; } = new();
 	public List<AmountPrototypeSnapshot> InitialItems { get; set; } = new();
 	public int InputStackLimit { get; set; } = 10;
 	public int OutputStackLimit { get; set; } = 1;
@@ -87,8 +87,8 @@ public sealed class MachinePrototypeSnapshot
 		SizeX = d.Size.X, SizeY = d.Size.Y, InputPorts = PortPrototypeSnapshot.Capture(d.InputPorts), OutputPorts = PortPrototypeSnapshot.Capture(d.OutputPorts),
 		AcceptedItemIds = d.AcceptedItemIds.ToList(), SourceItemId = d.SourceItemId, ProcessingLevel = d.ProcessingLevel,
 		RecipeIds = d.Recipes.Select(r => r.Id).ToList(), AllowsConcurrentInputs = d.AllowsConcurrentInputs,
-		InputBufferSlots = d.InputBufferSlots.Select(s => s.AcceptedItemIds.ToList()).ToList(),
-		OutputBufferSlots = d.OutputBufferSlots.Select(s => s.AcceptedItemIds.ToList()).ToList(),
+		InputBufferSlots = d.InputBufferSlots.Select(s => s.FilterItemId).ToList(),
+		OutputBufferSlots = d.OutputBufferSlots.Select(s => s.FilterItemId).ToList(),
 		InitialItems = AmountPrototypeSnapshot.Capture(d.InitialItems), InputStackLimit = d.InputStackLimit, OutputStackLimit = d.OutputStackLimit,
 	};
 	// Used only during import. Create() materializes independent definitions from these saved lists.
@@ -101,7 +101,7 @@ public sealed class MachinePrototypeSnapshot
 	internal BuildingDefinition Create() => new(Kind, Name, Price, new(SizeX, SizeY), InputPorts.Select(p => p.Create()).ToArray(),
 		OutputPorts.Select(p => p.Create()).ToArray(), Array.AsReadOnly(AcceptedItemIds.ToArray()), SourceItemId, ProcessingLevel,
 		Array.AsReadOnly(RecipeIds.Select(id => RecipeManager.Instance.Create(id)).ToArray()), AllowsConcurrentInputs, Variant,
-		InputBufferSlots.Select(s => new BufferSlotDefinition(s.ToArray())).ToArray(), OutputBufferSlots.Select(s => new BufferSlotDefinition(s.ToArray())).ToArray(),
+		InputBufferSlots.Select(id => new BufferSlotDefinition(id)).ToArray(), OutputBufferSlots.Select(id => new BufferSlotDefinition(id)).ToArray(),
 		Recipe.ReadAmounts(AmountPrototypeSnapshot.Resources(InitialItems)), InputStackLimit, OutputStackLimit, Description);
 }
 public sealed class ResearchPrototypeSnapshot
@@ -148,6 +148,63 @@ public static class PrototypeCatalog
 	{
 		ResearchManager.Instance.Reset();
 	}
+
+	// Keep saved overrides for existing items, recipes, services and research. The
+	// replacement manufacturing bodies use the new catalog's geometry and recipe lists.
+	internal static void UpgradeLegacyManufacturing(PrototypeSnapshot saved)
+	{
+		if (!saved.Research.Any(node => node.Id == "advanced_smelting")) return;
+		ResetToResources();
+		var defaults = Capture();
+		var oldItems = saved.Items.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+		var oldRecipes = saved.Recipes.Select(recipe => recipe.Id).ToHashSet(StringComparer.Ordinal);
+		saved.Items.AddRange(defaults.Items.Where(item => !oldItems.Contains(item.Id)));
+		saved.Recipes.AddRange(defaults.Recipes.Where(recipe => !oldRecipes.Contains(recipe.Id)));
+		var prototypes = defaults.Machines.ToDictionary(machine => (machine.Kind, machine.Variant));
+		for (int i = 0; i < saved.Machines.Count; i++)
+		{
+			var old = saved.Machines[i];
+			if (old.Kind == BuildingKindJsonConverter.RemovedWoodSource) continue;
+			var current = prototypes.TryGetValue((old.Kind, old.Variant), out var prototype) ? prototype :
+				prototypes[(old.Kind, old.Kind == BuildingKind.Crossing ? old.Variant % 3 : 0)];
+			if (old.Kind is BuildingKind.Furnace or BuildingKind.Processor or BuildingKind.Assembler)
+			{
+				current.Unlocked = old.Unlocked;
+				if (old.Kind != BuildingKind.Assembler) current.Price = old.Price;
+				saved.Machines[i] = current;
+				continue;
+			}
+			old.RecipeIds.AddRange(current.RecipeIds.Where(id => !oldRecipes.Contains(id)));
+			old.AcceptedItemIds.AddRange(current.AcceptedItemIds.Where(id => !oldItems.Contains(id)));
+		}
+		foreach (var node in saved.Research)
+		{
+			if (node.Id == "advanced_smelting")
+			{
+				node.Id = ResearchManager.Assembly;
+				node.Name = defaults.Research.Single(n => n.Id == node.Id).Name;
+				node.Buildings = [BuildingKind.Assembler];
+			}
+			for (int i = 0; i < node.Prerequisites.Count; i++)
+				if (node.Prerequisites[i] == "advanced_smelting") node.Prerequisites[i] = ResearchManager.Assembly;
+		}
+	}
+
+	internal static void UpgradeSingularityOreSource(PrototypeSnapshot saved)
+	{
+		var smelting = saved.Research.Single(r => r.Id == ResearchManager.Smelting);
+		if (saved.Machines.Any(m => m.Kind == BuildingKind.SingularityOreSource)) return;
+		ResetToResources();
+		var defaults = Capture();
+		var source = defaults.Machines.Single(m => m.Kind == BuildingKind.SingularityOreSource);
+		string recipeId = source.RecipeIds.Single();
+		if (!saved.Recipes.Any(r => r.Id == recipeId))
+			saved.Recipes.Add(defaults.Recipes.Single(r => r.Id == recipeId));
+		source.Unlocked = smelting.Unlocked;
+		saved.Machines.Add(source);
+		smelting.Buildings.Add(source.Kind);
+	}
+
 	private static List<MachinePrototypeSnapshot> UpgradeTransport(List<MachinePrototypeSnapshot> saved, CatalogResource baseline)
 	{
 		// V6 had one belt/splitter and three crossing routes. Only migrate that exact schema;
@@ -208,7 +265,8 @@ public static class PrototypeCatalog
 		{
 			References(m.AcceptedItemIds, items); References(m.RecipeIds, recipes);
 			if (!string.IsNullOrEmpty(m.SourceItemId) && !items.Contains(m.SourceItemId)) throw new ArgumentException("Unknown source item.");
-			foreach (var slot in m.InputBufferSlots.Concat(m.OutputBufferSlots)) References(slot, items);
+			foreach (var id in m.InputBufferSlots.Concat(m.OutputBufferSlots))
+				if (id != null && !items.Contains(id)) throw new ArgumentException($"Unknown buffer filter '{id}'.");
 			Amounts(m.InitialItems, 0);
 			if (m.SizeX < 1 || m.SizeY < 1 || m.Variant < 0) throw new ArgumentException("Invalid machine geometry.");
 		}

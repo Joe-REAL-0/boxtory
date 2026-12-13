@@ -7,5 +7,5 @@ script = ExtResource("1")
 Id = "basic_resources"
 DisplayName = "基础资源"
 RequiredData = 0
-Buildings = Array[int]([0])
+Buildings = Array[int]([6])
 Prerequisites = PackedStringArray()

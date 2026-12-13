@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 
-public enum BuildingKind { Source, Belt, Cutter, Market, Warehouse, Buyer, CopperSource, IronSource, Furnace, FurnaceMkII, Crossing, Splitter, BoxLv1, BoxLv2, ResearchLab, Packer, Unpacker }
+public enum BuildingKind { Belt = 1, Processor, Market, Warehouse, Buyer, CopperSource, IronSource, Furnace, Crossing = 10, Splitter, BoxLv1, BoxLv2, ResearchLab, Packer, Unpacker, Assembler, SingularityOreSource }
 
 // Facing points out of the building on both input and output ports.
 public readonly record struct BuildingPort(Vector2I Cell, Vector2I Facing)
@@ -24,23 +24,16 @@ public readonly record struct BuildingPort(Vector2I Cell, Vector2I Facing)
     }
 }
 
-internal sealed class BufferSlotDefinition(IReadOnlyList<string> acceptedItemIds)
+internal sealed record BufferSlotDefinition(string? FilterItemId = null)
 {
-    internal BufferSlotDefinition(params string[] acceptedItemIds) : this(Array.AsReadOnly(acceptedItemIds)) { }
-    internal IReadOnlyList<string> AcceptedItemIds { get; } = acceptedItemIds;
-
-    internal bool Accepts(string id)
-    {
-        for (int i = 0; i < AcceptedItemIds.Count; i++)
-            if (AcceptedItemIds[i] == id) return true;
-        return false;
-    }
+    internal bool Accepts(string id) => FilterItemId == null || FilterItemId == id;
 }
 
 public sealed class BuildingDefinition
 {
     public const int MaxAcceptedLevelGap = 2;
     public BuildingKind Kind { get; }
+    public bool RequiresRecipeSelection => Kind is BuildingKind.Furnace or BuildingKind.Processor or BuildingKind.Assembler;
     public int Variant { get; }
     internal bool IsTransport => IsTransportKind(Kind);
     internal static bool IsTransportKind(BuildingKind kind) => kind is BuildingKind.Belt or BuildingKind.Crossing or BuildingKind.Splitter;
@@ -122,6 +115,26 @@ public sealed class BuildingDefinition
         OutputBufferSlots = outputBufferSlots == null ? DefaultSlots(outputs: true) : Array.AsReadOnly(outputBufferSlots);
     }
 
+    internal Recipe? FindRecipe(string id)
+    {
+        foreach (var recipe in Recipes) if (recipe.Id == id) return recipe;
+        return null;
+    }
+
+    public bool CanSelectRecipe(Recipe recipe) => RequiresRecipeSelection && FindRecipe(recipe.Id) is { } supported &&
+        RecipeManager.Instance.IsUnlocked(supported.Id) && Eligible(supported.Inputs, input: true) && Eligible(supported.Outputs, input: false);
+
+    private bool Eligible(IReadOnlyList<ResourceAmount> resources, bool input)
+    {
+        foreach (var resource in resources)
+        {
+            if (string.IsNullOrEmpty(resource.ResourceId) || resource.ResourceId is RecipeManager.FundsId or RecipeManager.ResearchDataId) continue;
+            if (!ItemManager.Instance.IsUnlocked(resource.ResourceId) || resource.Amount > (input ? InputStackLimit : OutputStackLimit)) return false;
+            if (input && ProcessingLevel is int level && Math.Abs(ItemManager.Instance.GetInfo(resource.ResourceId).ProcessingDifficulty - level) > MaxAcceptedLevelGap) return false;
+        }
+        return true;
+    }
+
     private IReadOnlyList<BufferSlotDefinition> DefaultSlots(bool outputs)
     {
         if (ProcessingLevel is not int level) return Array.Empty<BufferSlotDefinition>();
@@ -158,6 +171,7 @@ public sealed class BuildingDefinition
         if (Kind == BuildingKind.Unpacker) return item.PackingLevel > 0 && AcceptsSlot(item.Id);
         if (Kind != BuildingKind.Market && ProcessingLevel is int level && Math.Abs(item.ProcessingDifficulty - level) > MaxAcceptedLevelGap)
             return false;
+        if (RequiresRecipeSelection) return true; // Placed stages apply the selected recipe's actual input filters.
         if (ProcessingLevel.HasValue)
         {
             foreach (var slot in InputBufferSlots)

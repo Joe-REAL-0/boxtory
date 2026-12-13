@@ -14,12 +14,15 @@ public partial class SearchDropdown : CanvasLayer
 
 	private readonly System.Collections.Generic.List<(BaseButton Button, string Name, string Id)> _searchable = new();
 	private Action<SearchDropdown> _populate = null!;
+	private bool _refreshOnCatalogChange;
+	private long _shownCatalogRevision = -1;
 	public event Action<bool>? OpenChanged;
 
-	internal static SearchDropdown Create(Action<SearchDropdown> populate, int columns, string hint)
+	internal static SearchDropdown Create(Action<SearchDropdown> populate, int columns, string hint, bool refreshOnCatalogChange = false)
 	{
 		var picker = InstantiateGrid();
 		picker._populate = populate;
+		picker._refreshOnCatalogChange = refreshOnCatalogChange;
 		picker.GetNode<GridContainer>("Backdrop/Dropdown/Content/Scroll/Options").Columns = columns;
 		picker.GetNode<LineEdit>("Backdrop/Dropdown/Content/Search").PlaceholderText = hint;
 		return picker;
@@ -87,6 +90,17 @@ public partial class SearchDropdown : CanvasLayer
 	private void Open()
 	{
 		if (Visible) return;
+		if (_refreshOnCatalogChange && _shownCatalogRevision != PrototypeCatalog.Revision)
+		{
+			_shownCatalogRevision = PrototypeCatalog.Revision;
+			_searchable.Clear();
+			for (int i = _grid.GetChildCount() - 1; i >= 0; i--)
+			{
+				var child = _grid.GetChild(i);
+				_grid.RemoveChild(child);
+				child.QueueFree();
+			}
+		}
 		if (_grid.GetChildCount() == 0)
 		{
 			_panel.AddThemeStyleboxOverride("panel", StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfacePanelSolid, StyleManager.Instance.BorderStruct, 2, 8, 8));

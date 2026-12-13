@@ -123,11 +123,10 @@ public partial class BuildCard : Button
 		FactoryBoard.DrawMachine(this, Kind, iconRect, 0, false);
 
 		// 3. Building title (13px Medium InkPrimary centered)
-		string displayName = def.Name == "木材资源箱" ? "资源箱" : def.Name;
 		DrawString(
 			StyleManager.Instance.UiBoldFont,
 			new Vector2(4, topY + 84),
-			displayName,
+			def.Name,
 			HorizontalAlignment.Center,
 			CardWidth - 8,
 			StyleManager.Instance.SizeLabelControl,

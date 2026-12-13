@@ -396,6 +396,7 @@ public sealed partial class FactoryWorld
 		CancelDeliveriesFor(building);
 		FillFootprint(building, null);
 		_buildings.Remove(building);
+		building.RecipeSelectionChanged -= InvalidateRecipeTopology;
 		_topologyDirty = true;
 	}
 
@@ -923,8 +924,7 @@ public sealed partial class FactoryWorld
 				var end = building.Cell + building.Size;
 				if (building.Cell.X < 0 || building.Cell.Y < 0 || end.X > world.Width || end.Y > world.Height)
 					continue;
-				world.FillFootprint(building, building);
-				world._buildings.Add(building);
+				world.AddBuilding(building);
 				if (building.Machine != null && savedBuilding.Processing == null && savedBuilding.Machine == null)
 					migratedMachines.Add(building, savedBuilding.OutputSlots != null);
 				if (!string.IsNullOrEmpty(savedBuilding.BlueprintId) && building.Definition.IsBox)
