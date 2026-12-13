@@ -232,6 +232,8 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		percent.HorizontalAlignment = HorizontalAlignment.Right;
 		column.AddChild(percent);
 		var bar = new ProgressBar { Name = "Progress", ShowPercentage = false, CustomMinimumSize = new Vector2(0, 8) };
+		bar.AddThemeStyleboxOverride("background", new StyleBoxFlat { BgColor = StyleManager.Instance.BorderStruct });
+		bar.AddThemeStyleboxOverride("fill", new StyleBoxFlat { BgColor = StyleManager.Instance.SignalCyan });
 		column.AddChild(bar);
 		_machineProgress.Add(new(option, bar, percent));
 	}
