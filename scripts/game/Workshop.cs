@@ -6,9 +6,8 @@ public partial class Workshop : Node2D
 	private enum Mode { Inspect, Build, Demolish }
 	private const float PanSpeed = 440f;
 	private const float CameraFollowRate = 12f;
-	private const float ZoomStep = 1.2f;
-	private const float MinZoom = 0.55f;
-	private const float MaxZoom = 2.5f;
+	private const float MinZoom = 1f;
+	private const float MaxZoom = 3f;
 	private static readonly Vector2I Outside = new(-1, -1);
 	private static PackedScene? _researchScene;
 	private FactoryWorld _world = null!;
@@ -234,7 +233,7 @@ public partial class Workshop : Node2D
 	private void ZoomAt(Vector2 pointer, float steps)
 	{
 		var before = _camera.GetCanvasTransform().AffineInverse() * pointer;
-		float zoom = Mathf.Clamp(_camera.Zoom.X * Mathf.Pow(ZoomStep, steps), MinZoom, MaxZoom);
+		float zoom = Mathf.Clamp(_camera.Zoom.X + steps, MinZoom, MaxZoom);
 		if (Mathf.IsEqualApprox(zoom, _camera.Zoom.X)) return;
 		_camera.Zoom = Vector2.One * zoom;
 		_camera.ForceUpdateScroll();
@@ -323,8 +322,7 @@ public partial class Workshop : Node2D
 			if (!IsWorldPointer(button.Position)) return;
 			if (button.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown)
 			{
-				float steps = button.Factor > 0 ? button.Factor : 1;
-				ZoomAt(button.Position, button.ButtonIndex == MouseButton.WheelUp ? steps : -steps);
+				ZoomAt(button.Position, button.ButtonIndex == MouseButton.WheelUp ? 1 : -1);
 				UpdateHover(CellAt(button.Position));
 				GetViewport().SetInputAsHandled();
 				return;

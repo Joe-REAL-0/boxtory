@@ -124,7 +124,7 @@ internal sealed partial class QueueEntry : Control
 	{
 		_icon = icon;
 		ProgressLabel = progress;
-		ProgressLabel.Position = new Vector2(0f, 68f);
+		ProgressLabel.Position = new Vector2(0f, 66f);
 		ProgressLabel.Size = new Vector2(GlobalResearchQueue.TileWidth, 18f);
 	}
 
@@ -137,7 +137,7 @@ internal sealed partial class QueueEntry : Control
 		_active = active;
 		float iconSize = active ? GlobalResearchQueue.ActiveIconSize : GlobalResearchQueue.WaitingIconSize;
 		_icon.Size = new Vector2(iconSize, iconSize);
-		_icon.Position = new Vector2((GlobalResearchQueue.TileWidth - iconSize) * 0.5f, active ? 5f : 9.8f);
+		_icon.Position = new Vector2((GlobalResearchQueue.TileWidth - iconSize) * 0.5f, active ? 5f : 10f).Round();
 		ProgressLabel.Visible = active;
 		QueueRedraw();
 	}
@@ -154,9 +154,9 @@ internal sealed partial class QueueEntry : Control
 		if (!_active) return;
 		var sm = StyleManager.Instance;
 		// Outline and progress sit outside the opaque MachineThumbControl well.
-		var rect = new Rect2(2f, 0f, GlobalResearchQueue.TileWidth - 4f, GlobalResearchQueue.ActiveIconSize + 10f);
-		DrawRect(rect, new Color(sm.SignalCyan, 0.14f));
-		DrawRect(rect, sm.SignalCyan, false, 1.5f);
+		var rect = new Rect2(2f, 0f, GlobalResearchQueue.TileWidth - 4f, 68f);
+		sm.DrawRecessedWell(this, rect);
+		sm.DrawCornerBrackets(this, rect, sm.SignalCyan, 8, 2);
 		if (_fraction <= 0f) return;
 		float x = rect.Position.X + 1f;
 		float y = rect.Position.Y + 1f;
@@ -175,7 +175,7 @@ internal sealed partial class QueueEntry : Control
 		if (remaining <= 0f) return;
 		float length = start.DistanceTo(end);
 		float drawn = Mathf.Min(length, remaining);
-		DrawLine(start, start.Lerp(end, drawn / length), color, 2.5f, false);
+		DrawLine(start, start.Lerp(end, drawn / length), color, 2f, false);
 		remaining -= drawn;
 	}
 }

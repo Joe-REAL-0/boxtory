@@ -60,25 +60,25 @@ public partial class StyleManager : Node
 
 	public Font UiFont => _uiFont ??= new SystemFont
 	{
-		FontNames = new[] { "HarmonyOS Sans SC", "Source Han Sans SC", "Microsoft YaHei UI", "Noto Sans CJK SC" },
+		FontNames = new[] { "HarmonyOS Sans SC", "Source Han Sans SC", "Microsoft YaHei UI", "Noto Sans CJK SC", "PingFang SC" },
 		FontWeight = 400
 	};
 
 	public Font UiBoldFont => _uiBoldFont ??= new SystemFont
 	{
-		FontNames = new[] { "HarmonyOS Sans SC", "Source Han Sans SC", "Microsoft YaHei UI", "Noto Sans CJK SC" },
+		FontNames = new[] { "HarmonyOS Sans SC", "Source Han Sans SC", "Microsoft YaHei UI", "Noto Sans CJK SC", "PingFang SC" },
 		FontWeight = 700
 	};
 
 	public Font MonoFont => _monoFont ??= new SystemFont
 	{
-		FontNames = new[] { "JetBrains Mono", "Cascadia Mono", "Consolas", "Courier New" },
+		FontNames = new[] { "JetBrains Mono", "Cascadia Mono", "Consolas", "Menlo", "DejaVu Sans Mono", "Courier New" },
 		FontWeight = 500
 	};
 
 	public Font MonoBoldFont => _monoBoldFont ??= new SystemFont
 	{
-		FontNames = new[] { "JetBrains Mono", "Cascadia Mono", "Consolas", "Courier New" },
+		FontNames = new[] { "JetBrains Mono", "Cascadia Mono", "Consolas", "Menlo", "DejaVu Sans Mono", "Courier New" },
 		FontWeight = 700
 	};
 
@@ -128,9 +128,9 @@ public partial class StyleManager : Node
 	{
 		if (rect.Size.X <= 2 || rect.Size.Y <= 2) return;
 
-		float tl = allCorners ? cut : cut;
+		float tl = cut;
 		float tr = allCorners ? cut : 0f;
-		float br = allCorners ? cut : cut;
+		float br = cut;
 		float bl = allCorners ? cut : 0f;
 
 		// Outer 2px hard black silhouette + drop thickness

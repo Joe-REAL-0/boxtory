@@ -7,9 +7,12 @@ using Godot;
 // The graph uses compiled boundary routes, never proximity or the current cargo contents.
 internal sealed partial class BoxPortInspector : VBoxContainer
 {
+	private const int SpriteSide = 80;
+	private const int PortSide = 28;
+	private const int PortGap = 6;
 	private readonly PlacedBuilding _building;
 	private readonly CompiledBoxData _compiled;
-	private readonly TactileTabButton[] _ports;
+	private readonly BlueprintActionButton[] _ports;
 	private readonly Label _hint;
 	private readonly BoxRouteGraph _graph;
 	private readonly ScrollContainer _graphScroll;
@@ -24,18 +27,26 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 		_building = building;
 		_compiled = building.CompiledBox!;
 		AddThemeConstantOverride("separation", 8);
-		var selector = new Control { Name = "BoxPortSelector", CustomMinimumSize = new Vector2(280, 156) };
-		AddChild(selector);
-		var sprite = new MachineThumbControl { Name = "BoxSprite", Size = new Vector2(80, 80) };
+		var style = StyleManager.Instance;
+		AddChild(style.ApplyLabelStyle(new Label { Text = "蓝图端口" }, style.UiBoldFont, style.SizeLabelControl, style.InkPrimary));
+		var selector = new Control { Name = "BoxPortSelector",
+			CustomMinimumSize = new Vector2(280, SpriteSide + 2 * (PortGap + PortSide + 4)), MouseFilter = MouseFilterEnum.Ignore };
+		var frame = new ChamferPanelContainer { Cut = 6, AllCorners = true, MouseFilter = MouseFilterEnum.Ignore };
+		AddChild(frame);
+		frame.AddChild(selector);
+		var sprite = new MachineThumbControl { Name = "BoxSprite", Size = Vector2.One * SpriteSide };
 		sprite.Configure(building.Kind, building.Rotation, building.Definition.Variant, building.Mirrored);
 		selector.AddChild(sprite);
-		_ports = new TactileTabButton[building.InputPorts.Count];
+		_ports = new BlueprintActionButton[building.InputPorts.Count];
 		_portModes = new int[_ports.Length];
 		Array.Fill(_portModes, -1);
 		for (int i = 0; i < _ports.Length; i++)
 		{
 			int port = i;
-			var button = _ports[i] = new TactileTabButton { Name = $"BoxPort{i}", LabelText = PortName(i) };
+			var button = _ports[i] = new BlueprintActionButton { Name = $"BoxPort{i}", SquareStyle = true, Size = Vector2.One * PortSide };
+			var arrows = new Node2D { Name = "Arrows", Position = Vector2.One * (PortSide * 0.5f) };
+			arrows.Draw += () => DrawPortArrows(arrows, (Vector2)_building.InputPorts[port].Facing, _portModes[port]);
+			button.AddChild(arrows);
 			button.Pressed += () => SelectPort(port);
 			selector.AddChild(button);
 		}
@@ -44,12 +55,12 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 		_hint = Caption("选择有效出入口，查看连接的加工核心");
 		AddChild(_hint);
 		_graphScroll = new ScrollContainer { Name = "BoxGraphScroll", Visible = false,
-			CustomMinimumSize = new Vector2(332, 180), HorizontalScrollMode = ScrollContainer.ScrollMode.Auto,
+			CustomMinimumSize = new Vector2(282, 168), HorizontalScrollMode = ScrollContainer.ScrollMode.Auto,
 			MouseForcePassScrollEvents = false };
 		AddChild(_graphScroll);
 		_graph = new BoxRouteGraph(SelectCore, SelectPort) { SizeFlagsHorizontal = SizeFlags.ExpandFill };
 		_graphScroll.AddChild(_graph);
-		_coreHeading = Caption("");
+		_coreHeading = style.ApplyLabelStyle(Caption(""), style.UiBoldFont, style.SizeLabelControl, style.InkPrimary);
 		_coreHeading.Name = "SelectedCoreHeading";
 		_coreHeading.Hide();
 		AddChild(_coreHeading);
@@ -60,9 +71,11 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 		else if (building.PendingPurchase) _hint.Text = "待购建筑，购买完成后可查看有效端口";
 	}
 
-	private static Label Caption(string text) => new() { Text = text,
-		AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(280, 0),
-		SizeFlagsHorizontal = SizeFlags.ExpandFill };
+	private static Label Caption(string text) => StyleManager.Instance.ApplyLabelStyle(new Label
+	{
+		Text = text, AutowrapMode = TextServer.AutowrapMode.WordSmart, SizeFlagsHorizontal = SizeFlags.ExpandFill,
+		MouseFilter = MouseFilterEnum.Ignore
+	}, StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
 
 	private string PortName(int index)
 	{
@@ -79,11 +92,31 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 		for (int i = 0; i < _ports.Length; i++)
 		{
 			var port = _building.InputPorts[i];
+			var facing = (Vector2)port.Facing;
 			int slot = port.Facing.X == 0 ? port.Cell.X - _building.Cell.X : port.Cell.Y - _building.Cell.Y;
-			float offset = (slot - (level - 1) * 0.5f) * 62;
-			var position = port.Facing.X == 0 ? new Vector2(offset, port.Facing.Y * 61) : new Vector2(port.Facing.X * 100, offset * 0.65f);
-			_ports[i].Size = new Vector2(58, 30);
-			_ports[i].Position = center + position - _ports[i].Size * 0.5f;
+			float offset = ((slot + 0.5f) / level - 0.5f) * SpriteSide;
+			var alongSide = port.Facing.X == 0 ? Vector2.Right : Vector2.Down;
+			var position = center + facing * (SpriteSide * 0.5f + PortGap + PortSide * 0.5f) + alongSide * offset;
+			_ports[i].Position = position - Vector2.One * (PortSide * 0.5f);
+		}
+	}
+
+	private static void DrawPortArrows(CanvasItem canvas, Vector2 outside, int mode)
+	{
+		if (mode <= 0) return;
+		var offset = mode == 3 ? outside.Orthogonal() * 5 : Vector2.Zero;
+		var style = StyleManager.Instance;
+		if ((mode & 1) != 0) DrawArrow(-offset, -outside, style.SignalAmber);
+		if ((mode & 2) != 0) DrawArrow(offset, outside, style.SignalCyan);
+
+		void DrawArrow(Vector2 origin, Vector2 direction, Color color)
+		{
+			var tip = origin + direction * 6;
+			var shoulder = tip - direction * 4;
+			var wing = direction.Orthogonal() * 3;
+			canvas.DrawLine(origin - direction * 6, tip, color, 2);
+			canvas.DrawLine(shoulder + wing, tip, color, 2);
+			canvas.DrawLine(shoulder - wing, tip, color, 2);
 		}
 	}
 
@@ -97,14 +130,14 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 			if (_portModes[i] == mode) continue;
 			_portModes[i] = mode;
 			changed = true;
-			_ports[i].Disabled = mode == 0;
-			_ports[i].MouseDefaultCursorShape = mode == 0 ? CursorShape.Arrow : CursorShape.PointingHand;
-			_ports[i].TooltipText = $"{PortName(i)} · {(input && output ? "入口 / 出口" : input ? "入口" : output ? "出口" : "无效端口")}";
-			_ports[i].QueueRedraw();
+			_ports[i].SetDisabledState(mode == 0);
+			_ports[i].GetNode<Node2D>("Arrows").QueueRedraw();
+			_ports[i].AccessibilityName = _ports[i].TooltipText =
+				$"{PortName(i)} · {(mode == 0 ? "未连接" : input && output ? "入口 / 出口" : input ? "入口" : "出口")}";
 		}
 		if (_selectedPort >= 0 && _ports[_selectedPort].Disabled)
 		{
-			_ports[_selectedPort].Active = false;
+			_ports[_selectedPort].Accent = BlueprintActionButton.AccentKind.Neutral;
 			_selectedPort = -1;
 			_graphScroll.Hide();
 			Production.Hide();
@@ -117,16 +150,21 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 	private void SelectPort(int port)
 	{
 		if (_ports[port].Disabled) return;
-		if (_selectedPort >= 0) _ports[_selectedPort].Active = false;
+		if (_selectedPort >= 0) _ports[_selectedPort].Accent = BlueprintActionButton.AccentKind.Neutral;
 		_selectedPort = port;
-		_ports[port].Active = true;
+		_ports[port].Accent = BlueprintActionButton.AccentKind.Primary;
 		bool input = _building.IsInputPortActive(port), output = _building.IsOutputPortActive(port);
 		var ids = new HashSet<string>(StringComparer.Ordinal);
 		if (input) foreach (var route in _compiled.TransportGraph.RoutesForPort(port, true)) ids.Add(route.CoreId);
 		if (output) foreach (var route in _compiled.TransportGraph.RoutesForPort(port, false)) ids.Add(route.CoreId);
-		_graph.ShowRoutes(_building, _compiled, ids, port, PortName);
-		_graphScroll.Show();
-		_graphScroll.ScrollVertical = 0;
+		if (ids.Count > 0)
+		{
+			_graph.ShowRoutes(_building, _compiled, ids, port, PortName);
+			_graphScroll.Show();
+			_graphScroll.ScrollVertical = 0;
+			_graphScroll.ScrollHorizontal = 0;
+		}
+		else _graphScroll.Hide();
 		_hint.Text = ids.Count == 0 ? $"{PortName(port)}：无连接的加工核心（物流直通或缓存端口）" :
 			$"{PortName(port)} · {(input && output ? "双向端口" : input ? "输入物品送往" : "输出物品来自")} · {ids.Count} 个核心";
 		Production.Hide();
@@ -150,14 +188,16 @@ internal sealed partial class BoxRouteGraph : Control
 	private readonly List<BoxRouteEdge> _edges = new();
 	private readonly Dictionary<string, BoxGraphNode> _cores = new(StringComparer.Ordinal);
 	private readonly List<(Control Node, int Column, int Row, int Count)> _nodes = new();
-	private float _nodeSide = 64;
-	private float _gutter = 70;
+	private const int GraphPadding = 8;
+	private const int MinimumNodeSide = 52;
+	private float _nodeSide = MinimumNodeSide;
+	private float _gutter = 38;
 	internal BoxRouteGraph(Action<string, int> selectCore, Action<int> selectPort)
 	{
 		Name = "BoxRouteGraph";
 		_selectCore = selectCore;
 		_selectPort = selectPort;
-		CustomMinimumSize = new Vector2(310, 144);
+		CustomMinimumSize = new Vector2(248, 144);
 		Resized += LayoutNodes;
 	}
 
@@ -185,7 +225,7 @@ internal sealed partial class BoxRouteGraph : Control
 			var core = data.Cores[i];
 			if (!ids.Contains(core.Id)) continue;
 			int index = i;
-			var button = AddNode($"GraphCore{i}", $"核心\n{i + 1}", 1, row++, ids.Count);
+			var button = AddNode($"GraphCore{i}", "核心", (i + 1).ToString(), 1, row++, ids.Count);
 			button.Pressed += () => _selectCore(core.Id, index);
 			InfoManager.Instance.Register(button, $"核心 {i + 1}", string.Join("\n", core.StageIds));
 			_cores.Add(core.Id, button);
@@ -198,9 +238,9 @@ internal sealed partial class BoxRouteGraph : Control
 			maxDegree = Math.Max(maxDegree, Math.Max(_edges.Count(e => e.From == node), _edges.Count(e => e.To == node)));
 			if (column < 2) maxLanes = Math.Max(maxLanes, _edges.Count(e => _nodes.Any(n => n.Node == e.From && n.Column == column)));
 		}
-		_nodeSide = Math.Max(64, Math.Max(maxDegree, maxLanes) * 16 + 16);
-		_gutter = Math.Max(70, (maxLanes + 1) * 12);
-		CustomMinimumSize = new Vector2(_nodeSide * 3 + _gutter * 2,
+		_nodeSide = Math.Max(MinimumNodeSide, Math.Max(maxDegree, maxLanes) * 16 + 16);
+		_gutter = Math.Max(38, (maxLanes + 1) * 12);
+		CustomMinimumSize = new Vector2(_nodeSide * 3 + _gutter * 2 + GraphPadding * 2,
 			Math.Max(144, Math.Max(ids.Count, Math.Max(inputs.Count, outputs.Count)) * (_nodeSide + 16) + 20));
 		LayoutNodes();
 
@@ -210,7 +250,7 @@ internal sealed partial class BoxRouteGraph : Control
 			for (int i = 0; i < ports.Count; i++)
 			{
 				int port = ports[i];
-				var button = AddNode($"Graph{(input ? "Input" : "Output")}{port}", $"{(input ? "入口" : "出口")}\n{portName(port)}", input ? 0 : 2, i, ports.Count);
+				var button = AddNode($"Graph{(input ? "Input" : "Output")}{port}", input ? "入口" : "出口", portName(port), input ? 0 : 2, i, ports.Count);
 				button.Active = port == selectedPort;
 				button.Pressed += () => _selectPort(port);
 				result.Add(port, button);
@@ -242,9 +282,14 @@ internal sealed partial class BoxRouteGraph : Control
 		}
 	}
 
-	private BoxGraphNode AddNode(string name, string text, int column, int row, int count)
+	private BoxGraphNode AddNode(string name, string category, string caption, int column, int row, int count)
 	{
-		var button = new BoxGraphNode { Name = name, Text = text };
+		var style = StyleManager.Instance;
+		var button = new BoxGraphNode
+		{
+			Name = name, Category = category, Caption = caption,
+			Signal = column == 0 ? style.SignalAmber : column == 2 ? style.SignalCyan : style.InkSecondary
+		};
 		AddChild(button);
 		_nodes.Add((button, column, row, count));
 		return button;
@@ -255,7 +300,7 @@ internal sealed partial class BoxRouteGraph : Control
 		foreach (var (node, column, row, count) in _nodes)
 		{
 			node.Size = Vector2.One * _nodeSide;
-			node.Position = new Vector2(column * (_nodeSide + _gutter), 10 + (row + 0.5f) * (CustomMinimumSize.Y - 20) / count - _nodeSide / 2);
+			node.Position = new Vector2(ColumnX(column), Mathf.Round(10 + (row + 0.5f) * (CustomMinimumSize.Y - 20) / count - _nodeSide / 2));
 		}
 		for (int column = 0; column < 2; column++)
 		{
@@ -269,11 +314,12 @@ internal sealed partial class BoxRouteGraph : Control
 				float toY = fromY;
 				if (fromY < edge.To.Position.Y + 8 || fromY > edge.To.Position.Y + _nodeSide - 8)
 					toY = Dock(edge.To, lanes.Where(e => e.To == edge.To).OrderBy(e => e.From.Position.Y).ToArray(), edge, occupied);
-				float laneX = column * (_nodeSide + _gutter) + _nodeSide + (i + 1) * _gutter / (lanes.Length + 1);
+				float laneX = Mathf.Round(ColumnX(column) + _nodeSide + (i + 1) * _gutter / (lanes.Length + 1));
 				edge.Relayout(Size.Max(CustomMinimumSize), fromY, toY, laneX);
 			}
 		}
 		foreach (var edge in _edges) edge.SeparateCrossings(_edges);
+		QueueRedraw();
 		static float Dock(Control node, BoxRouteEdge[] siblings, BoxRouteEdge edge, List<float> occupied)
 		{
 			float center = node.Position.Y + node.Size.Y / 2 + (Array.IndexOf(siblings, edge) - (siblings.Length - 1) * 0.5f) * 16;
@@ -288,6 +334,18 @@ internal sealed partial class BoxRouteGraph : Control
 		}
 	}
 
+	private float ColumnX(int column) => Mathf.Round((Mathf.Max(Size.X, CustomMinimumSize.X) - CustomMinimumSize.X) * 0.5f)
+		+ GraphPadding + column * (_nodeSide + _gutter);
+
+	public override void _Draw()
+	{
+		var style = StyleManager.Instance;
+		style.DrawRecessedWell(this, new Rect2(Vector2.Zero, Size));
+		var grid = new Color(style.BoardGridLine, 0.4f);
+		for (int x = 16; x < Size.X - 2; x += 16) DrawLine(new(x, 3), new(x, Size.Y - 2), grid);
+		for (int y = 16; y < Size.Y - 2; y += 16) DrawLine(new(2, y), new(Size.X - 2, y), grid);
+	}
+
 	internal void SelectCore(string id)
 	{
 		foreach (var (key, button) in _cores) button.Active = key == id;
@@ -295,25 +353,38 @@ internal sealed partial class BoxRouteGraph : Control
 
 }
 
-internal sealed partial class BoxGraphNode : Button
+internal sealed partial class BoxGraphNode : BaseButton
 {
 	private bool _active;
-	internal bool Active { get => _active; set { _active = value; UpdateStyle(); } }
+	internal string Category { get; init; } = "";
+	internal string Caption { get; init; } = "";
+	internal Color Signal { get; init; }
+	internal bool Active { get => _active; set { if (_active == value) return; _active = value; QueueRedraw(); } }
+
 	public override void _Ready()
 	{
-		CustomMinimumSize = new Vector2(64, 64);
 		MouseDefaultCursorShape = CursorShape.PointingHand;
-		AddThemeFontOverride("font", StyleManager.Instance.UiBoldFont);
-		AddThemeFontSizeOverride("font_size", StyleManager.Instance.SizeLabelControl);
-		UpdateStyle();
+		FocusMode = FocusModeEnum.All;
+		MouseEntered += QueueRedraw;
+		MouseExited += QueueRedraw;
+		FocusEntered += QueueRedraw;
+		FocusExited += QueueRedraw;
+		ButtonDown += QueueRedraw;
+		ButtonUp += QueueRedraw;
 	}
-	private void UpdateStyle()
+
+	public override void _Draw()
 	{
 		var style = StyleManager.Instance;
-		AddThemeStyleboxOverride("normal", style.MakeFlatBox(_active ? style.SurfaceActive : style.SurfaceKeycap,
-			_active ? style.SignalCyan : style.BorderStruct, 2, 2, 2));
-		AddThemeStyleboxOverride("hover", style.MakeFlatBox(style.SurfaceHover, style.SignalCyan, 2, 2, 2));
-		AddThemeStyleboxOverride("pressed", style.MakeFlatBox(style.SurfaceActive, style.SignalCyan, 2, 2, 2));
+		var rect = new Rect2(Vector2.Zero, Size);
+		bool highlighted = Active || HasFocus() || IsHovered();
+		style.DrawKeycap(this, rect.Grow(-1), Active ? style.SurfaceActive : IsHovered() ? style.SurfaceHover : style.SurfaceKeycap,
+			highlighted ? style.SignalCyan : style.BorderStruct, style.BevelLight, style.BevelDark, topRightCut: 0f, pressed: IsPressed());
+		DrawRect(new Rect2(7, Size.Y - 8, Size.X - 14, 2), Signal);
+		int fontSize = style.SizeLabelControl;
+		float baseline = Mathf.Round((Size.Y + style.UiBoldFont.GetAscent(fontSize) - style.UiBoldFont.GetDescent(fontSize)) * 0.5f);
+		DrawString(style.UiFont, new Vector2(0, baseline - 7), Category, HorizontalAlignment.Center, Size.X, style.SizeBodyMeta, style.InkSecondary);
+		DrawString(style.UiBoldFont, new Vector2(0, baseline + 9), Caption, HorizontalAlignment.Center, Size.X, fontSize, style.InkPrimary);
 	}
 }
 
@@ -398,6 +469,8 @@ internal sealed partial class BoxRouteEdge : Control
 			if (cursor < endY) DrawLine(new(x, cursor), new(x, endY), color, width);
 		}
 		var end = _points[_pointCount - 1];
+		var start = _points[0];
+		DrawRect(new Rect2(start - new Vector2(1, 2), new Vector2(4, 4)), color);
 		DrawLine(end - new Vector2(5, 4), end, color, width);
 		DrawLine(end - new Vector2(5, -4), end, color, width);
 	}

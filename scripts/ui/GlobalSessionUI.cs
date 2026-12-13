@@ -7,7 +7,7 @@ public enum WorkspaceKind { Factory, Blueprints, Research }
 public sealed partial class GlobalSessionUI : CanvasLayer
 {
 	private Control _overlay = null!;
-	private ColorRect _glow = null!;
+	private Control _pauseFrame = null!;
 	private Label _pausedLabel = null!;
 	private ChamferPanelContainer _workspaceTabs = null!;
 	private TactileTabButton _factoryTab = null!;
@@ -26,7 +26,9 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 	public override void _EnterTree()
 	{
 		_overlay = GetNode<Control>("SessionOverlay");
-		_glow = _overlay.GetNode<ColorRect>("PauseGlow");
+		_pauseFrame = _overlay.GetNode<Control>("PauseFrame");
+		_pauseFrame.Draw += DrawPauseFrame;
+		_pauseFrame.Resized += _pauseFrame.QueueRedraw;
 		_pausedLabel = _overlay.GetNode<Label>("PausedLabel");
 		ResearchQueue = _overlay.GetNode<GlobalResearchQueue>("ResearchQueue");
 		Menu = _overlay.GetNode<EscapeMenu>("EscapeMenu");
@@ -38,9 +40,8 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 	public override void _Ready()
 	{
 		var style = StyleManager.Instance;
-		style.ApplyLabelStyle(_pausedLabel, style.UiBoldFont, 18, style.InkPrimary);
-		_pausedLabel.AddThemeColorOverride("font_outline_color", style.OutlineHard);
-		_pausedLabel.AddThemeConstantOverride("outline_size", 4);
+		style.ApplyLabelStyle(_pausedLabel, style.UiBoldFont, style.SizeBodyMeta, style.SignalAmber);
+		_pausedLabel.AddThemeStyleboxOverride("normal", style.MakeFlatBox(style.SurfaceRecessed, style.SignalAmberBacking, 1, 10, 2));
 	}
 
 	public override void _ExitTree() => GameManager.Instance.PauseChanged -= ShowPause;
@@ -112,7 +113,16 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 
 	private void ShowPause(bool paused)
 	{
-		_glow.Visible = paused;
+		_pauseFrame.Visible = paused;
 		_pausedLabel.Visible = paused;
+	}
+
+	private void DrawPauseFrame()
+	{
+		var style = StyleManager.Instance;
+		var rect = new Rect2(Vector2.Zero, _pauseFrame.Size).Grow(-4);
+		if (rect.Size.X < 32 || rect.Size.Y < 32) return;
+		_pauseFrame.DrawRect(rect, style.SignalAmberBacking, false, 2);
+		style.DrawCornerBrackets(_pauseFrame, rect, style.SignalAmber.Darkened(0.30f), 24, 2);
 	}
 }

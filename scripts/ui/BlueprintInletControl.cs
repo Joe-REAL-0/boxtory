@@ -2,7 +2,7 @@
 using System;
 using Godot;
 
-/// <summary>Exterior inlet tile: inspect via the item slot or toggle its preview below.</summary>
+/// <summary>Exterior inlet tile and its separate playback button on the outward side.</summary>
 internal sealed partial class BlueprintInletControl : Control
 {
 	private ItemInfo _item = null!;
@@ -13,6 +13,7 @@ internal sealed partial class BlueprintInletControl : Control
 	internal static BlueprintInletControl Create(BuildingPort port, string label, Action toggle, Action inspect)
 	{
 		const int cell = FactoryBoard.CellSize;
+		const int playSide = 16;
 		var control = new BlueprintInletControl
 		{
 			Position = (Vector2)(port.Cell + port.Facing) * cell, Size = Vector2.One * cell,
@@ -20,22 +21,20 @@ internal sealed partial class BlueprintInletControl : Control
 		};
 		var item = control._item = ItemInfo.Create();
 		item.Name = "PreviewItem";
-		item.Position = new Vector2(2, 1);
-		item.CustomMinimumSize = new Vector2(cell - 4, 30);
-		item.Size = item.CustomMinimumSize;
-		item.GetNode<TextureRect>("Icon").Scale = Vector2.One * 0.75f;
-		item.GetNode<TextureRect>("Icon").PivotOffset = Vector2.One * 16;
+		item.CustomMinimumSize = Vector2.One * cell;
 		item.SetSlotDetails($"{label}入口 · 点击查看预览和准入规则");
 		item.Pressed += inspect;
 		item.MouseDefaultCursorShape = CursorShape.PointingHand;
 		control.AddChild(item);
+		item.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 		control._empty = new Label { Text = label, MouseFilter = MouseFilterEnum.Ignore, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
 		StyleManager.Instance.ApplyLabelStyle(control._empty, StyleManager.Instance.UiFont, 13, StyleManager.Instance.InkSecondary);
 		item.AddChild(control._empty);
 		control._empty.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
-		const int playSide = 16;
-		control._play = new BlueprintActionButton { Name = "Playback", SquareStyle = true, Position = new Vector2(0, cell - playSide), Size = Vector2.One * playSide };
+		const int gap = 3;
+		var playPosition = Vector2.One * ((cell - playSide) * 0.5f) + (Vector2)port.Facing * ((cell + playSide) * 0.5f + gap);
+		control._play = new BlueprintActionButton { Name = "Playback", SquareStyle = true, Position = playPosition, Size = Vector2.One * playSide };
 		control._play.Pressed += toggle;
 		control.AddChild(control._play);
 		control.SetPlaying(false);
