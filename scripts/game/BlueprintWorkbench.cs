@@ -133,7 +133,7 @@ public partial class BlueprintWorkbench : Node2D
 			AnchorTop = 0f,
 			AnchorBottom = 1f,
 			OffsetLeft = 16f,
-			OffsetTop = 66f,
+			OffsetTop = GlobalSessionUI.HeaderHeight + 8f,
 			OffsetRight = 272f,
 			OffsetBottom = -16f,
 			CustomMinimumSize = new Vector2(256, 0),
@@ -629,6 +629,11 @@ public partial class BlueprintWorkbench : Node2D
 				FollowAxis(camera.Y, start.Y, end.Y, velocity.Y, delta, decay));
 			_camera.Position = start == end && next.DistanceSquaredTo(end) < 0.0001f ? end : next;
 			_camera.ForceUpdateScroll();
+		}
+		if (_hud.SessionUI is { } session)
+		{
+			float top = Mathf.Max(GlobalSessionUI.HeaderHeight, session.QueueBottom) + 8f;
+			if (_panel.OffsetTop != top) _panel.OffsetTop = top;
 		}
 		UpdateHover(CellAt(GetViewport().GetMousePosition()));
 	}

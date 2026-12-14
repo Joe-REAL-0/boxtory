@@ -689,12 +689,7 @@ public sealed partial class ResearchTree : Control
 
 	private void LayoutPanes()
 	{
-		float top = Mathf.Max(54, _sessionUi.WorkspaceTabs.GetGlobalRect().End.Y) + 8;
-		if (_shownQueue.Count > 0)
-			top = Mathf.Max(top, _sessionUi.ResearchQueue.GetGlobalRect().Position.Y + GlobalResearchQueue.TileHeight + 8);
-		// The shared pause label is centered over the chart below the workspace tabs.
-		if (GameManager.Instance.IsPaused) top = Mathf.Max(top, 136);
-		_mapFrame.OffsetTop = _detail.OffsetTop = top;
+		_mapFrame.OffsetTop = _detail.OffsetTop = _sessionUi.ResearchContentTop;
 	}
 
 	public override void _Process(double delta)
