@@ -91,13 +91,6 @@ public sealed class MachinePrototypeSnapshot
 		OutputBufferSlots = d.OutputBufferSlots.Select(s => s.FilterItemId).ToList(),
 		InitialItems = AmountPrototypeSnapshot.Capture(d.InitialItems), InputStackLimit = d.InputStackLimit, OutputStackLimit = d.OutputStackLimit,
 	};
-	// Used only during import. Create() materializes independent definitions from these saved lists.
-	internal MachinePrototypeSnapshot WithVariant(int variant)
-	{
-		var copy = (MachinePrototypeSnapshot)MemberwiseClone();
-		copy.Variant = variant;
-		return copy;
-	}
 	internal BuildingDefinition Create() => new(Kind, Name, Price, new(SizeX, SizeY), InputPorts.Select(p => p.Create()).ToArray(),
 		OutputPorts.Select(p => p.Create()).ToArray(), Array.AsReadOnly(AcceptedItemIds.ToArray()), SourceItemId, ProcessingLevel,
 		Array.AsReadOnly(RecipeIds.Select(id => RecipeManager.Instance.Create(id)).ToArray()), AllowsConcurrentInputs, Variant,
@@ -108,7 +101,11 @@ public sealed class ResearchPrototypeSnapshot
 {
 	public string Id { get; set; } = "";
 	public string Name { get; set; } = "";
+	public string Description { get; set; } = "";
+	public ResearchCategory Category { get; set; }
+	public int Column { get; set; }
 	public int RequiredData { get; set; }
+	public int RequiredFunds { get; set; }
 	public List<BuildingKind> Buildings { get; set; } = new();
 	public List<string> Prerequisites { get; set; } = new();
 	public List<string> Items { get; set; } = new();
@@ -128,18 +125,17 @@ public static class PrototypeCatalog
 		Items = ItemManager.Instance.ExportPrototypeSnapshot(), Recipes = RecipeManager.Instance.ExportPrototypeSnapshot(),
 		Machines = MachineManager.Instance.ExportPrototypeSnapshot(), Research = ResearchManager.Instance.ExportPrototypeSnapshot(),
 	};
-	public static void Restore(PrototypeSnapshot snapshot, bool upgradeLegacyTransport = false)
+	public static void Restore(PrototypeSnapshot snapshot)
 	{
 		ArgumentNullException.ThrowIfNull(snapshot);
 		var baseline = CatalogLoader.Load();
-		var machines = upgradeLegacyTransport ? UpgradeTransport(snapshot.Machines, baseline) : snapshot.Machines;
-		Validate(snapshot, machines, baseline);
+		Validate(snapshot, snapshot.Machines, baseline);
 		BeginChange();
 		try
 		{
 			ItemManager.Instance.ImportPrototypeSnapshot(snapshot.Items);
 			RecipeManager.Instance.ImportPrototypeSnapshot(snapshot.Recipes);
-			MachineManager.Instance.ImportPrototypeSnapshot(machines);
+			MachineManager.Instance.ImportPrototypeSnapshot(snapshot.Machines);
 			ResearchManager.Instance.ImportPrototypeSnapshot(snapshot.Research);
 		}
 		finally { EndChange(); }
@@ -149,83 +145,6 @@ public static class PrototypeCatalog
 		ResearchManager.Instance.Reset();
 	}
 
-	// Keep saved overrides for existing items, recipes, services and research. The
-	// replacement manufacturing bodies use the new catalog's geometry and recipe lists.
-	internal static void UpgradeLegacyManufacturing(PrototypeSnapshot saved)
-	{
-		if (!saved.Research.Any(node => node.Id == "advanced_smelting")) return;
-		ResetToResources();
-		var defaults = Capture();
-		var oldItems = saved.Items.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
-		var oldRecipes = saved.Recipes.Select(recipe => recipe.Id).ToHashSet(StringComparer.Ordinal);
-		saved.Items.AddRange(defaults.Items.Where(item => !oldItems.Contains(item.Id)));
-		saved.Recipes.AddRange(defaults.Recipes.Where(recipe => !oldRecipes.Contains(recipe.Id)));
-		var prototypes = defaults.Machines.ToDictionary(machine => (machine.Kind, machine.Variant));
-		for (int i = 0; i < saved.Machines.Count; i++)
-		{
-			var old = saved.Machines[i];
-			if (old.Kind == BuildingKindJsonConverter.RemovedWoodSource) continue;
-			var current = prototypes.TryGetValue((old.Kind, old.Variant), out var prototype) ? prototype :
-				prototypes[(old.Kind, old.Kind == BuildingKind.Crossing ? old.Variant % 3 : 0)];
-			if (old.Kind is BuildingKind.Furnace or BuildingKind.Processor or BuildingKind.Assembler)
-			{
-				current.Unlocked = old.Unlocked;
-				if (old.Kind != BuildingKind.Assembler) current.Price = old.Price;
-				saved.Machines[i] = current;
-				continue;
-			}
-			old.RecipeIds.AddRange(current.RecipeIds.Where(id => !oldRecipes.Contains(id)));
-			old.AcceptedItemIds.AddRange(current.AcceptedItemIds.Where(id => !oldItems.Contains(id)));
-		}
-		foreach (var node in saved.Research)
-		{
-			if (node.Id == "advanced_smelting")
-			{
-				node.Id = ResearchManager.Assembly;
-				node.Name = defaults.Research.Single(n => n.Id == node.Id).Name;
-				node.Buildings = [BuildingKind.Assembler];
-			}
-			for (int i = 0; i < node.Prerequisites.Count; i++)
-				if (node.Prerequisites[i] == "advanced_smelting") node.Prerequisites[i] = ResearchManager.Assembly;
-		}
-	}
-
-	internal static void UpgradeSingularityOreSource(PrototypeSnapshot saved)
-	{
-		var smelting = saved.Research.Single(r => r.Id == ResearchManager.Smelting);
-		if (saved.Machines.Any(m => m.Kind == BuildingKind.SingularityOreSource)) return;
-		ResetToResources();
-		var defaults = Capture();
-		var source = defaults.Machines.Single(m => m.Kind == BuildingKind.SingularityOreSource);
-		string recipeId = source.RecipeIds.Single();
-		if (!saved.Recipes.Any(r => r.Id == recipeId))
-			saved.Recipes.Add(defaults.Recipes.Single(r => r.Id == recipeId));
-		source.Unlocked = smelting.Unlocked;
-		saved.Machines.Add(source);
-		smelting.Buildings.Add(source.Kind);
-	}
-
-	private static List<MachinePrototypeSnapshot> UpgradeTransport(List<MachinePrototypeSnapshot> saved, CatalogResource baseline)
-	{
-		// V6 had one belt/splitter and three crossing routes. Only migrate that exact schema;
-		// missing entries in other snapshots still fail validation. New tiers inherit saved overrides.
-		var byKey = saved.ToDictionary(m => (m.Kind, m.Variant));
-		var oldKeys = baseline.Machines.Where(m => BuildingDefinition.TransportLevelFor(m.Kind, m.Variant) <= 1)
-			.Select(m => (m.Kind, m.Variant)).ToHashSet();
-		if (!oldKeys.SetEquals(byKey.Keys)) return saved;
-		var upgraded = new List<MachinePrototypeSnapshot>(baseline.Machines.Count);
-		foreach (var resource in baseline.Machines)
-		{
-			var key = (resource.Kind, resource.Variant);
-			if (byKey.TryGetValue(key, out var existing)) upgraded.Add(existing);
-			else
-			{
-				int baseRoute = resource.Kind == BuildingKind.Crossing ? resource.Variant % 3 : 0;
-				upgraded.Add(byKey[(resource.Kind, baseRoute)].WithVariant(resource.Variant));
-			}
-		}
-		return upgraded;
-	}
 	private static HashSet<T> Unique<T>(IEnumerable<T> ids) where T : notnull
 	{
 		var result = new HashSet<T>();
@@ -270,14 +189,26 @@ public static class PrototypeCatalog
 			Amounts(m.InitialItems, 0);
 			if (m.SizeX < 1 || m.SizeY < 1 || m.Variant < 0) throw new ArgumentException("Invalid machine geometry.");
 		}
+		ValidateResearch(s.Research, items, recipes, kinds);
+	}
+
+	internal static void ValidateResearch(List<ResearchPrototypeSnapshot> nodes, HashSet<string> items,
+		HashSet<string> recipes, HashSet<BuildingKind> kinds)
+	{
+		var research = Unique(nodes.Select(r => r.Id));
+		_ = Unique(nodes.Select(r => (r.Category, r.Column)));
 		var assignedBuildings = new HashSet<BuildingKind>();
-		foreach (var r in s.Research)
+		foreach (var r in nodes)
 		{
 			References(r.Items, items); References(r.Recipes, recipes); References(r.Prerequisites, research); References(r.Buildings, kinds);
-			if (r.RequiredData < 0) throw new ArgumentException("Negative research cost.");
+			if (!Enum.IsDefined(r.Category) || r.Column < 0 || string.IsNullOrWhiteSpace(r.Description) ||
+				r.RequiredData < 0 || r.RequiredFunds < 0 || r.RequiredData > 0 && r.RequiredFunds > 0 ||
+				r.RequiredFunds is > 0 and < ResearchManager.MinimumTechPrice ||
+				r.RequiredData == 0 && r.RequiredFunds == 0 && r.Prerequisites.Count != 0)
+				throw new ArgumentException($"Invalid layout or cost for research '{r.Id}'.");
 			foreach (var kind in r.Buildings) if (!assignedBuildings.Add(kind)) throw new ArgumentException("Duplicate building research target.");
 		}
-		var byId = s.Research.ToDictionary(r => r.Id); var visiting = new HashSet<string>(); var visited = new HashSet<string>();
+		var byId = nodes.ToDictionary(r => r.Id); var visiting = new HashSet<string>(); var visited = new HashSet<string>();
 		void Visit(string id)
 		{
 			if (visited.Contains(id)) return;
@@ -286,5 +217,16 @@ public static class PrototypeCatalog
 			visiting.Remove(id); visited.Add(id);
 		}
 		foreach (string id in research) Visit(id);
+		var main = nodes.Where(r => r.Category == ResearchCategory.Main).OrderBy(r => r.Column).ToArray();
+		if (main.Length != 8) throw new ArgumentException("Expected eight main research milestones.");
+		for (int i = 0; i < main.Length; i++)
+			if (main[i].Id != $"K{i:00}" || i > 0 && !main[i].Prerequisites.Contains(main[i - 1].Id))
+				throw new ArgumentException("Invalid main research sequence.");
+		bool DependsOn(string node, string prerequisite) =>
+			node == prerequisite || byId[node].Prerequisites.Any(id => DependsOn(id, prerequisite));
+		foreach (var r in nodes)
+			if (r.RequiredFunds > 0 && !DependsOn(ResearchManager.ResearchStationTechnology, r.Id) ||
+				r.RequiredData > 0 && (r.Id == ResearchManager.ResearchStationTechnology || !DependsOn(r.Id, ResearchManager.ResearchStationTechnology)))
+				throw new ArgumentException($"Research '{r.Id}' is on the wrong side of the research station milestone.");
 	}
 }

@@ -7,5 +7,5 @@ internal static class GameDataPaths
 		"user://";
 
 	internal static readonly string SaveDirectory = Root + "saves";
-	internal static readonly string Blueprints = Root + "box_blueprints.json";
+	internal static readonly string Blueprints = Root + "singularity_workshop_blueprints.json";
 }

@@ -643,8 +643,11 @@ internal sealed class ProcessingStage
 				var research = ResearchManager.Instance;
 				if (research.Queue.Count == 0) continue;
 				int data = option.Recipe.Outputs[0].Amount;
-				research.ApplyData(data);
-				research.SetResearchValue(studyItem, Math.Max(1, data - 1));
+				if (data > 0)
+				{
+					research.ApplyData(data);
+					research.SetResearchValue(studyItem, Math.Max(1, data - 1));
+				}
 			}
 			Complete(option);
 			completed = true;

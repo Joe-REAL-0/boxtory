@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "M18"
+DisplayName = "盒壳成形"
+Description = "看来距离拥有第一个工厂盒子已经不远了"
+Category = 1
+Column = 11
+RequiredData = 750
+Prerequisites = PackedStringArray("K03")
+Items = PackedStringArray("box_housing")
+Recipes = PackedStringArray("box_housing", "sale:box_housing")

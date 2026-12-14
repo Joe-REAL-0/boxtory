@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "M19"
+DisplayName = "铜散热片"
+Description = "万一把散热片上的鳍片掰弯了，至少别跟别人说是新款。"
+Category = 1
+Column = 12
+RequiredData = 750
+Prerequisites = PackedStringArray("K03")
+Items = PackedStringArray("copper_heat_sink")
+Recipes = PackedStringArray("copper_heat_sink", "sale:copper_heat_sink")

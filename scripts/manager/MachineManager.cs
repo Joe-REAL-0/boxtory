@@ -33,7 +33,7 @@ public partial class MachineManager : Node
 				resource.AllowsConcurrentInputs, resource.Variant, ReadSlots(resource.InputBufferSlots), ReadSlots(resource.OutputBufferSlots),
 				Recipe.ReadAmounts(resource.InitialItems), resource.InputStackLimit, resource.OutputStackLimit, resource.Description);
 			_prototypes.Add((definition.Kind, definition.Variant), definition);
-			_unlocked.Add((definition.Kind, definition.Variant), resource.Unlocked || definition.IsBox);
+			_unlocked.Add((definition.Kind, definition.Variant), resource.Unlocked);
 			_variantCounts[definition.Kind] = Math.Max(_variantCounts.GetValueOrDefault(definition.Kind), definition.Variant + 1);
 		}
 		PrototypeCatalog.NotifyChanged();
@@ -68,7 +68,8 @@ public partial class MachineManager : Node
 	public void SetUnlocked(BuildingKind kind, int variant, bool unlocked) => SetUnlocked(kind, unlocked, variant);
 	internal void Grant(BuildingKind kind)
 	{
-		foreach (var key in _prototypes.Keys) if (key.Kind == kind) _unlocked[key] = true;
+		foreach (var key in _prototypes.Keys)
+			if (key.Kind == kind && BuildingDefinition.TransportLevelFor(kind, key.Variant) <= 1) _unlocked[key] = true;
 		PrototypeCatalog.NotifyChanged();
 	}
 	public List<MachinePrototypeSnapshot> ExportPrototypeSnapshot()
@@ -97,6 +98,7 @@ public partial class MachineManager : Node
 	public BuildingDefinition GetInfo(BuildingKind kind, int variant = 0) => Create(kind, variant);
 
 	public int VariantCount(BuildingKind kind) => _variantCounts[kind];
+	internal int DemoVariantCount(BuildingKind kind) => kind == BuildingKind.Crossing ? 3 : 1;
 
 	internal static int RestoreWarehouseDirection(int legacyPort, int rotation, bool mirrored)
 	{

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "L04"
+DisplayName = "物料缓冲"
+Description = "东西越来越多，迟早需要一个地方来管理"
+Category = 2
+Column = 13
+RequiredData = 1750
+Buildings = Array[int]([4])
+Prerequisites = PackedStringArray("K04")

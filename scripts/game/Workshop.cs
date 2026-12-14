@@ -33,6 +33,7 @@ public partial class Workshop : Node2D
 	private bool _worldChanged;
 	private long _lastRenderedTick = -1;
 	private bool _prototypeUiDirty;
+	private bool _phaseOneComplete;
 	private MapEditor _editor = null!;
 
 	public int GetMoney() => _world.Money;
@@ -148,7 +149,11 @@ public partial class Workshop : Node2D
 
 	private void OnBoxBlueprintSelected(PlacedBuilding box, BoxBlueprint? blueprint)
 	{
-		if (!_world.AssignBoxBlueprint(box, blueprint)) _hud.PulseInsufficientFunds();
+		if (!_world.AssignBoxBlueprint(box, blueprint))
+		{
+			if (_world.HasPackedCargo(box)) _hud.ShowNotice("先运走或解包盒内打包货");
+			else _hud.PulseInsufficientFunds();
+		}
 		RefreshWorld();
 	}
 
@@ -279,11 +284,11 @@ public partial class Workshop : Node2D
 			return;
 		}
 		// Handle placement variants before Tab can move UI focus.
-		if (e is InputEventKey { Keycode: Key.Tab } tab && _selected is BuildingKind kind && MachineManager.Instance.VariantCount(kind) > 1)
+		if (e is InputEventKey { Keycode: Key.Tab } tab && _selected is BuildingKind kind && MachineManager.Instance.DemoVariantCount(kind) > 1)
 		{
 			if (tab.Pressed && !tab.Echo)
 			{
-				_board.PlacementVariant = (_board.PlacementVariant + 1) % MachineManager.Instance.VariantCount(kind);
+				_board.PlacementVariant = (_board.PlacementVariant + 1) % MachineManager.Instance.DemoVariantCount(kind);
 				RefreshPlacement();
 			}
 			GetViewport().SetInputAsHandled();
@@ -340,8 +345,11 @@ public partial class Workshop : Node2D
 				Inspect(_world.At(cell) is { PendingPurchase: false } building ? building : null);
 			else if (cell != Outside && _mode == Mode.Demolish)
 			{
-				if (_world.At(cell) is { } target && _world.EditRemove([target]))
-					RefreshWorld();
+				if (_world.At(cell) is { } target)
+				{
+					if (_world.EditRemove([target])) RefreshWorld();
+					else if (_world.HasPackedCargo(target)) _hud.ShowNotice("先运走或解包打包货");
+				}
 			}
 			else if (cell != Outside && _selected is BuildingKind kind)
 			{
@@ -449,7 +457,12 @@ public partial class Workshop : Node2D
 	{
 		var layout = new BlueprintBuildingData { Kind = kind, Rotation = _rotation,
 			Variant = _board.PlacementVariant, Mirrored = _board.PlacementMirrored };
-		if (!_world.EditPlace(layout, cell)) return false;
+		if (!_world.EditPlace(layout, cell))
+		{
+			if (kind is BuildingKind.Crossing or BuildingKind.Splitter && _world.At(cell) is { Kind: BuildingKind.Belt } belt && _world.HasPackedCargo(belt))
+				_hud.ShowNotice("先运走或解包传送带上的打包货");
+			return false;
+		}
 		RefreshWorld();
 		return true;
 	}
@@ -471,6 +484,11 @@ public partial class Workshop : Node2D
 	private void RefreshWorld()
 	{
 		_hud.SetEconomy(_world.Money);
+		if (!_phaseOneComplete && ResearchManager.Instance.PhaseOneComplete)
+		{
+			_phaseOneComplete = true;
+			_hud.ShowNotice("第一阶段完成 · 可继续经营");
+		}
 		RefreshReadout();
 		if (_inspected != null)
 		{

@@ -46,12 +46,14 @@ public sealed record ItemDefinition
 /// <summary>Loads resource prototypes at startup and gives every caller an independent item.</summary>
 public partial class ItemManager : Node
 {
-	public const string SingularityOreId = "singularity_ore", SingularityCrystalId = "singularity_crystal";
+	public const string SingularityOreId = "singularity_crystal";
 	public const string CopperOreId = "copper_ore", IronOreId = "iron_ore";
 	public const string CopperIngotId = "copper_ingot", IronIngotId = "iron_ingot";
 	[Export] private CatalogResource _catalog = null!;
 	public static ItemManager Instance { get; private set; } = null!;
 	private readonly Dictionary<string, ItemDefinition> _prototypes = new(StringComparer.Ordinal);
+	private readonly Dictionary<string, Texture2D> _icons = new(StringComparer.Ordinal);
+	internal Texture2D GetIcon(string id) => _icons[id];
 	public IReadOnlyList<string> ItemIds { get; private set; } = Array.Empty<string>();
 
 	public override void _EnterTree()
@@ -115,6 +117,7 @@ public partial class ItemManager : Node
 		{
 			var item = resources[i];
 			_prototypes.Add(item.Id, new(item.Id, item.DisplayName, item.Value, item.ProcessingDifficulty, item.ResearchValue, item.PackingLevel, item.Unlocked));
+			_icons[item.Id] = item.Icon;
 			ids[i] = item.Id;
 		}
 		ItemIds = Array.AsReadOnly(ids);

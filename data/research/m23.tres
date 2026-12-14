@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "M23"
+DisplayName = "硅料提纯"
+Description = "纯度不够的硅矿石加工出来的硅料是不能用的，不过好在你买的是牌子货，已经有人帮你挑过了。"
+Category = 1
+Column = 3
+RequiredFunds = 210
+Buildings = Array[int]([21])
+Prerequisites = PackedStringArray("P01", "K01")
+Items = PackedStringArray("silicon_ore", "silicon_stock")
+Recipes = PackedStringArray("source:silicon_ore", "purchase:silicon_ore", "sale:silicon_ore", "silicon_stock", "sale:silicon_stock")

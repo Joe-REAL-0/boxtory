@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "M17"
+DisplayName = "盒芯制造"
+Description = "想买现成盒芯的人还挺多。也不难理解，毕竟工艺太复杂了，你的工厂刚好可以经营这种高利润的生意"
+Category = 4
+Column = 9
+RequiredFunds = 770
+Prerequisites = PackedStringArray("M12", "M15", "M16")
+Items = PackedStringArray("box_core")
+Recipes = PackedStringArray("box_core", "sale:box_core")

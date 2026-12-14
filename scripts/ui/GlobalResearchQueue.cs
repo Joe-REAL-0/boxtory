@@ -53,14 +53,6 @@ public sealed partial class GlobalResearchQueue : Control
 				string id = queue[i];
 				var node = ResearchManager.GetNode(id);
 				var entry = new QueueEntry { Name = $"Entry{i}" };
-				var icon = new MachineThumbControl
-				{
-					Name = "Icon",
-					MouseFilter = MouseFilterEnum.Ignore,
-					TextureFilter = TextureFilterEnum.Nearest
-				};
-				icon.Configure(node.Buildings[0], 0);
-				entry.AddChild(icon);
 				var progress = new Label
 				{
 					Name = "Progress",
@@ -72,7 +64,7 @@ public sealed partial class GlobalResearchQueue : Control
 				progress.AddThemeFontOverride("font", style.MonoFont);
 				progress.AddThemeFontSizeOverride("font_size", style.SizeMicroTag);
 				entry.AddChild(progress);
-				entry.SetControls(icon, progress);
+				entry.SetNode(node);
 				AddChild(entry);
 				_entries.Add(entry);
 				_shownIds.Add(id);
@@ -112,7 +104,7 @@ public sealed partial class GlobalResearchQueue : Control
 
 internal sealed partial class QueueEntry : Control
 {
-	private MachineThumbControl _icon = null!;
+	private Control? _icon;
 	private float _fraction;
 	private bool _configured;
 	private bool _active;
@@ -120,26 +112,54 @@ internal sealed partial class QueueEntry : Control
 
 	public QueueEntry() => MouseFilter = MouseFilterEnum.Ignore;
 
-	public void SetControls(MachineThumbControl icon, Label progress)
+	public override void _Ready()
 	{
-		_icon = icon;
-		ProgressLabel = progress;
+		ProgressLabel = GetNode<Label>("Progress");
 		ProgressLabel.Position = new Vector2(0f, 66f);
 		ProgressLabel.Size = new Vector2(GlobalResearchQueue.TileWidth, 18f);
 	}
 
-	public void SetNode(ResearchNode node) => _icon.Configure(node.Buildings[0], 0);
-
+	public void SetNode(ResearchNode node)
+	{
+		if (_icon != null)
+		{
+			RemoveChild(_icon);
+			_icon.QueueFree();
+		}
+		if (node.Buildings.Count > 0)
+		{
+			var machine = new MachineThumbControl { Name = "Icon", MouseFilter = MouseFilterEnum.Ignore };
+			machine.Configure(node.Buildings[0], 0);
+			_icon = machine;
+		}
+		else
+		{
+			_icon = new TextureRect
+			{
+				Name = "Icon", MouseFilter = MouseFilterEnum.Ignore,
+				Texture = FactoryBoard.GetItemTexture(node.Items[0]), TextureFilter = TextureFilterEnum.Nearest,
+				ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered
+			};
+		}
+		AddChild(_icon);
+		LayoutIcon();
+	}
 	public void SetActive(bool active)
 	{
 		if (_configured && _active == active) return;
 		_configured = true;
 		_active = active;
-		float iconSize = active ? GlobalResearchQueue.ActiveIconSize : GlobalResearchQueue.WaitingIconSize;
-		_icon.Size = new Vector2(iconSize, iconSize);
-		_icon.Position = new Vector2((GlobalResearchQueue.TileWidth - iconSize) * 0.5f, active ? 5f : 10f).Round();
+		LayoutIcon();
 		ProgressLabel.Visible = active;
 		QueueRedraw();
+	}
+
+	private void LayoutIcon()
+	{
+		if (_icon == null) return;
+		float size = _active ? GlobalResearchQueue.ActiveIconSize : GlobalResearchQueue.WaitingIconSize;
+		_icon.Size = new Vector2(size, size);
+		_icon.Position = new Vector2((GlobalResearchQueue.TileWidth - size) * 0.5f, _active ? 5 : 10).Round();
 	}
 
 	public void SetProgress(float fraction)

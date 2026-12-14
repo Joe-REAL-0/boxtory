@@ -30,7 +30,7 @@ public partial class WorkshopHud : Control
 
 	private static readonly (string Label, BuildingKind[] Kinds)[] Categories =
 	{
-		("资源", [BuildingKind.CopperSource, BuildingKind.IronSource, BuildingKind.SingularityOreSource, BuildingKind.Market, BuildingKind.Buyer]),
+		("资源", [BuildingKind.IronSource, BuildingKind.CopperSource, BuildingKind.SingularityOreSource, BuildingKind.CarbonSource, BuildingKind.GoldSource, BuildingKind.SiliconSource, BuildingKind.Market, BuildingKind.Buyer]),
 		("生产", [BuildingKind.Furnace, BuildingKind.Processor, BuildingKind.Assembler, BuildingKind.BoxLv1, BuildingKind.BoxLv2]),
 		("物流", [BuildingKind.Belt, BuildingKind.Crossing, BuildingKind.Splitter, BuildingKind.Warehouse, BuildingKind.Packer, BuildingKind.Unpacker]),
 		("科研", [BuildingKind.ResearchLab])
@@ -82,6 +82,8 @@ public partial class WorkshopHud : Control
 	private StatusDotControl _inspectStatusDot = null!;
 	private SearchDropdown? _openPicker;
 	private StockSalePanel _stockSale = null!;
+	private Label _notice = null!;
+	private Tween? _noticeTimer;
 	internal FactoryWorld? StockWorld { get; set; }
 	internal event Action? StockSold;
 	public bool IsPickerOpen => _openPicker != null || _splitterView?.MenuVisible == true || (_stockSale?.Visible ?? false);
@@ -166,6 +168,12 @@ public partial class WorkshopHud : Control
 		_placementCostLabel.Visible = false;
 		_placementCostLabel.AddThemeStyleboxOverride("normal", style.MakeFlatBox(style.SurfacePanelSolid, style.BorderStruct, 1, 6, 2));
 		AddChild(_placementCostLabel);
+		_notice = MakeLabel("", style.UiBoldFont, style.SizeBodyMeta, style.SignalCyan);
+		_notice.Name = "WorkshopNotice";
+		_notice.MouseFilter = MouseFilterEnum.Ignore;
+		_notice.AddThemeStyleboxOverride("normal", style.MakeFlatBox(style.SurfacePanelSolid, style.BorderStruct, 1, 12, 5));
+		AddChild(_notice);
+		_notice.Hide();
 
 		SetEconomy(FactoryWorld.StartingMoney, animate: false);
 		SetPlayTime(GameManager.Instance.PlayTimeTicks);
@@ -211,10 +219,10 @@ public partial class WorkshopHud : Control
 		if (kind is BuildingKind k)
 		{
 			var def = MachineManager.Instance.Create(k, variant);
-			int variantCount = MachineManager.Instance.VariantCount(k);
+			int variantCount = MachineManager.Instance.DemoVariantCount(k);
 			_placementIcon.Configure(def.Kind, _rotationSteps, def.Variant, mirrored);
 			_variantChip.Visible = variantCount > 1;
-			_variantChip.ActionText = k == BuildingKind.Crossing ? "换线/换级" : "换级";
+			_variantChip.ActionText = "换线";
 			var size = def.RotatedSize(_rotationSteps);
 			string facing = FacingLabel(_rotationSteps, mirrored);
 			_placementTitleLabel.Text = k switch
@@ -365,6 +373,18 @@ public partial class WorkshopHud : Control
 		// placement strip, and keybind legend per Tactile Blueprint Section 1.3 & 6.
 		if (hint.Contains("资金不足", StringComparison.Ordinal))
 			PulseInsufficientFunds();
+	}
+
+	internal void ShowNotice(string text)
+	{
+		_noticeTimer?.Kill();
+		_notice.Text = text;
+		_notice.ResetSize();
+		_notice.Position = new Vector2((Size.X - _notice.Size.X) * 0.5f, Size.Y - 84).Round();
+		_notice.Show();
+		_noticeTimer = CreateTween();
+		_noticeTimer.TweenInterval(4);
+		_noticeTimer.TweenCallback(Callable.From(_notice.Hide));
 	}
 
 	internal void InvalidateBoxBlueprintOptions() => _boxBlueprintOptionsDirty = _inspected?.Definition.IsBox == true;

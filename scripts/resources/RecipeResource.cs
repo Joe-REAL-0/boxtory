@@ -9,5 +9,5 @@ public partial class RecipeResource : Resource
 	[Export] public int DurationTicks { get; set; }
 	[Export] public string StudyItemId { get; set; } = "";
 	[Export] public int PackingLevelDelta { get; set; }
-	[Export] public bool Unlocked { get; set; } = true;
+	[Export] public bool Unlocked { get; set; }
 }

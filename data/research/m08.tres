@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "M08"
+DisplayName = "奇点薄片"
+Description = "奇点晶体因为其反常的物理性质，曾经一度被以为内涵巨大的能量，一经加工就会爆炸，直到有一个勇士抱着必死的决心切开了一块奇点晶体，既创造了历史，也创造了我们的星际文明"
+Category = 1
+Column = 4
+RequiredFunds = 210
+Prerequisites = PackedStringArray("P02", "K01")
+Items = PackedStringArray("singularity_wafer")
+Recipes = PackedStringArray("singularity_wafer", "sale:singularity_wafer")

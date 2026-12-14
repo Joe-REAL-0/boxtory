@@ -22,12 +22,6 @@ public partial class FactoryBoard : Control
 	// Godot can construct this script before the style autoload enters the tree.
 	private static Texture2D? _beltAtlas, _beltAtlasLv2, _beltAtlasLv3, _junctionArt;
 	private static readonly Dictionary<BuildingKind, Texture2D> MachineAtlases = new();
-	private static readonly Color Copper = new("dc875b");
-	private static readonly Color Iron = new("9bb7c8");
-	private static readonly Color SingularityOre = new("78698e");
-	private readonly record struct ItemArt(Texture2D Texture, Rect2I Bounds);
-	private static readonly Dictionary<string, ItemArt> ComponentArt = new(StringComparer.Ordinal);
-	private static ItemArt? _copperOreArt, _ironOreArt, _copperIngotArt, _ironIngotArt;
 	private static readonly Dictionary<(BuildingKind Kind, int Variant), BuildingDefinition> DrawDefinitions = new();
 	private static long _drawDefinitionsRevision = -1;
 	private FactoryWorld? _world;
@@ -90,92 +84,7 @@ public partial class FactoryBoard : Control
 	internal IReadOnlyList<PlacedBuilding> GroupSelection { get => _groupSelection; set { _groupSelection = value; _overlay?.QueueRedraw(); } }
 	internal Rect2I? SelectionBox { get => _selectionBox; set { _selectionBox = value; Refresh(); } }
 	internal IReadOnlyList<BlueprintBuildingData>? PlacementGroup { get => _placementGroup; set { _placementGroup = value; Refresh(); } }
-	public static Texture2D GetItemTexture(string itemId) => GetItemArt(itemId).Texture;
-
-	private static ItemArt GetItemArt(string itemId) => itemId switch
-	{
-		ItemManager.CopperOreId => _copperOreArt ??= CreateMetalArt(Copper, false),
-		ItemManager.IronOreId => _ironOreArt ??= CreateMetalArt(Iron, false),
-		ItemManager.CopperIngotId => _copperIngotArt ??= CreateMetalArt(Copper, true),
-		ItemManager.IronIngotId => _ironIngotArt ??= CreateMetalArt(Iron, true),
-		_ => GetComponentArt(itemId)
-	};
-
-	private static ItemArt GetComponentArt(string id)
-	{
-		if (ComponentArt.TryGetValue(id, out var art)) return art;
-		using var image = Image.CreateEmpty(16, 16, false, Image.Format.Rgba8);
-		image.Fill(Colors.Transparent);
-		void Bar(int x, int y, int w, int h, Color color) => image.FillRect(new Rect2I(x, y, w, h), color);
-		var dark = StyleManager.Instance.OutlineHard;
-		switch (id)
-		{
-			case "carbon_ore": case "graphite":
-				return ComponentArt[id] = CreateMetalArt(new Color("53525a"), id == "graphite");
-			case ItemManager.SingularityOreId:
-				return ComponentArt[id] = CreateMetalArt(SingularityOre, false);
-			case ItemManager.SingularityCrystalId:
-				var crystal = new Color("ad8de4");
-				Bar(6, 1, 4, 14, dark); Bar(4, 3, 8, 10, dark); Bar(2, 6, 12, 4, dark);
-				Bar(6, 2, 4, 12, crystal); Bar(4, 5, 8, 6, crystal); Bar(5, 5, 3, 4, crystal.Lightened(.4f)); break;
-			case "singularity_wafer":
-				Bar(2, 3, 12, 5, Colors.Black); Bar(2, 3, 12, 1, Iron); break;
-			case "iron_plate": case "copper_foil":
-				var metal = id == "iron_plate" ? Iron : Copper;
-				Bar(1, 5, 14, 7, dark); Bar(2, 5, 12, 5, metal); Bar(3, 5, 10, 1, metal.Lightened(.3f)); break;
-			case "iron_rotor": case "electric_motor":
-				Bar(0, 7, 16, 3, Iron); Bar(3, 3, 10, 10, dark); Bar(4, 4, 8, 8, Iron);
-				for (int x = 5; x < 12; x += 3) Bar(x, 4, 1, 8, id == "iron_rotor" ? dark : Copper); break;
-			case "copper_wire": case "copper_coil":
-				Bar(1, 10, 14, 2, Copper);
-				for (int x = 2; x < 13; x += id == "copper_wire" ? 8 : 3) Bar(x, 4, 2, 8, Copper);
-				Bar(2, 3, 11, 2, Copper.Lightened(.2f)); break;
-			case "singularity_battery":
-				Bar(5, 1, 6, 2, Copper); Bar(3, 3, 10, 12, dark); Bar(4, 4, 8, 10, Iron);
-				Bar(5, 7, 6, 5, Colors.Black); break;
-			default: throw new ArgumentOutOfRangeException(nameof(id), id, "Unrecognized item icon.");
-		}
-		return ComponentArt[id] = new(ImageTexture.CreateFromImage(image), image.GetUsedRect());
-	}
-
-	private static ItemArt CreateMetalArt(Color metal, bool ingot)
-	{
-		// '.' transparent, '#' outline, '-' shadow, '+' metal, '*' polished face.
-		const string oreShape =
-			"......####......" +
-			"....##***+#....." +
-			"..##****+++#...." +
-			".#***++++--#...." +
-			".#*+++++---###.." +
-			".#+++++---#**+#." +
-			"..#++----#**+++#" +
-			"..#-----##+++--#" +
-			"...#####.#++--#." +
-			"..........####..";
-		const string ingotShape =
-			"....###########." +
-			"...#*********+#." +
-			"..#*********+--#" +
-			".#*********+---#" +
-			"#++++++++++---#." +
-			"#++++++++++--#.." +
-			"#----------##..." +
-			".##########.....";
-
-		using var image = Image.CreateEmpty(16, 16, false, Image.Format.Rgba8);
-		image.Fill(Colors.Transparent);
-		string shape = ingot ? ingotShape : oreShape;
-		int top = (16 - shape.Length / 16) / 2;
-		var shadow = metal.Darkened(0.38f);
-		var light = metal.Lightened(0.40f);
-		for (int i = 0; i < shape.Length; i++)
-		{
-			if (shape[i] == '.') continue;
-			var color = shape[i] switch { '#' => StyleManager.Instance.OutlineHard, '-' => shadow, '*' => light, _ => metal };
-			image.SetPixel(i % 16, top + i / 16, color);
-		}
-		return new(ImageTexture.CreateFromImage(image), image.GetUsedRect());
-	}
+	public static Texture2D GetItemTexture(string itemId) => ItemManager.Instance.GetIcon(itemId);
 
 	private static Texture2D GetBeltAtlas(int variant) => variant switch
 	{
@@ -424,7 +333,7 @@ public partial class FactoryBoard : Control
 					if (dockItem != null)
 					{
 						var outlet = building.OutputPorts[port];
-						DrawItem(_items!, dockItem, (Vector2)outlet.Cell + Vector2.One * 0.5f + (Vector2)outlet.Facing * distance, onBelt: true);
+						DrawItem(_items!, dockItem, (Vector2)outlet.Cell + Vector2.One * 0.5f + (Vector2)outlet.Facing * distance);
 					}
 					continue;
 				}
@@ -433,7 +342,7 @@ public partial class FactoryBoard : Control
 					if (_world.TryGetBeltOffer(building, port, out var offered))
 					{
 						var outlet = building.OutputPorts[port];
-						DrawItem(_items!, offered, (Vector2)outlet.Cell + Vector2.One * 0.5f + (Vector2)outlet.Facing * 0.5f, onBelt: true);
+						DrawItem(_items!, offered, (Vector2)outlet.Cell + Vector2.One * 0.5f + (Vector2)outlet.Facing * 0.5f);
 						moving = true;
 					}
 					else if (building.Kind == BuildingKind.Crossing && building.CrossingOutputSlots[port] is ItemDefinition waiting)
@@ -442,8 +351,8 @@ public partial class FactoryBoard : Control
 				}
 				moving = true;
 				// Direct machine transfers have no visible cargo; only logistics deliveries do.
-				if (!_world.IsLogisticsDelivery(building, port, out bool touchesBelt)) continue;
-				DrawItem(_items!, shipment, center + offset, onBelt: touchesBelt);
+				if (!_world.IsLogisticsDelivery(building, port)) continue;
+				DrawItem(_items!, shipment, center + offset);
 			}
 			if (!moving && building.Definition.IsTransport && building.DisplayOutput() is ItemDefinition output)
 				DrawItem(_items!, output, center);
@@ -455,32 +364,26 @@ public partial class FactoryBoard : Control
 		var center = (Vector2)belt.Cell + Vector2.One * 0.5f;
 		var facing = (Vector2)belt.OutputPorts[0].Facing;
 		for (int port = 0; port < belt.BeltInputSlots.Count; port++)
-			if (belt.BeltInputSlots[port] is { } input) DrawItem(_items!, input, center, onBelt: true);
+			if (belt.BeltInputSlots[port] is { } input) DrawItem(_items!, input, center);
 		if (belt.BeltMovingItem is { } moving)
-			DrawItem(_items!, moving, center + facing * _world!.BeltAVisualOffset(belt, _itemTickFraction), onBelt: true);
-		if (belt.GetOutputSlot(0).Item is { } output) DrawItem(_items!, output, center + facing * 0.5f, onBelt: true);
+			DrawItem(_items!, moving, center + facing * _world!.BeltAVisualOffset(belt, _itemTickFraction));
+		if (belt.GetOutputSlot(0).Item is { } output) DrawItem(_items!, output, center + facing * 0.5f);
 		if (_world!.TryGetDelivery(belt, 0, out var shipment, out var offset, _itemTickFraction))
-			DrawItem(_items!, shipment, center + offset, onBelt: true);
+			DrawItem(_items!, shipment, center + offset);
 	}
 
-	private static void DrawItem(CanvasItem canvas, ItemDefinition item, Vector2 cellCenter, bool onBelt = false)
+	private static void DrawItem(CanvasItem canvas, ItemDefinition item, Vector2 cellCenter)
 	{
-		var art = GetItemArt(item.Id);
 		var center = cellCenter * CellSize;
-		if (onBelt)
-		{
-			// Size the visible silhouette, independent of the icon's transparent margins.
-			var bounds = art.Bounds;
-			var size = (Vector2)bounds.Size * (CellSize * 0.5f / Math.Max(bounds.Size.X, bounds.Size.Y));
-			canvas.DrawTextureRectRegion(art.Texture, new Rect2(center - size * 0.5f, size), bounds);
-		}
-		else
-			canvas.DrawTextureRect(art.Texture, new Rect2(center - Vector2.One * 8, Vector2.One * 16), false);
+		var texture = GetItemTexture(item.Id);
+		canvas.DrawTexture(texture, (center - Vector2.One * 8).Round());
 		if (item.PackingLevel > 0)
 		{
-			var rect = new Rect2(center - Vector2.One * 10, Vector2.One * 20);
-			canvas.DrawRect(rect, StyleManager.Instance.SignalCyan, false, 2);
-			canvas.DrawLine(rect.Position + new Vector2(10, 0), rect.Position + new Vector2(10, 20), StyleManager.Instance.SignalCyan, 2);
+			var style = StyleManager.Instance;
+			var rect = new Rect2((center - Vector2.One * 9).Round(), Vector2.One * 18);
+			canvas.DrawRect(rect, style.BevelLight, false, 1);
+			for (int pip = 0; pip < Math.Min(2, item.PackingLevel); pip++)
+				canvas.DrawRect(new Rect2(rect.End.X - 3 - pip * 3, rect.Position.Y, 2, 2), style.InkSecondary);
 		}
 	}
 
@@ -779,6 +682,9 @@ public partial class FactoryBoard : Control
 			BuildingKind.SingularityOreSource => "singularity_ore_source",
 			BuildingKind.CopperSource => "copper_ore_source",
 			BuildingKind.IronSource => "iron_ore_source",
+			BuildingKind.CarbonSource => "carbon_ore_source",
+			BuildingKind.GoldSource => "gold_ore_source",
+			BuildingKind.SiliconSource => "silicon_ore_source",
 			BuildingKind.Processor => "processor",
 			BuildingKind.Furnace => "furnace",
 			BuildingKind.Assembler => "assembler",

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 
-public enum BuildingKind { Belt = 1, Processor, Market, Warehouse, Buyer, CopperSource, IronSource, Furnace, Crossing = 10, Splitter, BoxLv1, BoxLv2, ResearchLab, Packer, Unpacker, Assembler, SingularityOreSource }
+public enum BuildingKind { Belt = 1, Processor, Market, Warehouse, Buyer, CopperSource, IronSource, Furnace, Crossing = 10, Splitter, BoxLv1, BoxLv2, ResearchLab, Packer, Unpacker, Assembler, SingularityOreSource, CarbonSource, GoldSource, SiliconSource }
 
 // Facing points out of the building on both input and output ports.
 public readonly record struct BuildingPort(Vector2I Cell, Vector2I Facing)
@@ -167,6 +167,8 @@ public sealed class BuildingDefinition
 
     public bool Accepts(ItemDefinition item)
     {
+        if (Kind == BuildingKind.Market && item.PackingLevel != 0) return false;
+        if (Kind == BuildingKind.ResearchLab && (item.PackingLevel != 0 || ItemManager.Instance.GetResearchValue(item.Id) <= 0)) return false;
         if (Kind == BuildingKind.Packer) return item.PackingLevel < item.MaxPackingLevel && AcceptsSlot(item.Id);
         if (Kind == BuildingKind.Unpacker) return item.PackingLevel > 0 && AcceptsSlot(item.Id);
         if (Kind != BuildingKind.Market && ProcessingLevel is int level && Math.Abs(item.ProcessingDifficulty - level) > MaxAcceptedLevelGap)

@@ -698,11 +698,11 @@ public partial class BlueprintWorkbench : Node2D
 			GetViewport().SetInputAsHandled();
 			return;
 		}
-		if (e is InputEventKey { Keycode: Key.Tab } tab && _selected is BuildingKind kind && MachineManager.Instance.VariantCount(kind) > 1)
+		if (e is InputEventKey { Keycode: Key.Tab } tab && _selected is BuildingKind kind && MachineManager.Instance.DemoVariantCount(kind) > 1)
 		{
 			if (tab.Pressed && !tab.Echo)
 			{
-				_board.PlacementVariant = (_board.PlacementVariant + 1) % MachineManager.Instance.VariantCount(kind);
+				_board.PlacementVariant = (_board.PlacementVariant + 1) % MachineManager.Instance.DemoVariantCount(kind);
 				RefreshPlacement();
 			}
 			GetViewport().SetInputAsHandled();

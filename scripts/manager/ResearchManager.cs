@@ -1,13 +1,14 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
-public sealed record ResearchNode(string Id, string Name, int RequiredData,
+public sealed record ResearchNode(string Id, string Name, string Description, ResearchCategory Category, int Column, int RequiredData, int RequiredFunds,
 	IReadOnlyList<BuildingKind> Buildings, IReadOnlyList<string> Prerequisites,
 	IReadOnlyList<string> Items, IReadOnlyList<string> Recipes)
 {
-	public bool IsStartingTechnology => RequiredData == 0;
+	public bool IsStartingTechnology => RequiredData == 0 && RequiredFunds == 0;
 
 	internal ResearchNode Copy()
 	{
@@ -15,7 +16,7 @@ public sealed record ResearchNode(string Id, string Name, int RequiredData,
 		for (int i = 0; i < buildings.Length; i++) buildings[i] = Buildings[i];
 		var prerequisites = new string[Prerequisites.Count];
 		for (int i = 0; i < prerequisites.Length; i++) prerequisites[i] = Prerequisites[i];
-		return new(Id, Name, RequiredData, Array.AsReadOnly(buildings), Array.AsReadOnly(prerequisites),
+		return new(Id, Name, Description, Category, Column, RequiredData, RequiredFunds, Array.AsReadOnly(buildings), Array.AsReadOnly(prerequisites),
 			Array.AsReadOnly(System.Linq.Enumerable.ToArray(Items)), Array.AsReadOnly(System.Linq.Enumerable.ToArray(Recipes)));
 	}
 }
@@ -23,9 +24,30 @@ public sealed record ResearchNode(string Id, string Name, int RequiredData,
 /// <summary>Session-wide research values, unlocks and FIFO. Only the head can hold applied data.</summary>
 public partial class ResearchManager : Node
 {
-	public const string BasicTrade = "basic_trade", BasicResources = "basic_resources", BasicProcessing = "basic_processing";
-	public const string BasicLogistics = "basic_logistics", BasicResearch = "basic_research";
-	public const string AutoPurchase = "auto_purchase", Smelting = "smelting", Warehousing = "warehousing", Assembly = "assembly";
+	internal const int RequiredWorkingFunds = 65;
+	internal const int MinimumTechPrice = 100;
+	internal const string ResearchStationTechnology = "K03";
+	internal const string DemoFinaleTechnology = "K07";
+	internal bool PhaseOneComplete => _unlocked.Contains(DemoFinaleTechnology);
+	internal bool HasResearchStation
+	{
+		get
+		{
+			if (GameManager.Instance.ActiveWorld is not { } world) return false;
+			foreach (var building in world.Buildings)
+				if (ContainsResearchStation(building)) return true;
+			return false;
+		}
+	}
+	private static bool ContainsResearchStation(PlacedBuilding building)
+	{
+		if (building.PendingPurchase) return false;
+		if (building.Kind == BuildingKind.ResearchLab) return true;
+		if (building.Box is { } box)
+			foreach (var device in box.Devices.Values)
+				if (ContainsResearchStation(device)) return true;
+		return false;
+	}
 
 	private readonly List<ResearchNode> _nodes = new();
 	public static IReadOnlyList<ResearchNode> Nodes
@@ -67,6 +89,7 @@ public partial class ResearchManager : Node
 		}
 	}
 	public int CurrentData { get; private set; }
+	internal int StoredData { get; private set; }
 	public int UnlockCount => _unlocked.Count;
 	public IReadOnlyDictionary<string, int> ResearchValues => ExportValues();
 
@@ -81,7 +104,7 @@ public partial class ResearchManager : Node
 		try
 		{
 			LoadDefinitions();
-			_queue.Clear(); _currentProject = null; CurrentData = 0;
+			_queue.Clear(); _currentProject = null; CurrentData = StoredData = 0;
 			ItemManager.Instance.ResetToResources();
 			RecipeManager.Instance.ResetToResources();
 			MachineManager.Instance.ResetToResources();
@@ -93,15 +116,18 @@ public partial class ResearchManager : Node
 	private void LoadDefinitions()
 	{
 		_nodes.Clear(); NodesById.Clear(); NodeByBuilding.Clear(); _resourceUnlocks.Clear();
-		foreach (var resource in CatalogLoader.Load().Research)
+		var catalog = CatalogLoader.Load();
+		foreach (var resource in catalog.Research)
 		{
-			var node = new ResearchNode(resource.Id, resource.DisplayName, resource.RequiredData,
+			var node = new ResearchNode(resource.Id, resource.DisplayName, resource.Description, resource.Category, resource.Column, resource.RequiredData, resource.RequiredFunds,
 				Array.AsReadOnly(System.Linq.Enumerable.ToArray(resource.Buildings)), Array.AsReadOnly((string[])resource.Prerequisites.Clone()),
 				Array.AsReadOnly((string[])resource.Items.Clone()), Array.AsReadOnly((string[])resource.Recipes.Clone()));
 			_nodes.Add(node); NodesById.Add(node.Id, node);
 			foreach (var building in node.Buildings) NodeByBuilding.Add(building, node);
 			if (resource.Unlocked) _resourceUnlocks.Add(node.Id);
 		}
+		PrototypeCatalog.ValidateResearch(ExportPrototypeSnapshot(), catalog.Items.Select(item => item.Id).ToHashSet(),
+			catalog.Recipes.Select(recipe => recipe.Id).ToHashSet(), catalog.Machines.Select(machine => machine.Kind).ToHashSet());
 	}
 	private readonly HashSet<string> _resourceUnlocks = new(StringComparer.Ordinal);
 	private void Grant(ResearchNode node)
@@ -118,17 +144,19 @@ public partial class ResearchManager : Node
 	public List<ResearchPrototypeSnapshot> ExportPrototypeSnapshot()
 	{
 		var result = new List<ResearchPrototypeSnapshot>();
-		foreach (var node in _nodes) result.Add(new() { Id = node.Id, Name = node.Name, RequiredData = node.RequiredData,
+		foreach (var node in _nodes) result.Add(new() { Id = node.Id, Name = node.Name, Description = node.Description, Category = node.Category, Column = node.Column,
+			RequiredData = node.RequiredData, RequiredFunds = node.RequiredFunds,
 			Buildings = new(node.Buildings), Prerequisites = new(node.Prerequisites), Items = new(node.Items), Recipes = new(node.Recipes), Unlocked = IsUnlocked(node) });
 		return result;
 	}
 	public void ImportPrototypeSnapshot(IReadOnlyList<ResearchPrototypeSnapshot> snapshot)
 	{
 		_nodes.Clear(); NodesById.Clear(); NodeByBuilding.Clear(); _unlocked.Clear();
-		_queue.Clear(); _currentProject = null; CurrentData = 0;
+		_queue.Clear(); _currentProject = null; CurrentData = StoredData = 0;
 		foreach (var saved in snapshot)
 		{
-			var node = new ResearchNode(saved.Id, saved.Name, saved.RequiredData, saved.Buildings.ToArray(), saved.Prerequisites.ToArray(), saved.Items.ToArray(), saved.Recipes.ToArray());
+			var node = new ResearchNode(saved.Id, saved.Name, saved.Description, saved.Category, saved.Column, saved.RequiredData, saved.RequiredFunds,
+				saved.Buildings.AsReadOnly(), saved.Prerequisites.AsReadOnly(), saved.Items.AsReadOnly(), saved.Recipes.AsReadOnly()).Copy();
 			_nodes.Add(node); NodesById.Add(node.Id, node);
 			foreach (var building in node.Buildings) NodeByBuilding.Add(building, node);
 			if (saved.Unlocked) _unlocked.Add(node.Id);
@@ -167,43 +195,74 @@ public partial class ResearchManager : Node
 	public bool HasPrerequisites(ResearchNode node)
 	{
 		foreach (string prerequisite in node.Prerequisites)
-			if (!IsUnlocked(GetNode(prerequisite))) return false;
+			if (!_unlocked.Contains(prerequisite)) return false;
+		return true;
+	}
+
+	internal long GetPurchaseShortfall(ResearchNode node) =>
+		Math.Max(0, (long)node.RequiredFunds + RequiredWorkingFunds - (GameManager.Instance.ActiveWorld?.Money ?? 0));
+
+	internal bool TryPurchase(string id)
+	{
+		if (!NodesById.TryGetValue(id, out var node) || node.RequiredFunds < MinimumTechPrice ||
+			_unlocked.Contains(ResearchStationTechnology) || IsUnlocked(node) || !HasPrerequisites(node) || GetPurchaseShortfall(node) > 0 ||
+			GameManager.Instance.ActiveWorld is not { } world || !world.TrySpend(node.RequiredFunds)) return false;
+		_unlocked.Add(id);
+		Grant(node);
+		world.RefreshLockedBoxes();
 		return true;
 	}
 
 	public bool TryEnqueue(string id)
 	{
+		if (!Enqueue(id, HasResearchStation)) return false;
+		int stored = StoredData;
+		StoredData = 0;
+		AdvanceQueue(stored);
+		return true;
+	}
+
+	private bool Enqueue(string id, bool hasStation)
+	{
 		if (id == null || !NodesById.TryGetValue(id, out var node) || IsUnlocked(node) ||
-			!HasPrerequisites(node) || _queue.Contains(id)) return false;
+			!hasStation || node.RequiredData <= 0 || !HasPrerequisites(node) || _queue.Contains(id)) return false;
 		_queue.Add(id);
 		return true;
 	}
 
-	// A delivery can finish several queued projects, but cannot fund a future project.
+	// Only a sample delivered to an active queue can add to the balance.
 	internal void ApplyData(int amount)
+	{
+		if (amount > 0 && _queue.Count > 0) AdvanceQueue(amount);
+	}
+
+	private void AdvanceQueue(int amount)
 	{
 		bool unlocked = false;
 		while (amount > 0 && CurrentProject is { } project)
 		{
 			int applied = Math.Min(amount, project.RequiredData - CurrentData);
 			CurrentData += applied;
-			if (CurrentData < project.RequiredData) break;
 			amount -= applied;
+			if (CurrentData < project.RequiredData) break;
 			_queue.RemoveAt(0);
 			CurrentData = 0;
 			_unlocked.Add(project.Id);
 			Grant(project);
 			unlocked = true;
 		}
+		StoredData = (int)Math.Min(int.MaxValue, (long)StoredData + amount);
 		if (unlocked) GameManager.Instance.ActiveWorld?.RefreshLockedBoxes();
 	}
 
-	internal void ImportQueue(IReadOnlyList<string>? ids, int data)
+	internal void ImportQueue(IReadOnlyList<string>? ids, int data, int storedData = 0)
 	{
 		_queue.Clear();
 		CurrentData = 0;
+		StoredData = Math.Max(0, storedData);
 		if (ids == null || ids.Count == 0) return;
-		foreach (var id in ids) TryEnqueue(id);
+		// The active world is attached after the saved queue has been restored.
+		foreach (var id in ids) Enqueue(id, hasStation: true);
 		// Never transfer a missing or invalid saved head's progress to a different project.
 		if (CurrentProject is { } head && head.Id == ids[0])
 			CurrentData = Math.Clamp(data, 0, head.RequiredData - 1);

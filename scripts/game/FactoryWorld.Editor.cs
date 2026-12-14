@@ -171,7 +171,7 @@ public sealed partial class FactoryWorld
 		var edit = new LayoutEdit();
 		foreach (var building in group)
 		{
-			if (At(building.Cell) != building || edit.Removed.Contains(building)) return false;
+			if (At(building.Cell) != building || edit.Removed.Contains(building) || HasPackedCargo(building)) return false;
 			edit.Removed.Add(building);
 		}
 		// Settle machine intakes before a selected upstream belt can claim the same cargo.
@@ -212,6 +212,7 @@ public sealed partial class FactoryWorld
 				if (building.Definition.SourceItemId != null && building.RemainingStock == 0) continue;
 				return false;
 			}
+			if (HasPackedCargo(building)) return false;
 			if (!building.PendingPurchase && !FreeBuild)
 			{
 				int refund = added.Price - UsedPreloadValue(building);

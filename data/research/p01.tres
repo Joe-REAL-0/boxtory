@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "P01"
+DisplayName = "基础加工"
+Description = "矿石进炉，金属锭出炉。这套工艺的历史远比我们进入星际文明的时间长得多，不过倒也没听说谁因为它太老就不用了。"
+Category = 4
+Column = 0
+Buildings = Array[int]([8])
+Items = PackedStringArray("iron_ingot", "copper_ingot")
+Recipes = PackedStringArray("iron_smelting", "sale:iron_ingot", "copper_smelting", "sale:copper_ingot")

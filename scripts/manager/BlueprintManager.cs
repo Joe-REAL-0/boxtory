@@ -195,8 +195,9 @@ public partial class BlueprintManager : Node
 		if (list == null) return;
 		foreach (var bp in list)
 		{
+			if (bp.Level is not (1 or 2) || bp.Buildings.Any(b =>
+					!Enum.IsDefined(b.Kind) || (uint)b.Variant >= MachineManager.Instance.DemoVariantCount(b.Kind))) continue;
 			if (bp.AdmissionOverrides == null) bp.AdmissionOverrides = new();
-			RetiredMaterials.UpgradeBlueprint(bp);
 			if (_blueprints.TryAdd(bp.Id, bp)) _order.Add(bp.Id);
 		}
 
