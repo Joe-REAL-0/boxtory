@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 
-// The graph uses compiled boundary routes, never proximity or the current cargo contents.
+// The graph uses compiled boundary routes and core links, never proximity or current cargo.
 internal sealed partial class BoxPortInspector : VBoxContainer
 {
 	private const int SpriteSide = 80;
@@ -15,16 +15,20 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 	private readonly BlueprintActionButton[] _ports;
 	private readonly Label _hint;
 	private readonly BoxRouteGraph _graph;
+	private readonly Label _linkDetails;
 	private readonly ScrollContainer _graphScroll;
+	private readonly InspectorSubPanel _sidePanel;
+	private float _pageWidth;
 	internal ProductionStockView Production { get; }
 	private int _selectedPort = -1;
 	private readonly int[] _portModes;
 	private readonly Label _coreHeading;
 
-	internal BoxPortInspector(PlacedBuilding building, Action<ItemInfo, StockLocation> sellRequested)
+	internal BoxPortInspector(PlacedBuilding building, Action<ItemInfo, StockLocation> sellRequested, InspectorSubPanel sidePanel)
 	{
 		Name = "BoxPortInspector";
 		_building = building;
+		_sidePanel = sidePanel;
 		_compiled = building.CompiledBox!;
 		AddThemeConstantOverride("separation", 8);
 		var style = StyleManager.Instance;
@@ -54,12 +58,16 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 		selector.Ready += () => LayoutSelector(selector, sprite);
 		_hint = Caption("选择有效出入口，查看连接的加工核心");
 		AddChild(_hint);
-		_graphScroll = new ScrollContainer { Name = "BoxGraphScroll", Visible = false,
-			CustomMinimumSize = new Vector2(282, 168), HorizontalScrollMode = ScrollContainer.ScrollMode.Auto,
+		_graphScroll = new ScrollContainer { Name = "BoxGraphScroll",
+			VerticalScrollMode = ScrollContainer.ScrollMode.Disabled, HorizontalScrollMode = ScrollContainer.ScrollMode.Auto,
 			MouseForcePassScrollEvents = false };
-		AddChild(_graphScroll);
-		_graph = new BoxRouteGraph(SelectCore, SelectPort) { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+		_sidePanel.AddPage(_graphScroll, "端口连接图");
+		_graph = new BoxRouteGraph(SelectCore, SelectPort, SelectLink) { SizeFlagsHorizontal = SizeFlags.ExpandFill };
 		_graphScroll.AddChild(_graph);
+		_linkDetails = Caption("");
+		_linkDetails.Name = "SelectedCoreLinkDetails";
+		_linkDetails.Hide();
+		AddChild(_linkDetails);
 		_coreHeading = style.ApplyLabelStyle(Caption(""), style.UiBoldFont, style.SizeLabelControl, style.InkPrimary);
 		_coreHeading.Name = "SelectedCoreHeading";
 		_coreHeading.Hide();
@@ -120,6 +128,21 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 		}
 	}
 
+	internal void FitGraphPage(float width, float height)
+	{
+		float bar = _graphScroll.GetHScrollBar().GetCombinedMinimumSize().Y;
+		_pageWidth = width;
+		_graph.HeightBudget = Mathf.Max(1, height - bar);
+		FitGraphScroll();
+	}
+
+	private void FitGraphScroll()
+	{
+		var size = _graph.CustomMinimumSize;
+		float bar = size.X > _pageWidth ? _graphScroll.GetHScrollBar().GetCombinedMinimumSize().Y : 0;
+		_graphScroll.CustomMinimumSize = new(Mathf.Min(_pageWidth, size.X), size.Y + bar);
+	}
+
 	internal void Refresh()
 	{
 		bool changed = false;
@@ -139,7 +162,8 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 		{
 			_ports[_selectedPort].Accent = BlueprintActionButton.AccentKind.Neutral;
 			_selectedPort = -1;
-			_graphScroll.Hide();
+			_sidePanel.ShowPage(_graphScroll, false);
+			_linkDetails.Hide();
 			Production.Hide();
 			_coreHeading.Hide();
 			_hint.Text = "选择有效出入口，查看连接的加工核心";
@@ -157,27 +181,39 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 		var ids = new HashSet<string>(StringComparer.Ordinal);
 		if (input) foreach (var route in _compiled.TransportGraph.RoutesForPort(port, true)) ids.Add(route.CoreId);
 		if (output) foreach (var route in _compiled.TransportGraph.RoutesForPort(port, false)) ids.Add(route.CoreId);
+		int networkCount = 0;
 		if (ids.Count > 0)
 		{
-			_graph.ShowRoutes(_building, _compiled, ids, port, PortName);
-			_graphScroll.Show();
-			_graphScroll.ScrollVertical = 0;
+			networkCount = _graph.ShowRoutes(_building, _compiled, ids, port, PortName);
+			FitGraphScroll();
+			_sidePanel.ShowPage(_graphScroll, true);
 			_graphScroll.ScrollHorizontal = 0;
 		}
-		else _graphScroll.Hide();
+		else _sidePanel.ShowPage(_graphScroll, false);
 		_hint.Text = ids.Count == 0 ? $"{PortName(port)}：无连接的加工核心（物流直通或缓存端口）" :
-			$"{PortName(port)} · {(input && output ? "双向端口" : input ? "输入物品送往" : "输出物品来自")} · {ids.Count} 个核心";
+			$"{PortName(port)} · {(input && output ? "双向端口" : input ? "输入物品送往" : "输出物品来自")} · 直接连接 {ids.Count} 个核心" +
+			(networkCount > ids.Count ? $" · 供料网络共 {networkCount} 个核心" : "");
 		Production.Hide();
+		_linkDetails.Hide();
 		_coreHeading.Hide();
 	}
 
 	private void SelectCore(string id, int index)
 	{
 		_graph.SelectCore(id);
+		_linkDetails.Hide();
 		Production.SelectCore(id);
 		Production.Show();
 		_coreHeading.Text = $"核心 {index + 1} · 生产状态";
 		_coreHeading.Show();
+	}
+
+	private void SelectLink(string title, string items)
+	{
+		Production.Hide();
+		_coreHeading.Hide();
+		_linkDetails.Text = $"{title}\n{items}";
+		_linkDetails.Show();
 	}
 }
 
@@ -185,40 +221,81 @@ internal sealed partial class BoxRouteGraph : Control
 {
 	private readonly Action<string, int> _selectCore;
 	private readonly Action<int> _selectPort;
+	private readonly Action<string, string> _selectLink;
+	private readonly List<BoxRouteEdge>[] _lanes = { new(), new() };
 	private readonly List<BoxRouteEdge> _edges = new();
+	private readonly Dictionary<(Control Node, bool Right), List<(BoxRouteEdge Edge, bool From)>> _docks = new();
+	private BoxRouteEdge? _selectedLink;
 	private readonly Dictionary<string, BoxGraphNode> _cores = new(StringComparer.Ordinal);
 	private readonly List<(Control Node, int Column, int Row, int Count)> _nodes = new();
 	private const int GraphPadding = 8;
 	private const int MinimumNodeSide = 52;
 	private float _nodeSide = MinimumNodeSide;
-	private float _gutter = 38;
-	internal BoxRouteGraph(Action<string, int> selectCore, Action<int> selectPort)
+	private readonly float[] _gutters = { 38, 38 };
+	private float _naturalHeight;
+	private float _heightBudget = float.PositiveInfinity;
+	private bool _singleRow;
+	internal float HeightBudget
+	{
+		get => _heightBudget;
+		set
+		{
+			float height = Mathf.Max(1, Mathf.Floor(value));
+			if (_heightBudget == height) return;
+			_heightBudget = height;
+			FitGraph();
+		}
+	}
+	internal BoxRouteGraph(Action<string, int> selectCore, Action<int> selectPort, Action<string, string> selectLink)
 	{
 		Name = "BoxRouteGraph";
 		_selectCore = selectCore;
 		_selectPort = selectPort;
+		_selectLink = selectLink;
 		CustomMinimumSize = new Vector2(248, 144);
 		Resized += LayoutNodes;
 	}
 
-	internal void ShowRoutes(PlacedBuilding building, CompiledBoxData data, HashSet<string> ids, int selectedPort, Func<int, string> portName)
+	internal int ShowRoutes(PlacedBuilding building, CompiledBoxData data, HashSet<string> directIds, int selectedPort, Func<int, string> portName)
 	{
 		foreach (Node child in GetChildren()) { RemoveChild(child); child.QueueFree(); }
-		_edges.Clear(); _cores.Clear(); _nodes.Clear();
-		var inputs = data.TransportGraph.EntryRoutes.Where(r => ids.Contains(r.CoreId) && building.IsInputPortActive(r.PortIndex)).Select(r => r.PortIndex).Distinct().Order().ToList();
-		var outputs = data.TransportGraph.ExitRoutes.Where(r => ids.Contains(r.CoreId) && building.IsOutputPortActive(r.PortIndex)).Select(r => r.PortIndex).Distinct().Order().ToList();
+		foreach (var lanes in _lanes) lanes.Clear();
+		_edges.Clear();
+		_docks.Clear(); _cores.Clear(); _nodes.Clear();
+		_selectedLink = null;
+		// Find both suppliers and consumers of the selected cores, without changing the
+		// direction of the links drawn between them or inferring any boundary routes.
+		var ids = new HashSet<string>(directIds, StringComparer.Ordinal);
+		var pending = new Queue<string>(directIds);
+		var incoming = data.CoreLinks.ToLookup(link => link.ToCoreId, StringComparer.Ordinal);
+		var outgoing = data.CoreLinks.ToLookup(link => link.FromCoreId, StringComparer.Ordinal);
+		while (pending.TryDequeue(out var id))
+		{
+			foreach (var link in incoming[id])
+				if (ids.Add(link.FromCoreId)) pending.Enqueue(link.FromCoreId);
+			foreach (var link in outgoing[id])
+				if (ids.Add(link.ToCoreId)) pending.Enqueue(link.ToCoreId);
+		}
+		var coreIndices = new Dictionary<string, int>(data.Cores.Count, StringComparer.Ordinal);
+		for (int i = 0; i < data.Cores.Count; i++) coreIndices.Add(data.Cores[i].Id, i);
+		var inputs = data.TransportGraph.EntryRoutes.Where(r => ids.Contains(r.CoreId) && building.IsInputPortActive(r.PortIndex)).Select(r => r.PortIndex).Distinct().ToList();
+		var outputs = data.TransportGraph.ExitRoutes.Where(r => ids.Contains(r.CoreId) && building.IsOutputPortActive(r.PortIndex)).Select(r => r.PortIndex).Distinct().ToList();
 		if (building.IsInputPortActive(selectedPort) && !inputs.Contains(selectedPort)) inputs.Add(selectedPort);
 		if (building.IsOutputPortActive(selectedPort) && !outputs.Contains(selectedPort)) outputs.Add(selectedPort);
 		// Order boundary nodes by their connected cores to avoid unnecessary crossings.
-		inputs.Sort((a, b) => CoreOrder(a, true).CompareTo(CoreOrder(b, true)));
-		outputs.Sort((a, b) => CoreOrder(a, false).CompareTo(CoreOrder(b, false)));
+		inputs.Sort((a, b) => ComparePorts(a, b, true));
+		outputs.Sort((a, b) => ComparePorts(a, b, false));
+		int ComparePorts(int a, int b, bool input)
+		{
+			int order = CoreOrder(a, input).CompareTo(CoreOrder(b, input));
+			return order == 0 ? a.CompareTo(b) : order;
+		}
 		double CoreOrder(int port, bool input)
 		{
 			var routes = data.TransportGraph.RoutesForPort(port, input).Where(r => ids.Contains(r.CoreId));
-			return routes.Select(r => data.Cores.FindIndex(c => c.Id == r.CoreId)).DefaultIfEmpty(int.MaxValue).Average();
+			return routes.Select(r => coreIndices[r.CoreId]).DefaultIfEmpty(int.MaxValue).Average();
 		}
 		var inputNodes = AddPorts(inputs, true);
-		var outputNodes = AddPorts(outputs, false);
 		int row = 0;
 		for (int i = 0; i < data.Cores.Count; i++)
 		{
@@ -230,19 +307,35 @@ internal sealed partial class BoxRouteGraph : Control
 			InfoManager.Instance.Register(button, $"核心 {i + 1}", string.Join("\n", core.StageIds));
 			_cores.Add(core.Id, button);
 		}
+		var outputNodes = AddPorts(outputs, false);
 		AddEdges(data.TransportGraph.EntryRoutes, inputNodes, true);
 		AddEdges(data.TransportGraph.ExitRoutes, outputNodes, false);
-		int maxDegree = 1, maxLanes = 1;
-		foreach (var (node, column, _, _) in _nodes)
+		foreach (var group in data.CoreLinks.Where(link => ids.Contains(link.FromCoreId) && ids.Contains(link.ToCoreId))
+			.GroupBy(link => (link.FromCoreId, link.ToCoreId)))
 		{
-			maxDegree = Math.Max(maxDegree, Math.Max(_edges.Count(e => e.From == node), _edges.Count(e => e.To == node)));
-			if (column < 2) maxLanes = Math.Max(maxLanes, _edges.Count(e => _nodes.Any(n => n.Node == e.From && n.Column == column)));
+			int from = coreIndices[group.Key.FromCoreId] + 1, to = coreIndices[group.Key.ToCoreId] + 1;
+			string title = $"核心 {from} → 核心 {to} · 供料";
+			string items = string.Join("\n", group.Select(link => ItemManager.Instance.GetInfo(link.ResourceId).Name));
+			var edge = new BoxRouteEdge(_cores[group.Key.FromCoreId], _cores[group.Key.ToCoreId],
+				StyleManager.Instance.SignalCoral, gutter: 1, endsOnRight: true)
+			{ Name = $"RouteCore{from}Core{to}", MouseDefaultCursorShape = CursorShape.PointingHand };
+			edge.GuiInput += input =>
+			{
+				if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) return;
+				edge.AcceptEvent();
+				SelectCore(null);
+				_selectedLink = edge;
+				edge.Active = true;
+				_selectLink(title, items);
+			};
+			AddEdge(edge, title, items);
 		}
-		_nodeSide = Math.Max(MinimumNodeSide, Math.Max(maxDegree, maxLanes) * 16 + 16);
-		_gutter = Math.Max(38, (maxLanes + 1) * 12);
-		CustomMinimumSize = new Vector2(_nodeSide * 3 + _gutter * 2 + GraphPadding * 2,
-			Math.Max(144, Math.Max(ids.Count, Math.Max(inputs.Count, outputs.Count)) * (_nodeSide + 16) + 20));
-		LayoutNodes();
+		int maxDegree = _docks.Values.Select(docks => docks.Count).DefaultIfEmpty(0).Max();
+		_nodeSide = Math.Max(MinimumNodeSide, maxDegree * 16 + 16);
+		for (int i = 0; i < _lanes.Length; i++) _gutters[i] = Math.Max(38, (_lanes[i].Count + 1) * 12);
+		_naturalHeight = Math.Max(ids.Count, Math.Max(inputs.Count, outputs.Count)) * (_nodeSide + 16) + 20;
+		FitGraph();
+		return ids.Count;
 
 		Dictionary<int, Control> AddPorts(List<int> ports, bool input)
 		{
@@ -263,7 +356,7 @@ internal sealed partial class BoxRouteGraph : Control
 			{
 				var port = ports[group.Key.PortIndex];
 				var core = _cores[group.Key.CoreId];
-				int number = data.Cores.FindIndex(c => c.Id == group.Key.CoreId) + 1;
+				int number = coreIndices[group.Key.CoreId] + 1;
 				int min = group.Min(r => r.DelayTicks), max = group.Max(r => r.DelayTicks);
 				string delay = min == max ? $"{min} 刻" : $"{min}–{max} 刻";
 				string title = input ? $"入口 {portName(group.Key.PortIndex)} → 核心 {number} · 输入延迟" :
@@ -272,13 +365,27 @@ internal sealed partial class BoxRouteGraph : Control
 					string.Join("\n", group.Select(r => $"{ItemManager.Instance.GetInfo(r.ResourceId).Name}：{r.DelayTicks} 刻 · {r.StageId} 槽 {r.SlotIndex + 1}").Distinct()) +
 					"\n仅计盒内运输，不含加工、排队和盒外运输。";
 				var edge = new BoxRouteEdge(input ? port : core, input ? core : port,
-					input ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan)
+					input ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan, gutter: input ? 0 : 1)
 				{ Name = $"Route{(input ? "Input" : "Output")}{group.Key.PortIndex}Core{number}" };
-				AddChild(edge);
-				MoveChild(edge, 0);
-				InfoManager.Instance.Register(edge, title, body);
-				_edges.Add(edge);
+				AddEdge(edge, title, body);
 			}
+		}
+	}
+
+	private void AddEdge(BoxRouteEdge edge, string title, string body)
+	{
+		AddChild(edge);
+		MoveChild(edge, 0);
+		InfoManager.Instance.Register(edge, title, body);
+		_edges.Add(edge);
+		_lanes[edge.Gutter].Add(edge);
+		AddDock(edge.From, right: true, from: true);
+		AddDock(edge.To, right: edge.EndsOnRight, from: false);
+
+		void AddDock(Control node, bool right, bool from)
+		{
+			if (!_docks.TryGetValue((node, right), out var docks)) _docks.Add((node, right), docks = new());
+			docks.Add((edge, from));
 		}
 	}
 
@@ -295,47 +402,123 @@ internal sealed partial class BoxRouteGraph : Control
 		return button;
 	}
 
+	private void FitGraph()
+	{
+		_singleRow = _naturalHeight > _heightBudget;
+		if (_singleRow)
+		{
+			float width = GraphPadding;
+			foreach (var (node, _, _, _) in _nodes) width += RowNodeWidth(node) + GraphPadding;
+			CustomMinimumSize = new Vector2(width, Mathf.Min(_heightBudget,
+				MinimumNodeSide + 2 * GraphPadding + (_edges.Count + 1) * 12));
+		}
+		else
+		{
+			CustomMinimumSize = new Vector2(_nodeSide * 3 + _gutters[0] + _gutters[1] + GraphPadding * 2,
+				Mathf.Min(_heightBudget, Mathf.Max(144, _naturalHeight)));
+		}
+		LayoutNodes();
+	}
+
+	private float RowNodeWidth(Control node)
+	{
+		int count = 0;
+		if (_docks.TryGetValue((node, false), out var left)) count += left.Count;
+		if (_docks.TryGetValue((node, true), out var right)) count += right.Count;
+		return Math.Max(MinimumNodeSide, count * 16);
+	}
+
+	// Put overflow on the horizontal scroll axis. Every edge keeps its own dock on
+	// the bottom of each node, even when many tracks must share the available height.
+	private void LayoutSingleRow()
+	{
+		float height = CustomMinimumSize.Y;
+		float top = Mathf.Min(GraphPadding, height / 12);
+		float nodeHeight = Mathf.Min(MinimumNodeSide, height * 0.6f);
+		float x = GraphPadding + (Mathf.Max(Size.X, CustomMinimumSize.X) - CustomMinimumSize.X) / 2;
+		foreach (var (node, _, _, _) in _nodes)
+		{
+			float width = RowNodeWidth(node);
+			node.Size = new Vector2(width, nodeHeight);
+			node.Position = new Vector2(x, top);
+			_docks.TryGetValue((node, false), out var left);
+			_docks.TryGetValue((node, true), out var right);
+			int count = (left?.Count ?? 0) + (right?.Count ?? 0);
+			float dock = x + (width - (count - 1) * 16) / 2;
+			PlaceDocks(left, ref dock);
+			PlaceDocks(right, ref dock);
+			x += width + GraphPadding;
+		}
+		var size = Size.Max(CustomMinimumSize);
+		float bottom = top + nodeHeight;
+		float trackStart = bottom + Mathf.Min(12, (height - top - bottom) / 2);
+		for (int i = 0; i < _edges.Count; i++)
+		{
+			var edge = _edges[i];
+			float track = trackStart + (height - top - trackStart) * (i + 1) / (_edges.Count + 1);
+			edge.Relayout(size, new(bottom, edge.FromDock), new(bottom, edge.ToDock), track, transpose: true);
+		}
+		foreach (var edge in _edges) edge.SeparateCrossings(_edges);
+
+		static void PlaceDocks(List<(BoxRouteEdge Edge, bool From)>? docks, ref float position)
+		{
+			if (docks == null) return;
+			foreach (var (edge, from) in docks)
+			{
+				if (from) edge.FromDock = position;
+				else edge.ToDock = position;
+				position += 16;
+			}
+		}
+	}
+
 	private void LayoutNodes()
 	{
+		if (_singleRow) { LayoutSingleRow(); QueueRedraw(); return; }
 		foreach (var (node, column, row, count) in _nodes)
 		{
 			node.Size = Vector2.One * _nodeSide;
 			node.Position = new Vector2(ColumnX(column), Mathf.Round(10 + (row + 0.5f) * (CustomMinimumSize.Y - 20) / count - _nodeSide / 2));
 		}
-		for (int column = 0; column < 2; column++)
+		// Offset opposite sides of each gutter by half a dock interval. Together with
+		// distinct docks on each node this keeps horizontal segments from sharing a lane.
+		foreach (var ((node, right), docks) in _docks)
 		{
-			var lanes = _edges.Where(e => _nodes.Any(n => n.Node == e.From && n.Column == column))
-				.OrderBy(e => e.From.Position.Y).ThenBy(e => e.To.Position.Y).ToArray();
-			var occupied = new List<float>();
-			for (int i = 0; i < lanes.Length; i++)
+			docks.Sort((a, b) => OtherY(a).CompareTo(OtherY(b)));
+			float center = node.Position.Y + node.Size.Y / 2;
+			float phase = CustomMinimumSize.Y / 2 % 16 + (right ? 0 : 8);
+			float first = Mathf.Round((center - (docks.Count - 1) * 8 - phase) / 16) * 16 + phase;
+			for (int i = 0; i < docks.Count; i++)
+			{
+				var (edge, from) = docks[i];
+				if (from) edge.FromDock = first + i * 16;
+				else edge.ToDock = first + i * 16;
+			}
+		}
+		var size = Size.Max(CustomMinimumSize);
+		for (int gutter = 0; gutter < _lanes.Length; gutter++)
+		{
+			var lanes = _lanes[gutter];
+			lanes.Sort((a, b) => a.FromDock.CompareTo(b.FromDock));
+			for (int i = 0; i < lanes.Count; i++)
 			{
 				var edge = lanes[i];
-				float fromY = Dock(edge.From, lanes.Where(e => e.From == edge.From).OrderBy(e => e.To.Position.Y).ToArray(), edge, occupied);
-				float toY = fromY;
-				if (fromY < edge.To.Position.Y + 8 || fromY > edge.To.Position.Y + _nodeSide - 8)
-					toY = Dock(edge.To, lanes.Where(e => e.To == edge.To).OrderBy(e => e.From.Position.Y).ToArray(), edge, occupied);
-				float laneX = Mathf.Round(ColumnX(column) + _nodeSide + (i + 1) * _gutter / (lanes.Length + 1));
-				edge.Relayout(Size.Max(CustomMinimumSize), fromY, toY, laneX);
+				bool straight = !edge.EndsOnRight && _docks[(edge.To, false)].Count == 1 &&
+					edge.FromDock >= edge.To.Position.Y + 8 && edge.FromDock <= edge.To.Position.Y + _nodeSide - 8;
+				float laneX = Mathf.Round(ColumnX(gutter) + _nodeSide + (i + 1) * _gutters[gutter] / (lanes.Count + 1));
+				var start = new Vector2(edge.From.Position.X + edge.From.Size.X, edge.FromDock);
+				var end = new Vector2(edge.To.Position.X + (edge.EndsOnRight ? edge.To.Size.X : 0), straight ? edge.FromDock : edge.ToDock);
+				edge.Relayout(size, start, end, laneX, transpose: false);
 			}
+			foreach (var edge in lanes) edge.SeparateCrossings(lanes);
 		}
-		foreach (var edge in _edges) edge.SeparateCrossings(_edges);
 		QueueRedraw();
-		static float Dock(Control node, BoxRouteEdge[] siblings, BoxRouteEdge edge, List<float> occupied)
-		{
-			float center = node.Position.Y + node.Size.Y / 2 + (Array.IndexOf(siblings, edge) - (siblings.Length - 1) * 0.5f) * 16;
-			for (int step = 0; ; step++)
-			{
-				float y = center + (step % 2 == 0 ? step / 2 : -(step + 1) / 2) * 8;
-				if (y < node.Position.Y + 8 || y > node.Position.Y + node.Size.Y - 8) continue;
-				if (occupied.Any(other => Mathf.Abs(other - y) < 7)) continue;
-				occupied.Add(y);
-				return y;
-			}
-		}
+
+		static float OtherY((BoxRouteEdge Edge, bool From) dock) => (dock.From ? dock.Edge.To : dock.Edge.From).Position.Y;
 	}
 
 	private float ColumnX(int column) => Mathf.Round((Mathf.Max(Size.X, CustomMinimumSize.X) - CustomMinimumSize.X) * 0.5f)
-		+ GraphPadding + column * (_nodeSide + _gutter);
+		+ GraphPadding + column * _nodeSide + (column > 0 ? _gutters[0] : 0) + (column > 1 ? _gutters[1] : 0);
 
 	public override void _Draw()
 	{
@@ -346,8 +529,10 @@ internal sealed partial class BoxRouteGraph : Control
 		for (int y = 16; y < Size.Y - 2; y += 16) DrawLine(new(2, y), new(Size.X - 2, y), grid);
 	}
 
-	internal void SelectCore(string id)
+	internal void SelectCore(string? id)
 	{
+		if (_selectedLink is { } edge) edge.Active = false;
+		_selectedLink = null;
 		foreach (var (key, button) in _cores) button.Active = key == id;
 	}
 
@@ -395,21 +580,29 @@ internal sealed partial class BoxRouteEdge : Control
 	private readonly Vector2[] _points = new Vector2[4];
 	private int _pointCount;
 	private bool _hovered;
+	private bool _active;
 	private readonly List<float> _crossings = new();
 	internal Control From => _from;
 	internal Control To => _to;
-	internal BoxRouteEdge(Control from, Control to, Color color)
+	internal int Gutter { get; }
+	internal bool EndsOnRight { get; }
+	internal float FromDock { get; set; }
+	internal float ToDock { get; set; }
+	private bool _transposed;
+	internal bool Active { set { _active = value; QueueRedraw(); } }
+	internal BoxRouteEdge(Control from, Control to, Color color, int gutter, bool endsOnRight = false)
 	{
 		_from = from; _to = to; _color = color;
+		Gutter = gutter;
+		EndsOnRight = endsOnRight;
 		MouseFilter = MouseFilterEnum.Pass;
 		MouseEntered += () => { _hovered = true; QueueRedraw(); };
 		MouseExited += () => { _hovered = false; QueueRedraw(); };
 	}
-	internal void Relayout(Vector2 size, float fromY, float toY, float laneX)
+	internal void Relayout(Vector2 size, Vector2 start, Vector2 end, float laneX, bool transpose)
 	{
 		Size = size;
-		var start = new Vector2(_from.Position.X + _from.Size.X, fromY);
-		var end = new Vector2(_to.Position.X, toY);
+		_transposed = transpose;
 		_points[0] = start;
 		if (Mathf.IsEqualApprox(start.Y, end.Y)) { _points[1] = end; _pointCount = 2; }
 		else
@@ -442,6 +635,7 @@ internal sealed partial class BoxRouteEdge : Control
 	}
 	public override bool _HasPoint(Vector2 point)
 	{
+		if (_transposed) point = new Vector2(point.Y, point.X);
 		foreach (float y in _crossings)
 			if (Mathf.Abs(point.X - _points[1].X) <= 4 && Mathf.Abs(point.Y - y) < 5) return false;
 		for (int i = 1; i < _pointCount; i++)
@@ -454,8 +648,9 @@ internal sealed partial class BoxRouteEdge : Control
 	public override void _Draw()
 	{
 		if (_pointCount == 0) return;
-		float width = _hovered ? 4 : 2;
-		var color = _hovered ? _color.Lightened(0.35f) : _color;
+		if (_transposed) DrawSetTransformMatrix(new Transform2D(Vector2.Down, Vector2.Right, Vector2.Zero));
+		float width = _hovered || _active ? 4 : 2;
+		var color = _hovered || _active ? _color.Lightened(0.35f) : _color;
 		for (int i = 1; i < _pointCount; i++)
 		{
 			if (i != 2 || _pointCount != 4 || _crossings.Count == 0) { DrawLine(_points[i - 1], _points[i], color, width); continue; }
@@ -471,7 +666,8 @@ internal sealed partial class BoxRouteEdge : Control
 		var end = _points[_pointCount - 1];
 		var start = _points[0];
 		DrawRect(new Rect2(start - new Vector2(1, 2), new Vector2(4, 4)), color);
-		DrawLine(end - new Vector2(5, 4), end, color, width);
-		DrawLine(end - new Vector2(5, -4), end, color, width);
+		float arrowX = (_transposed || EndsOnRight) ? 5 : -5;
+		DrawLine(end + new Vector2(arrowX, -4), end, color, width);
+		DrawLine(end + new Vector2(arrowX, 4), end, color, width);
 	}
 }

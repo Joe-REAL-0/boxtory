@@ -94,7 +94,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		_runtime = new VBoxContainer { Name = "CoreRuntime" };
 		_runtime.AddThemeConstantOverride("separation", 8);
 		AddChild(_runtime);
-		if (!graphSelection) AddRecipeCatalog(this, cores);
+		if (!building.Definition.IsBox) AddRecipeCatalog(this, cores);
 		if (_boxRates != null) AddChild(_boxRates);
 		SelectCore(0, cores[0]);
 	}
@@ -337,12 +337,6 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			});
 		return string.Join(" 且 ", labels);
 	}
-	internal void AddBoxRecipeCatalog(VBoxContainer content)
-	{
-		AddRecipeCatalog(content, _building.ProcessingCores);
-		RefreshProgress();
-	}
-
 	private void AddRecipeCatalog(VBoxContainer content, ReadOnlySpan<ProcessingCore> cores)
 	{
 		var list = new VBoxContainer { Name = "ProductionRecipes" };
@@ -396,8 +390,12 @@ internal sealed partial class ProductionStockView : VBoxContainer
 
 	private void RefreshDelays(ProcessingCore core)
 	{
-		SetDelay(_inputDelay!, core.EntryRoutes, input: true, empty: core.HasInternalSupply ? "内部供料" : "无外部路线");
-		SetDelay(_outputDelay!, core.ExitRoutes, input: false, empty: "无外部路线");
+		var links = _building.CompiledBox?.CoreLinks;
+		string noEntry = core.HasInternalSupply ? "内部供料" : "无外部路线";
+		if (core.EntryRoutes.Count == 0 && links?.Any(link => link.ToCoreId == core.Id) == true) noEntry = "上游核心供料";
+		SetDelay(_inputDelay!, core.EntryRoutes, input: true, empty: noEntry);
+		SetDelay(_outputDelay!, core.ExitRoutes, input: false, empty:
+			core.ExitRoutes.Count == 0 && links?.Any(link => link.FromCoreId == core.Id) == true ? "送往下游核心" : "无外部路线");
 	}
 
 	private void SetDelay(Label label, IReadOnlyList<CoreBoundaryRoute> routes, bool input, string empty)
