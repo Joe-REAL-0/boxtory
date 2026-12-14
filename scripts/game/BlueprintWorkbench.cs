@@ -46,6 +46,7 @@ public partial class BlueprintWorkbench : Node2D
 	private TactileTabButton _lv1Btn = null!;
 	private TactileTabButton _lv2Btn = null!;
 	private LineEdit _nameInput = null!;
+	private BlueprintMosaicEditor _mosaicEditor = null!;
 	private Label _compileStatusLabel = null!;
 	private TactileTabButton _saveBtn = null!;
 	private Label _diagnosticsHeading = null!;
@@ -55,7 +56,8 @@ public partial class BlueprintWorkbench : Node2D
 	private BlueprintDiagnostic? _focusedIssue;
 	private Tween? _flash;
 	private TactileTabButton _deleteBtn = null!;
-	private VBoxContainer _savedList = null!;
+	private BlueprintLibraryWindow _library = null!;
+	internal bool IsLibraryOpen => _library != null && _library.IsVisibleInTree();
 
 	internal WorkshopHud Hud => _hud;
 	internal event Action? MenuRequested;
@@ -71,7 +73,11 @@ public partial class BlueprintWorkbench : Node2D
 
 	internal void SetInteractive(bool interactive)
 	{
-		if (!interactive) _editor.Clear();
+		if (!interactive)
+		{
+			_library.Close();
+			_editor.Clear();
+		}
 		ProcessMode = interactive ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
 	}
 
@@ -103,7 +109,6 @@ public partial class BlueprintWorkbench : Node2D
 
 		BuildBlueprintPanel();
 		StartNewBlueprint(1);
-		RefreshSavedList();
 	}
 
 	public override void _EnterTree()
@@ -130,11 +135,12 @@ public partial class BlueprintWorkbench : Node2D
 			OffsetLeft = 16f,
 			OffsetTop = 66f,
 			OffsetRight = 272f,
-			OffsetBottom = -108f,
+			OffsetBottom = -16f,
 			CustomMinimumSize = new Vector2(256, 0),
 			MouseFilter = Control.MouseFilterEnum.Stop
 		};
 		_ui.AddChild(_panel);
+		_ui.MoveChild(_panel, _hud.GetIndex());
 
 		var margin = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
 		margin.AddThemeConstantOverride("margin_left", 14);
@@ -144,7 +150,7 @@ public partial class BlueprintWorkbench : Node2D
 		_panel.AddChild(margin);
 
 		var col = new VBoxContainer();
-		col.AddThemeConstantOverride("separation", 8);
+		col.AddThemeConstantOverride("separation", 6);
 		margin.AddChild(col);
 
 		col.AddChild(MakeLabel("封装终端", style.UiBoldFont, style.SizeTitlePanel, style.InkPrimary));
@@ -165,8 +171,15 @@ public partial class BlueprintWorkbench : Node2D
 		_lv2Btn.Pressed += () => StartNewBlueprint(2);
 		tierRow.AddChild(_lv2Btn);
 
-		// Blueprint name input
-		col.AddChild(MakeLabel("蓝图名称", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary));
+		var identity = new HBoxContainer();
+		identity.AddThemeConstantOverride("separation", 8);
+		col.AddChild(identity);
+		_mosaicEditor = BlueprintMosaicEditor.Create();
+		_mosaicEditor.PickerCreated += _hud.TrackPicker;
+		identity.AddChild(_mosaicEditor);
+		var nameColumn = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+		identity.AddChild(nameColumn);
+		nameColumn.AddChild(MakeLabel("蓝图名称", style.UiFont, style.SizeBodyMeta, style.InkSecondary));
 		_nameInput = new LineEdit
 		{
 			Name = "BlueprintNameInput",
@@ -181,7 +194,7 @@ public partial class BlueprintWorkbench : Node2D
 		var focusBox = style.MakeFlatBox(style.SurfaceRecessed, style.SignalCyan, 1, 8, 4);
 		focusBox.DrawCenter = false;
 		_nameInput.AddThemeStyleboxOverride("focus", focusBox);
-		col.AddChild(_nameInput);
+		nameColumn.AddChild(_nameInput);
 
 		// Save / New / Delete buttons
 		var actionRow = new HBoxContainer();
@@ -222,8 +235,7 @@ public partial class BlueprintWorkbench : Node2D
 		{
 			Name = "BlueprintDiagnosticsScroll",
 			HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-			CustomMinimumSize = new Vector2(0, 68),
-			SizeFlagsVertical = Control.SizeFlags.ExpandFill
+			CustomMinimumSize = new Vector2(0, 36)
 		};
 		col.AddChild(_diagnosticsScroll);
 		_diagnosticsList = new VBoxContainer { Name = "BlueprintDiagnosticsList", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -231,19 +243,21 @@ public partial class BlueprintWorkbench : Node2D
 
 		col.AddChild(MakeDivider());
 
-		// Saved blueprints list
-		col.AddChild(MakeLabel("蓝图库", style.UiBoldFont, style.SizeLabelControl, style.InkPrimary));
-		var scroll = new ScrollContainer
+		var openLibrary = new TactileTabButton
 		{
-			SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-			HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-			CustomMinimumSize = new Vector2(0, 60)
+			Name = "OpenBlueprintLibrary", LabelText = "打开蓝图库", CustomMinimumSize = new Vector2(0, 32)
 		};
-		col.AddChild(scroll);
-
-		_savedList = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-		_savedList.AddThemeConstantOverride("separation", 4);
-		scroll.AddChild(_savedList);
+		col.AddChild(openLibrary);
+		var libraryLayer = new CanvasLayer { Layer = 20 };
+		AddChild(libraryLayer);
+		_library = new BlueprintLibraryWindow(LoadBlueprint, SyncRenamedBlueprint, DeleteLibraryEntries);
+		libraryLayer.AddChild(_library);
+		openLibrary.Pressed += () =>
+		{
+			_nameInput.ReleaseFocus();
+			_editor.Clear();
+			_library.Open();
+		};
 	}
 
 	private void StartNewBlueprint(int level)
@@ -254,6 +268,7 @@ public partial class BlueprintWorkbench : Node2D
 		int size = BoxGeometry.InteriorSize(_boxLevel);
 		_world = new FactoryWorld(size, size, freeBuild: true);
 		_nameInput.Text = "";
+		_mosaicEditor.Mosaic = default;
 		_deleteBtn.Visible = false;
 		ApplyWorldToBoard();
 		UpdateTierButtons();
@@ -271,12 +286,17 @@ public partial class BlueprintWorkbench : Node2D
 			foreach (var (port, items) in blueprint.AdmissionOverrides) _admissionOverrides[port] = items;
 		_world = BlueprintManager.Instance.InstantiateBlueprintWorld(blueprint);
 		_nameInput.Text = blueprint.Name;
+		_mosaicEditor.Mosaic = blueprint.Mosaic;
 		_deleteBtn.Visible = true;
 		ApplyWorldToBoard();
 		UpdateTierButtons();
 		UpdateCompilePreview();
 		_hud.RefreshFavoriteCards();
-		RefreshSavedList();
+	}
+
+	private void SyncRenamedBlueprint(string id, string oldName, string newName)
+	{
+		if (_editingBlueprintId == id && _nameInput.Text == oldName) _nameInput.Text = newName;
 	}
 
 	private void ApplyWorldToBoard()
@@ -309,7 +329,7 @@ public partial class BlueprintWorkbench : Node2D
 			_nameInput.Text,
 			_boxLevel,
 			_world,
-			out var saved, GameDataPaths.Blueprints, _admissionOverrides);
+			out var saved, GameDataPaths.Blueprints, _admissionOverrides, _mosaicEditor.Mosaic, _library.FolderId);
 		ShowDiagnostics(result);
 
 		if (!result.Ok || saved == null)
@@ -323,16 +343,23 @@ public partial class BlueprintWorkbench : Node2D
 		_nameInput.Text = saved.Name;
 		_deleteBtn.Visible = true;
 		SetStatusMessage($"已保存「{saved.Name}」\n{saved.Compiled.Summary}", StyleManager.Instance.SignalCyan);
-		RefreshSavedList();
 	}
 
 	private void DeleteCurrentBlueprint()
 	{
-		if (BlueprintManager.Instance == null || string.IsNullOrEmpty(_editingBlueprintId)) return;
-		BlueprintManager.Instance.Delete(_editingBlueprintId);
+		if (_editingBlueprintId is { } id && BlueprintManager.Instance.Delete(id)) ResetAfterBlueprintDeletion();
+	}
+
+	private void DeleteLibraryEntries(BlueprintDeletion deletion)
+	{
+		if (BlueprintManager.Instance.DeleteEntries(deletion) && _editingBlueprintId is { } id && BlueprintManager.Instance.Get(id) == null)
+			ResetAfterBlueprintDeletion();
+	}
+
+	private void ResetAfterBlueprintDeletion()
+	{
 		StartNewBlueprint(_boxLevel);
 		SetStatusMessage("已删除蓝图", StyleManager.Instance.SignalAmber);
-		RefreshSavedList();
 	}
 
 	private void UpdateCompilePreview()
@@ -559,37 +586,6 @@ public partial class BlueprintWorkbench : Node2D
 		}
 	}
 
-	private void RefreshSavedList()
-	{
-		foreach (var child in _savedList.GetChildren())
-		{
-			_savedList.RemoveChild(child);
-			child.QueueFree();
-		}
-		if (BlueprintManager.Instance == null) return;
-		var all = BlueprintManager.Instance.GetAll();
-		if (all.Count == 0)
-		{
-			_savedList.AddChild(MakeLabel("暂无已保存蓝图", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkMuted));
-			return;
-		}
-		foreach (var bp in all)
-		{
-			var item = bp;
-			var btn = new TactileTabButton
-			{
-				Name = "Saved_" + item.Id,
-				LabelText = $"[Lv.{item.Level}] {item.Name}",
-				Active = item.Id == _editingBlueprintId,
-				CustomMinimumSize = new Vector2(0, 28),
-				SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
-			};
-			InfoManager.Instance.Register(btn, $"{item.Name} (Lv.{item.Level})", item.Compiled.Summary);
-			btn.Pressed += () => LoadBlueprint(item);
-			_savedList.AddChild(btn);
-		}
-	}
-
 	private void OnConfigurationChanged()
 	{
 		_board.Refresh();
@@ -617,7 +613,7 @@ public partial class BlueprintWorkbench : Node2D
 		_board.UpdateItemAnimation(_preview.Playing && !GameManager.Instance.IsPaused
 			? Engine.GetPhysicsInterpolationFraction() : null);
 		bool typing = _nameInput.HasFocus();
-		var direction = (_hud.IsPickerOpen || typing) ? Vector2.Zero : new Vector2(
+		var direction = (_hud.IsPickerOpen || IsLibraryOpen || typing) ? Vector2.Zero : new Vector2(
 			(Input.IsPhysicalKeyPressed(Key.D) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.A) ? 1 : 0),
 			(Input.IsPhysicalKeyPressed(Key.S) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.W) ? 1 : 0));
 		var start = _viewAnchor.Position;
@@ -688,14 +684,18 @@ public partial class BlueprintWorkbench : Node2D
 	public override void _Input(InputEvent e)
 	{
 		if (_hud.IsPickerOpen) return;
+		if (IsLibraryOpen) return;
 		if (_nameInput.HasFocus())
 		{
 			if (e is InputEventKey { Pressed: true, Keycode: Key.Escape })
 			{
 				_nameInput.ReleaseFocus();
 				GetViewport().SetInputAsHandled();
+				return;
 			}
-			return;
+			if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right or MouseButton.Middle } click ||
+				new Rect2(Vector2.Zero, _nameInput.Size).HasPoint(_nameInput.GetGlobalTransformWithCanvas().AffineInverse() * click.Position)) return;
+			_nameInput.ReleaseFocus();
 		}
 		if (GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit) && _editor.Handle(e))
 		{
@@ -721,6 +721,7 @@ public partial class BlueprintWorkbench : Node2D
 
 	public override void _UnhandledInput(InputEvent e)
 	{
+		if (IsLibraryOpen) return;
 		if (_hud.IsPickerOpen)
 		{
 			GetViewport().SetInputAsHandled();

@@ -53,15 +53,6 @@ public partial class BlueprintManager : Node
 		return list;
 	}
 
-	public IReadOnlyList<BoxBlueprint> GetByLevel(int level)
-	{
-		var list = new List<BoxBlueprint>();
-		foreach (var id in _order)
-			if (_blueprints.TryGetValue(id, out var bp) && bp.Level == level)
-				list.Add(bp);
-		return list;
-	}
-
 	public BoxBlueprint? Get(string? id) =>
 		!string.IsNullOrEmpty(id) && _blueprints.TryGetValue(id, out var bp) ? bp : null;
 

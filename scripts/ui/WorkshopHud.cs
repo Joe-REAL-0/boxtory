@@ -892,63 +892,27 @@ public partial class WorkshopHud : Control
 		_inspectorBody.AddChild(selectHeading);
 		_inspectorDynamic.Add(selectHeading);
 
-		var available = new List<BoxBlueprint>();
-		if (BlueprintManager.Instance != null)
-		{
-			foreach (var candidate in BlueprintManager.Instance.GetByLevel(level))
-			{
-				if (BlueprintFilter == null || BlueprintFilter(candidate))
-					available.Add(candidate);
-			}
-		}
-
-		var listBox = new VBoxContainer { Name = "BoxBlueprintList", SizeFlagsHorizontal = SizeFlags.ExpandFill };
-		listBox.AddThemeConstantOverride("separation", 4);
-		_inspectorBody.AddChild(listBox);
-		_inspectorDynamic.Add(listBox);
+		var selector = new VBoxContainer { Name = "BoxBlueprintSelector", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+		selector.AddThemeConstantOverride("separation", 4);
+		_inspectorBody.AddChild(selector);
+		_inspectorDynamic.Add(selector);
 
 		if (building.Blueprint != null)
 		{
 			var clearBtn = new TactileTabButton { Name = "ClearBoxBlueprint", LabelText = "清空蓝图", CustomMinimumSize = new Vector2(236, 28) };
 			clearBtn.Pressed += () => BoxBlueprintSelected?.Invoke(building, null);
-			listBox.AddChild(clearBtn);
+			selector.AddChild(clearBtn);
 		}
 
-		if (available.Count == 0)
-		{
-			var empty = MakeLabel($"暂无可用 Lv.{level} 蓝图，请前往蓝图工作台制作。", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkMuted);
-			empty.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-			empty.CustomMinimumSize = new Vector2(236, 0);
-			listBox.AddChild(empty);
-		}
-		else
-		{
-		foreach (var candidate in available)
-		{
-			string missing = _freeBuildMode ? "" : ResearchManager.Instance.MissingBlueprintResearch(candidate);
-			var btn = new TactileTabButton
-			{
-				Name = "Bp_" + candidate.Id,
-				LabelText = _freeBuildMode ? candidate.Name : $"{candidate.Name} · ¥{candidate.Compiled.InstallationCost}",
-				Active = building.Blueprint == candidate,
-				CustomMinimumSize = new Vector2(236, 28),
-				Disabled = missing.Length != 0
-			};
-			InfoManager.Instance.Register(btn, $"{candidate.Name} (Lv.{candidate.Level})", missing.Length != 0
-				? $"包含未解锁科技的建筑，需先解锁：{missing}" : candidate.Compiled.Summary);
-				btn.Pressed += () =>
-				{
-					if (building.Blueprint != candidate) BoxBlueprintSelected?.Invoke(building, candidate);
-				};
-				listBox.AddChild(btn);
-			}
-		}
+		selector.AddChild(new BlueprintLibrary(candidate => BoxBlueprintSelected?.Invoke(building, candidate),
+			building.BlueprintId, candidate => candidate.Level == level && (BlueprintFilter?.Invoke(candidate) ?? true),
+			showPrice: !_freeBuildMode, emptyText: $"此文件夹没有 Lv.{level} 蓝图") { Name = "BoxBlueprintLibrary" });
 
 		if (!_freeBuildMode)
 		{
 			var openWb = new TactileTabButton { LabelText = "打开蓝图工作台 [G]", Active = false, CustomMinimumSize = new Vector2(236, 28) };
 			openWb.Pressed += () => WorkbenchRequested?.Invoke();
-			listBox.AddChild(openWb);
+			selector.AddChild(openWb);
 		}
 	}
 
@@ -1209,10 +1173,11 @@ public partial class WorkshopHud : Control
 			{
 				// Keep the card strip above telemetry and outside the blueprint terminal.
 				float left = _freeBuildMode ? 288f : 16f;
+				float bottom = _freeBuildMode ? -96f : -56f;
 				if (animate)
-					AnimateAnchorIn(_buildDockAnchor, ref _dockTween, left, 0f, -16f, -56f, new Vector2(0, 8f));
+					AnimateAnchorIn(_buildDockAnchor, ref _dockTween, left, 0f, -16f, bottom, new Vector2(0, 8f));
 				else
-					ShowAnchorImmediate(_buildDockAnchor, ref _dockTween, left, 0f, -16f, -56f);
+					ShowAnchorImmediate(_buildDockAnchor, ref _dockTween, left, 0f, -16f, bottom);
 			}
 		}
 		else
@@ -1568,7 +1533,12 @@ internal sealed partial class ModeBadgeControl : Control
 /// <summary>Category segmented button with bottom 2px SignalCyan indicator bar and tactile press feedback.</summary>
 internal sealed partial class TactileTabButton : Button
 {
-	public string LabelText { get; init; } = "";
+	private string _labelText = "";
+	public string LabelText
+	{
+		get => _labelText;
+		set { _labelText = value; QueueRedraw(); }
+	}
 	private bool _active;
 	public bool Active
 	{
@@ -1612,7 +1582,7 @@ internal sealed partial class TactileTabButton : Button
 		float textY = 20f + (pressed ? 2f : 0f);
 		DrawString(
 			_active && !Disabled ? style.UiBoldFont : style.UiFont,
-			new Vector2(0, textY),
+			new Vector2(0f, textY),
 			LabelText,
 			HorizontalAlignment.Center,
 			Size.X,

@@ -264,7 +264,7 @@ public partial class Workshop : Node2D
 
 	public override void _Input(InputEvent e)
 	{
-		if (_escapeMenu.Visible || ActiveHud.IsPickerOpen) return;
+		if (_escapeMenu.Visible || _blueprints.IsLibraryOpen || ActiveHud.IsPickerOpen) return;
 		if (e is InputEventKey { Keycode: Key.Space } space &&
 			GetViewport().GuiGetFocusOwner() is not LineEdit)
 		{
@@ -305,7 +305,7 @@ public partial class Workshop : Node2D
 				GetViewport().SetInputAsHandled();
 			return;
 		}
-		if (ActiveHud.IsPickerOpen)
+		if (_blueprints.IsLibraryOpen || ActiveHud.IsPickerOpen)
 		{
 			GetViewport().SetInputAsHandled();
 			return;
