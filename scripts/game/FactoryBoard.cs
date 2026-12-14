@@ -52,6 +52,8 @@ public partial class FactoryBoard : Control
 		if (IsVisibleInTree()) _items?.QueueRedraw();
 	}
 	private BuildingKind? _selected;
+	internal string? PlacementBlueprintId { get; set; }
+	internal BoxBlueprint? PlacementBlueprint => BlueprintManager.Instance?.Get(PlacementBlueprintId);
 	private int _rotation;
 	private int _variant;
 	private bool _mirrored;
@@ -691,7 +693,8 @@ public partial class FactoryBoard : Control
 
 		var definition = DrawDefinition(kind, _variant);
 		var preview = Footprint(_hover, definition.RotatedSize(_rotation));
-		bool valid = _world?.CanPlace(kind, _hover, _rotation, _variant) == true;
+		var blueprint = PlacementBlueprint;
+		bool valid = (PlacementBlueprintId == null || blueprint != null) && _world?.CanEditPlace(definition, _hover, _rotation, blueprint) == true;
 		Color accent = valid ? StyleManager.Instance.SignalCyan : StyleManager.Instance.SignalCoral;
 
 		if (valid)
@@ -710,7 +713,7 @@ public partial class FactoryBoard : Control
 		StyleManager.Instance.DrawCornerBrackets(canvas, preview.Grow(-2), StyleManager.Instance.OutlineHard, 12f, 4f);
 		StyleManager.Instance.DrawCornerBrackets(canvas, preview.Grow(-2), accent, 10f, 2f);
 
-		DrawPreviewPorts(canvas, definition, _hover, _rotation, _mirrored);
+		DrawPreviewPorts(canvas, definition, _hover, _rotation, _mirrored, blueprint);
 	}
 
 	private static void InvalidateDrawDefinitions()

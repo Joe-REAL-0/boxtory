@@ -90,6 +90,7 @@ public partial class BlueprintWorkbench : Node2D
 		_hud.RebuildCategoryCards();
 		_hud.BlueprintFilter = bp => bp.Id != _editingBlueprintId;
 		_hud.BuildSelected += Select;
+		_hud.FavoriteBlueprintSelected += blueprint => Select(blueprint.BoxKind, blueprint);
 		_hud.ModeRequested += requested => SetMode(requested switch
 		{
 			HudMode.Build => Mode.Build,
@@ -257,6 +258,7 @@ public partial class BlueprintWorkbench : Node2D
 		ApplyWorldToBoard();
 		UpdateTierButtons();
 		UpdateCompilePreview();
+		_hud.RefreshFavoriteCards();
 	}
 
 	private void LoadBlueprint(BoxBlueprint blueprint)
@@ -273,6 +275,7 @@ public partial class BlueprintWorkbench : Node2D
 		ApplyWorldToBoard();
 		UpdateTierButtons();
 		UpdateCompilePreview();
+		_hud.RefreshFavoriteCards();
 		RefreshSavedList();
 	}
 
@@ -316,6 +319,7 @@ public partial class BlueprintWorkbench : Node2D
 		}
 
 		_editingBlueprintId = saved.Id;
+		_hud.RefreshFavoriteCards();
 		_nameInput.Text = saved.Name;
 		_deleteBtn.Visible = true;
 		SetStatusMessage($"已保存「{saved.Name}」\n{saved.Compiled.Summary}", StyleManager.Instance.SignalCyan);
@@ -793,10 +797,13 @@ public partial class BlueprintWorkbench : Node2D
 		GetViewport().SetInputAsHandled();
 	}
 
-	private void Select(BuildingKind kind)
+	private void Select(BuildingKind kind) => Select(kind, null);
+
+	private void Select(BuildingKind kind, BoxBlueprint? blueprint)
 	{
 		if (_mode != Mode.Build) return;
 		_editor.Clear();
+		_board.PlacementBlueprintId = blueprint?.Id;
 		_selected = _board.Selected = kind;
 		_board.RotationSteps = _rotation = 0;
 		_board.PlacementVariant = 0;
@@ -804,11 +811,12 @@ public partial class BlueprintWorkbench : Node2D
 		RefreshPlacement();
 	}
 
-	private void RefreshPlacement() => _hud.SetSelection(_selected, _rotation, _board.PlacementVariant, _board.PlacementMirrored);
+	private void RefreshPlacement() => _hud.SetSelection(_selected, _rotation, _board.PlacementVariant, _board.PlacementMirrored, _board.PlacementBlueprint);
 
 	private void ClearBuildSelection()
 	{
 		_selected = _board.Selected = null;
+		_board.PlacementBlueprintId = null;
 		_hud.SetSelection(null);
 	}
 
@@ -842,7 +850,7 @@ public partial class BlueprintWorkbench : Node2D
 	private bool Place(BuildingKind kind, Vector2I cell)
 	{
 		var layout = new BlueprintBuildingData { Kind = kind, Rotation = _rotation,
-			Variant = _board.PlacementVariant, Mirrored = _board.PlacementMirrored };
+			Variant = _board.PlacementVariant, Mirrored = _board.PlacementMirrored, BlueprintId = _board.PlacementBlueprintId };
 		if (!_world.EditPlace(layout, cell)) return false;
 		RefreshLayout();
 		return true;

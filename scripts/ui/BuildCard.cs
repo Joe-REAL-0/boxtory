@@ -17,12 +17,33 @@ public partial class BuildCard : Button
 	private const int TitleWidth = CardWidth - 8;
 
 	public BuildingKind Kind { get; init; }
+	internal BoxBlueprint? Blueprint { get; init; }
+	internal int PlacementPrice => Definition.PlacementPrice + (Blueprint?.Compiled.InstallationCost ?? 0);
 	public int SlotNumber { get; init; }
 
 	private bool _affordable = true;
 	private BuildingDefinition? _definition;
 	private long _definitionRevision = -1;
 	private int _titleFontSize;
+	private string Title => Blueprint?.Name ?? Definition.Name;
+	private BuildingDefinition Definition
+	{
+		get
+		{
+			long revision = PrototypeCatalog.Revision;
+			if (_definition == null || _definitionRevision != revision)
+			{
+				_definition = MachineManager.Instance.Create(Kind);
+				_definitionRevision = revision;
+				var style = StyleManager.Instance;
+				_titleFontSize = style.SizeLabelControl;
+				string title = Blueprint?.Name ?? _definition.Name;
+				while (_titleFontSize > 1 && style.UiBoldFont.GetStringSize(title, fontSize: _titleFontSize).X > TitleWidth)
+					_titleFontSize--;
+			}
+			return _definition;
+		}
+	}
 	public bool Affordable
 	{
 		get => _affordable;
@@ -40,7 +61,7 @@ public partial class BuildCard : Button
 		TextureFilter = TextureFilterEnum.Nearest;
 		CustomMinimumSize = new Vector2(CardWidth, CardHeight + 4);
 		FocusMode = FocusModeEnum.None;
-		MouseDefaultCursorShape = CursorShape.PointingHand;
+		MouseDefaultCursorShape = Disabled ? CursorShape.Arrow : CursorShape.PointingHand;
 
 		MouseEntered += QueueRedraw;
 		MouseExited += QueueRedraw;
@@ -50,17 +71,7 @@ public partial class BuildCard : Button
 
 	public override void _Draw()
 	{
-		long revision = PrototypeCatalog.Revision;
-		if (_definition == null || _definitionRevision != revision)
-		{
-			_definition = MachineManager.Instance.Create(Kind);
-			_definitionRevision = revision;
-			var typography = StyleManager.Instance;
-			_titleFontSize = typography.SizeLabelControl;
-			while (_titleFontSize > 1 && typography.UiBoldFont.GetStringSize(_definition.Name, fontSize: _titleFontSize).X > TitleWidth)
-				_titleFontSize--;
-		}
-		var def = _definition;
+		var def = Definition;
 		bool hovered = IsHovered();
 		bool pressed = IsPressed();
 
@@ -119,15 +130,19 @@ public partial class BuildCard : Button
 		DrawLine(new Vector2(wellRect.Position.X + 2, wellCenter.Y), new Vector2(wellRect.End.X - 2, wellCenter.Y), gridColor, 1f);
 		DrawLine(new Vector2(wellCenter.X, wellRect.Position.Y + 2), new Vector2(wellCenter.X, wellRect.End.Y - 2), gridColor, 1f);
 
-		// Show one-cell sprites at native size; fit larger footprints within the same well.
-		var iconSize = ((Vector2)(def.Size * FactoryBoard.CellSize)).Min(wellRect.Size - Vector2.One * 6);
-		FactoryBoard.DrawMachine(this, Kind, new Rect2(wellCenter - iconSize * 0.5f, iconSize), 0);
+		if (Blueprint is { Mosaic: var mosaic } && mosaic != default)
+			MosaicArt.Draw(this, wellRect.Grow(-3), mosaic);
+		else
+		{
+			var iconSize = ((Vector2)(def.Size * FactoryBoard.CellSize)).Min(wellRect.Size - Vector2.One * 6);
+			FactoryBoard.DrawMachine(this, Kind, new Rect2(wellCenter - iconSize * 0.5f, iconSize), 0);
+		}
 
 		// Use the catalog name so resource variants remain distinguishable.
 		DrawString(
 			StyleManager.Instance.UiBoldFont,
 			new Vector2(4, topY + 84),
-			def.Name,
+			Title,
 			HorizontalAlignment.Center,
 			TitleWidth,
 			_titleFontSize,
@@ -148,7 +163,7 @@ public partial class BuildCard : Button
 		if (!_affordable)
 			style.DrawHazardHatching(this, priceRect.Grow(-2f), new Color(style.SignalCoral, 0.18f), 8f, 2f);
 		DrawString(style.MonoBoldFont, new Vector2(priceRect.Position.X, priceRect.Position.Y + 13f),
-			$"¥{def.PlacementPrice}", HorizontalAlignment.Center, priceRect.Size.X,
-			style.SizeMicroTag, _affordable ? style.SignalAmber : style.SignalCoral);
+			Disabled ? "不可放置" : $"¥{PlacementPrice}", HorizontalAlignment.Center, priceRect.Size.X,
+			style.SizeMicroTag, Disabled ? style.InkMuted : _affordable ? style.SignalAmber : style.SignalCoral);
 	}
 }
