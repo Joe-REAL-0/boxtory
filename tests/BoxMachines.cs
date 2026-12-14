@@ -51,8 +51,6 @@ public partial class BoxMachines : Node
         }
     }
 
-    private static int OrePurchaseTicks => RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.CopperOreId)).DurationTicks;
-
     private static void TransportGraphSnapshot()
     {
         var layout = new FactoryWorld(3, 3, freeBuild: true);
@@ -468,7 +466,7 @@ public partial class BoxMachines : Node
         var saw = box.Box!.Devices["1,2"];
         var sorter = box.Box.Devices["1,1"];
         var inlet = box.Box.Devices["0,1"].Definition;
-        world.AdvanceTicks(1 + OrePurchaseTicks + inlet.TransferTicks + inlet.HalfTransferTicks + sorter.Definition.HalfTransferTicks);
+        world.AdvanceTicks(1 + inlet.TransferTicks + inlet.HalfTransferTicks + sorter.Definition.HalfTransferTicks);
         var shipment = world.Serialize().InFlightDeliveries.Single(d => d.SenderDevice == "1,1");
         Require(shipment.SenderPort == 1 && shipment.ReceiverDevice == "1,2" &&
             saw.GetInputSlot(0).Reserved == 1 && saw.InputCount == 0, "Preferred branch did not reserve the saw without delivering early");
@@ -853,7 +851,7 @@ public partial class BoxMachines : Node
         var buyerBox = Place(oneSidedWorld, BuildingKind.BoxLv1, 1, 2);
         oneSidedWorld.AssignBoxBlueprint(buyerBox, buyer);
         Place(oneSidedWorld, BuildingKind.Market, 2, 2);
-        oneSidedWorld.AdvanceTicks(OrePurchaseTicks + 1);
+        oneSidedWorld.AdvanceTicks(1);
         Require(oneSidedWorld.Earned == 0 && oneSidedWorld.HasMovingItems, "Sale settled before the purchase arrived");
         oneSidedWorld.AdvanceTicks(1);
         Require(oneSidedWorld.Earned == 2,
@@ -863,7 +861,7 @@ public partial class BoxMachines : Node
         var sellerBox = Place(sellerWorld, BuildingKind.BoxLv1, 1, 2);
         sellerWorld.AssignBoxBlueprint(sellerBox, seller);
         int stock = Place(sellerWorld, BuildingKind.CopperSource, 0, 2).RemainingStock;
-        sellerWorld.AdvanceTicks(2 + (stock - 1) * 20);
+        sellerWorld.AdvanceTicks(1 + stock);
         Require(sellerWorld.Earned == stock * ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value && !sellerWorld.HasMovingItems,
             "An input-only seller failed to sell each supplied item exactly once");
 
@@ -880,8 +878,7 @@ public partial class BoxMachines : Node
             Require(owner == restored.At(new Vector2I(2, 2)), "Internal sale receipt was not attributed to its factory box");
             receipt += value;
         };
-        restored.AdvanceTicks(OrePurchaseTicks);
-        Require(restored.Earned == 0 && restored.HasMovingItems, "Restored purchase did not dispatch at its saved deadline");
+        Require(restored.Earned == 0 && restored.HasMovingItems, "Reload lost the shipment or sold it before arrival");
         var inFlight = JsonSerializer.Deserialize<FactoryWorldSaveData>(JsonSerializer.Serialize(restored.Serialize()))!;
         var resumed = FactoryWorld.Deserialize(inFlight, blueprintResolver: id => id == buyer.Id ? buyer : seller);
         restored.AdvanceTicks(1);
@@ -912,9 +909,8 @@ public partial class BoxMachines : Node
         };
         var nestedRestored = FactoryWorld.Deserialize(nestedSave, blueprintResolver: id => id == nestedBuyer.Id ? nestedBuyer : null);
         var restoredNestedBox = nestedRestored.At(nestedBox.Cell)!.Box!;
-        Require(nestedRestored.LoadWarnings.Count == 0 && restoredNestedBox.Devices["2,1"].IsProducing,
-            "Legacy nested buyer job was not restored");
-        nestedRestored.AdvanceTicks(OrePurchaseTicks - 4);
+        Require(nestedRestored.LoadWarnings.Count == 0, "Legacy nested buyer job was not restored");
+        nestedRestored.AdvanceTicks(1);
         Require(restoredNestedBox.Devices["2,1"].DisplayOutput()?.Id == ItemManager.CopperOreId,
             "Legacy nested buyer purchase did not complete");
     }

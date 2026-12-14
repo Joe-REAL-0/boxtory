@@ -17,7 +17,7 @@ public partial class MachineBufferSlots : Node
             NullableInputFilter();
             AssemblerRecipeSlots();
             BuyerInputSlotSelection();
-            InputLogisticsCooldown();
+            FullSpeedTrade();
             IndependentInputSlots();
             OutputLogisticsCooldown();
             GD.Print("Machine logistics: exact 20-tick spacing, independent slots, reload and production during cooldown passed.");
@@ -174,42 +174,33 @@ public partial class MachineBufferSlots : Node
         Require(enabled == 1, "A scalar purchase filter enabled more than one recipe");
         int funds = 100;
         stage.Start(ref funds);
-        Require(stage.FirstActive != null && funds < 100, "Selected purchase did not start");
+        Require(stage.OutputCount == 1 && funds == 100 - ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value, "Selected purchase did not settle immediately");
         int paidBalance = funds;
         buyer.SetInputSlotFilter(0, null);
         foreach (var option in stage.Recipes) Require(!option.Enabled, "Clearing the purchase filter left a recipe enabled");
-        Require(stage.FirstActive is { } purchase && stage.AdvanceTicks(purchase.DurationTicks) && stage.OutputCount > 0,
-            "Clearing input selection cancelled a paid purchase");
+        Require(stage.GetOutputSlot(0).Item?.Id == ItemManager.CopperOreId, "Clearing selection discarded the paid product");
         stage.Start(ref funds);
         Require(stage.FirstActive == null && funds == paidBalance, "An empty input list started another purchase");
     }
 
-    private static void InputLogisticsCooldown()
+    private static void FullSpeedTrade()
     {
-        const int interval = 20;
-        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData
-        {
-            Buildings =
-            [
-                new() { Kind = BuildingKind.Warehouse, CellX = 0, CellY = 1,
-                    InputSlots = [new() { ItemId = ItemManager.CopperOreId, Count = 10 }] },
-                new() { Kind = BuildingKind.Belt, CellX = 1, CellY = 1 },
-                new() { Kind = BuildingKind.Market, CellX = 2, CellY = 1 },
-            ],
-        });
-        world.At(new(0, 1))!.SetOutputFilter(1, ItemManager.CopperOreId);
-        int price = ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value;
-        world.AdvanceTicks(31);
-        Require(world.Earned == price && world.At(new(2, 1))!.InputCount == 0,
-            "The market did not process its first item on arrival");
-        world = FactoryWorld.Deserialize(world.Serialize());
-        world.AdvanceTicks(interval - 1);
-        Require(world.Earned == price, "The empty input slot lost its cooldown on reload or resold too soon");
-        world = FactoryWorld.Deserialize(world.Serialize());
+        const string ore = ItemManager.CopperOreId;
+        int price = ItemManager.Instance.GetInfo(ore).Value;
+        var world = new FactoryWorld(3, 1, freeBuild: true);
+        Require(world.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0) &&
+            world.TryPlace(BuildingKind.Belt, Vector2I.Right, 0, variant: 2) &&
+            world.TryPlace(BuildingKind.Market, new(2, 0), 0), "Could not connect the level-three trade line");
+        world.At(Vector2I.Zero)!.SetInputSlotFilter(0, ore);
+        var market = world.At(new(2, 0))!.Machine!;
+        Require(market.Accept(ItemManager.Instance.Create(ore), amount: 8), "Could not stock the sale queue");
         world.AdvanceTicks(1);
-        Require(world.Earned == price * 2, "The market did not receive the second item at the cooldown deadline");
-        world.AdvanceTicks(interval);
-        Require(world.Earned == price * 3, "The belt or market did not sustain one arrival every 20 ticks");
+        Require(world.Earned == 8 * price && market.InputCount == 0, "The market left sellable stock for another tick");
+        world.AdvanceTicks(10);
+        world = FactoryWorld.Deserialize(world.Serialize());
+        int earned = world.Earned;
+        world.AdvanceTicks(200);
+        Require(world.Earned - earned == 100 * price, "The trade line did not sustain 100 actual sales in 200 ticks on a level-three belt");
     }
 
     private static void IndependentInputSlots()

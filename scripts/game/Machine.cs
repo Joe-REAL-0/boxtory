@@ -150,6 +150,7 @@ internal sealed class ProcessingStage
 {
 	internal static readonly int LogisticsIntervalTicks = 2 * BuildingDefinition.HalfTransferTicksFor(BuildingKind.Belt, 0);
 	internal static double LogisticsItemsPerMinute => (double)(BuildingManager.TicksPerSecond * 60) / LogisticsIntervalTicks;
+	internal bool IsTradeStation => Definition.Kind is BuildingKind.Buyer or BuildingKind.Market;
 
 	private struct Slot
 	{
@@ -404,7 +405,7 @@ internal sealed class ProcessingStage
 		if (index < 0 || !InputSlotAccepts(index, item.Id) || !Definition.Accepts(item)) return false;
 		if (_recipes.Length == 1 && _recipes[0].LooseOnly && item.PackingLevel != 0) return false;
 		ref readonly var slot = ref _inputs[index];
-		return (arrivalTick is not long tick || slot.Reserved == 0 && slot.LogisticsReadyTick <= tick) &&
+		return (arrivalTick is not long tick || IsTradeStation || slot.Reserved == 0 && slot.LogisticsReadyTick <= tick) &&
 			CanFitInput(in slot, item, 1);
 	}
 	internal bool Accept(ItemDefinition item, int amount = 1)
@@ -435,7 +436,7 @@ internal sealed class ProcessingStage
 		if (!arrived) return;
 		slot.Item = ItemManager.Instance.Copy(item);
 		slot.Count++;
-		if (tick is long now) slot.LogisticsReadyTick = checked(now + LogisticsIntervalTicks);
+		if (tick is long now && !IsTradeStation) slot.LogisticsReadyTick = checked(now + LogisticsIntervalTicks);
 		InputCount++;
 	}
 
@@ -450,7 +451,7 @@ internal sealed class ProcessingStage
 	internal void TakeOutput(ItemDefinition item, long? tick = null)
 	{
 		ref var slot = ref _outputs[OutputSlotFor(item)];
-		if (tick is long now) slot.LogisticsReadyTick = checked(now + LogisticsIntervalTicks);
+		if (tick is long now && !IsTradeStation) slot.LogisticsReadyTick = checked(now + LogisticsIntervalTicks);
 		slot.Count--;
 		slot.Reserved++;
 		OutputCount--;
@@ -499,6 +500,7 @@ internal sealed class ProcessingStage
 				(IsPreview || option.FundsCost == 0 || option.FundsCost <= funds) &&
 				InputsReady(option) && (option.EngineDelta == 0 || world?.CanStartEngineJob(option.EngineDelta) == true) &&
 				PrepareClaims(option, out int duration) && CanClaimOutputs(option, includeBuffered: true) &&
+				(Definition.Kind != BuildingKind.Buyer || option.ActiveOutputCount > 0 && OutputCanSettle(option)) &&
 				option.FundsYield <= int.MaxValue - _pendingFunds - _jobFunds &&
 				(Definition.Kind != BuildingKind.Uploader || world != null))
 			{
@@ -779,6 +781,7 @@ internal sealed class ProcessingStage
 			if (!inputsReady || !claimsReady || !identityMatches || !outputsFit ||
 				option.FundsYield > int.MaxValue - _pendingFunds - _jobFunds)
 				throw new ArgumentException($"Invalid saved recipe '{job.RecipeId}': inputs={inputsReady}, claims={claimsReady}, identity={identityMatches}, outputs={outputsFit}.", "state");
+			if (IsTradeStation) duration = 0; // Already paid: settle on the next tick without charging again.
 			Claim(option, Math.Min(elapsed, duration), duration);
 		}
 		foreach (ref readonly var slot in _inputs.AsSpan())
@@ -811,7 +814,7 @@ internal sealed class ProcessingStage
 					entry.SlotIndex is int empty && (uint)empty < slots.Length &&
 					slots[empty].Item == null && slots[empty].LogisticsReadyTick == 0)
 				{
-					slots[empty].LogisticsReadyTick = entry.LogisticsReadyTick;
+					if (!IsTradeStation) slots[empty].LogisticsReadyTick = entry.LogisticsReadyTick;
 					continue;
 				}
 				var item = ItemManager.Instance.Create(entry.ItemId, entry.PackingLevel);
@@ -830,7 +833,7 @@ internal sealed class ProcessingStage
 				slot.Item = item;
 				slot.Count = stock;
 				slot.Reserved = entry.Reserved;
-				slot.LogisticsReadyTick = entry.LogisticsReadyTick;
+				if (!IsTradeStation) slot.LogisticsReadyTick = entry.LogisticsReadyTick;
 				count += stock;
 			}
 		}

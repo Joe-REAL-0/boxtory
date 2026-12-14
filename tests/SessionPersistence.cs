@@ -91,27 +91,29 @@ public partial class SessionPersistence : Node
             var restored = FactoryWorld.Deserialize(committed.World);
             Require(restored.Money == world.Money, "Loading a selected purchase charged the buyer before the first tick");
             restored.AdvanceTicks(1);
-            Require(restored.At(Vector2I.Zero)!.IsProducing && restored.At(Vector2I.Zero)!.DisplayOutput() == null,
-                "Selected purchase did not start on the first tick");
-            restored.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.IronOreId)).DurationTicks);
             Require(restored.Money == world.Money - ItemManager.Instance.GetInfo(ItemManager.IronOreId).Value &&
                 restored.At(Vector2I.Zero)!.DisplayOutput()?.Id == ItemManager.IronOreId, "Valid purchase was not restored");
             var activeWorld = new FactoryWorld(3, 3, freeBuild: true);
             Require(activeWorld.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place active buyer");
             var activeBuyer = activeWorld.At(Vector2I.Zero)!;
             activeBuyer.SetInputSlotFilter(0, ItemManager.CopperOreId);
-            activeWorld.AdvanceTicks(1);
+            // Restore an order paid under the old 13-tick rule; the new filter must not redirect it.
+            var oldOrder = activeWorld.Serialize();
+            var oldBuyer = oldOrder.Buildings.Single();
+            oldBuyer.Processing!.Jobs.Add(new() { RecipeId = RecipeManager.PurchaseId(ItemManager.CopperOreId), DurationTicks = 13, ElapsedTicks = 4 });
+            oldBuyer.Processing.Outputs.Add(new() { SlotIndex = 0, LogisticsReadyTick = 1000 });
+            activeWorld = FactoryWorld.Deserialize(oldOrder);
+            activeBuyer = activeWorld.At(Vector2I.Zero)!;
             activeBuyer.SetInputSlotFilter(0, ItemManager.IronOreId);
-            Require(activeBuyer.IsProducing, "Changing buyer selection cancelled its paid purchase");
             var activeRestore = FactoryWorld.Deserialize(activeWorld.Serialize());
-            activeRestore.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.CopperOreId)).DurationTicks);
+            activeRestore.AdvanceTicks(1);
             var restoredActiveBuyer = activeRestore.At(Vector2I.Zero)!;
             Require(activeRestore.Money == activeWorld.Money && restoredActiveBuyer.GetInputSlotFilter(0) == ItemManager.IronOreId &&
                 restoredActiveBuyer.DisplayOutput()?.Id == ItemManager.CopperOreId,
                 "Selection change lost the active purchase or restored the wrong recipe");
             restoredActiveBuyer.SetInputSlotFilter(0, null);
             var bufferedRestore = FactoryWorld.Deserialize(activeRestore.Serialize());
-            bufferedRestore.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.CopperOreId)).DurationTicks);
+            bufferedRestore.AdvanceTicks(10);
             Require(bufferedRestore.Money == activeRestore.Money &&
                 bufferedRestore.At(Vector2I.Zero)!.DisplayOutput()?.Id == ItemManager.CopperOreId,
                 "Clearing buyer selection lost or charged again for its restored buffered purchase");
@@ -132,7 +134,7 @@ public partial class SessionPersistence : Node
             Require(inFlightWorld.TryPlace(BuildingKind.Belt, Vector2I.Right, 0), "Could not place purchase receiver");
             var inFlightBuyer = inFlightWorld.At(Vector2I.Zero)!;
             inFlightBuyer.SetInputSlotFilter(0, ItemManager.CopperOreId);
-            inFlightWorld.AdvanceTicks(1 + RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.CopperOreId)).DurationTicks);
+            inFlightWorld.AdvanceTicks(1);
             inFlightBuyer.SetInputSlotFilter(0, ItemManager.IronOreId);
             var inFlightRestore = FactoryWorld.Deserialize(inFlightWorld.Serialize());
             Require(inFlightRestore.HasMovingItems, "Buyer selection change cancelled an in-flight shipment");
