@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/manager/MachineManager.cs" id="1"]
+[ext_resource type="Texture2D" path="res://assets/machines/copper_ore_source.png" id="CopperSource"]
+[ext_resource type="Texture2D" path="res://assets/machines/iron_ore_source.png" id="IronSource"]
+[ext_resource type="Texture2D" path="res://assets/machines/singularity_ore_source.png" id="SingularityOreSource"]
+[ext_resource type="Texture2D" path="res://assets/machines/processor.png" id="Processor"]
+[ext_resource type="Texture2D" path="res://assets/machines/furnace.png" id="Furnace"]
+[ext_resource type="Texture2D" path="res://assets/machines/assembler.png" id="Assembler"]
+[ext_resource type="Texture2D" path="res://assets/machines/market.png" id="Market"]
+[ext_resource type="Texture2D" path="res://assets/machines/warehouse.png" id="Warehouse"]
+[ext_resource type="Texture2D" path="res://assets/machines/buyer.png" id="Buyer"]
+[ext_resource type="Texture2D" path="res://assets/machines/box_lv1.png" id="BoxLv1"]
+[ext_resource type="Texture2D" path="res://assets/machines/box_lv2.png" id="BoxLv2"]
+[ext_resource type="Texture2D" path="res://assets/machines/research_lab.png" id="ResearchLab"]
+[ext_resource type="Texture2D" path="res://assets/machines/packer.png" id="Packer"]
+[ext_resource type="Texture2D" path="res://assets/machines/unpacker.png" id="Unpacker"]
+[ext_resource type="Texture2D" path="res://assets/machines/junction.png" id="junction"]
+[ext_resource type="Texture2D" path="res://assets/conveyors.png" id="belt1"]
+[ext_resource type="Texture2D" path="res://assets/conveyors_lv2.png" id="belt2"]
+[ext_resource type="Texture2D" path="res://assets/conveyors_lv3.png" id="belt3"]
+
+[node name="MachineManager" type="Node"]
+script = ExtResource("1")
+_machineArt = Dictionary[int, Texture2D]({
+  6: ExtResource("CopperSource"),
+  7: ExtResource("IronSource"),
+  18: ExtResource("SingularityOreSource"),
+  2: ExtResource("Processor"),
+  8: ExtResource("Furnace"),
+  17: ExtResource("Assembler"),
+  3: ExtResource("Market"),
+  4: ExtResource("Warehouse"),
+  5: ExtResource("Buyer"),
+  12: ExtResource("BoxLv1"),
+  13: ExtResource("BoxLv2"),
+  14: ExtResource("ResearchLab"),
+  15: ExtResource("Packer"),
+  16: ExtResource("Unpacker")
+})
+_junctionArt = ExtResource("junction")
+_beltArt = Array[Texture2D]([ExtResource("belt1"), ExtResource("belt2"), ExtResource("belt3")])
