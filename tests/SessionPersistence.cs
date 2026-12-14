@@ -29,7 +29,7 @@ public partial class SessionPersistence : Node
             }
             Require(Engine.PhysicsTicksPerSecond == BuildingManager.TicksPerSecond && Engine.PhysicsTicksPerSecond == 20,
                 "Physics and simulation must use the same fixed rate");
-            Require(MachineManager.Instance.GetInfo(BuildingKind.Belt).HalfTransferTicks == 20 && RecipeManager.Instance.GetInfo(RecipeManager.SourceId(ItemManager.CopperOreId)).DurationTicks == 13, "Applying player preferences changed the simulation timing");
+            Require(MachineManager.Instance.GetInfo(BuildingKind.Belt).HalfTransferTicks == 10 && RecipeManager.Instance.GetInfo(RecipeManager.SourceId(ItemManager.CopperOreId)).DurationTicks == 13, "Applying player preferences changed the simulation timing");
             ResearchManager.Instance.ImportUnlocks(["K01"]);
             CheckResourceBoxPersistence();
 
@@ -174,18 +174,18 @@ public partial class SessionPersistence : Node
             while (source.RemainingStock > 0)
             {
                 int remaining = source.RemainingStock;
-                source.Process(sourceDue: true);
-                source.Process(sourceDue: true); // A blocked output cannot stage a second item.
+                source.RestockSourceOutput();
+                source.RestockSourceOutput(); // A blocked output cannot stage a second item.
                 source = PlacedBuilding.Deserialize(source.Serialize());
                 Require(source.OutputCount == 1 && source.InputCount == remaining - 1 &&
                     source.RemainingStock == remaining && source.StoredItemValue == remaining * unitValue,
                     $"{kind} did not preserve the input/output split across a save");
-                var item = source.BeginDelivery(0, source.OutputBuffer[0]);
+                var item = source.BeginDelivery(0, source.OutputBuffer[0], tick: 0);
                 receiver.ReserveInput(0, item);
                 Require(source.StoredItemValue == remaining * unitValue && receiver.StoredItemValue == 0,
                     $"{kind} lost ownership before delivery");
                 source.CompleteOutputDelivery(0, item);
-                receiver.AcceptDelivery(0, item);
+                receiver.AcceptDelivery(0, item, tick: 1);
                 int balance = 0;
                 var market = receiver.Machine!;
                 market.Start(ref balance);
@@ -194,7 +194,30 @@ public partial class SessionPersistence : Node
             }
             Require(PlacedBuilding.Deserialize(source.Serialize()).RemainingStock == 0,
                 $"Loading an exhausted {kind} replenished its stock");
+            CheckResourceBoxDispatchCooldown(kind);
         }
+    }
+
+    private static void CheckResourceBoxDispatchCooldown(BuildingKind kind)
+    {
+        var world = new FactoryWorld(2, 1, freeBuild: true);
+        Require(world.TryPlace(kind, Vector2I.Zero, 0) && world.TryPlace(BuildingKind.Warehouse, Vector2I.Right, 0),
+            $"Could not build the {kind} cooldown fixture");
+        var source = world.At(Vector2I.Zero)!;
+        world.AdvanceTicks(1);
+        Require(world.TryGetDelivery(source, 0, out _, out _), $"{kind} delayed its first shipment");
+        world.AdvanceTicks(1);
+        Require(source.OutputCount == 1 && world.At(Vector2I.Right)!.InputCount == 1 && !world.TryGetDelivery(source, 0, out _, out _),
+            $"{kind} did not refill its output slot immediately on arrival, or dispatched during cooldown");
+
+        var json = JsonSerializer.Serialize(world.Serialize(), SaveManager.JsonOptions);
+        world = FactoryWorld.Deserialize(JsonSerializer.Deserialize<FactoryWorldSaveData>(json, SaveManager.JsonOptions)!);
+        source = world.At(Vector2I.Zero)!;
+        world.AdvanceTicks(18);
+        Require(source.OutputCount == 1 && !world.TryGetDelivery(source, 0, out _, out _) && world.At(Vector2I.Right)!.InputCount == 1,
+            $"{kind} did not stage stock during cooldown, or bypassed cooldown after reload");
+        world.AdvanceTicks(1);
+        Require(world.TryGetDelivery(source, 0, out _, out _), $"{kind} did not dispatch exactly 20 ticks after its first shipment");
     }
 
     private static void Require(bool condition, string message)

@@ -22,6 +22,7 @@ public sealed class PlacedBuilding
 	private readonly BufferSlot[] _warehouseOutputs;
 	private bool _legacyWarehousePorts;
 	private bool _legacyBeltOutput;
+	private bool _legacyJunctionOutput;
 	private readonly List<ItemDefinition> _input;
 	// Warehouse reservations record their stack index + 1; other reservations record the item.
 	private readonly record struct InputReservation(ItemDefinition? Item = null, int WarehouseStack = 0)
@@ -31,13 +32,15 @@ public sealed class PlacedBuilding
 	private readonly InputReservation[] _reservedInputs;
 	private readonly BeltState? _beltState;
 	private readonly ItemDefinition?[] _crossingInputs;
-	private readonly ItemDefinition?[] _crossingOutputs;
+	private readonly ItemDefinition?[] _junctionOutputs;
+	private readonly JunctionMotion[] _junctionMotions;
+	private readonly record struct JunctionMotion(ItemDefinition? Item, long ReadyTick);
 	private int _sendingRoutes;
-	private readonly long[] _nextDispatchTicks;
 	private int? _priorityOutputPort;
 	private int _disabledOutputMask;
 	private bool _logisticsInputOnly;
 	private readonly List<ItemDefinition> _output;
+	private long _sourceOutputReadyTick;
 	// Staged and in-flight outputs reserve space in their original storage stack until delivery.
 	private readonly int[] _warehouseOutputSources;
 	private readonly Dictionary<string, int>? _nextOutputByItem;
@@ -257,7 +260,8 @@ public sealed class PlacedBuilding
 				if (belt.MovingItem is { PackingLevel: > 0 } || belt.Output is { PackingLevel: > 0 }) return true;
 			}
 			foreach (var item in _crossingInputs) if (item is { PackingLevel: > 0 }) return true;
-			foreach (var item in _crossingOutputs) if (item is { PackingLevel: > 0 }) return true;
+			foreach (var item in _junctionOutputs) if (item is { PackingLevel: > 0 }) return true;
+			foreach (var motion in _junctionMotions) if (motion.Item is { PackingLevel: > 0 }) return true;
 			foreach (var slot in _warehouseStock) if (Packed(slot)) return true;
 			foreach (var slot in _warehouseOutputs) if (Packed(slot)) return true;
 			return false;
@@ -292,7 +296,8 @@ public sealed class PlacedBuilding
 				value += belt.Output?.Value ?? 0;
 			}
 			foreach (var item in _crossingInputs) value += item?.Value ?? 0;
-			foreach (var item in _crossingOutputs) value += item?.Value ?? 0;
+			foreach (var item in _junctionOutputs) value += item?.Value ?? 0;
+			foreach (var motion in _junctionMotions) value += motion.Item?.Value ?? 0;
 			foreach (var slot in _warehouseStock) value += SlotValue(slot);
 			foreach (var slot in _warehouseOutputs) value += SlotValue(slot);
 			return value;
@@ -380,8 +385,9 @@ public sealed class PlacedBuilding
 	}
 
 	internal int InputCapacity => Definition.SourceItemId != null ? Definition.InputStackLimit :
-		Kind == BuildingKind.Warehouse ? _warehouseStock.Length * Definition.InputStackLimit : Kind == BuildingKind.Belt ? 1 : _machine?.InputCapacity ?? 0;
-	internal int OutputCapacity => Definition.SourceItemId != null ? Definition.OutputStackLimit : Kind == BuildingKind.Belt ? 1 : _machine?.OutputCapacity ?? 0;
+		Kind == BuildingKind.Warehouse ? _warehouseStock.Length * Definition.InputStackLimit : Definition.IsTransport
+			? (Kind == BuildingKind.Crossing ? InputPorts.Count : 1) : _machine?.InputCapacity ?? 0;
+	internal int OutputCapacity => Definition.SourceItemId != null ? Definition.OutputStackLimit : Definition.IsTransport ? OutputPorts.Count : _machine?.OutputCapacity ?? 0;
 	internal int OutputCount
 	{
 		get
@@ -392,19 +398,27 @@ public sealed class PlacedBuilding
 				foreach (var device in box.Devices.Values) count += device.OutputCount;
 				return count;
 			}
-			return Kind == BuildingKind.Belt ? (_beltState!.Output == null ? 0 : 1) : _machine?.OutputCount ?? (Kind == BuildingKind.Warehouse ? CountBuffered(_warehouseOutputs) : _output.Count);
+			return Kind == BuildingKind.Belt ? (_beltState!.Output == null ? 0 : 1) : _machine?.OutputCount ?? (Kind switch
+			{
+				BuildingKind.Warehouse => CountBuffered(_warehouseOutputs),
+				BuildingKind.Crossing or BuildingKind.Splitter => CountOccupied(_junctionOutputs),
+				_ => _output.Count,
+			});
 		}
 	}
-	internal int InputSlotCount => Kind == BuildingKind.Belt ? 3 : Kind == BuildingKind.Warehouse ? _warehouseStock.Length :
+	internal int InputSlotCount => Kind == BuildingKind.Belt ? 3 : Definition.IsTransport ? InputPorts.Count : Kind == BuildingKind.Warehouse ? _warehouseStock.Length :
 		_machine?.InputSlotCount ?? (Definition.RequiresRecipeSelection ? 0 : Definition.InputBufferSlots.Count);
-	internal int OutputSlotCount => Kind == BuildingKind.Belt ? 1 : Kind == BuildingKind.Warehouse ? _warehouseOutputs.Length :
+	internal int OutputSlotCount => Definition.IsTransport ? OutputPorts.Count : Kind == BuildingKind.Warehouse ? _warehouseOutputs.Length :
 		_machine?.OutputSlotCount ?? (Definition.RequiresRecipeSelection ? 0 : Definition.OutputBufferSlots.Count);
 	internal BufferSlot GetOutputSlot(int index) => Kind == BuildingKind.Belt
 		? index == 0 && _beltState!.Output is { } item ? new(item, 1) : default
+		: Definition.IsTransport ? _junctionOutputs[index] is { } cargo ? new(cargo, 1) : default
 		: Definition.SourceItemId != null ? SourceSlot(_output, index) : Kind == BuildingKind.Warehouse ? _warehouseOutputs[index] : _machine!.GetOutputSlot(index);
 	internal BufferSlot GetInputSlot(int index) => Kind == BuildingKind.Belt
 		? _beltState!.Inputs[index] is { } item ? new(item, 1) : default
-		: Definition.SourceItemId != null ? SourceSlot(_input, index) : Kind == BuildingKind.Warehouse ? _warehouseStock[index] : _machine!.GetInputSlot(index);
+		: Kind == BuildingKind.Crossing ? _crossingInputs[index] is { } cargo ? new(cargo, 1) : default
+		: Kind == BuildingKind.Splitter || Definition.SourceItemId != null ? SourceSlot(_input, index)
+		: Kind == BuildingKind.Warehouse ? _warehouseStock[index] : _machine!.GetInputSlot(index);
 	internal long BeltAReadyTick => _beltState!.ReadyTick;
 	internal int BeltMovingInput => _beltState!.MovingPort;
 	internal ItemDefinition? BeltMovingItem => _beltState!.MovingItem;
@@ -447,11 +461,10 @@ public sealed class PlacedBuilding
 			if (index != 0) return default;
 			return GetOutputSlot(0);
 		}
+		if (Definition.IsTransport && !input)
+			return index < _junctionOutputs.Length ? GetOutputSlot(index) : default;
 		if (Kind == BuildingKind.Crossing)
-		{
-			var slots = input ? _crossingInputs : _crossingOutputs;
-			return index < slots.Length && slots[index] is { } item ? new(item, 1) : default;
-		}
+			return index < _crossingInputs.Length ? GetInputSlot(index) : default;
 		return index == 0 ? SourceSlot(input ? _input : _output, index) : default;
 	}
 
@@ -475,10 +488,14 @@ public sealed class PlacedBuilding
 			else _beltState!.Output = null;
 			return;
 		}
+		if (Definition.IsTransport && !input)
+		{
+			_junctionOutputs[index] = null;
+			return;
+		}
 		if (Kind == BuildingKind.Crossing)
 		{
-			var slots = input ? _crossingInputs : _crossingOutputs;
-			slots[index] = null;
+			_crossingInputs[index] = null;
 			return;
 		}
 		var buffer = input ? _input : _output;
@@ -491,19 +508,11 @@ public sealed class PlacedBuilding
 		BuildingKind.Crossing => _crossingInputs[port] == null,
 		_ => _input.Count == 0,
 	};
-	private bool WaitingToSend(int port) => Kind == BuildingKind.Crossing
-		? _crossingOutputs[port] != null && (_sendingRoutes & (1 << port)) == 0
-		: _output.Count != 0 && _sendingRoutes == 0;
-
-	internal bool InputWaitsForDispatch(int port) => Definition.IsTransport &&
-		!_reservedInputs[ReservationSlot(port)].Active && (Kind == BuildingKind.Belt
-			? _beltState!.HasWaitingItem && _beltState.Output != null && _sendingRoutes == 0
-			: TransportInputFree(port) && WaitingToSend(port));
 	internal bool CanReceiveAt(int port)
 	{
 		if (Definition.IsBox || (uint)port >= InputPorts.Count || _reservedInputs[ReservationSlot(port)].Active) return false;
 		if (_beltState is { } belt) return !belt.HasWaitingItem && (belt.ConnectedInputs & (1 << DirectionalPort(port))) != 0;
-		if (Definition.IsTransport) return TransportInputFree(port) && !WaitingToSend(port);
+		if (Definition.IsTransport) return TransportInputFree(port);
 		if (Kind == BuildingKind.Warehouse)
 		{
 			foreach (ref readonly var slot in _warehouseStock.AsSpan())
@@ -540,7 +549,7 @@ public sealed class PlacedBuilding
 		}
 	}
 
-	private void ReleaseInput(int port, bool arrived)
+	private void ReleaseInput(int port, bool arrived, long? tick = null)
 	{
 		int reservation = ReservationSlot(port);
 		var claim = _reservedInputs[reservation];
@@ -550,7 +559,7 @@ public sealed class PlacedBuilding
 			ref var slot = ref _warehouseStock[claim.WarehouseStack - 1];
 			slot = slot.WithCounts(slot.Count + (arrived ? 1 : 0), slot.Reserved - 1);
 		}
-		else if (claim.Item is { } item) _machine?.ReleaseInput(item, arrived);
+		else if (claim.Item is { } item) _machine?.ReleaseInput(item, arrived, tick);
 	}
 
 	internal void CancelInput(int port) => ReleaseInput(port, arrived: false);
@@ -567,14 +576,13 @@ public sealed class PlacedBuilding
 		Mirrored = mirrored;
 		InputPorts = ResolvePorts(definition.InputPorts);
 		OutputPorts = ResolvePorts(definition.OutputPorts);
-		_nextDispatchTicks = Kind is BuildingKind.Splitter or BuildingKind.Crossing ? new long[OutputPorts.Count] : Array.Empty<long>();
 		_machineInputs = new MachinePort?[InputPorts.Count];
 		_machineOutputs = new MachinePort?[OutputPorts.Count];
 		int slots = definition.IsBox ? 0 : definition.AllowsConcurrentInputs ? InputPorts.Count : Math.Min(1, InputPorts.Count);
 		_reservedInputs = slots == 0 ? Array.Empty<InputReservation>() : new InputReservation[slots];
 		bool warehouse = Kind == BuildingKind.Warehouse;
 		_input = new(definition.ProcessingLevel.HasValue || definition.IsBox || warehouse ? 0 : slots);
-		_output = new(Kind == BuildingKind.Belt ? 0 : 1);
+		_output = new(definition.IsTransport ? 0 : 1);
 		if (Kind == BuildingKind.Belt) _beltState = new BeltState();
 		if (preload)
 			foreach (var item in definition.InitialItems)
@@ -586,9 +594,11 @@ public sealed class PlacedBuilding
 		_outputAllowlists = Kind == BuildingKind.Splitter ? new IReadOnlyList<string>?[OutputPorts.Count] : Array.Empty<IReadOnlyList<string>?>();
 		_warehouseOutputSources = warehouse ? new int[definition.OutputBufferSlots.Count] : Array.Empty<int>();
 		_crossingInputs = Kind == BuildingKind.Crossing ? new ItemDefinition?[InputPorts.Count] : Array.Empty<ItemDefinition?>();
-		_crossingOutputs = Kind == BuildingKind.Crossing ? new ItemDefinition?[OutputPorts.Count] : Array.Empty<ItemDefinition?>();
+		bool junction = definition.IsTransport && Kind != BuildingKind.Belt;
+		_junctionOutputs = junction ? new ItemDefinition?[OutputPorts.Count] : Array.Empty<ItemDefinition?>();
+		_junctionMotions = junction ? new JunctionMotion[OutputPorts.Count] : Array.Empty<JunctionMotion>();
 		CrossingInputSlots = Kind == BuildingKind.Crossing ? Array.AsReadOnly(_crossingInputs) : _crossingInputs;
-		CrossingOutputSlots = Kind == BuildingKind.Crossing ? Array.AsReadOnly(_crossingOutputs) : _crossingOutputs;
+		CrossingOutputSlots = Kind == BuildingKind.Crossing ? Array.AsReadOnly(_junctionOutputs) : Array.Empty<ItemDefinition?>();
 		if (Kind == BuildingKind.Warehouse) _nextOutputByItem = new(StringComparer.Ordinal);
 		if (definition.ProcessingLevel.HasValue && !definition.RequiresRecipeSelection)
 		{
@@ -660,68 +670,89 @@ public sealed class PlacedBuilding
 		_input.Clear();
 		_output.Clear();
 		Array.Clear(_reservedInputs);
-		Array.Clear(_nextDispatchTicks);
 		_beltState?.Clear();
 		Array.Clear(_crossingInputs);
-		Array.Clear(_crossingOutputs);
+		Array.Clear(_junctionOutputs);
+		Array.Clear(_junctionMotions);
 		Array.Clear(_warehouseStock);
 		Array.Clear(_warehouseOutputs);
 		Array.Clear(_warehouseOutputSources);
 		_nextOutputByItem?.Clear();
 		_sendingRoutes = NextSplitterOutputPort = 0;
+		_sourceOutputReadyTick = 0;
 		_isProducing = false;
 		_machine?.ClearItems();
 		if (_box != null)
 			foreach (var device in _box.Devices.Values) device.ClearItems();
 	}
 
-	internal bool PrepareTransportOutput(long tick)
+	// Old saves can have both a waiting input and a queued shared output. Drain the older item first.
+	internal ItemDefinition? SplitterRoutingItem() => _output.Count != 0 ? _output[0] : DisplayInput();
+
+	internal bool JunctionOutputFree(int port) => _junctionOutputs[port] == null && _junctionMotions[port].Item == null;
+
+	internal void RouteSplitterItem(int port, long tick)
 	{
-		if (Kind == BuildingKind.Crossing)
-		{
-			bool moved = false;
-			for (int route = 0; route < _crossingInputs.Length; route++)
-			{
-				if (_crossingOutputs[route] != null || _crossingInputs[route] == null) continue;
-				_crossingOutputs[route] = _crossingInputs[route];
-				_crossingInputs[route] = null;
-				moved = true;
-			}
-			return moved;
-		}
-		if (Kind == BuildingKind.Splitter)
-		{
-			if (_output.Count != 0 || _input.Count == 0) return false;
-			_output.Add(_input[0]);
-			_input.Clear();
-			return true;
-		}
-		return _beltState?.Start(tick, Definition.HalfTransferTicks) ?? false;
+		var buffer = _output.Count != 0 ? _output : _input;
+		_junctionMotions[port] = new(buffer[0], checked(tick + Definition.HalfTransferTicks));
+		buffer.Clear();
+		if (port != PriorityOutputPort) NextSplitterOutputPort = (port + 1) % OutputPorts.Count;
 	}
 
-	internal bool SettleTransportOutput(long tick) => _beltState is { } belt
-		? _sendingRoutes == 0 && belt.Settle(tick) : PrepareTransportOutput(tick);
+	internal bool TryGetJunctionMotion(int port, long tick, double fraction, out ItemDefinition item, out float progress)
+	{
+		var motion = _junctionMotions[port];
+		item = motion.Item!;
+		progress = item == null ? 0 : (float)Math.Clamp(1 - ((motion.ReadyTick - tick) - fraction) / Definition.HalfTransferTicks, 0, 1);
+		return item != null;
+	}
 
-	internal bool CanDispatchAt(int port, long tick) => _nextDispatchTicks.Length == 0 ||
-		tick >= _nextDispatchTicks[Kind == BuildingKind.Splitter ? 0 : port];
+	internal bool PrepareTransportOutput(long tick)
+	{
+		if (_beltState is { } belt) return belt.Start(tick, Definition.HalfTransferTicks);
+		bool moved = false;
+		for (int lane = 0; lane < _crossingInputs.Length; lane++)
+		{
+			if (_crossingInputs[lane] is not { } item || !JunctionOutputFree(lane)) continue;
+			_junctionMotions[lane] = new(item, checked(tick + Definition.HalfTransferTicks));
+			_crossingInputs[lane] = null;
+			moved = true;
+		}
+		return moved;
+	}
 
-	internal bool CanAcceptAt(int inputPort, ItemDefinition item)
+	internal bool SettleTransportOutput(long tick)
+	{
+		if (_beltState is { } belt) return _sendingRoutes == 0 && belt.Settle(tick);
+		bool settled = false;
+		for (int port = 0; port < _junctionMotions.Length; port++)
+		{
+			var motion = _junctionMotions[port];
+			if (motion.Item == null || tick < motion.ReadyTick || _junctionOutputs[port] != null || (_sendingRoutes & (1 << port)) != 0) continue;
+			_junctionOutputs[port] = motion.Item;
+			_junctionMotions[port] = default;
+			settled = true;
+		}
+		return settled;
+	}
+
+	internal bool CanAcceptAt(int inputPort, ItemDefinition item, long? arrivalTick = null)
 	{
 		if (Definition.IsBox || (uint)inputPort >= InputPorts.Count) return false;
 		if (Kind == BuildingKind.Warehouse) return FindWarehouseStorageSpace(item) >= 0;
-		return _machine?.CanAccept(item) ?? (!Definition.RequiresRecipeSelection && Definition.Accepts(item));
+		return _machine?.CanAccept(item, arrivalTick) ?? (!Definition.RequiresRecipeSelection && Definition.Accepts(item));
 	}
 
 	internal bool CanRestoreInput(int port, ItemDefinition item, int? warehouseDestination = null) =>
 		!Definition.IsBox && (uint)port < InputPorts.Count && !_reservedInputs[ReservationSlot(port)].Active &&
 		(Kind == BuildingKind.Belt ? _beltState!.Inputs[DirectionalPort(port)] == null && Definition.Accepts(item) :
-		Kind == BuildingKind.Warehouse ? WarehouseRestoreSlot(item, warehouseDestination) >= 0 : CanAcceptAt(port, item));
+		Kind == BuildingKind.Warehouse ? WarehouseRestoreSlot(item, warehouseDestination) >= 0 :
+		(!Definition.IsTransport || TransportInputFree(port)) && CanAcceptAt(port, item));
 
 	private ItemDefinition? OutputItem(int portIndex)
 	{
-		if (Kind == BuildingKind.Crossing) return _crossingOutputs[portIndex];
 		if (Kind == BuildingKind.Belt) return _sendingRoutes == 0 ? _beltState!.Output : null;
-		if (Kind == BuildingKind.Splitter && _sendingRoutes != 0) return null;
+		if (Definition.IsTransport) return _junctionOutputs[portIndex];
 		return _output.Count != 0 ? _output[0] : null;
 	}
 
@@ -776,22 +807,18 @@ public sealed class PlacedBuilding
 		StageWarehouseOutput(port, item);
 	}
 
-	internal ItemDefinition BeginDelivery(int portIndex, ItemDefinition item, long currentTick = 0)
+	internal ItemDefinition BeginDelivery(int portIndex, ItemDefinition item, long tick)
 	{
 		if (Definition.IsTransport)
 		{
-			if (_nextDispatchTicks.Length != 0)
-				_nextDispatchTicks[Kind == BuildingKind.Splitter ? 0 : portIndex] = checked(currentTick + Definition.TransferTicks);
 			_sendingRoutes |= 1 << portIndex;
 			_isProducing = true;
 			if (Kind == BuildingKind.Belt) _beltState!.Output = null;
-			if (Kind == BuildingKind.Crossing) return item;
-			if (Kind == BuildingKind.Splitter && portIndex != PriorityOutputPort)
-				NextSplitterOutputPort = (portIndex + 1) % OutputPorts.Count;
+			else _junctionOutputs[portIndex] = null;
 		}
 		if (_machine != null)
 		{
-			_machine.TakeOutput(item);
+			_machine.TakeOutput(item, tick);
 			return ItemManager.Instance.Copy(item);
 		}
 		if (Kind == BuildingKind.Warehouse)
@@ -803,6 +830,7 @@ public sealed class PlacedBuilding
 			_nextOutputByItem![item.Id] = (portIndex + 1) % OutputPorts.Count;
 			return ItemManager.Instance.Copy(item);
 		}
+		if (Definition.SourceItemId != null) _sourceOutputReadyTick = checked(tick + ProcessingStage.LogisticsIntervalTicks);
 		return item;
 	}
 
@@ -816,6 +844,7 @@ public sealed class PlacedBuilding
 	{
 		if (Definition.IsTransport) EndTransportDelivery(portIndex);
 		if (_beltState is { } belt) belt.Output = item;
+		else if (Definition.IsTransport) _junctionOutputs[portIndex] = item;
 		if (Kind == BuildingKind.Warehouse) ReleaseWarehouseOutput(portIndex, returnItem: true);
 		_machine?.ReturnOutput(item);
 	}
@@ -834,24 +863,25 @@ public sealed class PlacedBuilding
 		return _output.Count == 0 ? null : _output[0];
 	}
 
-	// Tick-gated source stock is staged into its output buffer when due.
-	internal void Process(bool sourceDue)
+	internal void RestockSourceOutput()
 	{
-		if (Definition.SourceItemId == null) return;
 		_isProducing = false;
-		if (!sourceDue || _input.Count == 0 || _output.Count != 0) return;
+		if (_input.Count == 0 || _output.Count != 0) return;
 		_output.Add(_input[^1]);
 		_input.RemoveAt(_input.Count - 1);
 		_isProducing = true;
 	}
 
-	internal ItemDefinition? GetDispatchItem(int outputPort, PlacedBuilding receiver, int inputPort, IReadOnlyList<string>? edgeResources, bool stagedOnly = false)
+	internal ItemDefinition? GetDispatchItem(int outputPort, PlacedBuilding receiver, int inputPort, IReadOnlyList<string>? edgeResources, long tick, bool stagedOnly = false)
 	{
 		if (Definition.IsBox || !IsOutputEnabled(outputPort) || receiver.LogisticsInputOnly && !Definition.IsTransport) return null;
+		if (tick < _sourceOutputReadyTick) return null;
+		// Check the destination's cooldown at arrival, not at the start of transport.
+		long? arrivalTick = receiver.Machine != null ? checked(tick + Definition.TravelTicksTo(receiver.Definition)) : null;
 		if (_machine is { } machine)
 		{
 			for (int i = 0; i < machine.OutputSlotCount; i++)
-				if (machine.GetBufferedOutput(i) is { } product && Eligible(product)) return product;
+				if (machine.GetDispatchableOutput(i, tick) is { } product && Eligible(product)) return product;
 			return null;
 		}
 		if (Kind == BuildingKind.Warehouse)
@@ -869,21 +899,20 @@ public sealed class PlacedBuilding
 
 		bool Eligible(ItemDefinition item) =>
 			AllowsOutputItem(outputPort, item.Id) &&
-			(edgeResources == null || edgeResources.Contains(item.Id)) && receiver.CanAcceptAt(inputPort, item);
+			(edgeResources == null || edgeResources.Contains(item.Id)) && receiver.CanAcceptAt(inputPort, item, arrivalTick);
 	}
 
 	internal void CompleteOutputDelivery(int outputPortIndex, ItemDefinition item)
 	{
 		if (Definition.IsTransport) EndTransportDelivery(outputPortIndex);
 		if (Kind == BuildingKind.Warehouse) ReleaseWarehouseOutput(outputPortIndex, returnItem: false);
-		else if (Kind == BuildingKind.Crossing) _crossingOutputs[outputPortIndex] = null;
 		else if (_machine != null) _machine.CompleteOutput(item);
-		else if (_beltState == null) _output.Clear();
+		else if (!Definition.IsTransport) _output.Clear();
 	}
 
-	internal void AcceptDelivery(int inputPortIndex, ItemDefinition item)
+	internal void AcceptDelivery(int inputPortIndex, ItemDefinition item, long tick)
 	{
-		ReleaseInput(inputPortIndex, arrived: true);
+		ReleaseInput(inputPortIndex, arrived: true, tick);
 		if (_beltState != null)
 		{
 			int slot = DirectionalPort(inputPortIndex);
@@ -905,6 +934,7 @@ public sealed class PlacedBuilding
 			Rotation = Rotation,
 			Mirrored = Mirrored,
 			RemainingStock = RemainingStock,
+			SourceOutputReadyTick = _sourceOutputReadyTick,
 			IsProducing = _isProducing,
 			InputBuffer = _input.ConvertAll(item => item.Serialize()),
 			OutputBuffer = _output.ConvertAll(item => item.Serialize()),
@@ -915,9 +945,11 @@ public sealed class PlacedBuilding
 			BeltMotionVersion = _beltState == null ? 0 : BuildingSaveData.CurrentBeltMotionVersion,
 			BeltIntakePort = _beltState?.MovingPort ?? -1,
 			BeltMovingItem = _beltState?.MovingItem?.Serialize(),
-			TransportNextDispatchTicks = _nextDispatchTicks.Length == 0 ? null : (long[])_nextDispatchTicks.Clone(),
+			SplitterOutputs = Kind == BuildingKind.Splitter ? SerializeSlotArray(_junctionOutputs) : null,
 			CrossingInputs = SerializeSlotArray(_crossingInputs),
-			CrossingOutputs = SerializeSlotArray(_crossingOutputs),
+			CrossingOutputs = Kind == BuildingKind.Crossing ? SerializeSlotArray(_junctionOutputs) : Array.Empty<ItemSaveData?>(),
+			JunctionMotions = _junctionMotions.Length == 0 ? null : Array.ConvertAll(_junctionMotions,
+				motion => motion.Item is { } cargo ? new JunctionMotionSaveData(cargo.Serialize(), motion.ReadyTick) : null),
 			InputSlots = SerializeBufferSlots(_warehouseStock),
 			OutputSlots = SerializeBufferSlots(_warehouseOutputs, _warehouseOutputSources),
 			PriorityOutputPort = _priorityOutputPort,
@@ -972,6 +1004,7 @@ public sealed class PlacedBuilding
 		}
 		else if (definition.SourceItemId is string sourceId)
 		{
+			building._sourceOutputReadyTick = Math.Max(0, data.SourceOutputReadyTick);
 			if (data.OutputBuffer is { Count: > 0 } && data.OutputBuffer[0]?.Id == sourceId &&
 				ItemDefinition.DeserializeOrNull(data.OutputBuffer[0]) is { } output)
 				building._output.Add(output);
@@ -997,10 +1030,15 @@ public sealed class PlacedBuilding
 		}
 
 		if (building._beltState is { } belt) building.RestoreBelt(data, belt);
-		if (building._nextDispatchTicks.Length != 0 && data.TransportNextDispatchTicks is { } deadlines)
-			Array.Copy(deadlines, building._nextDispatchTicks, Math.Min(deadlines.Length, building._nextDispatchTicks.Length));
 		DeserializeSlotArray(data.CrossingInputs, building._crossingInputs);
-		DeserializeSlotArray(data.CrossingOutputs, building._crossingOutputs);
+		DeserializeSlotArray(data.SplitterOutputs ?? data.CrossingOutputs, building._junctionOutputs);
+		if (data.JunctionMotions is { } motions)
+		{
+			for (int port = 0; port < Math.Min(motions.Length, building._junctionMotions.Length); port++)
+				if (motions[port] is { } motion && ItemDefinition.DeserializeOrNull(motion.Item) is { } item)
+					building._junctionMotions[port] = new(item, motion.ReadyTick);
+		}
+		else building._legacyJunctionOutput = building._junctionOutputs.Length != 0;
 
 		if (building.Kind == BuildingKind.Warehouse) building.RestoreWarehouse(data);
 		else if (building.Kind == BuildingKind.Splitter)
@@ -1260,6 +1298,16 @@ public sealed class PlacedBuilding
 			// Old saves kept a copy of the outgoing shipment at B until arrival.
 			belt.Output = null;
 		}
+		if (_junctionOutputs.Length != 0)
+		{
+			var buffered = Kind == BuildingKind.Splitter && _legacyJunctionOutput && _output.Count != 0 ? _output[0] : _junctionOutputs[port];
+			if (buffered != null)
+			{
+				if (!_legacyJunctionOutput || !SameItem(buffered, item)) return false;
+				if (Kind == BuildingKind.Splitter) _output.Clear();
+				_junctionOutputs[port] = null;
+			}
+		}
 		if (Kind == BuildingKind.Warehouse &&
 			(_warehouseOutputs[port].Count != 0 || !RestoreWarehouseOutputReservation(port, item, warehouseSource))) return false;
 		if (Definition.IsTransport || Kind == BuildingKind.Warehouse) _sendingRoutes |= 1 << port;
@@ -1270,6 +1318,7 @@ public sealed class PlacedBuilding
 	{
 		_legacyWarehousePorts = false;
 		_legacyBeltOutput = false;
+		_legacyJunctionOutput = false;
 		if (Definition.IsTransport) _isProducing = _sendingRoutes != 0;
 	}
 

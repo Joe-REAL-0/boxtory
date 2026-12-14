@@ -46,7 +46,7 @@ public partial class WarehouseInputs : Node
             Place(world, BuildingKind.Belt, Center - Inward[i], i);
             Place(world, sources[i], Center - Inward[i] * 2, i);
         }
-        world.AdvanceTicks(OreSupplyTicks + world.At(Center - Inward[0])!.Definition.TransferTicks);
+        world.AdvanceTicks(1 + world.At(Center - Inward[0])!.Definition.TransferTicks);
         foreach (var direction in Inward)
             if (!world.TryGetDelivery(world.At(Center - direction)!, 0, out _, out _))
                 throw new Exception($"No simultaneous warehouse delivery from {Center - direction}");
@@ -59,8 +59,8 @@ public partial class WarehouseInputs : Node
         GD.Print("Four concurrent belts; after iron cancellation: wood=2, copper=1.");
     }
 
-    private static int OreSupplyTicks => RecipeManager.Instance.GetInfo(RecipeManager.SourceId(ItemManager.CopperOreId)).DurationTicks;
-    private static int SourceDrainTicks => MachineManager.Instance.GetInfo(BuildingKind.CopperSource).InitialItems.Sum(item => item.Amount) * OreSupplyTicks + 1;
+    private static int SourceDrainTicks => 2 +
+        (MachineManager.Instance.GetInfo(BuildingKind.CopperSource).InitialItems.Sum(item => item.Amount) - 1) * 20;
 
     private static void SharedOverflow()
     {
@@ -73,7 +73,7 @@ public partial class WarehouseInputs : Node
             Buildings = [new() { Kind = BuildingKind.Warehouse, CellX = Center.X, CellY = Center.Y, InputSlots = savedSlots }],
         });
         for (int i = 0; i < Inward.Length; i++) Place(world, BuildingKind.CopperSource, Center - Inward[i], i);
-        world.AdvanceTicks(OreSupplyTicks);
+        world.AdvanceTicks(1);
         var snapshot = JsonSerializer.Serialize(world.Serialize(), SaveManager.JsonOptions);
         world = FactoryWorld.Deserialize(JsonSerializer.Deserialize<FactoryWorldSaveData>(snapshot, SaveManager.JsonOptions)!);
         var warehouse = world.At(Center)!;
@@ -137,12 +137,12 @@ public partial class WarehouseInputs : Node
             if (warehouse.GetOutputSlot(port).Item?.Id != ItemManager.CopperOreId || warehouse.GetOutputSlot(port).Count != 1)
                 throw new Exception($"Disconnected port {port} did not stage wood");
         warehouse.SetOutputEnabled(0, false);
-        world.AdvanceTicks(RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.CopperOreId)).DurationTicks);
+        world.AdvanceTicks(1);
         if (warehouse.GetOutputSlot(0).Count != 0 || Stock(warehouse, ItemManager.CopperOreId) != 7 ||
             warehouse.GetOutputFilter(0) != ItemManager.CopperOreId || warehouse.IsOutputPortActive(0))
             throw new Exception("A closed warehouse port held stock, cleared its selection, or remained active");
         warehouse.SetOutputEnabled(0, true);
-        world.AdvanceTicks(RecipeManager.Instance.Create(RecipeManager.SourceId(ItemManager.CopperOreId)).DurationTicks);
+        world.AdvanceTicks(1);
         warehouse.SetOutputFilter(1, ItemManager.IronOreId);
         if (warehouse.GetOutputSlot(1).Count != 0 || Stock(warehouse, ItemManager.CopperOreId) != 7)
             throw new Exception("Changing a filter did not return the staged item");
@@ -192,13 +192,13 @@ public partial class WarehouseInputs : Node
             Place(world, BuildingKind.Market, Center + direction, Array.IndexOf(Inward, direction));
             warehouse.SetOutputFilter(port, ItemManager.CopperOreId);
         }
-        world.AdvanceTicks(OreSupplyTicks + 1);
+        world.AdvanceTicks(2);
         for (int shipment = 0; shipment < 10; shipment++)
         {
             for (int port = 0; port < 3; port++)
                 if (world.TryGetDelivery(warehouse, port, out _, out _) != (port == shipment % 3))
                     throw new Exception($"Scarce shipment {shipment} did not use port {shipment % 3}");
-            world.AdvanceTicks(OreSupplyTicks);
+            world.AdvanceTicks(20);
         }
         if (world.Earned != 20 || warehouse.InputCount + warehouse.OutputCount != 0) throw new Exception("Scarce wood was lost or duplicated");
         GD.Print("Ten single wood arrivals served three markets in order 0,1,2,0,1,2,0,1,2,0.");

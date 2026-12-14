@@ -140,7 +140,7 @@ public partial class ResearchSystem : Node
 	{
 		Require(receiver.CanAcceptAt(0, item), $"{receiver.Kind} rejected fixture input {item.Id}");
 		receiver.ReserveInput(0, item);
-		receiver.AcceptDelivery(0, item);
+		receiver.AcceptDelivery(0, item, GameManager.Instance.ActiveWorld!.CurrentTick);
 	}
 
 	private static void TestFootprintPortsAndSingleSlotBuffer()

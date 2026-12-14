@@ -821,6 +821,13 @@ public partial class WorkshopHud : Control
 			_inspectorBody.AddChild(_stockHeading);
 			_inspectorDynamic.Add(_stockHeading);
 		}
+		if (building.Definition.SourceItemId != null)
+		{
+			var rate = MakeLabel($"物流上限 · 输出 {ProcessingStage.LogisticsItemsPerMinute:G4} 件/min", StyleManager.Instance.UiFont,
+				StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+			_inspectorContent.AddChild(rate);
+			_inspectorDynamic.Add(rate);
+		}
 
 		Control stock;
 		if (building.Definition.ProcessingLevel.HasValue || building.Definition.IsBox)

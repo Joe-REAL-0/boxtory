@@ -75,7 +75,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			_researchProduction.AddThemeFontOverride("font", StyleManager.Instance.MonoFont);
 			_fundsProduction.MouseFilter = MouseFilterEnum.Pass;
 			InfoManager.Instance.Register(_fundsProduction, "资金产出 · 理论速率",
-				"汇总所有核心的启用配方及进行中的任务。出售站共用一个输入槽，优先采用当前任务或缓存物品的售价，否则采用启用售价的最大值。瞬时出售按每刻接收一个物品估算。实际速率受供料与路线限制。");
+				"汇总所有核心的启用配方及进行中的任务。出售站优先采用当前任务或缓存物品的售价，否则采用启用售价的最大值，并按输入槽的物流上限估算。实际速率受供料与路线限制。");
 		}
 		AddThemeConstantOverride("separation", 8);
 		if (_tabs.Length != 0) AddTabs(cores);
@@ -146,6 +146,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 
 		foreach (var (id, stage) in core.Stages)
 		{
+			AddLogisticsRates(_runtime!, stage);
 			var row = new HBoxContainer { Name = "StageRow" };
 			row.AddThemeConstantOverride("separation", 8);
 			_runtime!.AddChild(row, forceReadableName: true);
@@ -445,6 +446,16 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		return label;
 	}
 
+	private static void AddLogisticsRates(VBoxContainer content, ProcessingStage stage)
+	{
+		bool input = stage.InputSlotCount != 0 && stage.Definition.InputPorts.Count != 0;
+		bool output = stage.OutputSlotCount != 0 && stage.Definition.OutputPorts.Count != 0;
+		if (!input && !output) return;
+		string direction = input && output ? "输入、输出各" : input ? "输入" : "输出";
+		string rate = FormatRate(ProcessingStage.LogisticsItemsPerMinute);
+		AddLine(content, $"物流上限 · {direction} {rate} 件/min/槽").Name = "SlotLogisticsRates";
+	}
+
 	private static ColorRect Divider(bool vertical = false) => new()
 	{
 		Color = StyleManager.Instance.BorderStruct,
@@ -520,7 +531,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		{
 			if (!option.Enabled && !option.Active) continue;
 			int duration = option.Active ? option.DurationTicks : option.Recipe.DurationTicks;
-			if (duration == 0) duration = 1;
+			duration = Math.Max(duration, ProcessingStage.LogisticsIntervalTicks);
 			double rate = (double)option.FundsYield * BuildingManager.TicksPerSecond / duration;
 			if (option == active || (active == null && itemId != null && option.Inputs.Length != 0 &&
 				option.Inputs[0].Item.Id == itemId)) return rate;
