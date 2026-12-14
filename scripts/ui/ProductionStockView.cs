@@ -12,7 +12,6 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	private const int BufferColumns = 4;
 	private const int BufferSlotSize = 36;
 	private const int SlotGap = 3;
-	private const int PercentWidth = 86;
 	private readonly PlacedBuilding _building;
 	private readonly TactileTabButton[] _tabs;
 	private readonly List<SlotReadout> _slots = new();
@@ -229,14 +228,14 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter };
 		column.AddThemeConstantOverride("separation", 1);
 		row.AddChild(column);
-		var percent = Caption("", StyleManager.Instance.SignalCyan);
-		percent.HorizontalAlignment = HorizontalAlignment.Right;
-		column.AddChild(percent);
+		var rate = Caption("", StyleManager.Instance.SignalCyan);
+		rate.HorizontalAlignment = HorizontalAlignment.Right;
+		column.AddChild(rate);
 		var bar = new ProgressBar { Name = "Progress", ShowPercentage = false, CustomMinimumSize = new Vector2(0, 8) };
 		bar.AddThemeStyleboxOverride("background", new StyleBoxFlat { BgColor = StyleManager.Instance.BorderStruct });
 		bar.AddThemeStyleboxOverride("fill", new StyleBoxFlat { BgColor = StyleManager.Instance.SignalCyan });
 		column.AddChild(bar);
-		_machineProgress.Add(new(option, bar, percent));
+		_machineProgress.Add(new(option, bar, rate));
 	}
 
 	private void AddServiceProcesses(HBoxContainer row, string id, ProcessingStage stage)
@@ -259,9 +258,9 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			var entry = new VBoxContainer { Name = $"Process_{option.Recipe.Id}", Visible = false };
 			entry.AddThemeConstantOverride("separation", 2);
 			column.AddChild(entry);
-			var top = new Control { MouseFilter = MouseFilterEnum.Ignore };
+			var top = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
 			entry.AddChild(top);
-			var target = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+			var target = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ExpandFill };
 			target.AddChild(Caption(stage.Definition.Kind switch
 			{
 				BuildingKind.ResearchLab => "正在研究:",
@@ -271,17 +270,11 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			var targetIcon = CreateTargetIcon(option.Recipe.Outputs[0]);
 			target.AddChild(targetIcon);
 			top.AddChild(target);
-			target.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-			target.OffsetRight = -PercentWidth - SlotGap;
 			var status = Caption("", style.SignalCyan);
 			status.HorizontalAlignment = HorizontalAlignment.Right;
 			status.AddThemeFontOverride("font", style.MonoBoldFont);
-			status.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
 			status.MouseFilter = MouseFilterEnum.Pass;
 			top.AddChild(status);
-			status.SetAnchorsAndOffsetsPreset(LayoutPreset.RightWide);
-			status.OffsetLeft = -PercentWidth;
-			top.CustomMinimumSize = new Vector2(0, BufferSlotSize);
 			var bar = new ProcessTickBar();
 			entry.AddChild(bar);
 			string detail = _building.Definition.IsBox ? $"阶段 {id} · {stage.Definition.Name}" : $"加工等级 {stage.Definition.ProcessingLevel}";
@@ -451,9 +444,8 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		bool input = stage.InputSlotCount != 0 && stage.Definition.InputPorts.Count != 0;
 		bool output = stage.OutputSlotCount != 0 && stage.Definition.OutputPorts.Count != 0;
 		if (!input && !output) return;
-		string direction = input && output ? "输入、输出各" : input ? "输入" : "输出";
 		string rate = FormatRate(ProcessingStage.LogisticsItemsPerMinute);
-		AddLine(content, $"物流上限 · {direction} {rate} 件/min/槽").Name = "SlotLogisticsRates";
+		AddLine(content, $"物流上限：{rate}物品/min").Name = "SlotLogisticsRates";
 	}
 
 	private static ColorRect Divider(bool vertical = false) => new()
@@ -574,19 +566,42 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		}
 	}
 
-	private sealed class MachineProgress(ProcessOption option, ProgressBar bar, Label percent)
+	private static double ItemRate(ProcessOption option, int duration)
+	{
+		long quantity = 0;
+		if (option.Active)
+		{
+			for (int i = 0; i < option.ActiveOutputCount; i++) quantity += option.ActiveOutputs[i].Amount;
+		}
+		else
+		{
+			foreach (var output in option.Recipe.DefinedOutputs)
+				if (output.ResourceId is not (RecipeManager.FundsId or RecipeManager.ResearchDataId)) quantity += output.Amount;
+		}
+		return quantity == 0 ? 0 : duration == 0 ? double.PositiveInfinity : (double)quantity * BuildingManager.TicksPerSecond * 60 / duration;
+	}
+
+	private static string ItemRateText(double rate) => double.IsPositiveInfinity(rate) ? "∞物品/min" : $"{FormatRate(rate)}物品/min";
+
+	private sealed class MachineProgress(ProcessOption option, ProgressBar bar, Label rateLabel)
 	{
 		private int _elapsed = -1, _duration = -1;
+		private double _shownRate = -1;
 
 		internal void Refresh()
 		{
 			int elapsed = option.Active ? option.ElapsedTicks : -1;
 			int duration = option.Active ? option.DurationTicks : option.Recipe.DurationTicks;
+			double rate = ItemRate(option, duration);
+			if (rate != _shownRate)
+			{
+				_shownRate = rate;
+				rateLabel.Text = ItemRateText(rate);
+			}
 			if (elapsed == _elapsed && duration == _duration) return;
 			(_elapsed, _duration) = (elapsed, duration);
 			double value = elapsed < 0 ? 0 : duration == 0 ? 100 : 100.0 * elapsed / duration;
 			bar.Value = value;
-			percent.Text = $"{value:0.##}%";
 		}
 	}
 
@@ -619,6 +634,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		private int _shownElapsed = -1;
 		private int _shownDuration = -1;
 		private bool _shownPaused;
+		private double _shownRate = -1;
 
 		internal void Refresh()
 		{
@@ -627,6 +643,20 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			bool paused = option.Active && option.Recipe.StudyItemId != null && ResearchManager.Instance.CurrentProject == null;
 			bool pauseChanged = paused != _shownPaused;
 			bool durationChanged = duration != _shownDuration;
+			if (option.Active)
+			{
+				double rate = ItemRate(option, duration);
+				if (rate != _shownRate || pauseChanged)
+				{
+					_shownRate = rate;
+					status.Text = paused ? $"暂停 {ItemRateText(rate)}" : ItemRateText(rate);
+				}
+				if (targetIcon != null && option.ActiveOutputCount > 0)
+				{
+					var output = option.ActiveOutputs[0];
+					targetIcon.SetItem(output.Item.Id, output.Amount, packingLevel: output.Item.PackingLevel);
+				}
+			}
 			if (_shownElapsed == elapsed && !durationChanged && !pauseChanged) return;
 			_shownPaused = paused;
 			bool previouslyFinished = _shownElapsed >= 0 && _shownElapsed == _shownDuration;
@@ -634,22 +664,15 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			_shownElapsed = elapsed;
 			entry.Visible = option.Active;
 			if (!option.Active) return;
-			if (targetIcon != null && option.ActiveOutputCount > 0)
-			{
-				var output = option.ActiveOutputs[0];
-				targetIcon.SetItem(output.Item.Id, output.Amount, packingLevel: output.Item.PackingLevel);
-			}
 
 			bool finished = elapsed == duration;
 			bar.SetProgress(elapsed, duration);
-			double percent = duration == 0 ? 100 : 100.0 * elapsed / duration;
-			status.Text = paused ? $"暂停 {percent:0.#}%" : $"{percent:0.##}%";
 			if (durationChanged || pauseChanged || previouslyFinished != finished)
 			{
 				var style = StyleManager.Instance;
 				status.AddThemeColorOverride("font_color", paused || finished ? style.SignalAmber : style.SignalCyan);
 				string timing = $"{detail}\n耗时 {option.DurationTicks} 刻";
-				InfoManager.Instance.Register(status, "加工进程", paused ? $"{timing}\n队列为空，暂停研究 · {percent:0.##}%" : finished ? $"{timing}\n已完成，等待输出" : timing);
+				InfoManager.Instance.Register(status, "加工进程", paused ? $"{timing}\n队列为空，暂停研究" : finished ? $"{timing}\n已完成，等待输出" : timing);
 			}
 		}
 	}

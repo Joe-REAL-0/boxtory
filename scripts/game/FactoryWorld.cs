@@ -605,8 +605,9 @@ public sealed partial class FactoryWorld
 			foreach (var (_, stage) in core.Stages)
 			{
 				bool wasProducing = stage.IsProducing;
+				bool wasBlocked = stage.IsOutputBlocked;
 				stage.Start(ref balance);
-				changed |= wasProducing != stage.IsProducing;
+				changed |= wasProducing != stage.IsProducing || wasBlocked != stage.IsOutputBlocked;
 			}
 		Money = balance;
 		// Zero-tick market recipes may settle as soon as they start.
