@@ -543,12 +543,12 @@ public sealed partial class ResearchTree : Control
 				"purchase" => $"按件供货资格 · {item}",
 				"sale" => $"出售 · {item}",
 				"study" => $"样品检测 · {item}",
+				"upload" => $"上传 · {item}",
 				_ => id
 			};
 		}
 		var recipe = RecipeManager.Instance.GetInfo(id);
-		return recipe.DefinedOutputs.Count > 0 && recipe.DefinedOutputs[0].ResourceId is { Length: > 0 } output
-			&& ItemManager.Instance.TryGetInfo(output, out var product) && product != null ? $"制造 · {product.Name}" : id;
+		return $"制造 · {RecipeInfo.ProductName(recipe)}";
 	}
 
 	private void Enqueue()
