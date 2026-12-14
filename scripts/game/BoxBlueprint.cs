@@ -270,8 +270,8 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 					var from = layouts[edge.From.DeviceId];
 					var to = layouts[edge.To.DeviceId];
 					delay += BuildingDefinition.TravelTicksBetween(from.Kind, from.Variant, to.Kind, to.Variant);
-					var belt = input ? from : to;
-					if (belt.Kind == BuildingKind.Belt) delay += BuildingDefinition.HalfTransferTicksFor(belt.Kind, belt.Variant);
+					var transport = input ? from : to;
+					if (BuildingDefinition.IsTransportKind(transport.Kind)) delay += BuildingDefinition.HalfTransferTicksFor(transport.Kind, transport.Variant);
 				}
 				routes[i] = routes[i] with { DelayTicks = delay };
 			}

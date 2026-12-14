@@ -39,6 +39,8 @@ public sealed class BuildingSaveData
 
 	public int RemainingStock { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public long SourceOutputReadyTick { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double ProcessingElapsedSeconds { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double ProcessingDurationSeconds { get; set; }
@@ -65,7 +67,9 @@ public sealed class BuildingSaveData
 	public int BeltMotionVersion { get; set; }
 	public int BeltIntakePort { get; set; } = -1;
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-	public long[]? TransportNextDispatchTicks { get; set; } // Splitters and crossings only.
+	public ItemSaveData?[]? SplitterOutputs { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public JunctionMotionSaveData?[]? JunctionMotions { get; set; }
 	public ItemSaveData?[] CrossingOutputs { get; set; } = Array.Empty<ItemSaveData?>();
 
 	public int? PriorityOutputPort { get; set; }
@@ -95,6 +99,8 @@ public sealed class BuildingSaveData
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public int? PendingPurchasePrice { get; set; }
 }
+
+public sealed record JunctionMotionSaveData(ItemSaveData Item, long ReadyTick);
 
 public sealed class BoxInstanceSaveData
 {
