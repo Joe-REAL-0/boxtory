@@ -9,6 +9,7 @@ public partial class SearchDropdown : CanvasLayer
 	private const int ResultsWidth = 224;
 	private const int ResultsMaxHeight = 264;
 	private BaseButton _anchor = null!;
+	private BaseButton? _trigger;
 	private PanelContainer _panel = null!;
 	private LineEdit _search = null!;
 	private ScrollContainer _scroll = null!;
@@ -20,14 +21,17 @@ public partial class SearchDropdown : CanvasLayer
 	private readonly System.Collections.Generic.List<(BaseButton Button, string Name, string Id)> _searchable = new();
 	private Action<SearchDropdown> _populate = null!;
 	private bool _refreshOnCatalogChange;
+	private string _heading = "选择物品";
 	private long _shownCatalogRevision = -1;
 	public event Action<bool>? OpenChanged;
 
-	internal static SearchDropdown Create(Action<SearchDropdown> populate, int columns, string hint, bool refreshOnCatalogChange = false)
+	internal static SearchDropdown Create(Action<SearchDropdown> populate, int columns, string hint,
+		bool refreshOnCatalogChange = false, string heading = "选择物品")
 	{
 		var picker = InstantiateGrid();
 		picker._populate = populate;
 		picker._refreshOnCatalogChange = refreshOnCatalogChange;
+		picker._heading = heading;
 		picker.GetNode<GridContainer>("Backdrop/Dropdown/Content/Scroll/Options").Columns = columns;
 		picker.GetNode<LineEdit>("Backdrop/Dropdown/Content/Search").PlaceholderText = hint;
 		return picker;
@@ -79,7 +83,7 @@ public partial class SearchDropdown : CanvasLayer
 		SetProcess(false);
 		SetProcessInput(false);
 		if (_populate == null) return; // An input port has no picker actions.
-		_anchor = GetParent<BaseButton>();
+		_trigger = GetParent() as BaseButton;
 		var backdrop = GetNode<Control>("Backdrop");
 		var oldPanel = backdrop.GetNode<PanelContainer>("Dropdown");
 		var content = oldPanel.GetNode<VBoxContainer>("Content");
@@ -103,10 +107,12 @@ public partial class SearchDropdown : CanvasLayer
 		_panel.AddChild(padding);
 		padding.AddChild(content);
 		StyleContents(content);
-		_anchor.FocusMode = Control.FocusModeEnum.All;
-		_anchor.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
-		_anchor.Pressed += Open;
-		_anchor.VisibilityChanged += OnAnchorVisibilityChanged;
+		if (_trigger != null)
+		{
+			_trigger.FocusMode = Control.FocusModeEnum.All;
+			_trigger.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
+			_trigger.Pressed += Open;
+		}
 		backdrop.GuiInput += OnBackdropInput;
 		_search.TextChanged += Filter;
 	}
@@ -117,7 +123,7 @@ public partial class SearchDropdown : CanvasLayer
 		var head = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
 		content.AddChild(head);
 		content.MoveChild(head, 0);
-		head.AddChild(style.ApplyLabelStyle(new Label { Text = "选择物品", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill },
+		head.AddChild(style.ApplyLabelStyle(new Label { Text = _heading, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill },
 			style.UiBoldFont, style.SizeLabelControl, style.InkPrimary));
 		_results = style.ApplyLabelStyle(new Label(), style.MonoBoldFont, style.SizeBodyMeta, style.SignalCyan);
 		head.AddChild(_results);
@@ -141,9 +147,13 @@ public partial class SearchDropdown : CanvasLayer
 		_scroll.VerticalScrollMode = ScrollContainer.ScrollMode.Reserve;
 	}
 
-	private void Open()
+	private void Open() => OpenFor(_trigger!);
+
+	internal void OpenFor(BaseButton anchor)
 	{
 		if (Visible) return;
+		_anchor = anchor;
+		_anchor.VisibilityChanged += OnAnchorVisibilityChanged;
 		if (_refreshOnCatalogChange && _shownCatalogRevision != PrototypeCatalog.Revision)
 		{
 			_shownCatalogRevision = PrototypeCatalog.Revision;
@@ -255,6 +265,7 @@ public partial class SearchDropdown : CanvasLayer
 	public void Close(bool restoreFocus)
 	{
 		if (!Visible) return;
+		_anchor.VisibilityChanged -= OnAnchorVisibilityChanged;
 		GetViewport().GuiFocusChanged -= OnFocusChanged;
 		GetWindow().FocusExited -= OnWindowFocusExited;
 		Visible = false;
@@ -267,16 +278,12 @@ public partial class SearchDropdown : CanvasLayer
 	public override void _EnterTree()
 	{
 		// _Ready only runs on the first mount. A suspended workshop reenters with the same picker.
-		if (_anchor == null) return;
-		_anchor.Pressed += Open;
-		_anchor.VisibilityChanged += OnAnchorVisibilityChanged;
+		if (_trigger != null) _trigger.Pressed += Open;
 	}
 
 	public override void _ExitTree()
 	{
-		if (_anchor == null) return;
 		Close(restoreFocus: false);
-		_anchor.Pressed -= Open;
-		_anchor.VisibilityChanged -= OnAnchorVisibilityChanged;
+		if (_trigger != null) _trigger.Pressed -= Open;
 	}
 }

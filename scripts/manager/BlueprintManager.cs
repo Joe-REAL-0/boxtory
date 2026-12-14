@@ -6,11 +6,16 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Godot;
 
+internal sealed record BlueprintFolder(string Id, string Name, string? ParentId);
+internal sealed record BlueprintDeletion(string[] BlueprintIds, string[] FolderIds);
+
 /// <summary>
 /// Autoload singleton storing player-created BoxBlueprints in the active game data directory.
 /// </summary>
 public partial class BlueprintManager : Node
 {
+	private sealed record LibraryData(IReadOnlyList<BoxBlueprint> Blueprints, IReadOnlyCollection<BlueprintFolder> Folders);
+
 	private static readonly JsonSerializerOptions JsonOptions = new()
 	{
 		WriteIndented = true,
@@ -21,6 +26,9 @@ public partial class BlueprintManager : Node
 
 	private readonly Dictionary<string, BoxBlueprint> _blueprints = new(StringComparer.Ordinal);
 	private readonly List<string> _order = new();
+	private readonly Dictionary<string, BlueprintFolder> _folders = new(StringComparer.Ordinal);
+	internal IReadOnlyCollection<BlueprintFolder> Folders => _folders.Values;
+	internal BlueprintFolder? GetFolder(string? id) => id != null && _folders.TryGetValue(id, out var folder) ? folder : null;
 
 	public event Action? BlueprintsChanged;
 
@@ -45,15 +53,6 @@ public partial class BlueprintManager : Node
 		return list;
 	}
 
-	public IReadOnlyList<BoxBlueprint> GetByLevel(int level)
-	{
-		var list = new List<BoxBlueprint>();
-		foreach (var id in _order)
-			if (_blueprints.TryGetValue(id, out var bp) && bp.Level == level)
-				list.Add(bp);
-		return list;
-	}
-
 	public BoxBlueprint? Get(string? id) =>
 		!string.IsNullOrEmpty(id) && _blueprints.TryGetValue(id, out var bp) ? bp : null;
 
@@ -68,11 +67,14 @@ public partial class BlueprintManager : Node
 		FactoryWorld workbenchWorld,
 		out BoxBlueprint? savedBlueprint,
 		string? savePath,
-		IReadOnlyDictionary<int, string[]>? admissionOverrides = null)
+		IReadOnlyDictionary<int, string[]>? admissionOverrides = null,
+		BlueprintMosaic? mosaic = null,
+		string? folderId = null)
 	{
 		savedBlueprint = null;
 		string trimmed = string.IsNullOrWhiteSpace(name) ? $"Lv.{boxLevel} 蓝图 {_order.Count + 1}" : name.Trim();
 		string id = string.IsNullOrEmpty(existingId) ? Guid.NewGuid().ToString("N")[..12] : existingId;
+		var previous = Get(existingId);
 
 		var result = BlueprintCompiler.Compile(workbenchWorld, boxLevel, Get, id, admissionOverrides);
 		if (!result.Ok) return result;
@@ -82,6 +84,9 @@ public partial class BlueprintManager : Node
 		{
 			Id = id,
 			Name = trimmed,
+			FolderId = previous == null ? FindFolderId(folderId) : previous.FolderId,
+			Mosaic = mosaic ?? previous?.Mosaic ?? default,
+			IsFavorite = previous?.IsFavorite ?? false,
 			Level = boxLevel,
 			Buildings = snapshot,
 			AdmissionOverrides = CloneAdmissionOverrides(admissionOverrides),
@@ -91,7 +96,7 @@ public partial class BlueprintManager : Node
 		if (!_blueprints.ContainsKey(id)) _order.Add(id);
 		_blueprints[id] = bp;
 
-		RecompileDependents(id);
+		RecompileDependents([id], alreadyCompiled: id);
 
 		if (!string.IsNullOrEmpty(savePath)) SaveToFile(savePath);
 		BlueprintsChanged?.Invoke();
@@ -99,13 +104,119 @@ public partial class BlueprintManager : Node
 		return result;
 	}
 
+	internal BlueprintFolder CreateFolder(string name, string? parentId)
+	{
+		var folder = new BlueprintFolder(Guid.NewGuid().ToString("N"), name.Trim(), FindFolderId(parentId));
+		_folders.Add(folder.Id, folder);
+		SaveToFile();
+		BlueprintsChanged?.Invoke();
+		return folder;
+	}
+
+	internal BlueprintDeletion PlanFolderDeletion(string id)
+	{
+		var children = _folders.Values.ToLookup(folder => folder.ParentId);
+		var folders = new List<string> { id };
+		var seen = new HashSet<string>(StringComparer.Ordinal) { id };
+		for (int i = 0; i < folders.Count; i++)
+			foreach (var child in children[folders[i]])
+				if (seen.Add(child.Id)) folders.Add(child.Id);
+		var blueprints = new List<string>();
+		foreach (var blueprint in _blueprints.Values)
+			if (blueprint.FolderId is { } folderId && seen.Contains(folderId)) blueprints.Add(blueprint.Id);
+		return new BlueprintDeletion(blueprints.ToArray(), folders.ToArray());
+	}
+
+	internal bool MoveBlueprints(IEnumerable<string> ids, string? folderId)
+	{
+		if (folderId != null && !_folders.ContainsKey(folderId)) return false;
+		bool moved = false;
+		foreach (string id in ids)
+		{
+			if (Get(id) is not { } blueprint || blueprint.FolderId == folderId) continue;
+			blueprint.FolderId = folderId;
+			moved = true;
+		}
+		if (!moved) return false;
+		SaveToFile();
+		BlueprintsChanged?.Invoke();
+		return true;
+	}
+
+	internal List<string> CopyBlueprints(IReadOnlySet<string> ids, string? folderId)
+	{
+		var copies = new List<string>(ids.Count);
+		if (folderId != null && !_folders.ContainsKey(folderId)) return copies;
+		int originalCount = _order.Count;
+		for (int i = 0; i < originalCount; i++)
+		{
+			string id = _order[i];
+			if (!ids.Contains(id)) continue;
+			var source = _blueprints[id];
+			var buildings = new List<BlueprintBuildingData>(source.Buildings.Count);
+			foreach (var building in source.Buildings) buildings.Add(building.Copy());
+			var copy = new BoxBlueprint
+			{
+				Id = Guid.NewGuid().ToString("N")[..12],
+				Name = source.Name + " 副本",
+				FolderId = folderId,
+				Level = source.Level,
+				Mosaic = source.Mosaic,
+				Buildings = buildings,
+				AdmissionOverrides = CloneAdmissionOverrides(source.AdmissionOverrides),
+				Compiled = source.Compiled // Published compiled definitions are replaced, never edited.
+			};
+			_blueprints.Add(copy.Id, copy);
+			_order.Add(copy.Id);
+			copies.Add(copy.Id);
+		}
+		if (copies.Count != 0)
+		{
+			SaveToFile();
+			BlueprintsChanged?.Invoke();
+		}
+		return copies;
+	}
+
+	internal bool RenameBlueprint(string id, string name)
+	{
+		name = name.Trim();
+		if (name.Length == 0 || Get(id) is not { } blueprint || blueprint.Name == name) return false;
+		blueprint.Name = name;
+		SaveToFile();
+		BlueprintsChanged?.Invoke();
+		return true;
+	}
+
+	private string? FindFolderId(string? id) => id != null && _folders.ContainsKey(id) ? id : null;
+
+	internal void SetFavorite(BoxBlueprint blueprint, bool favorite)
+	{
+		if (Get(blueprint.Id) != blueprint || blueprint.IsFavorite == favorite) return;
+		blueprint.IsFavorite = favorite;
+		SaveToFile();
+		BlueprintsChanged?.Invoke();
+	}
+
 	public bool Delete(string id) => Delete(id, GameDataPaths.Blueprints);
 
-	public bool Delete(string id, string? savePath)
+	public bool Delete(string id, string? savePath) => DeleteEntries(new BlueprintDeletion([id], []), savePath);
+
+	internal bool DeleteEntries(BlueprintDeletion deletion) => DeleteEntries(deletion, GameDataPaths.Blueprints);
+
+	private bool DeleteEntries(BlueprintDeletion deletion, string? savePath)
 	{
-		if (!_blueprints.Remove(id)) return false;
-		_order.Remove(id);
-		RecompileDependents(id);
+		bool removedFolder = false;
+		foreach (string id in deletion.FolderIds) removedFolder |= _folders.Remove(id);
+		var removed = new List<string>(deletion.BlueprintIds.Length);
+		foreach (string id in deletion.BlueprintIds)
+			if (_blueprints.Remove(id)) removed.Add(id);
+		if (!removedFolder && removed.Count == 0) return false;
+		if (removed.Count != 0)
+		{
+			_order.RemoveAll(id => !_blueprints.ContainsKey(id));
+			RecompileDependents(removed);
+		}
 		if (!string.IsNullOrEmpty(savePath)) SaveToFile(savePath);
 		BlueprintsChanged?.Invoke();
 		return true;
@@ -135,17 +246,16 @@ public partial class BlueprintManager : Node
 		return world;
 	}
 
-	private void RecompileDependents(string updatedId)
+	private void RecompileDependents(IEnumerable<string> changedIds, string? alreadyCompiled = null)
 	{
-		var affected = new HashSet<string>(StringComparer.Ordinal) { updatedId };
-		var changed = new Queue<string>();
-		changed.Enqueue(updatedId);
+		var affected = new HashSet<string>(changedIds, StringComparer.Ordinal);
+		var changed = new Queue<string>(affected);
 		while (changed.TryDequeue(out var id))
 			foreach (var bp in _blueprints.Values)
 				if (bp.Buildings.Any(building => building.BlueprintId == id) && affected.Add(bp.Id)) changed.Enqueue(bp.Id);
 
-		RecompileLayouts(affected, updatedId);
-		foreach (string id in affected) RefreshWorldBoxes(GameManager.Instance?.ActiveWorld, id);
+		RecompileLayouts(affected, alreadyCompiled);
+		RefreshWorldBoxes(GameManager.Instance?.ActiveWorld, affected);
 	}
 
 	private void RecompileLayouts(IEnumerable<string> ids, string? alreadyCompiled = null)
@@ -168,33 +278,42 @@ public partial class BlueprintManager : Node
 		}
 	}
 
-	private void RefreshWorldBoxes(FactoryWorld? world, string blueprintId)
+	private void RefreshWorldBoxes(FactoryWorld? world, HashSet<string> affected)
 	{
 		if (world == null) return;
-		var bp = Get(blueprintId);
 		foreach (var b in world.Buildings)
-		{
-			if (b.Definition.IsBox && b.BlueprintId == blueprintId)
-				world.AssignBoxBlueprint(b, bp);
-		}
+			if (b.Definition.IsBox && b.BlueprintId is { } id && affected.Contains(id))
+				world.AssignBoxBlueprint(b, Get(id));
 	}
 
 	public string SerializeToJson()
 	{
 		// Compiled graphs are derived from the layout, not trusted as save input.
-		var list = GetAll().ToList();
-		return JsonSerializer.Serialize(list, JsonOptions);
+		return JsonSerializer.Serialize(new LibraryData(GetAll(), Folders), JsonOptions);
 	}
 
 	public void DeserializeFromJson(string json)
 	{
 		_blueprints.Clear();
 		_order.Clear();
+		_folders.Clear();
 		if (string.IsNullOrWhiteSpace(json)) return;
-		var list = JsonSerializer.Deserialize<List<BoxBlueprint>>(json, JsonOptions);
+		// Older libraries were a bare array and had no folders.
+		IReadOnlyList<BoxBlueprint>? list;
+		if (json.AsSpan().TrimStart().StartsWith("[", StringComparison.Ordinal))
+			list = JsonSerializer.Deserialize<List<BoxBlueprint>>(json, JsonOptions);
+		else
+		{
+			var library = JsonSerializer.Deserialize<LibraryData>(json, JsonOptions);
+			if (library == null) return;
+			foreach (var folder in library.Folders)
+				_folders.TryAdd(folder.Id, folder);
+			list = library.Blueprints;
+		}
 		if (list == null) return;
 		foreach (var bp in list)
 		{
+			bp.FolderId = FindFolderId(bp.FolderId);
 			if (bp.AdmissionOverrides == null) bp.AdmissionOverrides = new();
 			RetiredMaterials.UpgradeBlueprint(bp);
 			if (_blueprints.TryAdd(bp.Id, bp)) _order.Add(bp.Id);
