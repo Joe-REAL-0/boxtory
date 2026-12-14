@@ -405,22 +405,17 @@ public partial class FactoryBoard : Control
 				DrawBeltItems(building);
 				continue;
 			}
-			var center = (Vector2)building.Cell + (Vector2)building.Size * 0.5f;
-			if (building.Kind == BuildingKind.Crossing)
+			if (building.Definition.IsTransport)
 			{
-				for (int lane = 0; lane < building.InputPorts.Count; lane++)
-					if (building.CrossingInputSlots[lane] is ItemDefinition incoming)
-						DrawItem(_items!, incoming, center + (Vector2)building.InputPorts[lane].Facing * 0.3f);
+				DrawJunctionItems(building);
+				continue;
 			}
-			else if (building.Definition.IsTransport && building.DisplayInput() is ItemDefinition input)
-				DrawItem(_items!, input, center);
+			var center = (Vector2)building.Cell + (Vector2)building.Size * 0.5f;
 
-			bool moving = false;
 			for (int port = 0; port < building.OutputPorts.Count; port++)
 			{
 				if (_world.TryGetMachineBeltDock(building, port, out var dockItem, out float distance, _itemTickFraction))
 				{
-					moving = true; // Suppress the generic output fallback even while the dock is hidden.
 					if (dockItem != null)
 					{
 						var outlet = building.OutputPorts[port];
@@ -430,23 +425,33 @@ public partial class FactoryBoard : Control
 				}
 				if (!_world.TryGetDelivery(building, port, out var shipment, out var offset, _itemTickFraction))
 				{
-					if (_world.TryGetBeltOffer(building, port, out var offered))
+					if (building.Definition.IsBox && _world.BoxBeltOffer(building, port) is { } offered)
 					{
-						var outlet = building.OutputPorts[port];
-						DrawItem(_items!, offered, (Vector2)outlet.Cell + Vector2.One * 0.5f + (Vector2)outlet.Facing * 0.5f, onBelt: true);
-						moving = true;
+						var exit = building.OutputPorts[port];
+						DrawItem(_items!, offered, (Vector2)exit.Cell + Vector2.One * 0.5f + (Vector2)exit.Facing * 0.5f, onBelt: true);
 					}
-					else if (building.Kind == BuildingKind.Crossing && building.CrossingOutputSlots[port] is ItemDefinition waiting)
-						DrawItem(_items!, waiting, center + (Vector2)building.OutputPorts[port].Facing * 0.3f);
 					continue;
 				}
-				moving = true;
 				// Direct machine transfers have no visible cargo; only logistics deliveries do.
-				if (!_world.IsLogisticsDelivery(building, port, out bool touchesBelt)) continue;
-				DrawItem(_items!, shipment, center + offset, onBelt: touchesBelt);
+				if (!_world.IsLogisticsDelivery(building, port)) continue;
+				DrawItem(_items!, shipment, center + offset, onBelt: true);
 			}
-			if (!moving && building.Definition.IsTransport && building.DisplayOutput() is ItemDefinition output)
-				DrawItem(_items!, output, center);
+		}
+	}
+
+	private void DrawJunctionItems(PlacedBuilding junction)
+	{
+		var center = (Vector2)junction.Cell + Vector2.One * 0.5f;
+		for (int inlet = 0; inlet < junction.InputPorts.Count; inlet++)
+			if (junction.GetInputSlot(inlet).Item is { } waiting) DrawItem(_items!, waiting, center, onBelt: true);
+		for (int port = 0; port < junction.OutputPorts.Count; port++)
+		{
+			var exit = (Vector2)junction.OutputPorts[port].Facing * 0.5f;
+			if (junction.TryGetJunctionMotion(port, _world!.CurrentTick, _itemTickFraction, out var moving, out float progress))
+				DrawItem(_items!, moving, center + exit * progress, onBelt: true);
+			if (junction.GetOutputSlot(port).Item is { } output) DrawItem(_items!, output, center + exit, onBelt: true);
+			if (_world.TryGetDelivery(junction, port, out var shipment, out var offset, _itemTickFraction))
+				DrawItem(_items!, shipment, center + offset, onBelt: true);
 		}
 	}
 
@@ -571,10 +576,8 @@ public partial class FactoryBoard : Control
 			var rect = Footprint(belt.Cell, belt.Size);
 			if (belt.Kind == BuildingKind.Belt)
 				DrawBelt(_belts!, rect, BeltMask(belt.Cell, belt.Rotation, belt.Mirrored, belt.LogisticsInputOnly), belt.Rotation, belt.Mirrored, belt.Definition.Variant);
-			else
-			{
-				DrawMachine(_belts!, belt.Kind, rect, belt.Rotation, variant: belt.Definition.Variant, mirrored: belt.Mirrored, placed: belt);
-			}
+			else if (belt.Kind == BuildingKind.Crossing) DrawCrossingLayer(_belts!, belt, rect, cover: false);
+			else DrawMachine(_belts!, belt.Kind, rect, belt.Rotation, variant: belt.Definition.Variant, mirrored: belt.Mirrored, placed: belt);
 		}
 	}
 
@@ -593,8 +596,9 @@ public partial class FactoryBoard : Control
 			for (int i = 0; i < _world.Buildings.Count; i++)
 			{
 				var building = _world.Buildings[i];
-				if (building.Definition.IsTransport) continue;
 				if (building.PendingPurchase || _ghosts.ContainsKey(building)) continue;
+				if (building.Kind == BuildingKind.Crossing) DrawCrossingLayer(canvas, building, Footprint(building.Cell, building.Size), cover: true);
+				if (building.Definition.IsTransport) continue;
 				var rect = Footprint(building.Cell, building.Size);
 				bool producing = building.IsProducing;
 				DrawMachine(canvas, building.Kind, rect, building.Rotation, producing, variant: building.Definition.Variant, mirrored: building.Mirrored);
@@ -757,7 +761,7 @@ public partial class FactoryBoard : Control
 		canvas.DrawSetTransform(center, (rotation & 3) * Mathf.Pi / 2, new Vector2(mirrored ? -scale : scale, scale));
 		if (definition.IsTransport)
 		{
-			canvas.DrawTexture(_junctionArt ??= LoadArt("res://assets/machines/junction.png"), local.Position);
+			DrawJunctionHousing(canvas);
 			DrawJunction(canvas, definition, placed);
 		}
 		else
@@ -797,6 +801,21 @@ public partial class FactoryBoard : Control
 		return texture;
 	}
 
+	private static void DrawCrossingLayer(CanvasItem canvas, PlacedBuilding crossing, Rect2 rect, bool cover)
+	{
+		float scale = Mathf.Min(rect.Size.X, rect.Size.Y) / CellSize;
+		canvas.DrawSetTransform(rect.GetCenter(), (crossing.Rotation & 3) * Mathf.Pi / 2, new Vector2(crossing.Mirrored ? -scale : scale, scale));
+		// Leave the housing below cargo; the crossing tracks mask it as it passes under them.
+		if (cover) DrawJunction(canvas, crossing.Definition, crossing);
+		else DrawJunctionHousing(canvas);
+		canvas.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+	}
+
+	private static void DrawJunctionHousing(CanvasItem canvas)
+	{
+		canvas.DrawTexture(_junctionArt ??= LoadArt("res://assets/machines/junction.png"), -Vector2.One * (CellSize / 2));
+	}
+
 	private static void DrawJunction(CanvasItem canvas, BuildingDefinition definition, PlacedBuilding? placed = null)
 	{
 		const int edge = CellSize / 2;
@@ -814,10 +833,11 @@ public partial class FactoryBoard : Control
 			}
 			var color = crossing && port == 1 ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan;
 			// Separate the two corner tracks; the outlined upper track bridges straight crossings.
+			int trackWidth = crossing ? 6 : 10;
 			for (int pass = 0; pass < 3; pass++)
 			{
 				var stroke = pass == 0 ? StyleManager.Instance.OutlineHard : pass == 1 ? StyleManager.Instance.BorderStruct : color;
-				int width = pass == 0 ? 10 : pass == 1 ? 8 : 2;
+				int width = pass == 0 ? trackWidth : pass == 1 ? trackWidth - 2 : 2;
 				if (crossing && input != -output)
 				{
 					var a = input * 7;

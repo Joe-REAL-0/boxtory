@@ -46,8 +46,8 @@ public sealed partial class FactoryWorld
 	private readonly List<Outlet> _arrivals = new();
 	private readonly Queue<PlacedBuilding> _openReceivers = new();
 	private readonly Dictionary<Outlet, byte> _warehouseRequests = new();
+	private readonly HashSet<PlacedBuilding> _routingSplitters = new();
 	private readonly Dictionary<Outlet, byte> _splitterRequests = new();
-	private readonly HashSet<Outlet> _examinedOutlets = new();
 
 	public long CurrentTick => _buildingManager.CurrentTick;
 
@@ -86,21 +86,14 @@ public sealed partial class FactoryWorld
 		{
 			var start = sender.OutputPorts[port];
 			float progress = (float)Math.Clamp(1 - ((shipment.ArrivalTick - CurrentTick) - tickFraction) / shipment.TravelTicks, 0, 1);
-			if (source.Kind == BuildingKind.Belt)
+			if (source.IsTransport)
 				progress = 0.5f + progress * 0.5f;
-			else if (!source.IsTransport && shipment.Inlet.Receiver.Kind == BuildingKind.Belt)
+			else if (shipment.Inlet.Receiver.Kind == BuildingKind.Belt)
 			{
 				// Finish at belt speed regardless of how far the waiting item has emerged.
 				// At the boundary (d = 0.5) this is exactly a linear half-cell transfer.
 				float d = shipment.DockDistance;
 				progress += (1 - progress) * (d + (0.5f - d) * progress);
-			}
-			else if (shipment.Inlet.Receiver.Kind == BuildingKind.Belt)
-			{
-				// Junction -> belt: each half-cell uses the speed of the cell it is in.
-				float elapsed = progress * shipment.TravelTicks;
-				progress = elapsed <= source.HalfTransferTicks ? 0.5f * elapsed / source.HalfTransferTicks :
-					0.5f + 0.5f * (elapsed - source.HalfTransferTicks) / shipment.Inlet.Receiver.Definition.HalfTransferTicks;
 			}
 			position = (Vector2)(start.Cell - sender.Cell) + Vector2.One * 0.5f - (Vector2)sender.Size * 0.5f + (Vector2)start.Facing * progress;
 			cargo = shipment.Item;
@@ -108,15 +101,10 @@ public sealed partial class FactoryWorld
 		}
 	}
 
-	internal bool IsLogisticsDelivery(PlacedBuilding sender, int port, out bool touchesBelt)
-	{
-		touchesBelt = false;
-		if (!TryResolvePort(sender, port, input: false, out var device, out int output, out _) ||
-			!_inFlight.TryGetValue(new Outlet(device, output), out var delivery)) return false;
-		var receiver = delivery.Inlet.Receiver;
-		touchesBelt = device.Kind == BuildingKind.Belt || receiver.Kind == BuildingKind.Belt;
-		return device.Definition.IsTransport || receiver.Definition.IsTransport;
-	}
+	internal bool IsLogisticsDelivery(PlacedBuilding sender, int port) =>
+		TryResolvePort(sender, port, input: false, out var device, out int output, out _) &&
+		_inFlight.TryGetValue(new Outlet(device, output), out var delivery) &&
+		(device.Definition.IsTransport || delivery.Inlet.Receiver.Definition.IsTransport);
 
 	internal float BeltAVisualOffset(PlacedBuilding belt, double tickFraction) =>
 		0.5f * belt.BeltAVisualProgress(CurrentTick, tickFraction);
@@ -136,16 +124,14 @@ public sealed partial class FactoryWorld
 		return true;
 	}
 
-	internal bool TryGetBeltOffer(PlacedBuilding sender, int port, out ItemDefinition item)
+	internal ItemDefinition? BoxBeltOffer(PlacedBuilding box, int port)
 	{
-		item = null!;
-		if (!TryResolvePort(sender, port, input: false, out var device, out int output, out _) ||
-			!_outgoing.TryGetValue(new Outlet(device, output), out var link) ||
-			link.Inlet.Receiver.Kind != BuildingKind.Belt || link.Inlet.Receiver.BeltInputSlots[link.Inlet.Receiver.DirectionalPort(link.Inlet.Port)] != null) return false;
-		// Offers ignore free input capacity: a blocked belt must still show what is waiting.
-		item = DispatchItem(link)!;
-		return item != null;
+		if (!TryResolvePort(box, port, input: false, out var device, out int output, out _) || !device.Definition.IsTransport ||
+			!_outgoing.TryGetValue(new Outlet(device, output), out var link) || link.Inlet.Receiver.Kind != BuildingKind.Belt) return null;
+		var (belt, inlet) = link.Inlet;
+		return belt.BeltInputSlots[belt.DirectionalPort(inlet)] == null ? DispatchItem(link) : null;
 	}
+
 	public IReadOnlyList<PlacedBuilding> Buildings { get; }
 	private int _money;
 	private int _earned;
@@ -286,14 +272,14 @@ public sealed partial class FactoryWorld
 			_inFlight.Remove(outlet, out var shipment);
 			outlet.Sender.CompleteOutputDelivery(outlet.Port, shipment.Item);
 			// Keep the cargo with the removed machine so undo can restore it without reviving the animation.
-			shipment.Inlet.Receiver.AcceptDelivery(shipment.Inlet.Port, shipment.Item);
+			shipment.Inlet.Receiver.AcceptDelivery(shipment.Inlet.Port, shipment.Item, CurrentTick);
 		}
 		_arrivals.Clear();
 	}
 
 	// Other senders retain a copy of the shipped item in their output until arrival.
 	private static bool ShipmentOwnsItem(PlacedBuilding sender) =>
-		sender.Machine != null || sender.Kind is BuildingKind.Warehouse or BuildingKind.Belt;
+		sender.Definition.IsTransport || sender.Machine != null || sender.Kind == BuildingKind.Warehouse;
 
 	private void CreditFunds(PlacedBuilding building, int sale, int bodyRefund = 0)
 	{
@@ -365,7 +351,7 @@ public sealed partial class FactoryWorld
 			return count;
 		// These senders retain the shipped item in their visible output until arrival.
 		foreach (var (outlet, _) in _inFlight)
-			if (outlet.Sender == device && (device.Kind != BuildingKind.Crossing || outlet.Port == location.Index)) return 0;
+			if (outlet.Sender == device) return 0;
 		return count;
 	}
 
@@ -629,7 +615,7 @@ public sealed partial class FactoryWorld
 			_inFlight.Remove(outlet, out var delivery);
 			var sender = outlet.Sender;
 			var (receiver, port) = delivery.Inlet;
-			receiver.AcceptDelivery(port, delivery.Item);
+			receiver.AcceptDelivery(port, delivery.Item, CurrentTick);
 			if (_preview == null && sender.Definition.SourceItemId != null && sender.RemainingStock == 0 && !_owners.ContainsKey(sender))
 			{
 				FillFootprint(sender, null);
@@ -649,31 +635,22 @@ public sealed partial class FactoryWorld
 		long before = _deliverySequence;
 		bool changed = false;
 		// Settle every completed motion before resolving demand, regardless of placement order.
-		foreach (var belt in _buildingManager.TransportOrder)
-			changed |= belt.SettleTransportOutput(CurrentTick);
+		foreach (var transport in _buildingManager.TransportOrder)
+			changed |= transport.SettleTransportOutput(CurrentTick);
 		foreach (var building in _buildingManager.ProductionBuildings)
 			if (building.InputPorts.Count != 0) _openReceivers.Enqueue(building);
-		foreach (var belt in _buildingManager.TransportOrder)
+		foreach (var transport in _buildingManager.TransportOrder)
 		{
-			if (belt.Kind == BuildingKind.Belt)
-			{
-				belt.BeginBeltTick();
-				changed |= belt.PrepareTransportOutput(CurrentTick);
-			}
-			_openReceivers.Enqueue(belt);
+			if (transport.Kind == BuildingKind.Belt) transport.BeginBeltTick();
+			changed |= transport.PrepareTransportOutput(CurrentTick);
+			_openReceivers.Enqueue(transport);
 		}
 
-		// Resolve downstream demand first so building placement order cannot pick the warehouse outlet.
-		do
-		{
-			while (_openReceivers.TryDequeue(out var receiver))
-			{
-				RequestInputs(receiver);
-			}
-			// A splitter dispatch opens demand further upstream, including on warehouse outlets.
-			if (_splitterRequests.Count != 0) DispatchNextSplitterRequest();
-			else DispatchWarehouseRequests();
-		} while (_openReceivers.Count != 0 || _splitterRequests.Count != 0 || _warehouseRequests.Count != 0);
+		ResolveInputRequests(includeWarehouse: false);
+		// Dispatch staged outlets before choosing a route for the center slot.
+		foreach (var transport in _buildingManager.TransportOrder)
+			if (transport.Kind == BuildingKind.Splitter) changed |= TryRouteSplitter(transport);
+		ResolveInputRequests(includeWarehouse: true);
 
 		// Resolve downstream demand first; idle filtered ports can stage what remains.
 		foreach (var building in _buildingManager.ProductionBuildings)
@@ -688,11 +665,21 @@ public sealed partial class FactoryWorld
 		return changed || before != _deliverySequence;
 	}
 
+	private void ResolveInputRequests(bool includeWarehouse)
+	{
+		do
+		{
+			while (_openReceivers.TryDequeue(out var receiver)) RequestInputs(receiver);
+			if (_splitterRequests.Count != 0) DispatchSplitterRequests();
+			else if (includeWarehouse) DispatchWarehouseRequests();
+		} while (_openReceivers.Count != 0 || _splitterRequests.Count != 0 || includeWarehouse && _warehouseRequests.Count != 0);
+	}
+
 	private ItemDefinition? WaitingDockItem(DispatchLink link)
 	{
 		// Warehouse routing may borrow another port's stock on demand. Only draw cargo staged at this port.
 		var (sender, port) = link.Outlet;
-		return _inFlight.ContainsKey(link.Outlet) ? null : sender.GetDispatchItem(port, link.Inlet.Receiver, link.Inlet.Port, link.Resources, stagedOnly: true);
+		return _inFlight.ContainsKey(link.Outlet) ? null : sender.GetDispatchItem(port, link.Inlet.Receiver, link.Inlet.Port, link.Resources, CurrentTick, stagedOnly: true);
 	}
 
 	private void UpdateMachineDocks()
@@ -729,26 +716,18 @@ public sealed partial class FactoryWorld
 		}
 	}
 
-	private void DispatchNextSplitterRequest()
+	private void DispatchSplitterRequests()
 	{
-		_examinedOutlets.Clear();
-		foreach (var outlet in _splitterRequests.Keys)
-		{
-			if (!TryChooseSplitterRequest(outlet.Sender, out var chosen)) continue;
-			var link = _outgoing[chosen];
-			Dispatch(link, DispatchItem(link)!);
-			for (int port = 0; port < chosen.Sender.OutputPorts.Count; port++)
+		// Staged outputs are independent. Try them in port order, not receiver traversal order.
+		foreach (var first in _splitterRequests.Keys)
+			for (int port = 0; port < first.Sender.OutputPorts.Count; port++)
 			{
-				var other = new Outlet(chosen.Sender, port);
-				if (_splitterRequests.Remove(other) && port != chosen.Port)
-					RetryMerge(_outgoing[other].Inlet.Receiver);
+				var outlet = new Outlet(first.Sender, port);
+				if (!_splitterRequests.Remove(outlet)) continue;
+				var link = _outgoing[outlet];
+				if (CanReceive(link) && DispatchItem(link) is { } item) Dispatch(link, item);
+				else RetryMerge(link.Inlet.Receiver);
 			}
-			return;
-		}
-
-		// Reservations on other ports may have used the last space for an item type.
-		foreach (var outlet in _splitterRequests.Keys) RetryMerge(_outgoing[outlet].Inlet.Receiver);
-		_splitterRequests.Clear();
 	}
 
 	private void RetryMerge(PlacedBuilding receiver)
@@ -758,45 +737,52 @@ public sealed partial class FactoryWorld
 			_openReceivers.Enqueue(receiver);
 	}
 
-	private bool TryChooseSplitterRequest(PlacedBuilding splitter, out Outlet chosen)
+	private bool TryRouteSplitter(PlacedBuilding splitter)
 	{
-		int? priority = splitter.PriorityOutputPort;
-		if (priority is int preferred && TryChooseOutlet(new Outlet(splitter, preferred), out chosen)) return true;
-		for (int i = 0; i < splitter.OutputPorts.Count; i++)
+		if (splitter.SplitterRoutingItem() is not { } item || !_routingSplitters.Add(splitter)) return false;
+		int stagingPort = -1;
+		bool routed = splitter.PriorityOutputPort is int preferred && TryRoute(preferred);
+		for (int i = 0; !routed && i < splitter.OutputPorts.Count; i++)
 		{
 			int port = (splitter.NextSplitterOutputPort + i) % splitter.OutputPorts.Count;
-			if (port != priority && TryChooseOutlet(new Outlet(splitter, port), out chosen)) return true;
+			if (port != splitter.PriorityOutputPort) routed = TryRoute(port);
 		}
-		chosen = default;
-		return false;
-	}
-
-	// A full preferred branch is not necessarily blocked: dispatching a downstream splitter
-	// can open this input in the same event. A merge can also switch suppliers if its first
-	// choice sends elsewhere. Resolve that downstream decision before choosing a fallback.
-	private bool TryChooseOutlet(Outlet outlet, out Outlet chosen)
-	{
-		chosen = default;
-		if (!_examinedOutlets.Add(outlet)) return false; // A closed transport loop has no demand of its own.
-		if (!_outgoing.TryGetValue(outlet, out var link) || DispatchItem(link) == null) return false;
-		var (next, input) = link.Inlet;
-		if (_splitterRequests.ContainsKey(outlet) && CanReceive(link) && DispatchItem(link) != null)
+		if (!routed && stagingPort >= 0)
 		{
-			chosen = outlet;
+			splitter.RouteSplitterItem(stagingPort, CurrentTick);
+			routed = true;
+		}
+		_routingSplitters.Remove(splitter);
+		if (routed) _openReceivers.Enqueue(splitter);
+		return routed;
+
+		bool TryRoute(int port)
+		{
+			if (!splitter.IsOutputEnabled(port) || !splitter.AllowsOutputItem(port, item.Id) ||
+				!_outgoing.TryGetValue(new Outlet(splitter, port), out var link) ||
+				(link.Resources != null && !link.Resources.Contains(item.Id)) || !link.Inlet.Receiver.CanAcceptAt(link.Inlet.Port, item)) return false;
+			var receiver = link.Inlet.Receiver;
+			if (!splitter.JunctionOutputFree(port))
+			{
+				// This output may be waiting on a downstream splitter that can release its inlet now.
+				// A splitter has just one inlet, so no merge arbitration can be bypassed here.
+				if (receiver.Kind != BuildingKind.Splitter || DispatchItem(link) is not { } staged ||
+					(!CanReceive(link) && !TryRouteSplitter(receiver)) || !CanReceive(link)) return false;
+				Dispatch(link, staged);
+				if (!splitter.JunctionOutputFree(port)) return false; // A cancellation can restore B ahead of another moving item.
+			}
+			// A shipment from this very outlet releases the target at or before our internal handoff.
+			// Otherwise prefer a ready branch, but stage one item locally if every branch is blocked.
+			long arrivalTick = checked(CurrentTick + splitter.Definition.TransferTicks);
+			if ((!CanReceive(link) || !receiver.CanAcceptAt(link.Inlet.Port, item, arrivalTick)) && !_inFlight.ContainsKey(link.Outlet) &&
+				(receiver.Kind != BuildingKind.Splitter || !TryRouteSplitter(receiver) || !CanReceive(link)))
+			{
+				if (stagingPort < 0) stagingPort = port;
+				return false;
+			}
+			splitter.RouteSplitterItem(port, CurrentTick);
 			return true;
 		}
-
-		if (!next.Definition.IsTransport) return false;
-		if (CanReceive(link) && next.InputPorts.Count > 1 && !next.Definition.AllowsConcurrentInputs)
-		{
-			foreach (var alternative in _splitterRequests.Keys)
-				if (alternative != outlet && _outgoing[alternative].Inlet.Receiver == next)
-					return TryChooseSplitterRequest(alternative.Sender, out chosen);
-		}
-		if (!next.InputWaitsForDispatch(input)) return false;
-		if (next.Kind == BuildingKind.Splitter) return TryChooseSplitterRequest(next, out chosen);
-		int route = next.Kind == BuildingKind.Crossing ? input : 0;
-		return TryChooseOutlet(new Outlet(next, route), out chosen);
 	}
 
 	private void DispatchWarehouseRequests()
@@ -824,9 +810,8 @@ public sealed partial class FactoryWorld
 
 	private static bool CanReceive(DispatchLink link) => link.Inlet.Receiver.CanReceiveAt(link.Inlet.Port);
 
-	private ItemDefinition? DispatchItem(DispatchLink link) => _inFlight.ContainsKey(link.Outlet) ||
-		!link.Outlet.Sender.CanDispatchAt(link.Outlet.Port, CurrentTick) ? null :
-		link.Outlet.Sender.GetDispatchItem(link.Outlet.Port, link.Inlet.Receiver, link.Inlet.Port, link.Resources);
+	private ItemDefinition? DispatchItem(DispatchLink link) => _inFlight.ContainsKey(link.Outlet) ? null :
+		link.Outlet.Sender.GetDispatchItem(link.Outlet.Port, link.Inlet.Receiver, link.Inlet.Port, link.Resources, CurrentTick);
 
 	private void Dispatch(DispatchLink link, ItemDefinition item)
 	{

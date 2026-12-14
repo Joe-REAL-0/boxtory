@@ -33,6 +33,8 @@ public sealed class ProcessingSlotSaveData
 	public int Count { get; set; }
 	// Only output shipments are saved here; incoming reservations come from world deliveries.
 	public int Reserved { get; set; }
+	[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+	public long LogisticsReadyTick { get; set; }
 }
 
 public sealed class ProcessingJobSaveData
@@ -137,12 +139,16 @@ internal sealed class ProcessOption
 
 internal sealed class ProcessingStage
 {
+	internal static readonly int LogisticsIntervalTicks = 2 * BuildingDefinition.HalfTransferTicksFor(BuildingKind.Belt, 0);
+	internal static double LogisticsItemsPerMinute => (double)(BuildingManager.TicksPerSecond * 60) / LogisticsIntervalTicks;
+
 	private struct Slot
 	{
 		// Buffered/in-flight stock and the next job's output claim can have different types.
 		internal ItemDefinition? Item;
 		internal ItemDefinition? ClaimedItem;
 		internal int Count;
+		internal long LogisticsReadyTick;
 		internal int Reserved;
 		internal int Occupied;
 
@@ -344,6 +350,8 @@ internal sealed class ProcessingStage
 	}
 	internal BufferSlot GetOutputSlot(int index) => _outputs[index].ForDisplay;
 	internal ItemDefinition? GetBufferedOutput(int index) => _outputs[index].Count != 0 ? _outputs[index].Item : null;
+	internal ItemDefinition? GetDispatchableOutput(int index, long tick) =>
+		_outputs[index].LogisticsReadyTick <= tick ? GetBufferedOutput(index) : null;
 
 	internal void RemoveSoldStock(bool input, int index, int quantity)
 	{
@@ -370,12 +378,14 @@ internal sealed class ProcessingStage
 		}
 	}
 
-	internal bool CanAccept(ItemDefinition item)
+	internal bool CanAccept(ItemDefinition item, long? arrivalTick = null)
 	{
 		int index = InputSlotFor(item.Id);
-		return index >= 0 && InputSlotAccepts(index, item.Id) && Definition.Accepts(item) && CanFitInput(in _inputs[index], item, 1);
+		if (index < 0 || !InputSlotAccepts(index, item.Id) || !Definition.Accepts(item)) return false;
+		ref readonly var slot = ref _inputs[index];
+		return (arrivalTick is not long tick || slot.Reserved == 0 && slot.LogisticsReadyTick <= tick) &&
+			CanFitInput(in slot, item, 1);
 	}
-
 	internal bool Accept(ItemDefinition item, int amount = 1)
 	{
 		int index = InputSlotFor(item.Id);
@@ -396,13 +406,14 @@ internal sealed class ProcessingStage
 		slot.Reserved++;
 	}
 
-	internal void ReleaseInput(ItemDefinition item, bool arrived)
+	internal void ReleaseInput(ItemDefinition item, bool arrived, long? tick = null)
 	{
 		ref var slot = ref _inputs[InputSlotFor(item.Id)];
 		slot.Reserved--;
 		if (!arrived) return;
 		slot.Item = ItemManager.Instance.Copy(item);
 		slot.Count++;
+		if (tick is long now) slot.LogisticsReadyTick = checked(now + LogisticsIntervalTicks);
 		InputCount++;
 	}
 
@@ -414,9 +425,10 @@ internal sealed class ProcessingStage
 		return null;
 	}
 
-	internal void TakeOutput(ItemDefinition item)
+	internal void TakeOutput(ItemDefinition item, long? tick = null)
 	{
 		ref var slot = ref _outputs[OutputSlotFor(item)];
+		if (tick is long now) slot.LogisticsReadyTick = checked(now + LogisticsIntervalTicks);
 		slot.Count--;
 		slot.Reserved++;
 		OutputCount--;
@@ -690,8 +702,10 @@ internal sealed class ProcessingStage
 		{
 			ref readonly var slot = ref slots[i];
 			int reserved = saveReserved ? slot.Reserved : 0;
-			if (slot.Count != 0 || reserved != 0)
-				destination.Add(new() { SlotIndex = i, ItemId = slot.Item!.Id, PackingLevel = slot.Item.PackingLevel, Count = slot.Count, Reserved = reserved });
+			if (slot.Count != 0 || reserved != 0 || slot.LogisticsReadyTick != 0)
+				destination.Add(new() { SlotIndex = i, ItemId = slot.Count != 0 || reserved != 0 ? slot.Item!.Id : "",
+					PackingLevel = slot.Count != 0 || reserved != 0 ? slot.Item!.PackingLevel : 0,
+					Count = slot.Count, Reserved = reserved, LogisticsReadyTick = slot.LogisticsReadyTick });
 		}
 	}
 
@@ -759,6 +773,14 @@ internal sealed class ProcessingStage
 				if (entry == null) throw InvalidState();
 				bool priority = output ? entry.Reserved != 0 : entry.ItemId == activeIngredient && entry.PackingLevel == activePacking;
 				if (priority != (pass == 0)) continue;
+				if (entry.LogisticsReadyTick < 0) throw InvalidState();
+				if (entry.Count == 0 && entry.Reserved == 0 && entry.ItemId == "" && entry.LogisticsReadyTick > 0 &&
+					entry.SlotIndex is int empty && (uint)empty < slots.Length &&
+					slots[empty].Item == null && slots[empty].LogisticsReadyTick == 0)
+				{
+					slots[empty].LogisticsReadyTick = entry.LogisticsReadyTick;
+					continue;
+				}
 				var item = ItemManager.Instance.Create(entry.ItemId, entry.PackingLevel);
 				int index = entry.SlotIndex ?? (output ? OutputSlotFor(item) : InputSlotFor(item));
 				if ((uint)index >= slots.Length || output && !_outputDefinitions[index].Accepts(item.Id) ||
@@ -768,13 +790,14 @@ internal sealed class ProcessingStage
 					(output ? entry.Reserved > capacity || stock > capacity - entry.Reserved : entry.Reserved != 0 || stock > 2 * capacity))
 					throw new ArgumentException($"Invalid saved slot {entry.ItemId} P{entry.PackingLevel} count={stock} reserved={entry.Reserved}; output={output}, capacity={capacity}, index={index}.", "state");
 				ref var slot = ref slots[index];
-				if (slot.Item != null)
+				if (slot.Item != null || slot.LogisticsReadyTick != 0)
 				{
 					throw InvalidState();
 				}
 				slot.Item = item;
 				slot.Count = stock;
 				slot.Reserved = entry.Reserved;
+				slot.LogisticsReadyTick = entry.LogisticsReadyTick;
 				count += stock;
 			}
 		}

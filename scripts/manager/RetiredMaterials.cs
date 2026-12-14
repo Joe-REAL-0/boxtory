@@ -117,6 +117,10 @@ internal static class RetiredMaterials
 		CleanItems(b.BeltOutputs);
 		CleanItems(b.CrossingInputs);
 		CleanItems(b.CrossingOutputs);
+		CleanItems(b.SplitterOutputs);
+		if (b.JunctionMotions is { } motions)
+			for (int port = 0; port < motions.Length; port++)
+				if (RemovedItem(motions[port]?.Item?.Id)) motions[port] = null;
 		if (RemovedItem(b.BeltMovingItem?.Id)) b.BeltMovingItem = null;
 		if (b.Processing is { } state)
 		{

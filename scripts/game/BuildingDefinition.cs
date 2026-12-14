@@ -39,18 +39,21 @@ public sealed class BuildingDefinition
     internal static bool IsTransportKind(BuildingKind kind) => kind is BuildingKind.Belt or BuildingKind.Crossing or BuildingKind.Splitter;
     public int TransportLevel => TransportLevelFor(Kind, Variant);
     internal static int TransportLevelFor(BuildingKind kind, int variant) => IsTransportKind(kind) ? (kind == BuildingKind.Crossing ? variant / 3 : variant) + 1 : 0;
-    private static int DispatchIntervalFor(BuildingKind kind, int variant) => TransportLevelFor(kind, variant) switch { 1 => 20, 2 => 10, 3 => 4, _ => 1 };
-    private static int TransferTicksFor(BuildingKind kind, int variant) => (kind == BuildingKind.Belt ? 2 : 1) * DispatchIntervalFor(kind, variant);
-    internal static int HalfTransferTicksFor(BuildingKind kind, int variant) => Math.Max(1, TransferTicksFor(kind, variant) / 2);
+    internal static int HalfTransferTicksFor(BuildingKind kind, int variant) => TransportLevelFor(kind, variant) switch
+    {
+        1 => kind == BuildingKind.Belt ? 10 : 20,
+        2 => kind == BuildingKind.Belt ? 5 : 10,
+        3 => kind == BuildingKind.Belt ? 2 : 4,
+        _ => 1,
+    };
     internal static int TravelTicksBetween(BuildingKind sender, int senderVariant, BuildingKind receiver, int receiverVariant) =>
-        sender == BuildingKind.Belt ? HalfTransferTicksFor(sender, senderVariant) :
-        receiver == BuildingKind.Belt ? HalfTransferTicksFor(receiver, receiverVariant) + (IsTransportKind(sender) ? HalfTransferTicksFor(sender, senderVariant) : 0) :
-        TransferTicksFor(sender, senderVariant);
-    internal int TransferTicks => TransferTicksFor(Kind, Variant);
+        IsTransportKind(sender) ? HalfTransferTicksFor(sender, senderVariant) :
+        receiver == BuildingKind.Belt ? HalfTransferTicksFor(receiver, receiverVariant) : 1;
+    internal int TransferTicks => 2 * HalfTransferTicks;
     internal int HalfTransferTicks => HalfTransferTicksFor(Kind, Variant);
     internal int TravelTicksTo(BuildingDefinition receiver) => TravelTicksBetween(Kind, Variant, receiver.Kind, receiver.Variant);
-    internal int ItemsPerMinute => BuildingManager.TicksPerSecond * 60 / DispatchIntervalFor(Kind, Variant);
-    internal string TransportRate => $"{ItemsPerMinute} 件/min · {(Kind == BuildingKind.Belt ? "整格用时" : "发货间隔")} {TransferTicks} tick";
+    internal int ItemsPerMinute => BuildingManager.TicksPerSecond * 60 / HalfTransferTicks;
+    internal string TransportRate => $"{ItemsPerMinute} 件/min · 整格用时 {TransferTicks} tick";
     internal bool IsBox => Kind is BuildingKind.BoxLv1 or BuildingKind.BoxLv2;
     public int BoxLevel => Kind switch { BuildingKind.BoxLv1 => 1, BuildingKind.BoxLv2 => 2, _ => 0 };
     internal string BaseName { get; }
