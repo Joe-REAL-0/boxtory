@@ -14,19 +14,19 @@ internal sealed partial class BlueprintLibrary : VBoxContainer
 	private Tree _tree = null!;
 	private GridContainer _grid = null!;
 	private Label _empty = null!;
-	private readonly string? _selectedId;
+	private readonly PlacedBuilding _shell;
 	private int _folderCount = -1;
 	private string? _folderId;
 
-	internal BlueprintLibrary(Action<BoxBlueprint> select, string? selectedId,
+	internal BlueprintLibrary(Action<BoxBlueprint> select, PlacedBuilding shell,
 		Func<BoxBlueprint, bool> filter, bool showPrice, string emptyText)
 	{
 		_select = select;
-		_selectedId = selectedId;
+		_shell = shell;
 		_filter = filter;
 		_showPrice = showPrice;
 		_emptyText = emptyText;
-		_folderId = BlueprintManager.Instance.Get(selectedId)?.FolderId;
+		_folderId = BlueprintManager.Instance.Get(shell.BlueprintId)?.FolderId;
 	}
 
 	public override void _EnterTree() => BlueprintManager.Instance.BlueprintsChanged += Refresh;
@@ -121,9 +121,11 @@ internal sealed partial class BlueprintLibrary : VBoxContainer
 		foreach (var blueprint in manager.GetAll())
 		{
 			if (blueprint.FolderId != _folderId || !_filter(blueprint)) continue;
-			var card = new BlueprintLibraryCard(blueprint, showPrice: _showPrice);
-			card.SetActive(blueprint.Id == _selectedId);
-			card.Pressed += () => { if (_selectedId != blueprint.Id) _select(blueprint); };
+			bool installed = _shell.BlueprintId == blueprint.Id && _shell.Box?.Definition.Revision == blueprint.Compiled.Revision;
+			var engines = installed ? default : FactoryWorld.BlueprintRebindEngines(_shell.Box?.Definition, blueprint.Compiled);
+			var card = new BlueprintLibraryCard(blueprint, showPrice: _showPrice, engines: engines);
+			card.SetActive(installed);
+			card.Pressed += () => _select(blueprint);
 			_grid.AddChild(card);
 		}
 		int count = _grid.GetChildCount();

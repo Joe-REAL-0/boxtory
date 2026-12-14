@@ -154,7 +154,10 @@ public partial class Workshop : Node2D
 	{
 		if (!_world.AssignBoxBlueprint(box, blueprint))
 		{
+			var engines = FactoryWorld.BlueprintRebindEngines(box.Box?.Definition, blueprint?.Compiled);
 			if (_world.HasPackedCargo(box)) _hud.ShowNotice("先运走或解包盒内打包货");
+			else if (!_world.UploadedEngines.Covers(engines))
+				_hud.ShowNotice($"安装需要{WorkshopHud.EngineCostText(engines)}");
 			else _sessionUi.PulseInsufficientFunds();
 		}
 		RefreshWorld();
@@ -176,6 +179,7 @@ public partial class Workshop : Node2D
 		{
 			_prototypeUiDirty = false;
 			_hud.RebuildCategoryCards();
+			_hud.RefreshEngineInventory();
 			_blueprints.Hud.RebuildCategoryCards();
 			_board.Refresh();
 		}
@@ -428,10 +432,12 @@ public partial class Workshop : Node2D
 	{
 		if (_selected is BuildingKind kind)
 		{
-			int cost = _world.PlacementCost(MachineManager.Instance.GetInfo(kind, _board.PlacementVariant), _hover, _rotation, out _);
-			if (_board.PlacementBlueprint is { } blueprint && _world.At(_hover)?.BlueprintId != blueprint.Id)
-				cost += blueprint.Compiled.InstallationCost;
-			_hud.SetPlacementCost(cost);
+			var definition = MachineManager.Instance.GetInfo(kind, _board.PlacementVariant);
+			int cost = _world.PlacementCost(definition, _hover, out _);
+			bool existing = _world.MatchingBuilding(definition, _hover) != null;
+			var blueprint = _board.PlacementBlueprint;
+			if (!existing && blueprint != null) cost += blueprint.Compiled.InstallationCost;
+			_hud.SetPlacementCost(cost, existing ? default : FactoryWorld.PlacementEngines(definition, blueprint));
 		}
 	}
 
@@ -496,6 +502,7 @@ public partial class Workshop : Node2D
 	private void RefreshWorld()
 	{
 		_hud.SetEconomy(_world.Money);
+		_hud.RefreshEngineInventory();
 		if (!_phaseOneComplete && ResearchManager.Instance.PhaseOneComplete)
 		{
 			_phaseOneComplete = true;

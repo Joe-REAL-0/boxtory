@@ -10,6 +10,8 @@ internal sealed class BoxRuntime
 	internal Dictionary<string, PlacedBuilding> Devices => _devices;
 	internal ProcessingCore[] Cores { get; }
 	internal CompiledBoxData Definition { get; }
+	// A refused library revision may add a packer to an otherwise ordinary graph.
+	internal bool PreserveInstalledDefinition { get; set; }
 	private static string[]? SplitterAllowlist(string[]?[]? lists, string?[]? legacy, int port) =>
 		lists != null && port < lists.Length ? lists[port] :
 		legacy != null && port < legacy.Length && legacy[port] is string id ? [id] : null;
@@ -163,7 +165,12 @@ internal sealed class BoxRuntime
 
 	internal BoxInstanceSaveData Serialize()
 	{
-		var data = new BoxInstanceSaveData { Version = Definition.Version, Revision = Definition.Revision };
+		var data = new BoxInstanceSaveData
+		{
+			Version = Definition.Version,
+			Revision = Definition.Revision,
+			Definition = PreserveInstalledDefinition || Definition.PackerEngines > 0 ? Definition : null,
+		};
 		foreach (var (id, device) in _devices) data.Devices.Add(id, device.Serialize());
 		return data;
 	}
