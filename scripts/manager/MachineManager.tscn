@@ -4,6 +4,9 @@
 [ext_resource type="Texture2D" path="res://assets/machines/copper_ore_source.png" id="CopperSource"]
 [ext_resource type="Texture2D" path="res://assets/machines/iron_ore_source.png" id="IronSource"]
 [ext_resource type="Texture2D" path="res://assets/machines/singularity_ore_source.png" id="SingularityOreSource"]
+[ext_resource type="Texture2D" path="res://assets/machines/carbon_ore_source.png" id="CarbonSource"]
+[ext_resource type="Texture2D" path="res://assets/machines/gold_ore_source.png" id="GoldSource"]
+[ext_resource type="Texture2D" path="res://assets/machines/silicon_ore_source.png" id="SiliconSource"]
 [ext_resource type="Texture2D" path="res://assets/machines/processor.png" id="Processor"]
 [ext_resource type="Texture2D" path="res://assets/machines/furnace.png" id="Furnace"]
 [ext_resource type="Texture2D" path="res://assets/machines/assembler.png" id="Assembler"]
@@ -26,6 +29,9 @@ _machineArt = Dictionary[int, Texture2D]({
   6: ExtResource("CopperSource"),
   7: ExtResource("IronSource"),
   18: ExtResource("SingularityOreSource"),
+  19: ExtResource("CarbonSource"),
+  20: ExtResource("GoldSource"),
+  21: ExtResource("SiliconSource"),
   2: ExtResource("Processor"),
   8: ExtResource("Furnace"),
   17: ExtResource("Assembler"),

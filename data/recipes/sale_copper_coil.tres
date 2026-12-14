@@ -7,6 +7,7 @@
 script = ExtResource("2")
 ResourceId = "copper_coil"
 Amount = 1
+WildcardIds = PackedStringArray("packing_level_0")
 
 [sub_resource type="Resource" id="Amount_1"]
 script = ExtResource("2")

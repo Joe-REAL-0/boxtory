@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "P02"
+DisplayName = "金属成形"
+Description = "过去搭建工厂生产线，大家还需要用到几十台机器，如今一台就够了"
+Category = 4
+Column = 1
+RequiredFunds = 110
+Buildings = Array[int]([2])
+Prerequisites = PackedStringArray("P01")
+Items = PackedStringArray("iron_plate", "copper_wire")
+Recipes = PackedStringArray("iron_plate", "sale:iron_plate", "copper_wire", "sale:copper_wire")

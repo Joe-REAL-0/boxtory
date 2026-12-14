@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "M28"
+DisplayName = "接口控制"
+Description = "当你造出这个玩意，你就拥有了驾驭亚空间科技的许可证"
+Category = 1
+Column = 15
+RequiredData = 2000
+Prerequisites = PackedStringArray("K06", "M22")
+Items = PackedStringArray("basic_control_board")
+Recipes = PackedStringArray("basic_control_board", "sale:basic_control_board")

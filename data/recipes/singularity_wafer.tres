@@ -5,7 +5,7 @@
 
 [sub_resource type="Resource" id="Amount_0"]
 script = ExtResource("2")
-ResourceId = "singularity_crystal"
+ResourceId = "refined_singularity_crystal"
 Amount = 1
 
 [sub_resource type="Resource" id="Amount_1"]

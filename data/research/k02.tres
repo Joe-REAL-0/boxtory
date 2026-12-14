@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "K02"
+DisplayName = "引力波收发器"
+Description = "由奇点中继设备组成的引力波通信网络如今已经横跨整个银河系，拥有引力波收发器，你就可以开始上网啦，不过这玩意太简陋了，似乎是一次性的......"
+Category = 0
+Column = 10
+RequiredFunds = 1470
+Prerequisites = PackedStringArray("K01", "M17", "M24")
+Items = PackedStringArray("gravity_wave_transceiver")
+Recipes = PackedStringArray("gravity_wave_transceiver", "sale:gravity_wave_transceiver")

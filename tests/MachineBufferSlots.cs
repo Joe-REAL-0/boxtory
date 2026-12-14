@@ -10,6 +10,7 @@ public partial class MachineBufferSlots : Node
     {
         try
         {
+            ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
             NativeArrivalDeadline();
             PrimitiveRecipeSelection();
             RestoreLegacyFurnace();
@@ -128,6 +129,7 @@ public partial class MachineBufferSlots : Node
     private static void AssemblerRecipeSlots()
     {
         var assembler = new PlacedBuilding(MachineManager.Instance.Create(BuildingKind.Assembler), FurnaceCell, 0, false);
+        Require(assembler.Definition.Size == Vector2I.One, "Demo assembler must occupy a single cell");
         Require(assembler.TrySelectRecipe("singularity_battery"), "Could not select the three-input assembly recipe");
         var stage = assembler.Machine!;
         var recipe = stage.Recipes[0].Recipe;
@@ -138,11 +140,13 @@ public partial class MachineBufferSlots : Node
             assembler.SetInputSlotFilter(i, null);
         }
         for (int i = 0; i < recipe.Inputs.Count; i++)
-            Require(stage.Accept(ItemManager.Instance.Create(recipe.Inputs[i].ResourceId)), "An unrestricted assembly slot refused an ingredient");
+            Require(stage.Accept(ItemManager.Instance.Create(recipe.Inputs[i].ResourceId), recipe.Inputs[i].Amount),
+                "An unrestricted assembly slot refused its ingredient quantity");
         assembler = PlacedBuilding.Deserialize(assembler.Serialize());
         stage = assembler.Machine!;
         for (int i = 0; i < recipe.Inputs.Count; i++)
-            Require(stage.GetInputSlotFilter(i) == null && stage.GetInputSlot(i).Item?.Id == recipe.Inputs[i].ResourceId,
+            Require(stage.GetInputSlotFilter(i) == null && stage.GetInputSlot(i).Item?.Id == recipe.Inputs[i].ResourceId &&
+                stage.GetInputSlot(i).Count == recipe.Inputs[i].Amount,
                 "Saving unrestricted assembly filters merged or moved its input stock");
         int funds = 0;
         stage.Start(ref funds);
@@ -215,19 +219,19 @@ public partial class MachineBufferSlots : Node
         {
             Buildings =
             [
-                new() { Kind = BuildingKind.Warehouse, CellX = 1, CellY = 0,
-                    InputSlots = [new() { ItemId = recipe.Inputs[0].ResourceId, Count = 10 }] },
                 new() { Kind = BuildingKind.Warehouse, CellX = 1, CellY = 1,
-                    InputSlots = [new() { ItemId = recipe.Inputs[1].ResourceId, Count = 10 }] },
-                new() { Kind = BuildingKind.Warehouse, CellX = 1, CellY = 2,
                     InputSlots = [new() { ItemId = recipe.Inputs[0].ResourceId, Count = 10 }] },
-                new() { Kind = BuildingKind.Assembler, CellX = 2, CellY = 0, SelectedRecipeId = recipe.Id },
+                new() { Kind = BuildingKind.Warehouse, CellX = 2, CellY = 0,
+                    InputSlots = [new() { ItemId = recipe.Inputs[1].ResourceId, Count = 10 }] },
+                new() { Kind = BuildingKind.Warehouse, CellX = 2, CellY = 2,
+                    InputSlots = [new() { ItemId = recipe.Inputs[0].ResourceId, Count = 10 }] },
+                new() { Kind = BuildingKind.Assembler, CellX = 2, CellY = 1, SelectedRecipeId = recipe.Id },
             ],
         });
-        world.At(new(1, 0))!.SetOutputFilter(1, recipe.Inputs[0].ResourceId);
-        world.At(new(1, 1))!.SetOutputFilter(1, recipe.Inputs[1].ResourceId);
-        world.At(new(1, 2))!.SetOutputFilter(1, recipe.Inputs[0].ResourceId);
-        var assembler = world.At(new(2, 0))!;
+        world.At(new(1, 1))!.SetOutputFilter(1, recipe.Inputs[0].ResourceId);
+        world.At(new(2, 0))!.SetOutputFilter(2, recipe.Inputs[1].ResourceId);
+        world.At(new(2, 2))!.SetOutputFilter(0, recipe.Inputs[0].ResourceId);
+        var assembler = world.At(new(2, 1))!;
         world.AdvanceTicks(2);
         Require(assembler.GetInputSlot(0).Count == 1 && assembler.GetInputSlot(1).Count == 1,
             "Different input slots could not receive together, or two ports filled the same slot at once");

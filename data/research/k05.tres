@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "K05"
+DisplayName = "物品打包技术"
+Description = "是不是已经开始嫌弃机器的生产效率太低了？把物品打包，集中进行加工，可以为你节省20%的生产时间"
+Category = 0
+Column = 13
+RequiredData = 2000
+Buildings = Array[int]([15, 16])
+Prerequisites = PackedStringArray("K04")
+Recipes = PackedStringArray("pack", "unpack")

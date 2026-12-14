@@ -7,6 +7,7 @@ public partial class MapEdits : Node
 	{
 		try
 		{
+			ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
 			var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 100 });
 			GameManager.Instance.AttachSession(1, "map editor test", 0, world);
 			var main = GD.Load<PackedScene>("res://scene/main.tscn").Instantiate<MainScene>();

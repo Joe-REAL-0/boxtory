@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ItemResource" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ItemResource.cs" id="1"]
+[ext_resource type="Texture2D" path="res://assets/items/basic_control_board.png" id="Icon"]
+
+[resource]
+script = ExtResource("1")
+Id = "basic_control_board"
+DisplayName = "基础控制板"
+Value = 24
+ProcessingDifficulty = 1
+PackingLevel = 0
+ResearchValue = 0
+Icon = ExtResource("Icon")

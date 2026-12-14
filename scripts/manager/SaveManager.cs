@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Godot;
 
@@ -184,6 +183,7 @@ public sealed class GameSaveDocument
 	public List<string>? UnlockedResearch { get; set; }
 	public List<string>? ResearchQueue { get; set; }
 	public int CurrentResearchData { get; set; }
+	public int StoredResearchData { get; set; }
 	public PrototypeSnapshot? Prototypes { get; set; }
 	public FactoryWorldSaveData World { get; set; } = new();
 }
@@ -198,7 +198,7 @@ public sealed record SaveSlotSummary(
 	int TotalEarned,
 	long PlayTimeTicks,
 	int BuildingCount,
-	bool IsCorrupted = false);
+	bool IsCorrupted = false, bool IsIncompatible = false);
 
 /// <summary>
 /// Global save/load manager supporting up to 3 JSON save slots.
@@ -206,7 +206,8 @@ public sealed record SaveSlotSummary(
 public partial class SaveManager : Node
 {
 	public const int MaxSlots = 3;
-	public const int CurrentSaveVersion = 10;
+	internal const int LegacyResearchSaveVersion = 11;
+	public const int CurrentSaveVersion = 12;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
 	{
@@ -262,16 +263,16 @@ public partial class SaveManager : Node
 	// Loading an in-flight study needs the incoming research values before its world is built.
 	// Keep the previous session intact if reconstruction or a new-slot write fails.
 	private readonly record struct ResearchState(Dictionary<string, int> Values, List<string>? Unlocks,
-		List<string>? Queue, int CurrentData)
+		List<string>? Queue, int CurrentData, int StoredData)
 	{
 		internal static ResearchState Capture(ResearchManager research) =>
-			new(research.ExportValues(), research.ExportUnlocks(), new(research.Queue), research.CurrentData);
+			new(research.ExportValues(), research.ExportUnlocks(), new(research.Queue), research.CurrentData, research.StoredData);
 
 		internal void Restore(ResearchManager research, bool applyGrants = true)
 		{
 			if (applyGrants) research.ImportValues(Values);
 			research.ImportUnlocks(Unlocks, applyGrants);
-			research.ImportQueue(Queue, CurrentData);
+			research.ImportQueue(Queue, CurrentData, StoredData);
 		}
 	}
 
@@ -347,6 +348,7 @@ public partial class SaveManager : Node
 			UnlockedResearch = research.Unlocks,
 			ResearchQueue = research.Queue,
 			CurrentResearchData = research.CurrentData,
+			StoredResearchData = research.StoredData,
 			Prototypes = PrototypeCatalog.Capture(),
 			World = world.Serialize()
 		};
@@ -391,58 +393,7 @@ public partial class SaveManager : Node
 		string path = GetSlotFilePath(slotIndex);
 		if (!File.Exists(path)) return null;
 		using var stream = File.OpenRead(path);
-		using var document = JsonDocument.Parse(stream);
-		var root = document.RootElement;
-		if (root.TryGetProperty("version", out var version) && version.GetInt32() < 8)
-		{
-			var legacy = JsonNode.Parse(root.GetRawText())!.AsObject();
-			UpgradeLegacyDocument(legacy);
-			return legacy.Deserialize<GameSaveDocument>(JsonOptions);
-		}
-		return root.Deserialize<GameSaveDocument>(JsonOptions);
-	}
-
-	private static void UpgradeLegacyDocument(JsonObject document)
-	{
-		if (document["prototypes"]?["machines"] is JsonArray machines)
-			foreach (var machine in machines)
-			{
-				if (machine is not JsonObject prototype) continue;
-				if (string.Equals(prototype["kind"]?.ToString(), "furnaceMkII", StringComparison.OrdinalIgnoreCase) || prototype["kind"]?.ToString() == "9" ||
-					prototype["kind"]?.ToString().ToLowerInvariant() is ("furnace" or "8") && prototype["variant"]?.ToString() == "1")
-				{
-					prototype["kind"] = "assembler";
-					prototype["variant"] = 0;
-				}
-				CollapseSlots(prototype, "inputBufferSlots", buyer: false);
-				CollapseSlots(prototype, "outputBufferSlots", buyer: false);
-			}
-		if (document["world"]?["buildings"] is JsonArray buildings)
-			foreach (var building in buildings) if (building is JsonObject placement) UpgradePlacement(placement);
-		foreach (var key in new[] { "unlockedResearch", "researchQueue" })
-			if (document[key] is JsonArray ids)
-				for (int i = 0; i < ids.Count; i++) if (ids[i]?.ToString() == "advanced_smelting") ids[i] = ResearchManager.Assembly;
-
-		static void UpgradePlacement(JsonObject placement)
-		{
-			string? kind = placement["kind"]?.ToString().ToLowerInvariant();
-			if (kind is ("furnace" or "8") && placement["variant"]?.ToString() == "1") placement["variant"] = 0;
-			if (placement.Remove("inputSlotAcceptedItemIds", out var lists) && lists != null &&
-				kind is not ("cutter" or "2" or "furnace" or "8" or "furnacemkii" or "9"))
-			{
-				placement["inputSlotFilters"] = lists;
-				CollapseSlots(placement, "inputSlotFilters", buyer: kind is "buyer" or "5");
-			}
-			if (placement["box"]?["devices"] is JsonObject devices)
-				foreach (var (_, child) in devices) if (child is JsonObject nested) UpgradePlacement(nested);
-		}
-
-		static void CollapseSlots(JsonObject owner, string key, bool buyer)
-		{
-			if (owner[key] is not JsonArray slots) return;
-			for (int i = 0; i < slots.Count; i++)
-				if (slots[i] is JsonArray ids) slots[i] = (ids.Count == 1 || buyer && ids.Count > 0) ? ids[0]?.ToString() : null;
-		}
+		return JsonSerializer.Deserialize<GameSaveDocument>(stream, JsonOptions);
 	}
 
 	/// <summary>Loads slot 1..3, reconstructs FactoryWorld, and attaches it to GameManager.</summary>
@@ -456,25 +407,19 @@ public partial class SaveManager : Node
 		{
 			var doc = ReadSaveDocument(slotIndex);
 			if (doc?.World == null) return false;
-			if (doc.Version >= 6 && doc.Prototypes == null)
-				throw new ArgumentException("Save document is missing its prototype snapshot.");
+			if (doc.Version is not (LegacyResearchSaveVersion or CurrentSaveVersion) || doc.Prototypes == null)
+				return false;
 
 			var research = ResearchManager.Instance;
 			previous = ResearchState.Capture(research);
 			previousPrototypes = PrototypeCatalog.Capture();
-			if (doc.Prototypes != null)
+			if (doc.Version == LegacyResearchSaveVersion)
 			{
-				if (doc.Version < 8) PrototypeCatalog.UpgradeLegacyManufacturing(doc.Prototypes);
-				if (doc.Version < 9) RetiredMaterials.UpgradePrototypes(doc.Prototypes);
-				if (doc.Version < 10) PrototypeCatalog.UpgradeSingularityOreSource(doc.Prototypes);
-				PrototypeCatalog.Restore(doc.Prototypes, upgradeLegacyTransport: doc.Version <= 6);
+				PrototypeCatalog.ResetToResources();
+				ResearchSaveMigration.Apply(doc, PrototypeCatalog.Capture());
 			}
-			else PrototypeCatalog.ResetToResources();
-			if (doc.Version < 9) RetiredMaterials.UpgradeWorld(doc.World);
-			if (doc.Prototypes == null)
-				new ResearchState(doc.ResearchValues, doc.UnlockedResearch, doc.ResearchQueue, doc.CurrentResearchData).Restore(research);
-			else
-				research.ImportQueue(doc.ResearchQueue, doc.CurrentResearchData);
+			PrototypeCatalog.Restore(doc.Prototypes);
+			research.ImportQueue(doc.ResearchQueue, doc.CurrentResearchData, doc.StoredResearchData);
 			world = FactoryWorld.Deserialize(doc.World);
 			GameManager.Instance.AttachSession(slotIndex, doc.SaveName, doc.PlayTimeTicks, world);
 			return true;
@@ -521,7 +466,7 @@ public partial class SaveManager : Node
 				doc.World.Money,
 				doc.World.Earned,
 				doc.PlayTimeTicks,
-				doc.World.Buildings.Count);
+				doc.World.Buildings.Count, IsIncompatible: doc.Version is not (LegacyResearchSaveVersion or CurrentSaveVersion));
 		}
 		catch
 		{

@@ -237,10 +237,11 @@ public sealed partial class SaveSelectPanel : Control
 			card.Summary = summary;
 			bool isActiveSlot = gm.IsInSession && gm.CurrentSaveSlot == slot;
 
-			Color statusColor = summary.IsCorrupted ? sm.SignalCoral : isActiveSlot ? sm.SignalCyan : summary.Exists ? sm.InkPrimary : sm.InkSecondary;
-			card.Card.AccentSpine = summary.IsCorrupted || isActiveSlot ? statusColor : sm.BorderStruct;
+			bool unavailable = summary.IsCorrupted || summary.IsIncompatible;
+			Color statusColor = unavailable ? sm.SignalCoral : isActiveSlot ? sm.SignalCyan : summary.Exists ? sm.InkPrimary : sm.InkSecondary;
+			card.Card.AccentSpine = unavailable || isActiveSlot ? statusColor : sm.BorderStruct;
 			card.Card.QueueRedraw();
-			card.StatusBadgeLabel.Text = summary.IsCorrupted ? "已损坏" : isActiveSlot ? "当前槽位" : summary.Exists ? "已存档" : "空槽位";
+			card.StatusBadgeLabel.Text = summary.IsIncompatible ? "旧版存档" : summary.IsCorrupted ? "已损坏" : isActiveSlot ? "当前槽位" : summary.Exists ? "已存档" : "空槽位";
 			card.StatusBadgeLabel.AddThemeColorOverride("font_color", statusColor);
 
 			if (_mode == PanelMode.SaveCurrent && isActiveSlot && !summary.Exists)
@@ -278,9 +279,10 @@ public sealed partial class SaveSelectPanel : Control
 			bool occupied = summary.Exists || summary.IsCorrupted;
 			if (_mode == PanelMode.StartOrLoad)
 			{
-				card.PrimaryBtn.LabelText = summary.Exists ? "读取存档" : summary.IsCorrupted ? "覆盖新开" : "新建游戏";
-				card.PrimaryBtn.Accent = summary.IsCorrupted ? BlueprintActionButton.AccentKind.Neutral : BlueprintActionButton.AccentKind.Primary;
-				card.SecondaryBtn.Visible = summary.Exists;
+				bool canLoad = summary.Exists && !summary.IsIncompatible;
+				card.PrimaryBtn.LabelText = canLoad ? "读取存档" : occupied ? "覆盖新开" : "新建游戏";
+				card.PrimaryBtn.Accent = occupied && !canLoad ? BlueprintActionButton.AccentKind.Neutral : BlueprintActionButton.AccentKind.Primary;
+				card.SecondaryBtn.Visible = canLoad;
 				card.DeleteBtn.Visible = occupied;
 				card.DeleteBtn.LabelText = summary.IsCorrupted ? "清理" : "删除";
 			}
@@ -302,7 +304,7 @@ public sealed partial class SaveSelectPanel : Control
 		string name = SlotName(slotIndex);
 		if (_mode == PanelMode.StartOrLoad)
 		{
-			if (summary.Exists)
+			if (summary.Exists && !summary.IsIncompatible)
 			{
 				if (!SaveManager.Instance.TryLoadGame(slotIndex, out _))
 				{
@@ -314,9 +316,9 @@ public sealed partial class SaveSelectPanel : Control
 				SessionLaunched?.Invoke(slotIndex);
 				GameManager.Instance.LaunchSessionInWorkshop();
 			}
-			else if (summary.IsCorrupted)
+			else if (summary.IsCorrupted || summary.IsIncompatible)
 			{
-				Confirm(card.PrimaryBtn, slotIndex, "覆盖新开", "损坏的存档将被新游戏替换，此操作无法撤销。", () => StartSavedSession(slotIndex, name));
+				Confirm(card.PrimaryBtn, slotIndex, "覆盖新开", "此存档将被新游戏替换，此操作无法撤销。", () => StartSavedSession(slotIndex, name));
 			}
 			else
 			{

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "K04"
+DisplayName = "初级空间压缩技术"
+Description = "空间是一种可以被折叠和塑形的对象，如果你觉得实空间的价格太高，不妨试着将空间压缩，这能帮你节省不少钱"
+Category = 0
+Column = 12
+RequiredData = 3000
+Buildings = Array[int]([12])
+Prerequisites = PackedStringArray("K03")

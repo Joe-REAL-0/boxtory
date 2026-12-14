@@ -237,6 +237,40 @@ public sealed class PlacedBuilding
 		if (!enabled && Kind == BuildingKind.Warehouse && _warehouseOutputs[portIndex].Count != 0)
 			ReleaseWarehouseOutput(portIndex, returnItem: true);
 	}
+	internal bool HasPackedStock
+	{
+		get
+		{
+			if (_box is { } box)
+			{
+				foreach (var device in box.Devices.Values) if (device.HasPackedStock) return true;
+				return false;
+			}
+			if (_machine is { } machine)
+			{
+				for (int i = 0; i < machine.InputSlotCount; i++) if (Packed(machine.GetInputSlot(i))) return true;
+				for (int i = 0; i < machine.OutputSlotCount; i++) if (Packed(machine.GetOutputSlot(i))) return true;
+				return false;
+			}
+			foreach (var item in _input) if (item.PackingLevel > 0) return true;
+			foreach (var item in _output) if (item.PackingLevel > 0) return true;
+			if (_beltState is { } belt)
+			{
+				foreach (var item in belt.Inputs) if (item is { PackingLevel: > 0 }) return true;
+				if (belt.MovingItem is { PackingLevel: > 0 } || belt.Output is { PackingLevel: > 0 }) return true;
+			}
+			foreach (var item in _crossingInputs) if (item is { PackingLevel: > 0 }) return true;
+			foreach (var item in _junctionOutputs) if (item is { PackingLevel: > 0 }) return true;
+			foreach (var motion in _junctionMotions) if (motion.Item is { PackingLevel: > 0 }) return true;
+			foreach (var slot in _warehouseStock) if (Packed(slot)) return true;
+			foreach (var slot in _warehouseOutputs) if (Packed(slot)) return true;
+			return false;
+		}
+	}
+
+	private static bool Packed(BufferSlot slot) => slot.Item is { PackingLevel: > 0 } &&
+		(slot.Count > 0 || slot.Reserved > 0 || slot.Occupied > 0);
+
 	internal int StoredItemValue
 	{
 		get
@@ -407,7 +441,8 @@ public sealed class PlacedBuilding
 	internal int AvailableForSale(StockArea area, int index, string itemId)
 	{
 		var slot = SaleSlot(area, index);
-		return slot.Item?.Id == itemId ? Math.Max(0, slot.Count - (area == StockArea.Input ? slot.Occupied : 0)) : 0;
+		return slot.Item is { PackingLevel: 0 } item && item.Id == itemId ?
+			Math.Max(0, slot.Count - (area == StockArea.Input ? slot.Occupied : 0)) : 0;
 	}
 
 	private BufferSlot SaleSlot(StockArea area, int index)

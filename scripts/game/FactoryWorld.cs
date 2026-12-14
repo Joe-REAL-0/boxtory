@@ -145,6 +145,13 @@ public sealed partial class FactoryWorld
 			if (_boundToGameManager) GameManager.Instance.SetEconomyState(_money, _earned);
 		}
 	}
+	internal bool TrySpend(int amount)
+	{
+		if (Money < amount) return false;
+		Money -= amount;
+		return true;
+	}
+
 	public int Earned
 	{
 		get => _earned;
@@ -307,9 +314,19 @@ public sealed partial class FactoryWorld
 		definition.Size == Vector2I.One && definition.Kind is BuildingKind.Crossing or BuildingKind.Splitter &&
 		At(cell) is { Kind: BuildingKind.Belt } belt ? belt : null;
 
+	internal bool HasPackedCargo(PlacedBuilding building)
+	{
+		if (building.HasPackedStock) return true;
+		foreach (var (outlet, shipment) in _inFlight)
+			if (shipment.Item.PackingLevel > 0 && (BelongsTo(outlet.Sender, building) ||
+				IsIncomingBeltDelivery(building, outlet, shipment))) return true;
+		return false;
+	}
+
 	private bool CanPlace(BuildingDefinition definition, Vector2I cell, int rotation)
 	{
 		if (!FreeBuild && definition.Locked) return false;
+		if (ReplaceableBelt(definition, cell) is { } belt && HasPackedCargo(belt)) return false;
 		var size = definition.RotatedSize(rotation);
 		if (cell.X < 0 || cell.Y < 0 || cell.X > Width - size.X || cell.Y > Height - size.Y) return false;
 		if (MatchingBuilding(definition, cell, rotation) != null || ReplaceableBelt(definition, cell) != null) return true;
@@ -332,7 +349,7 @@ public sealed partial class FactoryWorld
 	public bool TryRemove(Vector2I cell)
 	{
 		var building = At(cell);
-		if (building == null)
+		if (building == null || HasPackedCargo(building))
 			return false;
 		SettleBeltIntakesForDemolition(building);
 		int sale = FreeBuild || building.PendingPurchase ? 0 : InventorySaleValue(building);
@@ -396,6 +413,7 @@ public sealed partial class FactoryWorld
 			box.SetBlueprint(blueprint, locked, next);
 			return true;
 		}
+		if (HasPackedCargo(box)) return false;
 		int sale = FreeBuild ? 0 : InventorySaleValue(box);
 		int installationCost = FreeBuild ? 0 : next?.Definition.InstallationCost ?? 0;
 		if (!CanAffordPlacement(Money, installationCost - sale)) return false;

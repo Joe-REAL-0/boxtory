@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "K07"
+DisplayName = "敬请期待"
+Description = "游戏的抢先体验部分就到此为止了，希望你喜欢这个游戏"
+Category = 0
+Column = 16
+RequiredData = 500
+Prerequisites = PackedStringArray("K06")

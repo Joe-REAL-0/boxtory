@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "K00"
+DisplayName = "欢迎来到Boxtory"
+Description = "你接手了一间小工坊，不过这年头实空间可是很珍惜的资源，你想尽办法也只得到25平的实空间，好在这已经足够你开始置办产业了，加油吧"
+Category = 0
+Column = 0

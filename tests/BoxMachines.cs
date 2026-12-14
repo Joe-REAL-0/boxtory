@@ -11,6 +11,8 @@ public partial class BoxMachines : Node
     {
         try
         {
+            ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
+            for (int tier = 1; tier < 3; tier++) MachineManager.Instance.SetUnlocked(BuildingKind.Belt, tier, true);
 			AdmissionOverrides();
             TransportGraphSnapshot();
             EntryDelays();
@@ -530,7 +532,6 @@ public partial class BoxMachines : Node
 
     private static void NestedRoundTrip()
     {
-        ResearchManager.Instance.ImportUnlocks(new[] { ResearchManager.AutoPurchase, ResearchManager.Smelting });
         var childLayout = new FactoryWorld(3, 3, freeBuild: true);
         var splitter = Place(childLayout, BuildingKind.Splitter, 1, 1);
         Place(childLayout, BuildingKind.Belt, 0, 1);
@@ -762,7 +763,6 @@ public partial class BoxMachines : Node
 
     private static void TradesAndRoundTrip()
     {
-        ResearchManager.Instance.ImportUnlocks(new[] { ResearchManager.AutoPurchase, ResearchManager.Smelting });
         var isolated = new FactoryWorld(3, 3, freeBuild: true);
         Place(isolated, BuildingKind.Market, 1, 1);
         Require(!BlueprintCompiler.Compile(isolated, 1, _ => null).Ok, "An enclosed machine was accepted without any boundary port");
@@ -1053,7 +1053,6 @@ public partial class BoxMachines : Node
 
     private static void WarehouseRoundTrip()
     {
-        ResearchManager.Instance.ImportUnlocks(new[] { ResearchManager.Warehousing, ResearchManager.Smelting });
         var layout = new FactoryWorld(3, 3, freeBuild: true);
         Place(layout, BuildingKind.Warehouse, 0, 1).SetOutputFilter(1, ItemManager.CopperOreId);
         Place(layout, BuildingKind.Belt, 1, 1);
@@ -1088,34 +1087,38 @@ public partial class BoxMachines : Node
     {
         var research = ResearchManager.Instance;
         research.Reset();
-        research.SetResearchValue(ItemManager.CopperOreId, 100);
+        const string itemId = "gravity_wave_transceiver";
+        research.ImportUnlocks([.. ResearchSystem.StationTechnologies, "K04"]);
         var layout = new FactoryWorld(3, 3, freeBuild: true);
         Place(layout, BuildingKind.ResearchLab, 0, 1);
         var blueprint = Compile(layout, "boxed-lab");
-        Require(blueprint.Compiled.EntryRoutes.Any(r => r.PortIndex == 0 && r.ResourceId == ItemManager.CopperOreId) &&
+        Require(blueprint.Compiled.EntryRoutes.Any(r => r.PortIndex == 0 && r.ResourceId == itemId) &&
             blueprint.Compiled.ActiveOutputPorts.Count == 0 && blueprint.Compiled.ExitRoutes.Count == 0,
             "Compiled study must expose its item inlet but no data outlet");
         var world = new FactoryWorld(3, 3, freeBuild: true);
-        Place(world, BuildingKind.CopperSource, 0, 1);
+        Place(world, BuildingKind.ResearchLab, 0, 0);
+        GameManager.Instance.AttachSession(1, "boxed study", 0, world);
         var box = Place(world, BuildingKind.BoxLv1, 1, 1);
         world.AssignBoxBlueprint(box, blueprint);
         var lab = box.Box!.Devices["0,1"];
+        Require(lab.Machine!.Accept(ItemManager.Instance.Create(itemId)), "Boxed lab refused its study input");
         world.AdvanceTicks(60);
-        Require(!lab.IsProducing && lab.InputCount == 1 && research.GetResearchValue(ItemManager.CopperOreId) == 100,
+        Require(!lab.IsProducing && lab.InputCount == 1 && research.GetResearchValue(itemId) == 2100,
             "Boxed study did not respect an empty global queue");
-        Require(research.TryEnqueue(ResearchManager.Smelting), "Could not queue boxed research");
+        Require(research.TryEnqueue("K05"), "Could not queue boxed research");
         world.AdvanceTicks(1);
         Require(lab.IsProducing && lab.ProcessingDurationTicks == 80, "Boxed lab failed to start buffered study");
         world.AdvanceTicks(5);
         int elapsed = lab.ProcessingElapsedTicks;
-        research.SetResearchValue(ItemManager.CopperOreId, 36);
         world = FactoryWorld.Deserialize(world.Serialize(), blueprintResolver: id => id == blueprint.Id ? blueprint : null);
+        GameManager.Instance.AttachSession(1, "boxed study", 0, world);
         lab = world.At(box.Cell)!.Box!.Devices["0,1"];
         Require(world.LoadWarnings.Count == 0 && lab.IsProducing && lab.ProcessingDurationTicks == 80 &&
             lab.ProcessingElapsedTicks == elapsed, "Boxed study was reset or retimed on reload");
         world.AdvanceTicks(lab.ProcessingDurationTicks - elapsed);
-        Require(research.CurrentData == 36 && research.GetResearchValue(ItemManager.CopperOreId) == 35 && lab.OutputCount == 0,
-            "Boxed study did not settle globally with the completion-time value");
+        Require(research.IsUnlocked(ResearchManager.GetNode("K05")) && research.StoredData == 100 && lab.OutputCount == 0,
+            "Boxed study failed to credit one transceiver to the queued project");
+        GameManager.Instance.EndSession();
     }
 
     private static void ParallelProduction()

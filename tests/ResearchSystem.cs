@@ -8,16 +8,16 @@ public partial class ResearchSystem : Node
 	{
 		try
 		{
-			TestItemResearchValuesAndManager();
+			TestCatalog();
+			TestSingularityRefining();
 			TestFootprintPortsAndSingleSlotBuffer();
 			TestSharedLabSettlement();
-			TestHigherLevelStudy();
 			TestPausedStudyAndFloor();
 			TestBlueprintTechnologyGate();
 			await TestBlueprintGateUi();
 			await TestWorkbenchUiIntegration();
 			await TestResearchSaveRoundTrip();
-			GD.Print("Research system: item values, research labs, technology tree input, construction gating, blueprint technology gates and save migration passed.");
+			GD.Print("Phase I Demo: catalog, factory startup, paid technologies, station studies, FIFO, blueprints, research UI and saves passed.");
 			GetTree().Quit();
 		}
 		catch (Exception error)
@@ -26,6 +26,17 @@ public partial class ResearchSystem : Node
 			GetTree().Quit(1);
 		}
 	}
+
+	private const string SampleId = "gravity_wave_transceiver";
+	private const int SampleYield = 2100;
+	private const int StudyTicks = 80;
+	internal static readonly string[] StationTechnologies =
+		["K01", "P02", "P03", "M12", "M08", "M15", "M09", "M16", "M17", "M23", "M24", "K02", "K03"];
+	internal static readonly string[] AllMachineTechnologies =
+		[.. StationTechnologies, "K04", "K05", "K06", "L04", "L05", "L08", "M20"];
+	private static readonly string[] MainTechnologies = ["K00", "K01", "K02", "K03", "K04", "K05", "K06", "K07"];
+
+	private static bool Unlocked(string id) => ResearchManager.Instance.IsUnlocked(ResearchManager.GetNode(id));
 
 	private static void Require(bool condition, string message)
 	{
@@ -40,217 +51,319 @@ public partial class ResearchSystem : Node
 		return building;
 	}
 
-	private static void TestItemResearchValuesAndManager()
-	{
-		ResearchManager.Instance.Reset();
-		foreach (string id in ItemManager.Instance.ItemIds)
-		{
-			var def = ItemManager.Instance.GetInfo(id);
-			bool studyable = MachineManager.Instance.GetInfo(BuildingKind.ResearchLab).Recipes.Any(r => r.StudyItemId == id);
-			Require((def.ResearchValue > 0) == studyable, $"Unexpected initial research yield on {id}");
-			Require(ResearchManager.Instance.GetResearchValue(id) == def.ResearchValue, $"Manager mismatch on {id}");
-			if (!studyable) continue;
-			var study = RecipeManager.Instance.GetInfo(RecipeManager.StudyId(id));
-			Require(study.Outputs.Count == 1 && study.Outputs[0].ResourceId == RecipeManager.ResearchDataId,
-				$"Study recipe for {id} must yield research data");
-		}
-		Require(!ItemManager.Instance.TryGetInfo(RecipeManager.ResearchDataId, out _), "Research data must not be an inventory item");
-
-		int initialOre = ResearchManager.Instance.GetResearchValue(ItemManager.CopperOreId);
-		Require(ResearchManager.Instance.AdjustResearchValue(ItemManager.CopperOreId, -10) == initialOre - 10, "AdjustResearchValue failed");
-		ResearchManager.Instance.SetResearchValue(ItemManager.CopperOreId, 5000);
-		Require(ResearchManager.Instance.GetResearchValue(ItemManager.CopperOreId) == 5000, "SetResearchValue failed");
-		ResearchManager.Instance.Reset();
-		Require(ResearchManager.Instance.GetResearchValue(ItemManager.CopperOreId) == initialOre, "Reset failed");
-	}
-
-	private static void TestHigherLevelStudy()
+	private static void TestCatalog()
 	{
 		var research = ResearchManager.Instance;
 		research.Reset();
-		research.TryEnqueue(ResearchManager.Smelting);
-		research.SetResearchValue(ItemManager.CopperOreId, 1);
-		var world = new FactoryWorld(freeBuild: true);
-		Place(world, BuildingKind.CopperSource, Vector2I.Zero);
-		var lab = Place(world, BuildingKind.ResearchLab, Vector2I.Right);
-		world.AdvanceTicks(2 + 79);
-		Require(lab.ProcessingElapsedTicks == 79 && research.CurrentData == 0, "Level-two ore finished before its 80th study tick");
-		world.AdvanceTicks(1);
-		Require(research.CurrentData == 1 && lab.InputCount == 0, "Level-two ore did not finish on tick 80 at minimum research value");
+		var items = ItemManager.Instance;
+		var recipes = RecipeManager.Instance;
+		const string reservedOre = "transcendence_crystal_ore";
+		Require(items.ItemIds.Count == 30 && items.TryGetInfo(reservedOre, out var ore) && !ore!.Unlocked &&
+			!recipes.TryGetInfo(RecipeManager.SourceId(reservedOre), out _) && !recipes.TryGetInfo(RecipeManager.PurchaseId(reservedOre), out _),
+			"Expected 29 demo items and one registered but unavailable future ore");
+		Require(items.ItemIds.Contains(ItemManager.SingularityOreId) && !items.ItemIds.Contains("singularity_ore") &&
+			!items.TryGetInfo(RecipeManager.ResearchDataId, out _), "Retired ore ID or non-inventory research data leaked into the item catalog");
+		var definitions = recipes.ExportPrototypeSnapshot();
+		var manufacturing = definitions.Where(recipe => !recipe.Id.Contains(':') && recipe.PackingLevelDelta == 0).ToArray();
+		var packing = definitions.Where(recipe => recipe.PackingLevelDelta != 0).ToArray();
+		Require(manufacturing.Length == 23 && manufacturing.All(recipe => recipe.Outputs.Count == 1 &&
+			items.TryGetInfo(recipe.Outputs[0].ResourceId, out _)) && manufacturing.Select(recipe => recipe.Outputs[0].ResourceId).Distinct().Count() == 23 &&
+			manufacturing.Any(recipe => recipe.Outputs[0].ResourceId == "refined_singularity_crystal") &&
+			packing.Length == 2 && packing.Any(recipe => recipe.Id == RecipeManager.PackId && recipe.PackingLevelDelta == 1) &&
+			packing.Any(recipe => recipe.Id == RecipeManager.UnpackId && recipe.PackingLevelDelta == -1),
+			"Expected 23 distinct manufactured items, including refined singularity crystal, and exactly the pack/unpack pair");
+		Require(definitions.Count(recipe => recipe.Id.StartsWith("sale:", StringComparison.Ordinal)) == 29 &&
+			definitions.Count(recipe => recipe.Id.StartsWith("source:", StringComparison.Ordinal)) == 6 && recipes.PurchaseRecipes.Count == 6,
+			"Wrong sale or natural-supply recipe count");
+		var studies = MachineManager.Instance.GetInfo(BuildingKind.ResearchLab).Recipes;
+		Require(studies.Count == 1 && studies[0].Id == RecipeManager.StudyId(SampleId) && studies[0].StudyItemId == SampleId &&
+			studies[0].Inputs.Count == 1 && studies[0].Inputs[0].ResourceId == SampleId &&
+			studies[0].Outputs.SequenceEqual(new[] { new ResourceAmount(RecipeManager.ResearchDataId, SampleYield) }),
+			"The research station must study only the gravity-wave transceiver and yield data, not cargo");
+		foreach (string id in items.ItemIds)
+		{
+			int expected = id == SampleId ? SampleYield : 0;
+			Require(items.GetInfo(id).ResearchValue == expected && research.GetResearchValue(id) == expected, $"Wrong research value for {id}");
+		}
+		Require(research.AdjustResearchValue(SampleId, -10) == SampleYield - 10, "AdjustResearchValue failed");
+		research.SetResearchValue(SampleId, 5000);
+		Require(research.GetResearchValue(SampleId) == 5000, "SetResearchValue failed");
+		research.Reset();
+		Require(research.GetResearchValue(SampleId) == SampleYield, "Reset did not restore the sample yield");
+		var nodes = ResearchManager.Nodes;
+		string[] initial = ["K00", "M01", "P01", "L01", "L03"];
+		string[] data = ["K04", "K05", "K06", "K07", "M18", "M19", "M20", "M22", "M28", "L04", "L05", "L08"];
+		Require(nodes.Count == 30 && nodes.Select(node => node.Id).ToHashSet().SetEquals([.. initial, .. StationTechnologies, .. data]) &&
+			nodes.All(node => initial.Contains(node.Id) ? node.RequiredFunds == 0 && node.RequiredData == 0 :
+				data.Contains(node.Id) ? node.RequiredData > 0 && node.RequiredFunds == 0 : node.RequiredFunds >= 100 && node.RequiredData == 0) &&
+			nodes.Where(node => research.IsUnlocked(node)).Select(node => node.Id).ToHashSet().SetEquals(initial) &&
+			nodes.Sum(node => node.RequiredFunds) == 7700 && nodes.Sum(node => node.RequiredData) == 24000,
+			"Wrong Phase I technology catalog, prices or initial unlocks");
+		Require(!MachineManager.Instance.IsUnlocked(BuildingKind.Belt, 1) && !MachineManager.Instance.IsUnlocked(BuildingKind.Splitter, 1),
+			"Starting logistics admitted high-level variants");
+	}
+
+	private static void TestSingularityRefining()
+	{
+		const string crystal = "refined_singularity_crystal", wafer = "singularity_wafer";
+		var research = ResearchManager.Instance;
+		var recipes = RecipeManager.Instance;
+		Require(!recipes.IsUnlocked(crystal) && !recipes.IsUnlocked(wafer), "Singularity refining or slicing unlocked at startup");
+		try
+		{
+			research.ImportUnlocks(["K01", "P02"]);
+			Require(recipes.IsUnlocked(crystal) && !recipes.IsUnlocked(wafer) &&
+				!recipes.TryGetInfo(RecipeManager.PurchaseId(crystal), out _), "K01 must grant refining, not slicing or crystal purchases");
+			research.ImportUnlocks(["K01", "P02", "M08"]);
+			var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 200 });
+			var source = Place(world, BuildingKind.SingularityOreSource, Vector2I.Zero);
+			var furnace = Place(world, BuildingKind.Furnace, Vector2I.Right);
+			Place(world, BuildingKind.Belt, new(2, 0));
+			var processor = Place(world, BuildingKind.Processor, new(3, 0));
+			Require(furnace.TrySelectRecipe(crystal) && processor.TrySelectRecipe(wafer), "Could not configure the refining line");
+			Require(!processor.CanAcceptAt(0, ItemManager.Instance.Create(ItemManager.SingularityOreId)), "Slicing bypassed refining");
+			Require(recipes.GetInfo(crystal).DurationTicks == 60 && recipes.GetInfo(wafer).DurationTicks == 40,
+				"Refining and slicing must take 60 and 40 ticks, respectively");
+			var icon = FactoryBoard.GetItemTexture(crystal);
+			Require(icon.GetSize() == new Vector2(16, 16) && icon.ResourcePath != FactoryBoard.GetItemTexture(ItemManager.SingularityOreId).ResourcePath,
+				"Refined crystal must have its own 16×16 sprite");
+			world.AdvanceTicks(220);
+			Require(source.RemainingStock < 10 && processor.GetOutputSlot(0).Item?.Id == wafer,
+				"Ore crate, furnace, belt and processor did not produce a wafer");
+		}
+		finally { research.Reset(); }
+	}
+
+	private static ItemDefinition Sample(int packingLevel = 0) => ItemManager.Instance.Create(SampleId, packingLevel);
+
+	private static void Feed(PlacedBuilding receiver, ItemDefinition item)
+	{
+		Require(receiver.CanAcceptAt(0, item), $"{receiver.Kind} rejected fixture input {item.Id}");
+		receiver.ReserveInput(0, item);
+		receiver.AcceptDelivery(0, item, GameManager.Instance.ActiveWorld!.CurrentTick);
 	}
 
 	private static void TestFootprintPortsAndSingleSlotBuffer()
 	{
-		ResearchManager.Instance.Reset();
-		ResearchManager.Instance.SetResearchValue(ItemManager.CopperOreId, 10000);
-		Require(ResearchManager.Instance.TryEnqueue(ResearchManager.Smelting), "Cannot start footprint test research");
-		// Verify 1x2 footprint and short-edge input port across all 4 rotations + mirroring
+		var research = ResearchManager.Instance;
+		research.Reset();
+		research.ImportUnlocks(StationTechnologies);
 		var world = new FactoryWorld();
-		// Default rotation 0: size (2, 1) occupying (2, 2) and (3, 2). Short-edge input on left cell (2, 2) facing Left -> fed by Belt at (1, 2) from Source at (0, 2).
-		Place(world, BuildingKind.CopperSource, new Vector2I(0, 2), 0);
-		var belt = Place(world, BuildingKind.Belt, new Vector2I(1, 2), 0);
-		var lab = Place(world, BuildingKind.ResearchLab, new Vector2I(2, 2), 0);
-		Require(lab.Size == new Vector2I(2, 1), $"Expected 2x1 size, got {lab.Size}");
-		Require(world.At(new Vector2I(2, 2)) == lab && world.At(new Vector2I(3, 2)) == lab, "Lab should occupy 2 cells");
-		Require(lab.InputPorts.Count == 1 && lab.OutputPorts.Count == 0, "Lab should have 1 input port and 0 output ports");
-		Require(lab.InputPorts[0] == new BuildingPort(new Vector2I(2, 2), Vector2I.Left), $"Unexpected input port {lab.InputPorts[0]}");
-
-		// Rotation 1: size (1, 2), short-edge input on top cell (3, 2) facing Up -> fed by Belt at (3, 1) from Source at (3, 0).
-		var rotWorld = new FactoryWorld();
-		Place(rotWorld, BuildingKind.CopperSource, new Vector2I(3, 0), 1);
-		Place(rotWorld, BuildingKind.Belt, new Vector2I(3, 1), 1);
-		var verticalLab = Place(rotWorld, BuildingKind.ResearchLab, new Vector2I(3, 2), 1);
-		Require(verticalLab.Size == new Vector2I(1, 2), $"Expected 1x2 size when rotated, got {verticalLab.Size}");
-		Require(verticalLab.InputPorts[0] == new BuildingPort(new Vector2I(3, 2), Vector2I.Up), $"Unexpected rotated input port {verticalLab.InputPorts[0]}");
-		int firstArrival = 1 + 3 * belt.Definition.HalfTransferTicks;
-		rotWorld.AdvanceTicks(firstArrival);
-		Require(verticalLab.InputCount == 1 && verticalLab.IsProducing, "Rotated 1x2 lab should accept item through top short-edge port");
-
-		// Mirrored rotation 0: size (2, 1), short-edge input flips to right cell (2, 2) facing Right -> fed from (3, 2) facing Left.
-		var mirWorld = new FactoryWorld();
-		var mirLab = Place(mirWorld, BuildingKind.ResearchLab, new Vector2I(1, 2), 0, mirrored: true);
-		Require(mirLab.InputPorts[0] == new BuildingPort(new Vector2I(2, 2), Vector2I.Right), $"Unexpected mirrored input port {mirLab.InputPorts[0]}");
-
-		// Source to belt, A to B and B to lab are three half-cell legs.
-		world.AdvanceTicks(firstArrival);
-		Require(lab.InputCount == 1 && lab.IsProducing, "Lab should hold 1 item in its buffer while studying");
-		world.AdvanceTicks(2 * 20 - 2 * belt.Definition.HalfTransferTicks);
-		Require(lab.InputCount == 1 && belt.InputCount == 1 && belt.OutputCount == 1 && !world.TryGetDelivery(belt, 0, out _, out _),
-			"Belt retained A/B while the lab input stayed occupied");
+		var manager = GameManager.Instance;
+		manager.AttachSession(1, "station ports", 0, world);
+		try
+		{
+			for (int rotation = 0; rotation < 4; rotation++)
+			{
+				var facing = new[] { Vector2I.Left, Vector2I.Up, Vector2I.Right, Vector2I.Down }[rotation];
+				var size = rotation % 2 == 0 ? new Vector2I(2, 1) : new Vector2I(1, 2);
+				foreach (bool mirrored in new[] { false, true })
+				{
+					var layout = new FactoryWorld(freeBuild: true);
+					var station = Place(layout, BuildingKind.ResearchLab, new Vector2I(2, 2), rotation, mirrored);
+					var inlet = mirrored ? -facing : facing;
+					var inputCell = station.Cell + new Vector2I(Math.Max(inlet.X, 0), Math.Max(inlet.Y, 0));
+					Require(station.Size == size && layout.At(station.Cell + size - Vector2I.One) == station &&
+						station.InputPorts.SequenceEqual(new[] { new BuildingPort(inputCell, inlet) }) && station.OutputPorts.Count == 0,
+						$"Wrong research station footprint or short-edge port for rotation={rotation}, mirrored={mirrored}");
+				}
+			}
+			var belt = Place(world, BuildingKind.Belt, Vector2I.Zero);
+			var lab = Place(world, BuildingKind.ResearchLab, Vector2I.Right);
+			var market = Place(world, BuildingKind.Market, Vector2I.Down);
+			var copper = ItemManager.Instance.Create(ItemManager.CopperOreId);
+			Require(!lab.CanAcceptAt(0, copper) && !lab.CanAcceptAt(0, Sample(1)) && !market.CanAcceptAt(0, Sample(1)) &&
+				market.CanAcceptAt(0, Sample()), "Study must reject non-samples and both study and sale must reject packed goods");
+			Require(lab.InputSlotCount == 1 && lab.OutputSlotCount == 0 && research.TryEnqueue("K04"),
+				"Research station did not expose exactly one input and no data output");
+			Feed(belt, Sample());
+			AdvanceUntilStudying(world, lab);
+			Require(lab.InputCount == 1 && !lab.CanAcceptAt(0, Sample()), "Active study did not retain its one sample slot");
+			Feed(belt, Sample());
+			world.AdvanceTicks(belt.Definition.HalfTransferTicks + 1);
+			Feed(belt, Sample());
+			Require(lab.InputCount == 1 && belt.InputCount == 1 && belt.OutputCount == 1 && !world.TryGetDelivery(belt, 0, out _, out _),
+				"The belt did not retain A/B while the research buffer was full");
+		}
+		finally { manager.EndSession(); }
 	}
 
 	private static void TestSharedLabSettlement()
 	{
 		var research = ResearchManager.Instance;
 		research.Reset();
-		Require(!research.TryEnqueue(ResearchManager.BasicTrade) && !research.TryEnqueue("invalid"),
-			"A starting or unknown technology was admitted");
-		Require(research.TryEnqueue(ResearchManager.Smelting) && !research.TryEnqueue(ResearchManager.Assembly) &&
-			!research.TryEnqueue(ResearchManager.Smelting) && research.TryEnqueue(ResearchManager.AutoPurchase),
-			"Queue accepted a duplicate or treated a queued prerequisite as completed");
-		research.SetResearchValue(ItemManager.CopperOreId, 400);
-		var world = new FactoryWorld(freeBuild: true);
-		for (int row = 0; row < 2; row++)
+		research.ImportUnlocks(StationTechnologies);
+		Require(!research.TryEnqueue("K04"), "Enqueue succeeded without a factory session");
+		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 0 });
+		var manager = GameManager.Instance;
+		manager.AttachSession(1, "shared research", 0, world);
+		try
 		{
-			Place(world, BuildingKind.CopperSource, new Vector2I(0, row));
-			Place(world, BuildingKind.ResearchLab, new Vector2I(1, row));
+			Require(!research.TryEnqueue("K04"), "Funding the lab technology counted as building a research station");
+			var first = Place(world, BuildingKind.ResearchLab, Vector2I.Zero);
+			Require(first.PendingPurchase && !research.TryEnqueue("K04"), "An unpaid station enabled the queue");
+			var offsite = new FactoryWorld(freeBuild: true);
+			Place(offsite, BuildingKind.ResearchLab, Vector2I.Zero);
+			Require(!research.TryEnqueue("K04"), "A workbench station enabled the live queue");
+			Require(world.TryRemove(first.Cell), "Could not remove the unfunded station");
+			world = new FactoryWorld();
+			manager.AttachSession(1, "shared research", 0, world);
+			first = Place(world, BuildingKind.ResearchLab, Vector2I.Zero);
+			var second = Place(world, BuildingKind.ResearchLab, Vector2I.Down);
+			Require(!first.PendingPurchase && !second.PendingPurchase && world.Money == 10 &&
+				research.TryEnqueue("K04") && !research.TryEnqueue("K04") && !research.TryEnqueue("K05") &&
+				!research.TryEnqueue("K00") && !research.TryEnqueue("K03") && !research.TryEnqueue("invalid"),
+				"A paid station failed to enable research, or the queue admitted paid, duplicate, invalid or dependent research");
+			research.ApplyData(3000);
+			Require(Unlocked("K04") && research.TryEnqueue("L04") && research.TryEnqueue("L05") && research.TryEnqueue("K05") &&
+				!research.TryEnqueue("K06") && !research.TryEnqueue("M28"), "Main and branch prerequisites did not follow the demo graph");
+			Feed(first, Sample());
+			Feed(second, Sample());
+			AdvanceUntilStudying(world, first);
+			Require(second.IsProducing && first.ProcessingDurationTicks == StudyTicks && second.ProcessingDurationTicks == StudyTicks,
+				"Both stations did not begin the same study in the same tick");
+			world.AdvanceTicks(StudyTicks - 1);
+			Require(research.CurrentData == 0 && !Unlocked("L04"), "Studies finished before their deadline");
+			world.AdvanceTicks(1);
+			Require(Unlocked("L04") && MachineManager.Instance.IsUnlocked(BuildingKind.Warehouse) && Unlocked("L05") &&
+				research.Queue.SequenceEqual(new[] { "K05" }) && research.CurrentData == 699 && research.StoredData == 0 &&
+				research.GetResearchValue(SampleId) == 2098 && first.InputCount == 0 && second.InputCount == 0,
+				"Simultaneous completions must yield 2100 and 2099 globally and spill 699 to the third project");
+			research.ApplyData(9901);
+			Require(Unlocked("K05") && research.CurrentProject == null && research.CurrentData == 0 && research.StoredData == 8600 &&
+				MachineManager.Instance.IsUnlocked(BuildingKind.Buyer), "Emptying the queue did not bank all remaining data");
+			research.ApplyData(1000);
+			Require(research.StoredData == 8600 && !research.TryEnqueue("K07") && research.StoredData == 8600,
+				"An empty queue or a locked project changed the banked data");
+			Require(research.TryEnqueue("K06") && Unlocked("K06") && research.StoredData == 1100 &&
+				research.TryEnqueue("K07") && Unlocked("K07") && research.PhaseOneComplete && !Unlocked("M28") && research.Queue.Count == 0 &&
+				research.StoredData == 600, "Banked data did not complete the main chain without completing optional research");
+			Require(research.TryEnqueue("M18") && research.CurrentData == 600 && research.StoredData == 0,
+				"Completing the Demo blocked optional research or lost the remaining data");
 		}
-		world.AdvanceTicks(2);
-		foreach (var lab in world.Buildings.Where(b => b.Kind == BuildingKind.ResearchLab))
-			Require(lab.IsProducing && lab.ProcessingDurationTicks == 80 && lab.OutputSlotCount == 0,
-				"Lab failed to snapshot start duration, or provides a transportable data output");
-		research.SetResearchValue(ItemManager.CopperOreId, 3000);
-		world.AdvanceTicks(79);
-		Require(research.CurrentData == 0, "Updating item value changed an in-flight deadline");
-		world.AdvanceTicks(1);
-		Require(!MachineManager.Instance.Create(BuildingKind.Furnace).Locked && research.CurrentProject?.Id == ResearchManager.AutoPurchase &&
-			research.CurrentData == 999 && research.GetResearchValue(ItemManager.CopperOreId) == 2998,
-			"Simultaneous completions must yield 3000 and 2999 globally and spill 999 to the next project");
-		research.ApplyData(6000);
-		Require(research.CurrentProject == null && research.Queue.Count == 0 && research.CurrentData == 0 &&
-			!MachineManager.Instance.Create(BuildingKind.Buyer).Locked && research.TryEnqueue(ResearchManager.Assembly) &&
-			research.CurrentProject?.RequiredData == 10000 && research.CurrentData == 0,
-			"Completed queue retained data or failed to unlock the prerequisite");
+		finally { manager.EndSession(); }
 	}
 
 	private static void TestPausedStudyAndFloor()
 	{
 		var research = ResearchManager.Instance;
 		research.Reset();
-		research.SetResearchValue(ItemManager.CopperOreId, 100);
+		research.ImportUnlocks(StationTechnologies);
 		var world = new FactoryWorld();
-		Place(world, BuildingKind.CopperSource, Vector2I.Zero);
-		var lab = Place(world, BuildingKind.ResearchLab, Vector2I.Right);
-		world.AdvanceTicks(130);
-		Require(!lab.IsProducing && lab.InputCount == 1 && research.GetResearchValue(ItemManager.CopperOreId) == 100,
-			"Empty queue must buffer one item without studying it");
-		Require(research.TryEnqueue(ResearchManager.Smelting), "Could not start buffered study");
-		world.AdvanceTicks(1);
-		Require(lab.IsProducing, "Enqueue did not immediately wake a buffered lab");
-		world.AdvanceTicks(4);
-		int elapsed = lab.ProcessingElapsedTicks;
-		Require(elapsed > 0 && elapsed < 20, "Pause fixture has no partial study");
-		research.ApplyData(5000);
-		world.AdvanceTicks(40);
-		Require(lab.InputCount == 1 && lab.ProcessingElapsedTicks == elapsed &&
-			research.GetResearchValue(ItemManager.CopperOreId) == 100, "Active lab consumed or advanced without a queue");
-		research.SetResearchValue(ItemManager.CopperOreId, 1);
-		Require(research.TryEnqueue(ResearchManager.AutoPurchase), "Could not resume paused study");
-		world.AdvanceTicks(80 - elapsed);
-		Require(research.CurrentData == 1 && research.GetResearchValue(ItemManager.CopperOreId) == 1, "Paused study did not settle at the floor");
-		AdvanceUntilStudying(world, lab);
-		Require(lab.ProcessingDurationTicks == 80, "Minimum research difficulty must use 80 ticks");
-		world.AdvanceTicks(80);
-		Require(research.CurrentData == 2 && research.GetResearchValue(ItemManager.CopperOreId) == 1 && lab.OutputCount == 0,
-			"Minimum-value study must yield one non-storable datum without further decay");
+		var manager = GameManager.Instance;
+		manager.AttachSession(1, "paused study", 0, world);
+		try
+		{
+			var lab = Place(world, BuildingKind.ResearchLab, Vector2I.Right);
+			Feed(lab, Sample());
+			world.AdvanceTicks(StudyTicks + 1);
+			Require(!lab.IsProducing && lab.InputCount == 1 && research.GetResearchValue(SampleId) == SampleYield,
+				"Empty queue must buffer one item without studying it");
+			Require(research.TryEnqueue("K04"), "Could not start buffered study");
+			AdvanceUntilStudying(world, lab);
+			world.AdvanceTicks(4);
+			int elapsed = lab.ProcessingElapsedTicks;
+			Require(elapsed == 4, "Pause fixture has no partial study");
+			research.ApplyData(3000);
+			world.AdvanceTicks(StudyTicks);
+			Require(lab.InputCount == 1 && lab.ProcessingElapsedTicks == elapsed && research.GetResearchValue(SampleId) == SampleYield,
+				"Active station consumed or advanced without a queue");
+			research.SetResearchValue(SampleId, 1);
+			Require(research.TryEnqueue("K05"), "Could not resume paused study");
+			world.AdvanceTicks(StudyTicks - elapsed);
+			Require(research.CurrentData == 1 && research.GetResearchValue(SampleId) == 1, "Paused study did not settle at the floor");
+			Feed(lab, Sample());
+			AdvanceUntilStudying(world, lab);
+			Require(lab.ProcessingDurationTicks == StudyTicks, "Minimum-value study changed the study duration");
+			world.AdvanceTicks(StudyTicks);
+			Require(research.CurrentData == 2 && research.GetResearchValue(SampleId) == 1 && lab.OutputCount == 0,
+				"Minimum-value study must yield one non-storable datum without further decay");
+		}
+		finally { manager.EndSession(); }
 	}
 
 	private static void AdvanceUntilStudying(FactoryWorld world, PlacedBuilding lab)
 	{
 		for (int step = 0; step < 200 && !lab.IsProducing; step++) world.AdvanceTicks(1);
-		Require(lab.IsProducing, "Buffered lab did not start studying");
+		Require(lab.IsProducing, "Buffered station did not start studying");
+	}
+
+	private static FactoryWorld CopperWireLayout()
+	{
+		var layout = new FactoryWorld(3, 3, freeBuild: true);
+		Place(layout, BuildingKind.Belt, new Vector2I(0, 1));
+		Place(layout, BuildingKind.Belt, new Vector2I(1, 1));
+		var processor = Place(layout, BuildingKind.Processor, new Vector2I(2, 1));
+		Require(processor.TrySelectRecipe("copper_wire"), "Could not configure the blueprint's copper-wire recipe");
+		return layout;
 	}
 
 	private static void TestBlueprintTechnologyGate()
 	{
-		ResearchManager.Instance.Reset();
-		var smelting = new FactoryWorld(3, 3, freeBuild: true);
-		Place(smelting, BuildingKind.Belt, new Vector2I(0, 1), 0);
-		Place(smelting, BuildingKind.Belt, new Vector2I(1, 1), 0);
-		Place(smelting, BuildingKind.Furnace, new Vector2I(2, 1), 0);
+		var research = ResearchManager.Instance;
+		research.Reset();
+		research.ImportUnlocks(["P02"]);
+		var wireLayout = CopperWireLayout();
 		var blueprints = BlueprintManager.Instance;
-		string? furnaceId = null;
+		string? processorId = null;
 		string? buyerId = null;
 		var manager = GameManager.Instance;
 		try
 		{
-			Require(blueprints.SaveFromWorld(null, "gated furnace", 1, smelting, out var furnace, savePath: null).Ok,
-				"Could not save the furnace blueprint");
-			furnaceId = (furnace ?? throw new InvalidOperationException("The saved furnace blueprint is missing")).Id;
-			Require(ResearchManager.Instance.MissingBlueprintResearch(furnace) == "熔炼",
-				"A blueprint with a furnace did not require smelting");
+			Require(blueprints.SaveFromWorld(null, "gated processor", 1, wireLayout, out var wire, savePath: null).Ok,
+				"Could not save the processor blueprint");
+			processorId = (wire ?? throw new InvalidOperationException("The saved processor blueprint is missing")).Id;
 
 			var parent = new FactoryWorld(5, 5, freeBuild: true);
 			Place(parent, BuildingKind.Belt, new Vector2I(0, 1), 0);
 			Place(parent, BuildingKind.Belt, new Vector2I(1, 1), 0);
-			parent.AssignBoxBlueprint(Place(parent, BuildingKind.BoxLv1, new Vector2I(2, 1)), furnace);
+			parent.AssignBoxBlueprint(Place(parent, BuildingKind.BoxLv1, new Vector2I(2, 1)), wire);
 			Place(parent, BuildingKind.Belt, new Vector2I(3, 1), 0);
 			Place(parent, BuildingKind.Belt, new Vector2I(4, 1), 0);
 			var nested = BlueprintCompiler.Compile(parent, 2, blueprints.Get);
-			Require(nested.Ok && ResearchManager.Instance.MissingBlueprintResearch(new BoxBlueprint { Compiled = nested.Compiled }) == "熔炼",
+			research.Reset();
+			MachineManager.Instance.SetUnlocked(BuildingKind.BoxLv1, true);
+			string required = ResearchManager.GetNode("P02").Name;
+			Require(ResearchManager.Instance.MissingBlueprintResearch(wire) == required, "Processor blueprint did not report its paid prerequisite");
+			Require(nested.Ok && research.MissingBlueprintResearch(new BoxBlueprint { Compiled = nested.Compiled }) == required,
 				"A nested locked building was not reported: " + nested.Message);
 
 			var sandbox = new FactoryWorld(3, 3, freeBuild: true);
-			sandbox.AssignBoxBlueprint(Place(sandbox, BuildingKind.BoxLv1, new Vector2I(1, 1)), furnace);
+			sandbox.AssignBoxBlueprint(Place(sandbox, BuildingKind.BoxLv1, new Vector2I(1, 1)), wire);
 			Require(sandbox.At(new Vector2I(1, 1))!.Box != null, "The workbench could not design with a locked building");
 
-			var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 200 });
+			var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400 });
 			manager.AttachSession(1, "blueprint technology gate", 0, world);
 			var box = Place(world, BuildingKind.BoxLv1, new Vector2I(2, 2));
-			world.AssignBoxBlueprint(box, furnace);
-			Require(box.Box == null && box.Blueprint == furnace && box.BlueprintLocked,
+			world.AssignBoxBlueprint(box, wire);
+			Require(box.Box == null && box.Blueprint == wire && box.BlueprintLocked,
 				"A factory box ran a blueprint with locked buildings");
 			world.AdvanceTicks(100);
 			Require(box.Box == null && !world.HasMovingItems && world.Earned == 0, "A locked blueprint processed items");
-			Require(ResearchManager.Instance.TryEnqueue(ResearchManager.Smelting), "Could not queue smelting");
-			ResearchManager.Instance.ApplyData(ResearchManager.GetNode(ResearchManager.Smelting).RequiredData - 1);
-			Require(box.Box == null && box.BlueprintLocked, "Partial research started the waiting box");
-			ResearchManager.Instance.ApplyData(1);
+			int cash = world.Money;
+			Require(research.TryPurchase("P02") && world.Money == cash - 110 - wire.Compiled.InstallationCost,
+				"Buying processor technology did not charge the node and pending blueprint installation");
 			Require(box.Box != null && !box.BlueprintLocked,
 				"Completing the blueprint's technology did not start the waiting box");
-			Place(world, BuildingKind.CopperSource, new Vector2I(1, 2), 0);
+			Place(world, BuildingKind.CopperSource, new Vector2I(0, 2));
+			Place(world, BuildingKind.Furnace, new Vector2I(1, 2));
 			Place(world, BuildingKind.Market, new Vector2I(3, 2), 0);
 			world.AdvanceTicks(1200);
-			Require(world.Earned == 40, $"The unlocked box did not smelt and sell its shipment: {world.Earned}");
+			Require(world.Earned == 60, $"The unlocked box did not produce and sell copper wire: {world.Earned}");
 
 			var purchasing = new FactoryWorld(3, 3, freeBuild: true);
 			var buyerBuilding = Place(purchasing, BuildingKind.Buyer, new Vector2I(2, 1), 0);
 			buyerBuilding.SetInputSlotFilter(0, ItemManager.CopperOreId);
 			var selling = new FactoryWorld(3, 3, freeBuild: true);
 			Place(selling, BuildingKind.Market, new Vector2I(0, 1), 0);
+			string purchase = RecipeManager.PurchaseId(ItemManager.CopperOreId);
+			// Enable the recipe for compilation only; the live buyer must remain technology-gated.
+			RecipeManager.Instance.SetUnlocked(purchase, true);
 			Require(blueprints.SaveFromWorld(null, "gated buyer", 1, purchasing, out var buyer, savePath: null).Ok,
 				"Could not save the buyer blueprint");
 			buyerId = (buyer ?? throw new InvalidOperationException("The saved buyer blueprint is missing")).Id;
+			RecipeManager.Instance.SetUnlocked(purchase, false);
+			research.ImportUnlocks([.. StationTechnologies, "K04"]);
 			var trading = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 300 });
 			manager.AttachSession(1, "blueprint technology gate", 0, trading);
 			var trader = Place(trading, BuildingKind.BoxLv1, new Vector2I(0, 0));
@@ -259,9 +372,11 @@ public partial class ResearchSystem : Node
 			Require(blueprints.SaveFromWorld(buyer.Id, "gated market", 1, selling, out var market, savePath: null).Ok &&
 				trader.Box != null && trader.Blueprint == market && !trader.BlueprintLocked,
 				"Editing the bound blueprint did not start its box");
+			RecipeManager.Instance.SetUnlocked(purchase, true);
 			Require(blueprints.SaveFromWorld(buyer.Id, "gated buyer again", 1, purchasing, out var locked, savePath: null).Ok &&
 				trader.Box == null && trader.Blueprint == locked && trader.BlueprintLocked,
 				"Editing the bound blueprint did not stop its box");
+			RecipeManager.Instance.SetUnlocked(purchase, false);
 
 			var saved = System.Text.Json.JsonSerializer.Deserialize<FactoryWorldSaveData>(System.Text.Json.JsonSerializer.Serialize(trading.Serialize()))!;
 			var loaded = FactoryWorld.Deserialize(saved);
@@ -269,11 +384,12 @@ public partial class ResearchSystem : Node
 			Require(loadedTrader.Box == null && loadedTrader.BlueprintLocked && loaded.LoadWarnings.Count == 1 &&
 				loaded.LoadWarnings[0].Contains("未解锁科技", StringComparison.Ordinal),
 				"Loading did not report a box waiting for technology: " + string.Join("; ", loaded.LoadWarnings));
-			Require(ResearchManager.Instance.TryEnqueue(ResearchManager.AutoPurchase), "Could not queue automatic purchasing");
-			ResearchManager.Instance.SetResearchValue(ItemManager.CopperOreId, ResearchManager.GetNode(ResearchManager.AutoPurchase).RequiredData);
-			Place(loaded, BuildingKind.CopperSource, new Vector2I(0, 2));
-			Place(loaded, BuildingKind.ResearchLab, new Vector2I(1, 2));
-			loaded.AdvanceTicks(200);
+			manager.AttachSession(1, "loaded blueprint technology gate", 0, loaded);
+			var lab = Place(loaded, BuildingKind.ResearchLab, new Vector2I(1, 2));
+			Require(research.TryEnqueue("L05"), "Could not queue automatic purchasing");
+			Feed(lab, Sample());
+			AdvanceUntilStudying(loaded, lab);
+			loaded.AdvanceTicks(StudyTicks);
 			bool buyerRuns = false;
 			if (loadedTrader.Box is { } resumedTrader)
 				foreach (var device in resumedTrader.Devices.Values)
@@ -286,12 +402,12 @@ public partial class ResearchSystem : Node
 			try
 			{
 				saves.SaveDirectoryPath = directory;
-				Require(ResearchManager.Instance.TryEnqueue(ResearchManager.Assembly), "Could not queue advanced smelting");
-				ResearchManager.Instance.ApplyData(123);
-				Require(saves.SaveWorld(1, trading, "technology gate", GameManager.Instance.PlayTimeTicks), "SaveWorld failed");
+				Require(research.TryEnqueue("K05"), "Could not queue packing technology");
+				research.ApplyData(123);
+				Require(saves.SaveWorld(1, loaded, "technology gate", manager.PlayTimeTicks), "SaveWorld failed");
 				ResearchManager.Instance.Reset();
 				Require(saves.TryLoadGame(1, out var resumed) && resumed!.At(trader.Cell)!.Box != null && resumed.LoadWarnings.Count == 0 &&
-					ResearchManager.Instance.CurrentProject?.Id == ResearchManager.Assembly && ResearchManager.Instance.CurrentData == 123,
+					research.CurrentProject?.Id == "K05" && research.CurrentData == 473,
 					"Loading did not restore technology before its boxes and preserve queued research");
 			}
 			finally
@@ -303,7 +419,7 @@ public partial class ResearchSystem : Node
 		finally
 		{
 			if (buyerId != null) blueprints.Delete(buyerId, savePath: null);
-			if (furnaceId != null) blueprints.Delete(furnaceId, savePath: null);
+			if (processorId != null) blueprints.Delete(processorId, savePath: null);
 			manager.EndSession();
 			ResearchManager.Instance.Reset();
 		}
@@ -311,17 +427,18 @@ public partial class ResearchSystem : Node
 
 	private async System.Threading.Tasks.Task TestBlueprintGateUi()
 	{
-		ResearchManager.Instance.Reset();
-		var manager = GameManager.Instance;
-		var world = new FactoryWorld();
-		manager.AttachSession(1, "blueprint gate test", 0, world);
-		var layout = new FactoryWorld(3, 3, freeBuild: true);
-		Place(layout, BuildingKind.Belt, new Vector2I(0, 1), 0);
-		Place(layout, BuildingKind.Belt, new Vector2I(1, 1), 0);
-		Place(layout, BuildingKind.Furnace, new Vector2I(2, 1), 0);
+		var research = ResearchManager.Instance;
+		research.Reset();
+		research.ImportUnlocks(["P02"]);
+		var layout = CopperWireLayout();
 		var blueprints = BlueprintManager.Instance;
-		Require(blueprints.SaveFromWorld(null, "locked furnace", 1, layout, out var blueprint, savePath: null).Ok,
-			"Could not save the furnace blueprint");
+		Require(blueprints.SaveFromWorld(null, "locked processor", 1, layout, out var blueprint, savePath: null).Ok,
+			"Could not save the processor blueprint");
+		research.Reset();
+		MachineManager.Instance.SetUnlocked(BuildingKind.BoxLv1, true);
+		var manager = GameManager.Instance;
+		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 1000 });
+		manager.AttachSession(1, "blueprint gate test", 0, world);
 		var main = GD.Load<PackedScene>("res://scene/main.tscn").Instantiate<MainScene>();
 		main.InitialScene = GD.Load<PackedScene>("res://scene/workbench.tscn");
 		var viewport = new SubViewport { Size = new Vector2I(1080, 720) };
@@ -345,13 +462,13 @@ public partial class ResearchSystem : Node
 			Click(viewport, option);
 			Require(box.Box == null, "Clicking a locked blueprint started the box");
 			var workbench = workshop.GetNode<WorkshopHud>("BlueprintWorkbench/UI/WorkshopHud");
-			CheckCategory(workbench, 0, BuildingKind.CopperSource, BuildingKind.IronSource, BuildingKind.SingularityOreSource, BuildingKind.Market, BuildingKind.Buyer);
+			CheckCategory(workbench, 0, BuildingKind.IronSource, BuildingKind.CopperSource, BuildingKind.SingularityOreSource,
+				BuildingKind.CarbonSource, BuildingKind.GoldSource, BuildingKind.SiliconSource, BuildingKind.Market, BuildingKind.Buyer);
 			CheckCategory(workbench, 1, BuildingKind.Furnace, BuildingKind.Processor, BuildingKind.Assembler, BuildingKind.BoxLv1, BuildingKind.BoxLv2);
 			CheckCategory(workbench, 2, BuildingKind.Belt, BuildingKind.Crossing, BuildingKind.Splitter, BuildingKind.Warehouse, BuildingKind.Packer, BuildingKind.Unpacker);
 			CheckCategory(workbench, 3, BuildingKind.ResearchLab);
 
-			Require(ResearchManager.Instance.TryEnqueue(ResearchManager.Smelting), "Could not queue smelting");
-			ResearchManager.Instance.ApplyData(ResearchManager.GetNode(ResearchManager.Smelting).RequiredData);
+			Require(research.TryPurchase("P02"), "Could not buy processor technology");
 			workshop.ResumeFromResearch();
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			option = hud.FindChild(optionName, true, false) as Button
@@ -377,7 +494,7 @@ public partial class ResearchSystem : Node
 		var manager = GameManager.Instance;
 		ResearchManager.Instance.Reset();
 		var research = ResearchManager.Instance;
-		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = manager.StartingFunds });
+		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 8000 });
 		manager.AttachSession(1, "technology tree test", 0, world);
 		var main = GD.Load<PackedScene>("res://scene/main.tscn").Instantiate<MainScene>();
 		main.InitialScene = GD.Load<PackedScene>("res://scene/workbench.tscn");
@@ -396,11 +513,11 @@ public partial class ResearchSystem : Node
 			var researchTab = (TactileTabButton)main.FindChild("ResearchTab", recursive: true, owned: false);
 			Require(factoryTab.Active && !blueprintTab.Active && !researchTab.Active,
 				"Entering the workshop must highlight the factory workspace tab");
-			CheckCategory(hud, 0, BuildingKind.CopperSource, BuildingKind.Market);
-			CheckCategory(hud, 1, BuildingKind.Processor, BuildingKind.BoxLv1, BuildingKind.BoxLv2);
-			CheckCategory(hud, 2, BuildingKind.Belt, BuildingKind.Crossing, BuildingKind.Splitter, BuildingKind.Packer, BuildingKind.Unpacker);
-			CheckCategory(hud, 3, BuildingKind.ResearchLab);
-			Require(!world.TryPlace(BuildingKind.Furnace, Vector2I.Zero, 0), "Placement bypassed research");
+			CheckCategory(hud, 0, BuildingKind.IronSource, BuildingKind.CopperSource, BuildingKind.Market);
+			CheckCategory(hud, 1, BuildingKind.Furnace);
+			CheckCategory(hud, 2, BuildingKind.Belt, BuildingKind.Splitter);
+			CheckCategory(hud, 3);
+			Require(!world.TryPlace(BuildingKind.Processor, Vector2I.Zero, 0), "Placement bypassed paid research");
 			var cameraPosition = workshop.GetCameraPosition();
 			var zoom = workshop.GetZoom();
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -412,9 +529,34 @@ public partial class ResearchSystem : Node
 				"Opening the research tree must highlight its workspace tab");
 			var tree = (ResearchTree)host.GetChild(0);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			var map = tree.GetNode<Control>("MapViewport/ResearchMap");
+			var mapViewport = (Control)tree.FindChild("MapViewport", true, false);
+			var map = mapViewport.GetNode<Control>("ResearchMap");
+			Button Card(string id) => (Button)map.FindChild(id, true, false);
+			var cards = ResearchManager.Nodes.Select(node => Card(node.Id)).ToArray();
+			var mainCards = MainTechnologies.Select(Card).ToArray();
+			var laneIds = new[] { "K00", "P01", "M01", "L01", "L03" };
+			var lanes = tree.FindChild("LaneLabels", true, false).GetChildren().OfType<Label>();
+			float mainY = Card("K00").GlobalPosition.Y;
+			float industryY = Card("P01").GlobalPosition.Y;
+			float resourcesY = Card("M01").GlobalPosition.Y;
+			var industrialRecipes = MachineManager.Instance.GetInfo(BuildingKind.Processor).Recipes
+				.Concat(MachineManager.Instance.GetInfo(BuildingKind.Assembler).Recipes).Select(recipe => recipe.Id).ToHashSet();
+			Require(cards.All(card => cards.All(other => card == other || !card.GetGlobalRect().Intersects(other.GetGlobalRect()))) &&
+				mainCards.Zip(mainCards.Skip(1), (a, b) => a.GlobalPosition.X < b.GlobalPosition.X &&
+					a.GlobalPosition.Y == b.GlobalPosition.Y).All(ordered => ordered) &&
+				lanes.Select(label => label.Text).SequenceEqual(new[] { "主线", "工业", "资源", "物流", "贸易" }) &&
+				laneIds.Zip(laneIds.Skip(1), (a, b) => Card(a).GlobalPosition.Y < Card(b).GlobalPosition.Y).All(ordered => ordered),
+				"Technology cards overlapped or did not preserve progression and category order");
+			foreach (var node in ResearchManager.Nodes)
+			{
+				float y = Card(node.Id).GlobalPosition.Y;
+				if (node.Category == ResearchCategory.Main)
+					Require(y == mainY, $"{node.Id} did not remain on the main track");
+				else if (node.Recipes.Any(industrialRecipes.Contains))
+					Require(y >= industryY && y < resourcesY, $"{node.Id} did not appear in the industry band");
+			}
 			var mapZoom = map.Scale;
-			var pointer = tree.GetNode<Control>("MapViewport").GetGlobalRect().GetCenter();
+			var pointer = mapViewport.GetGlobalRect().GetCenter();
 			void Scroll(MouseButton button) => viewport.PushInput(new InputEventMouseButton
 				{ Position = pointer, ButtonIndex = button, Pressed = true }, inLocalCoords: true);
 			Scroll(MouseButton.WheelUp);
@@ -422,31 +564,32 @@ public partial class ResearchSystem : Node
 			Scroll(MouseButton.WheelDown);
 			var overlayQueue = main.GetNode<GlobalResearchQueue>("GlobalUI/SessionOverlay/ResearchQueue");
 			var enqueue = (Button)tree.FindChild("Enqueue", true, false);
-			var mapViewport = tree.GetNode<Control>("MapViewport");
-			float emptyMapTop = mapViewport.OffsetTop;
-			Require(!overlayQueue.IsVisibleInTree() && mapViewport.OffsetTop < overlayQueue.OffsetTop + GlobalResearchQueue.TileHeight,
-				"Empty queue reserved the full icon strip");
+			var chart = tree.GetNode<Control>("ResearchChart");
+			float emptyMapTop = chart.OffsetTop;
+			Require(!overlayQueue.IsVisibleInTree(), "Empty queue was visible");
 			var requiredLabel = (Label)tree.FindChild("RequiredData", true, false);
+			void ClickMap(Control control, bool doubleClick = false)
+			{
+				var frame = mapViewport.GetGlobalRect();
+				if (!frame.HasPoint(control.GetGlobalRect().GetCenter()))
+					map.Position += frame.GetCenter() - control.GetGlobalRect().GetCenter();
+				Require(frame.HasPoint(control.GetGlobalRect().GetCenter()), "Research target is clipped by the map viewport");
+				Click(viewport, control, doubleClick);
+			}
 			async System.Threading.Tasks.Task Pick(string id)
 			{
-				Click(viewport, (Button)tree.FindChild(id, true, false));
+				ClickMap(Card(id));
 				await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 				Require(enqueue.IsVisibleInTree(), $"Clicking {id} did not open research details");
 			}
 
-			await Pick(ResearchManager.Assembly);
-			Require(tree.FindChild(nameof(BuildingKind.Assembler), true, false) is MachineThumbControl &&
-				requiredLabel.Text.Contains(ResearchManager.GetNode(ResearchManager.Assembly).RequiredData.ToString()),
-				"Assembly details did not show its unlock and data requirement");
-			Require(enqueue.Disabled, "Missing prerequisite did not disable research");
-			Click(viewport, (Button)tree.FindChild(ResearchManager.Assembly, true, false), doubleClick: true);
-			Click(viewport, enqueue);
-			Require(research.Queue.Count == 0, "Blocked research entered the queue");
-			await Pick(ResearchManager.Smelting);
-			Require(!enqueue.Disabled && research.Queue.Count == 0, "Single click must open available research without queuing it");
-			var furnace = (Control)tree.FindChild(nameof(BuildingKind.Furnace), true, false);
+			await Pick("P02");
+			Require(!enqueue.Disabled && world.Money == 8000 && !Unlocked("P02"), "Selecting a fundable technology purchased it");
+			ClickMap(Card("P02"), doubleClick: true);
+			Require(world.Money == 8000 && !Unlocked("P02"), "Double-click bypassed explicit funding");
+			var processor = (Control)tree.FindChild(nameof(BuildingKind.Processor), true, false);
 			var tip = main.GetNode<Control>("UI/info_canvas/HoverInfo");
-			viewport.PushInput(new InputEventMouseMotion { Position = furnace.GetGlobalRect().GetCenter() }, inLocalCoords: true);
+			viewport.PushInput(new InputEventMouseMotion { Position = processor.GetGlobalRect().GetCenter() }, inLocalCoords: true);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			var body = tip.GetNode<Label>("Body");
@@ -454,6 +597,78 @@ public partial class ResearchSystem : Node
 				"Building hover did not show in info_canvas");
 			Require(body.Size.Y <= body.GetMinimumSize().Y + 1 && body.GetRect().End.Y <= tip.Size.Y,
 				"Hover kept the height for a previous width or clipped the wrapped body");
+			Click(viewport, enqueue);
+			Require(Unlocked("P02") && !Unlocked("P03") && enqueue.Disabled && world.Money == 7890 && research.Queue.Count == 0,
+				"P02 did not unlock immediately and debit its funding without touching the queue");
+			Click(viewport, enqueue);
+			Require(world.Money == 7890, "Repeated click charged an already-owned technology");
+			var assembly = ResearchManager.GetNode("P03");
+			Require(assembly.Prerequisites.ToHashSet().SetEquals(new[] { "P02", "K01" }) && !research.HasPrerequisites(assembly) &&
+				!research.TryPurchase("P03"), "P03 did not require both prerequisite technologies");
+			var assemblyLock = map.GetNode<Control>("LockP03");
+			Require(assemblyLock.IsVisibleInTree() && !Card("P03").IsVisibleInTree() && Card("P03").Disabled,
+				"A card with unmet prerequisites showed more than its lock icon");
+			ClickMap(assemblyLock);
+			ClickMap(assemblyLock, doubleClick: true);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Require(tree.FindChild(nameof(BuildingKind.Processor), true, false) is MachineThumbControl && enqueue.Disabled && world.Money == 7890,
+				"A card with an unmet prerequisite changed the selected details or charged funds");
+			Require(research.TryPurchase("K01"), "Could not fund the second assembly prerequisite");
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Require(!assemblyLock.IsVisibleInTree() && Card("P03").IsVisibleInTree(),
+				"Completing both prerequisites did not replace the lock with the assembly card");
+			await Pick("P03");
+			Require(tree.FindChild(nameof(BuildingKind.Assembler), true, false) is MachineThumbControl && requiredLabel.Text.Contains("210") &&
+				!enqueue.Disabled, "Assembly did not become selectable and show its price and grant with both prerequisites met");
+			Click(viewport, enqueue);
+			Require(Unlocked("P03") && world.Money == 7570 && StationTechnologies.Skip(3).All(research.TryPurchase),
+				"Could not complete the paid tree after buying assembly");
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			await Pick("K04");
+			Require(enqueue.Disabled && requiredLabel.Text.Contains("3000"), "K04 did not show its data requirement or station gate");
+			ClickMap(Card("K04"), doubleClick: true);
+			Require(research.Queue.Count == 0, "Double-click enqueued without a station");
+			var station = Place(world, BuildingKind.ResearchLab, new Vector2I(0, 2));
+			await Pick("K04");
+			Require(!station.PendingPurchase && !enqueue.Disabled && research.Queue.Count == 0,
+				"A paid research station did not enable the selected technology");
+			Click(viewport, enqueue);
+			Require(research.CurrentProject?.Id == "K04" && enqueue.Disabled && !Unlocked("K04") && world.Money == 255,
+				"Enqueue charged cash or granted the project before study");
+			Click(viewport, enqueue);
+			ClickMap(map.GetNode<Control>("LockK05"), doubleClick: true);
+			Require(research.Queue.SequenceEqual(new[] { "K04" }) && enqueue.Disabled, "Queued prerequisite enabled a dependent project");
+			research.ApplyData(3000);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Require(!overlayQueue.IsVisibleInTree() && chart.OffsetTop == emptyMapTop,
+				"Completing the head did not clear the queue strip");
+			await Pick("K05");
+			Require(!enqueue.Disabled, "Completing the head did not make its dependent selectable");
+			Click(viewport, enqueue);
+			ClickMap(Card("K04"), doubleClick: true);
+			Require(enqueue.Disabled && research.Queue.SequenceEqual(new[] { "K05" }), "Double-click on a completed project changed the queue");
+			await Pick("L05");
+			Require(research.Queue.Count == 1 && !enqueue.Disabled, "Selecting an available branch changed the queue");
+			ClickMap(Card("L05"), doubleClick: true);
+			ClickMap(Card("L05"), doubleClick: true);
+			Require(enqueue.Disabled && research.Queue.SequenceEqual(new[] { "K05", "L05" }), "Native double-click did not append exactly one branch project");
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Require(overlayQueue.IsVisibleInTree() && overlayQueue.HasNode("Entry0/Icon") && overlayQueue.HasNode("Entry1/Icon") &&
+				overlayQueue.GetNode<Label>("Entry0/Progress").Visible && !overlayQueue.GetNode<Label>("Entry1/Progress").Visible &&
+				overlayQueue.Size.Y >= GlobalResearchQueue.TileHeight,
+				"Global queue did not show the running and waiting projects in the top-left strip");
+			Require(mapViewport.GetGlobalRect().Position.Y >= overlayQueue.GetGlobalRect().End.Y, "Research map overlapped the queue strip");
+			Require(research.TryEnqueue("M20"), "Could not queue gold processing");
+			research.ApplyData(12000);
+			Require(research.TryEnqueue("K06"), "Could not use banked data to begin advanced compression");
+			research.ApplyData(750);
+			Require(Unlocked("K06"), "Advanced compression did not complete");
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			// Reapply the real camera after ClickMap temporarily positioned distant cards for input fixtures.
+			Scroll(MouseButton.WheelUp);
 			var mapPosition = map.Position;
 			var detailPosition = enqueue.GetGlobalRect().Position;
 			Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.D, Pressed = true });
@@ -468,51 +683,16 @@ public partial class ResearchSystem : Node
 			{
 				Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.D, Pressed = false });
 			}
-			Click(viewport, enqueue);
-			Require(research.CurrentProject?.Id == ResearchManager.Smelting && enqueue.Disabled && MachineManager.Instance.Create(BuildingKind.Furnace).Locked,
-				"Enqueue must start smelting research, not unlock the furnace");
-			Click(viewport, enqueue);
-			Require(research.Queue.Count == 1, "Repeated click duplicated a queued project");
-			await Pick(ResearchManager.Assembly);
-			Require(enqueue.Disabled, "A queued prerequisite enabled a dependent project");
-			research.ApplyData(5000);
-			Require(MachineManager.Instance.VariantCount(BuildingKind.Furnace) == 1 &&
-				!world.TryPlace(BuildingKind.Assembler, Vector2I.Zero, 0),
-				"Basic smelting made the advanced furnace selectable or buildable");
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			Require(!overlayQueue.IsVisibleInTree() && mapViewport.OffsetTop == emptyMapTop && !enqueue.Disabled,
-				"Finishing the last project did not release the icon strip and enable its selected dependent");
-			var smeltingCard = (Button)tree.FindChild(ResearchManager.Smelting, true, false);
-			Click(viewport, enqueue);
-			Require(research.CurrentProject?.Id == ResearchManager.Assembly, "Completing smelting did not enable its dependent project");
-			Click(viewport, smeltingCard, doubleClick: true);
-			Require(enqueue.Disabled && research.Queue.SequenceEqual(new[] { ResearchManager.Assembly }),
-				"Double click on an unlocked project changed the queue");
-			await Pick(ResearchManager.AutoPurchase);
-			var autoPurchaseCard = (Button)tree.FindChild(ResearchManager.AutoPurchase, true, false);
-			Require(research.Queue.Count == 1 && !enqueue.Disabled, "Selecting a second project changed the queue");
-			Click(viewport, autoPurchaseCard, doubleClick: true);
-			Require(enqueue.Disabled && research.Queue.SequenceEqual(new[] { ResearchManager.Assembly, ResearchManager.AutoPurchase }),
-				"Native double-click did not append the project behind the active research");
-			Click(viewport, autoPurchaseCard, doubleClick: true);
-			Require(research.Queue.SequenceEqual(new[] { ResearchManager.Assembly, ResearchManager.AutoPurchase }),
-				"A second double-click duplicated the waiting project");
-			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			Require(overlayQueue.IsVisibleInTree() && overlayQueue.HasNode("Entry0/Icon") && overlayQueue.HasNode("Entry1/Icon") &&
-				overlayQueue.GetNode<Label>("Entry0/Progress").Visible && !overlayQueue.GetNode<Label>("Entry1/Progress").Visible &&
-				overlayQueue.Size.Y == GlobalResearchQueue.TileHeight && overlayQueue.GlobalPosition == new Vector2(16, 12),
-				"Global queue overlay did not expose both queued projects at the top-left corner");
-			Require(mapViewport.GetGlobalRect().Position.Y >= overlayQueue.GetGlobalRect().End.Y,
-				"Research map overlapped the global queue tiles");
-			research.ApplyData(10000);
+			Require(!Input.IsPhysicalKeyPressed(Key.D), "Pan input was still pressed before switching workspaces");
 			Click(viewport, factoryTab);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Require(host.GetChild(0) == workshop && workshop.IsTimePaused && workshop.GetCameraPosition() == cameraPosition &&
 				workshop.GetZoom() == zoom && factoryTab.Active && !researchTab.Active,
-				"Returning did not restore the same workshop, camera, pause state and factory tab");
-			CheckCategory(hud, 0, BuildingKind.CopperSource, BuildingKind.IronSource, BuildingKind.SingularityOreSource, BuildingKind.Market);
+				$"Returning did not restore the workshop state: scene={host.GetChild(0).Name}, pause={workshop.IsTimePaused}, " +
+				$"camera={workshop.GetCameraPosition()} expected {cameraPosition}, zoom={workshop.GetZoom()} expected {zoom}, tabs={factoryTab.Active}/{researchTab.Active}");
+			CheckCategory(hud, 0, BuildingKind.IronSource, BuildingKind.CopperSource, BuildingKind.SingularityOreSource,
+				BuildingKind.CarbonSource, BuildingKind.GoldSource, BuildingKind.SiliconSource, BuildingKind.Market, BuildingKind.Buyer);
 			CheckCategory(hud, 1, BuildingKind.Furnace, BuildingKind.Processor, BuildingKind.Assembler, BuildingKind.BoxLv1, BuildingKind.BoxLv2);
 			Require(world.TryPlace(BuildingKind.Furnace, Vector2I.Zero, 0), "Unlocked furnace cannot be placed");
 			workshop.Select((int)BuildingKind.Assembler);
@@ -521,7 +701,7 @@ public partial class ResearchSystem : Node
 				"Newly unlocked assembler could not be placed");
 
 			workshop.SetTimePaused(false);
-			workshop.Select((int)BuildingKind.Crossing);
+			workshop.Select((int)BuildingKind.Belt);
 			viewport.PushInput(new InputEventKey { Keycode = Key.Y, Pressed = true }, inLocalCoords: true);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Require(host.GetChild(0) is ResearchTree, "Y did not open research while placing a building");
@@ -530,7 +710,7 @@ public partial class ResearchSystem : Node
 			Require(manager.PlayTimeTicks == playTime, "The workshop advanced while research was open");
 			viewport.PushInput(new InputEventKey { Keycode = Key.Escape, Pressed = true }, inLocalCoords: true);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			Require(host.GetChild(0) == workshop && !workshop.IsTimePaused && workshop.GetSelection() == (int)BuildingKind.Crossing,
+			Require(host.GetChild(0) == workshop && !workshop.IsTimePaused && workshop.GetSelection() == (int)BuildingKind.Belt,
 				"Esc did not restore running time and the placement selection from the research tree");
 
 			Click(viewport, blueprintTab);
@@ -572,21 +752,7 @@ public partial class ResearchSystem : Node
 	private async System.Threading.Tasks.Task TestResearchSaveRoundTrip()
 	{
 		var research = ResearchManager.Instance;
-		research.Reset();
-		Require(research.TryEnqueue(ResearchManager.Smelting), "Cannot queue smelting");
-		research.ApplyData(5000);
-		Require(research.TryEnqueue(ResearchManager.Assembly) && research.TryEnqueue(ResearchManager.AutoPurchase), "Cannot queue save fixture");
-		research.ApplyData(987);
-		research.SetResearchValue(ItemManager.CopperOreId, 400);
-		var world = new FactoryWorld();
-		Place(world, BuildingKind.CopperSource, new Vector2I(0, 0), 0);
-		Place(world, BuildingKind.Belt, new Vector2I(1, 0), 0);
-		var lab = Place(world, BuildingKind.ResearchLab, new Vector2I(2, 0), 0);
-
-		world.AdvanceTicks(40); // First dispatch at tick 1, three 10-tick half-cell legs, then nine study ticks.
-		Require(lab.IsProducing && lab.ProcessingElapsedTicks == 9, "Save fixture did not start its study");
-		research.SetResearchValue(ItemManager.CopperOreId, 25); // Change the yield during the active study.
-		Place(world, BuildingKind.IronSource, new Vector2I(0, 1), 0);
+		var manager = GameManager.Instance;
 
 		string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"boxtory-research-{Guid.NewGuid():N}");
 		var saveManager = SaveManager.Instance;
@@ -594,32 +760,90 @@ public partial class ResearchSystem : Node
 		try
 		{
 			saveManager.SaveDirectoryPath = directory;
+			Require(saveManager.TryStartNewSavedSession(1, "research round trip"), "Could not start a new saved session");
+			var world = manager.ActiveWorld!;
+			Require(world.Width == 5 && world.Height == 5 && world.Money == 100 && world.Buildings.Count == 0,
+				"Fresh session did not start on an empty 5×5 floor with 100 credits");
+			Require(Unlocked("K00") && !research.TryPurchase("K00") && !research.TryPurchase("K01") && !research.TryPurchase("K03") && world.Money == 100,
+				"Purchasing a starting, unaffordable or out-of-order technology changed the balance");
+			var supply = Place(world, BuildingKind.CopperSource, Vector2I.Zero);
+			Place(world, BuildingKind.Furnace, Vector2I.Right);
+			Place(world, BuildingKind.Market, new Vector2I(2, 0));
+			Require(supply.RemainingStock == 10 && world.Money == 35 && manager.Funds == 35,
+				"The first production line did not consume 65 credits and start with ten ore");
+			world.AdvanceTicks(1200);
+			Require(world.At(supply.Cell) == null && world.Earned == 40 && world.Money == 75 && manager.Funds == 75,
+				"The first shipment did not exhaust its crate and credit 40");
+			for (int batch = 0; batch < 4; batch++)
+			{
+				Place(world, BuildingKind.CopperSource, Vector2I.Zero);
+				world.AdvanceTicks(1200);
+			}
+			var processing = ResearchManager.GetNode("P02");
+			Require(world.Money == 155 && research.GetPurchaseShortfall(processing) == 20 && !research.TryPurchase("P02") &&
+				world.Money == 155 && !MachineManager.Instance.IsUnlocked(BuildingKind.Processor) && !Unlocked("P02"),
+				"A purchase priced within the balance bypassed the 65-credit floor or granted a machine on failure");
+			Place(world, BuildingKind.CopperSource, Vector2I.Zero);
+			world.AdvanceTicks(1200);
+			Require(world.Money == 175 && research.GetPurchaseShortfall(processing) == 0 && research.TryPurchase("P02") &&
+				world.Money == 65 && !research.TryPurchase("P02") && !research.TryPurchase("P03") && research.Queue.Count == 0,
+				"A purchase leaving exactly 65 credits failed, was repeatable or admitted out-of-order research");
+			Require(MachineManager.Instance.IsUnlocked(BuildingKind.Processor) && ItemManager.Instance.IsUnlocked("copper_wire") &&
+				RecipeManager.Instance.IsUnlocked("copper_wire") && !RecipeManager.Instance.IsUnlocked("gravity_wave_transceiver"),
+				"P02 did not grant its own machine, product and recipe independently of later research");
+			var funded = world.Serialize();
+			funded.Money = 8000;
+			world = FactoryWorld.Deserialize(funded);
+			manager.AttachSession(1, "research round trip", manager.PlayTimeTicks, world);
+			Require(StationTechnologies.Where(id => id != "P02").All(research.TryPurchase) && world.Money == 410 &&
+				MachineManager.Instance.IsUnlocked(BuildingKind.Assembler) && MachineManager.Instance.IsUnlocked(BuildingKind.ResearchLab) &&
+				ItemManager.Instance.IsUnlocked(SampleId) && RecipeManager.Instance.IsUnlocked(RecipeManager.StudyId(SampleId)),
+				"Paid research did not grant its equipment and sample study at the expected price");
+			var lab = Place(world, BuildingKind.ResearchLab, new Vector2I(2, 2));
+			Require(world.Money == 365 && research.TryEnqueue("K04"), "Could not build the funded research station and begin K04");
+			research.ApplyData(3300);
+			Require(research.StoredData == 300 && saveManager.SaveWorld(1, world, "banked research", manager.PlayTimeTicks),
+				"Could not save banked data");
+			research.Reset();
+			Require(saveManager.TryLoadGame(1, out var banked) && banked != null && research.StoredData == 300 &&
+				research.Queue.Count == 0 && research.CurrentData == 0, "Save did not restore banked data independently of queue progress");
+			world = banked!;
+			lab = world.At(lab.Cell)!;
+			Require(research.TryEnqueue("K05") && research.CurrentData == 300 && research.StoredData == 0 && research.TryEnqueue("L05"),
+				"Restored banked data was not spent on the next legal project");
+			research.ApplyData(687);
+			Feed(lab, Sample());
+			AdvanceUntilStudying(world, lab);
+			world.AdvanceTicks(9);
+			research.SetResearchValue(SampleId, 25); // The ongoing study must settle at the current, not its starting, yield.
 			Require(saveManager.SaveWorld(1, world, "research round trip", GameManager.Instance.PlayTimeTicks), "SaveWorld failed");
 
 			// Clear the singleton so the assertions below can only succeed from the slot's saved state.
 			ResearchManager.Instance.Reset();
-			Require(ResearchManager.Instance.GetResearchValue(ItemManager.CopperOreId) == ItemManager.Instance.GetInfo(ItemManager.CopperOreId).ResearchValue,
-				"Reset must restore prototype research value");
+			Require(research.GetResearchValue(SampleId) == SampleYield && !Unlocked("P02") && !Unlocked("K04"),
+				"Reset did not clear purchased technology and restore prototype yield");
 
 			if (!saveManager.TryLoadGame(1, out var loaded) || loaded == null)
 				throw new InvalidOperationException("TryLoadGame failed");
-			Require(!MachineManager.Instance.Create(BuildingKind.Furnace).Locked && research.CurrentData == 987 &&
-				research.Queue.SequenceEqual(new[] { ResearchManager.Assembly, ResearchManager.AutoPurchase }),
-				"Save did not restore unlocks, FIFO order and head progress");
-			var loadedLab = loaded.At(new Vector2I(2, 0));
-			Require(loadedLab?.Kind == BuildingKind.ResearchLab, "Research lab missing after load");
-			Require(loadedLab!.ProcessingDurationTicks == 80 && loadedLab.ProcessingElapsedTicks == 9 && research.GetResearchValue(ItemManager.CopperOreId) == 25,
-				"Save did not preserve active duration, elapsed time and distinct current item value");
-			loaded.AdvanceTicks(70);
-			Require(research.CurrentData == 987 && loadedLab.IsProducing, "Restored study finished early");
+			Require(loaded.Money == 365 && loaded.Earned == 240 && manager.Funds == 365 &&
+				Unlocked("P02") && Unlocked("P03") && Unlocked("K03") && Unlocked("K04") && !Unlocked("K05") &&
+				MachineManager.Instance.IsUnlocked(BuildingKind.Processor) && MachineManager.Instance.IsUnlocked(BuildingKind.Assembler) &&
+				MachineManager.Instance.IsUnlocked(BuildingKind.ResearchLab) && ItemManager.Instance.IsUnlocked(SampleId) &&
+				RecipeManager.Instance.IsUnlocked(RecipeManager.StudyId(SampleId)) && research.CurrentData == 987 &&
+				research.Queue.SequenceEqual(new[] { "K05", "L05" }) && research.StoredData == 0, "Save did not restore cash, paid unlocks, FIFO order and head progress");
+			var loadedLab = loaded.At(lab.Cell);
+			Require(loadedLab is { Kind: BuildingKind.ResearchLab, PendingPurchase: false, ProcessingDurationTicks: StudyTicks, ProcessingElapsedTicks: 9 } &&
+				research.GetResearchValue(SampleId) == 25, "Save did not preserve the paid station, active duration, elapsed time and current sample yield");
+			loaded.AdvanceTicks(StudyTicks - 10);
+			Require(research.CurrentData == 987 && loadedLab!.IsProducing, "Restored study finished early");
 			loaded.AdvanceTicks(1);
-			Require(research.CurrentData == 1012 && research.GetResearchValue(ItemManager.CopperOreId) == 24,
+			Require(research.CurrentData == 1012 && research.GetResearchValue(SampleId) == 24,
 				"Restored study did not settle exactly once at the current value");
 
 			// The workbench must adopt the loaded session without re-rolling the research table.
 			var workshop = GD.Load<PackedScene>("res://scene/workbench.tscn").Instantiate<Workshop>();
 			AddChild(workshop);
-			Require(research.CurrentData == 1012 && !MachineManager.Instance.Create(BuildingKind.Furnace).Locked && research.GetResearchValue(ItemManager.CopperOreId) == 24,
+			Require(research.CurrentData == 1012 && Unlocked("K03") && research.GetResearchValue(SampleId) == 24,
 				"Entering the workshop reset restored research state");
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			workshop.QueueFree();
@@ -627,16 +851,14 @@ public partial class ResearchSystem : Node
 
 			string path = saveManager.GetSlotFilePath(1);
 			var legacy = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(path))!.AsObject();
-			legacy.Remove("prototypes");
-			legacy["version"] = 5;
-			legacy.Remove("unlockedResearch");
-			legacy.Remove("researchQueue");
-			legacy.Remove("currentResearchData");
-			legacy["world"]!["researchPoints"] = 19;
-			System.IO.File.WriteAllText(path, legacy.ToJsonString());
-			Require(saveManager.TryLoadGame(1, out var legacyWorld) && legacyWorld?.At(new Vector2I(0, 1))?.Kind == BuildingKind.IronSource &&
-				research.Queue.Count == 0 && research.CurrentData == 0 && MachineManager.Instance.Create(BuildingKind.IronSource).Locked && !MachineManager.Instance.Create(BuildingKind.CopperSource).Locked,
-				"An older save did not retain placed buildings with the default technology tree");
+			Require(legacy["version"]!.GetValue<int>() == 12, "New saves must identify the new Demo catalog as version 12");
+			legacy["version"] = 10;
+			string oldDocument = legacy.ToJsonString();
+			System.IO.File.WriteAllText(path, oldDocument);
+			Require(!saveManager.TryLoadGame(1, out var legacyWorld) && legacyWorld == null && manager.ActiveWorld == loaded &&
+				research.Queue.SequenceEqual(new[] { "K05", "L05" }) && research.CurrentData == 1012 && Unlocked("K03") &&
+				research.GetResearchValue(SampleId) == 24 && System.IO.File.ReadAllText(path) == oldDocument,
+				"An incompatible catalog was loaded, altered the active session or rewrote the save");
 		}
 		finally
 		{

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "P03"
+DisplayName = "机电装配"
+Description = "组装机拥有的机台上，是不是曾摆放过数不尽的伟大发明？"
+Category = 4
+Column = 3
+RequiredFunds = 210
+Buildings = Array[int]([17])
+Prerequisites = PackedStringArray("P02", "K01")
+Items = PackedStringArray("iron_rotor", "copper_coil")
+Recipes = PackedStringArray("iron_rotor", "sale:iron_rotor", "copper_coil", "sale:copper_coil")

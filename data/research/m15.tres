@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "M15"
+DisplayName = "奇点板"
+Description = "将奇点晶体嵌入金属中，可以改变金属的原子排列，形成超高硬度的新材料"
+Category = 1
+Column = 6
+RequiredFunds = 400
+Prerequisites = PackedStringArray("M08", "P03")
+Items = PackedStringArray("singularity_plate")
+Recipes = PackedStringArray("singularity_plate", "sale:singularity_plate")

@@ -60,7 +60,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `bldg_smelter` | 冶炼炉 | 32×32 × 9 | 288×32 | idle；work ×8（炉门热光脉动，40 刻/8 帧） | P0 |
 | `bldg_processor` | 加工机 | 32×32 × 9 | 288×32 | idle；work ×8（工具滑架横移） | P1 |
-| `bldg_assembler` | 组装机 | 32×96 × 9 | 288×96 | 占地 1×3；idle；work ×8（机械臂取放，60 刻/8 帧） | P2 |
+| `bldg_assembler` | 组装机 | 32×32 × 2 | 64×32 | 占地 1×1；待机、工作 | P2 |
 | `bldg_market` | 出售站 | 32×32 × 2 | 64×32 | idle；结算闪帧（价牌 1px 抖动） | P0 |
 | `bldg_research_lab` | 研究站 | 64×32 × 9 | 576×32 | idle；work ×8（两侧弯折网格交替） | P3 |
 | `bldg_packer` | 打包机 | 32×64 × 9 | 288×64 | idle；work ×8（活塞压实 + 束带收紧） | P3 |
@@ -114,7 +114,7 @@
 
 ---
 
-## D. 物品资产（28 种 · 16×16）
+## D. 物品资产（29 种 · 16×16）
 
 一套 **16×16** 图标：棋盘 1:1 显示（半格），UI 以 2× 整数放大到 32。图集 **8 列 × 4 行 = 128×64**，按表序排布。
 
@@ -148,6 +148,7 @@
 | 26 | `item_etched_singularity_circuit` | 硅片 + 青蚀刻线 + 黑点 | P3 |
 | 27 | `item_gravity_wave_transceiver` | 基座 + 黑立方 + 振子 + 弧波（招牌图） | P3 |
 | 28 | `item_basic_control_board` | 板 + 金触点 + 细走线 | P3 |
+| 29 | `item_refined_singularity_crystal` | 精炼后的纯黑立方 + 冷色棱线 | P1 |
 
 > 16px 是硬约束：三张招牌图（奇点原矿、盒芯、收发器）只能在 16×16 内做取舍，不允许出 32px 单独规格——否则 UI 2× 放大后与其余物品像素密度不一致。
 
@@ -235,7 +236,7 @@ assets/
 ```
 
 - 当前建筑使用 `assets/machines/<原型名>.png`；设备帧宽为占地宽度 × 32，横排待机帧与可选工作帧，四周各留 2px 透明。`junction.png` 是分流器与交叉器的共用底图，动态轨道由代码绘制。
-- 新机器贴图：`processor.png` 为 64×32（两张 32×32 帧）；`assembler.png` 为 64×96（两张 32×96 帧）；`singularity_ore_source.png` 为 32×32（单帧）。
+- `processor.png` 与 `assembler.png` 为 64×32（待机、工作两张 32×32 帧）；六种资源箱为 32×32 单帧。物品原图位于 `assets/items/`（16×16）。
 - 三级传送带保留 `assets/conveyors*.png` 的帧坐标，满幅绘制。旧 `assets/production.png` 已由独立设备贴图替换；`funds.svg`、`research_data.svg` 仍用于 HUD。
 
 ---

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "K03"
+DisplayName = "实验室构建"
+Description = "建立研究站后，你就可以从银河知识库里下载数据了，更多的知识会帮助你的工厂走得更远"
+Category = 0
+Column = 11
+RequiredFunds = 2800
+Buildings = Array[int]([14])
+Prerequisites = PackedStringArray("K02")
+Recipes = PackedStringArray("study:gravity_wave_transceiver")

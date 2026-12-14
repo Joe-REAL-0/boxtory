@@ -115,7 +115,6 @@ public partial class RecipeManager : Node
 {
 	public const string FundsId = "funds";
 	public const string ResearchDataId = "research_data";
-	public const string SingularitySmeltingId = "singularity_smelting";
 	public const string IronSmeltingId = "iron_smelting";
 	public const string CopperSmeltingId = "copper_smelting";
 	public const string PackId = "pack", UnpackId = "unpack";

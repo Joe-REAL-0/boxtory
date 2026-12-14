@@ -12,7 +12,10 @@ public partial class LogisticsJunctions : Node
     {
         try
         {
-            ResearchManager.Instance.ImportUnlocks(new[] { ResearchManager.Smelting, ResearchManager.Assembly, ResearchManager.AutoPurchase, ResearchManager.Warehousing });
+            ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
+            foreach (var kind in new[] { BuildingKind.Belt, BuildingKind.Crossing, BuildingKind.Splitter })
+                for (int variant = 1; variant < MachineManager.Instance.VariantCount(kind); variant++)
+                    MachineManager.Instance.SetUnlocked(kind, variant, true);
             BeltInputsOpenOnDeparture();
             BeltMotionAndThroughput();
             BeltDispatchWithoutCooldown();
@@ -620,17 +623,17 @@ public partial class LogisticsJunctions : Node
         var preview = new BlueprintPreview(world, 1);
         // The lab should complete work even with an empty queue, without contributing session data.
         var research = ResearchManager.Instance;
-        int researchValue = research.GetResearchValue(ItemManager.CopperOreId);
+        int researchValue = research.GetResearchValue("gravity_wave_transceiver");
         int researchData = research.CurrentData;
         int money = world.Money, earned = world.Earned;
         int credits = 0;
         world.FundsGained += (_, _) => credits++;
-        Require(preview.TrySetInput(0, ItemManager.CopperOreId), "Could not start lab preview");
+        Require(preview.TrySetInput(0, "gravity_wave_transceiver"), "Could not start lab preview");
         preview.AdvanceTicks(1 + MachineManager.Instance.GetInfo(BuildingKind.Belt).HalfTransferTicks);
         Require(lab.IsProducing, "Preview lab did not start");
         preview.AdvanceTicks(12 * BuildingManager.TicksPerSecond);
         Require(money == world.Money && earned == world.Earned && credits == 0 &&
-                researchData == research.CurrentData && researchValue == research.GetResearchValue(ItemManager.CopperOreId),
+                researchData == research.CurrentData && researchValue == research.GetResearchValue("gravity_wave_transceiver"),
             "Preview changed economy or research");
         preview.Stop();
     }

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "L08"
+DisplayName = "线路交错"
+Description = "两条物流路线里的东西居然可以位于同一个位置而不相撞，这里面必然有一些难以理解的空间科技"
+Category = 2
+Column = 14
+RequiredData = 1500
+Buildings = Array[int]([10])
+Prerequisites = PackedStringArray("K04", "L01")

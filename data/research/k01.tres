@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "K01"
+DisplayName = "奇点原矿"
+Description = "奇点是呈现黑体性质的立方体矿物，它具有一些奇妙的性质，可以扭曲和无损压缩空间"
+Category = 0
+Column = 1
+RequiredFunds = 110
+Buildings = Array[int]([18])
+Prerequisites = PackedStringArray("K00")
+Items = PackedStringArray("singularity_crystal", "refined_singularity_crystal")
+Recipes = PackedStringArray("source:singularity_crystal", "purchase:singularity_crystal", "sale:singularity_crystal", "sale:refined_singularity_crystal", "refined_singularity_crystal")
