@@ -11,5 +11,5 @@ Category = 0
 Column = 11
 RequiredFunds = 2800
 Buildings = Array[int]([14])
-Prerequisites = PackedStringArray("K02")
+Prerequisites = PackedStringArray("K01", "M25")
 Recipes = PackedStringArray("study:gravity_wave_transceiver")

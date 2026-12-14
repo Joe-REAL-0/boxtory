@@ -103,6 +103,8 @@ public sealed class BoxInstanceSaveData
 {
 	public int Version { get; set; }
 	public string Revision { get; set; } = "";
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public CompiledBoxData? Definition { get; set; }
 	public Dictionary<string, BuildingSaveData> Devices { get; set; } = new(StringComparer.Ordinal);
 }
 
@@ -152,6 +154,8 @@ public sealed class FactoryWorldSaveData
 	public int Height { get; set; } = FactoryWorld.DefaultHeight;
 	public int Money { get; set; } = FactoryWorld.StartingMoney;
 	public int Earned { get; set; }
+	public int UploadedEnginesLv1 { get; set; }
+	public int UploadedEnginesLv2 { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public long? WorldTick { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -205,7 +209,10 @@ public partial class SaveManager : Node
 {
 	public const int MaxSlots = 3;
 	internal const int LegacyResearchSaveVersion = 11;
-	public const int CurrentSaveVersion = 12;
+	internal const int PreEngineSaveVersion = 12;
+	internal const int PreCrateVariantsSaveVersion = 13;
+	internal const int PreIrisSaveVersion = 14;
+	public const int CurrentSaveVersion = 15;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
 	{
@@ -405,13 +412,13 @@ public partial class SaveManager : Node
 		{
 			var doc = ReadSaveDocument(slotIndex);
 			if (doc?.World == null) return false;
-			if (doc.Version is not (LegacyResearchSaveVersion or CurrentSaveVersion) || doc.Prototypes == null)
+			if (doc.Version is < LegacyResearchSaveVersion or > CurrentSaveVersion || doc.Prototypes == null)
 				return false;
 
 			var research = ResearchManager.Instance;
 			previous = ResearchState.Capture(research);
 			previousPrototypes = PrototypeCatalog.Capture();
-			if (doc.Version == LegacyResearchSaveVersion)
+			if (doc.Version < CurrentSaveVersion)
 			{
 				PrototypeCatalog.ResetToResources();
 				ResearchSaveMigration.Apply(doc, PrototypeCatalog.Capture());
@@ -464,7 +471,7 @@ public partial class SaveManager : Node
 				doc.World.Money,
 				doc.World.Earned,
 				doc.PlayTimeTicks,
-				doc.World.Buildings.Count, IsIncompatible: doc.Version is not (LegacyResearchSaveVersion or CurrentSaveVersion));
+				doc.World.Buildings.Count, IsIncompatible: doc.Version is < LegacyResearchSaveVersion or > CurrentSaveVersion);
 		}
 		catch
 		{

@@ -23,7 +23,7 @@ public partial class SessionPersistence : Node
             foreach (var kind in Enum.GetValues<BuildingKind>())
             {
                 var building = new PlacedBuilding(MachineManager.Instance.Create(kind), Vector2I.Zero, 0, false);
-                bool production = kind is BuildingKind.Processor or BuildingKind.Furnace or BuildingKind.Assembler or BuildingKind.ResearchLab or BuildingKind.Market or BuildingKind.Buyer or BuildingKind.Packer or BuildingKind.Unpacker;
+                bool production = kind is BuildingKind.Processor or BuildingKind.Furnace or BuildingKind.Assembler or BuildingKind.ResearchLab or BuildingKind.Market or BuildingKind.Buyer or BuildingKind.Packer or BuildingKind.Unpacker or BuildingKind.Uploader;
                 Require(defaults.ShowsProductionLight(building) == production && !preferences.ShowsProductionLight(building),
                     $"Incorrect light eligibility for {kind} without a blueprint");
             }
@@ -44,10 +44,14 @@ public partial class SessionPersistence : Node
                 "Could not unlock the research station");
             Require(world.TryPlace(BuildingKind.ResearchLab, new(3, 1), 0) &&
                 world.At(new(3, 1)) is { PendingPurchase: false }, "Could not build a paid research station");
-            Require(research.TryEnqueue("K04"), "Could not queue core research");
-            research.ApplyData(3000);
+            Require(research.TryEnqueue("M18"), "Could not queue housing research");
+            research.ApplyData(3750);
+            Require(research.TryEnqueue("P04") && research.TryEnqueue("K04"), "Could not spend overflow on engine and core research");
             Require(research.TryEnqueue("L05"), "Could not queue buyer research");
             research.ApplyData(1750);
+            Require(research.TryEnqueue("M19"), "Could not begin the packer prerequisites");
+            research.ApplyData(1250);
+            Require(research.TryEnqueue("P06"), "Could not spend overflow on iris assembly");
             Require(research.TryEnqueue("L04") && research.TryEnqueue("K05"), "Could not queue rollback fixture");
             research.ApplyData(123);
             research.SetResearchValue("gravity_wave_transceiver", 91);

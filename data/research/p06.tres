@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "P06"
+DisplayName = "折叠光圈装配"
+Description = "镜头光圈一转，所有叶片就一起合拢。换成奇点薄片做叶片，试试让一个盒芯收拢整个盒口。"
+Category = 4
+Column = 14
+RequiredData = 500
+Prerequisites = PackedStringArray("M19")
+Items = PackedStringArray("folding_iris")
+Recipes = PackedStringArray("folding_iris", "folding_engine_iris")

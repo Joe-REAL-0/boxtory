@@ -236,6 +236,30 @@ public sealed class PlacedBuilding
 		if (!enabled && Kind == BuildingKind.Warehouse && _warehouseOutputs[portIndex].Count != 0)
 			ReleaseWarehouseOutput(portIndex, returnItem: true);
 	}
+	internal int CountFoldingEngines()
+	{
+		int total = 0;
+		if (_box is { } box)
+		{
+			foreach (var device in box.Devices.Values) total += device.CountFoldingEngines();
+			return total;
+		}
+		if (_machine is { } machine) return machine.CountFoldingEngines();
+		foreach (var item in _input) total += FoldingEngines.Count(item);
+		foreach (var item in _output) total += FoldingEngines.Count(item);
+		if (_beltState is { } belt)
+		{
+			foreach (var item in belt.Inputs) total += FoldingEngines.Count(item);
+			total += FoldingEngines.Count(belt.MovingItem) + FoldingEngines.Count(belt.Output);
+		}
+		foreach (var item in _crossingInputs) total += FoldingEngines.Count(item);
+		foreach (var item in _junctionOutputs) total += FoldingEngines.Count(item);
+		foreach (var motion in _junctionMotions) total += FoldingEngines.Count(motion.Item);
+		foreach (var slot in _warehouseStock) total += slot.Count * FoldingEngines.Count(slot.Item);
+		foreach (var slot in _warehouseOutputs) total += slot.Count * FoldingEngines.Count(slot.Item);
+		return total;
+	}
+
 	internal bool HasPackedStock
 	{
 		get
@@ -440,7 +464,7 @@ public sealed class PlacedBuilding
 	internal int AvailableForSale(StockArea area, int index, string itemId)
 	{
 		var slot = SaleSlot(area, index);
-		return slot.Item is { PackingLevel: 0 } item && item.Id == itemId ?
+		return slot.Item is { PackingLevel: 0 } item && item.Id == itemId && FoldingEngines.LevelOf(itemId) == 0 ?
 			Math.Max(0, slot.Count - (area == StockArea.Input ? slot.Occupied : 0)) : 0;
 	}
 

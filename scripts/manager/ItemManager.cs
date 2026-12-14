@@ -12,14 +12,15 @@ public sealed record ItemDefinition
 	public int BaseProcessingDifficulty { get; }
 	public int PackingLevel { get; }
 	public int ProcessingDifficulty => BaseProcessingDifficulty + PackingLevel;
-	public int MaxPackingLevel => int.MaxValue - BaseProcessingDifficulty;
+	public int MaxPackingLevel => FoldingEngines.LevelOf(Id) != 0 ? 0 : int.MaxValue - BaseProcessingDifficulty;
 	public int ResearchValue { get; internal init; }
 	public bool Unlocked { get; internal set; }
 
 	internal ItemDefinition(string id, string name, int value, int processingDifficulty, int researchValue, int packingLevel = 0, bool unlocked = true)
 	{
 		if (processingDifficulty is < 1 or > MaxLevel) throw new ArgumentOutOfRangeException(nameof(processingDifficulty));
-		if (packingLevel < 0 || packingLevel > int.MaxValue - processingDifficulty) throw new ArgumentOutOfRangeException(nameof(packingLevel));
+		if (packingLevel < 0 || packingLevel > (FoldingEngines.LevelOf(id) != 0 ? 0 : int.MaxValue - processingDifficulty))
+			throw new ArgumentOutOfRangeException(nameof(packingLevel));
 		if (researchValue < 0) throw new ArgumentOutOfRangeException(nameof(researchValue));
 		Id = id;
 		Name = name;
