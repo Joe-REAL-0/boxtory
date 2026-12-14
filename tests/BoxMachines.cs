@@ -1042,10 +1042,58 @@ public partial class BoxMachines : Node
                 ("GraphInput0", CoreNode(assembler)), ("GraphInput1", CoreNode(furnace)), ("GraphInput3", CoreNode(processor)),
                 (CoreNode(furnace), CoreNode(assembler)), (CoreNode(processor), CoreNode(assembler)), (CoreNode(assembler), "GraphOutput2")]),
                 "Selecting the battery outlet must show each ingredient's actual supplier and the assembled product's destination");
+            void CheckMixedLayout(string layoutName)
+            {
+                CheckRouteGeometry(graph, layoutName);
+                var furnaceNode = graph.GetNode<BoxGraphNode>(CoreNode(furnace));
+                var processorNode = graph.GetNode<BoxGraphNode>(CoreNode(processor));
+                var assemblerNode = graph.GetNode<BoxGraphNode>(CoreNode(assembler));
+                Require(furnaceNode.GetRect().End.X < assemblerNode.Position.X &&
+                    processorNode.GetRect().End.X < assemblerNode.Position.X,
+                    $"{layoutName}: both suppliers must be in columns to the left of the assembler");
+                var waferEdge = graph.GetChildren().OfType<BoxRouteEdge>().Single(edge => edge.From.Name == "GraphInput0");
+                Require(waferEdge.Points[0].X < Mathf.Max(furnaceNode.Position.X, processorNode.Position.X),
+                    $"{layoutName}: the wafer route must span the supplier columns without going through their nodes");
+            }
+            CheckMixedLayout("normal assembly graph");
+            float normalBudget = graph.HeightBudget;
+            graph.HeightBudget = 100;
+            CheckMixedLayout("short assembly graph");
+            graph.HeightBudget = normalBudget;
             graph.GetNode<BaseButton>(CoreNode(assembler)).EmitSignal(BaseButton.SignalName.Pressed);
             Require(main.FindChild("ProductionStock", owned: false) is Control stock && stock.IsVisibleInTree() &&
                 hud.FindChild("ProductionRecipes", owned: false) == null,
                 "Selecting the assembler must show its production in the main inspector without a recipe catalog");
+
+            // Keep the installed box and its boundary routes, but feed a back link to the displayed graph.
+            OpenOutlet();
+            var cyclicData = new CompiledBoxData
+            {
+                Cores = data.Cores, Devices = data.Devices, Edges = data.Edges,
+                Inputs = data.Inputs, Outputs = data.Outputs,
+                ActiveInputPorts = data.ActiveInputPorts, ActiveOutputPorts = data.ActiveOutputPorts,
+                EntryRoutes = data.EntryRoutes, ExitRoutes = data.ExitRoutes,
+                CoreLinks = [.. data.CoreLinks, new CoreLink(assembler, furnace, battery)]
+            };
+            Require(graph.ShowRoutes(box, cyclicData, new HashSet<string> { assembler }, 2, port => port.ToString()) == 3 &&
+                graph.IsVisibleInTree(), "The displayed cyclic graph must include all three real cores");
+            CheckRouteGeometry(graph, "cyclic assembly graph");
+            var displayedNodes = graph.GetChildren().OfType<BoxGraphNode>().ToArray();
+            var reference = displayedNodes.Single(node => node.Category == "核心引用");
+            var realCore = displayedNodes.Single(node => node.Category == "核心" && node.Caption == reference.Caption);
+            string LogicalTarget(Control node) => node == reference ? realCore.Name.ToString() : node.Name.ToString();
+            var cyclicArrows = graph.GetChildren().OfType<BoxRouteEdge>().ToArray();
+            Require(cyclicArrows.Length == arrows.Length + 1 &&
+                cyclicArrows.Select(edge => (edge.From.Name.ToString(), LogicalTarget(edge.To))).ToHashSet()
+                    .SetEquals(arrows.Append((CoreNode(assembler), CoreNode(furnace)))) &&
+                cyclicArrows.Count(edge => edge.To == reference) == 1 && !cyclicArrows.Any(edge => edge.From == reference),
+                "The cycle must preserve both link directions and all boundary routes, using the reference only as a target");
+            Require(reference.IsVisibleInTree() && !reference.Disabled, "The core reference must be a visible, enabled button");
+            reference.EmitSignal(BaseButton.SignalName.Pressed);
+            int coreNumber = data.Cores.FindIndex(core => realCore.Name == CoreNode(core.Id)) + 1;
+            Require(main.FindChild("SelectedCoreHeading", owned: false) is Label heading && heading.IsVisibleInTree() &&
+                heading.Text == $"核心 {coreNumber} · 生产状态",
+                "Clicking the core reference must select the referenced core in the main inspector");
             hud.SetInspection(Place(world, BuildingKind.Belt, 0, 0), 0);
             Require(main.IsVisibleInTree() && !side.IsVisibleInTree(), "Switching buildings must hide the old box graph");
             hud.SetInspection(box, 0);
@@ -1066,6 +1114,44 @@ public partial class BoxMachines : Node
         world.AdvanceTicks(800);
         Require(warehouse.InputCount == 1 && warehouse.GetInputSlot(0).Item?.Id == battery,
             "The boxed assembly line did not deliver exactly one finished battery to the external warehouse");
+    }
+
+    private static void CheckRouteGeometry(BoxRouteGraph graph, string layoutName)
+    {
+        const float tolerance = 0.01f;
+        var nodes = graph.GetChildren().OfType<BoxGraphNode>().ToArray();
+        foreach (var edge in graph.GetChildren().OfType<BoxRouteEdge>())
+        {
+            string route = $"{layoutName}: {edge.From.Name} → {edge.To.Name}";
+            var points = edge.Points;
+            var source = edge.From.GetRect();
+            var target = edge.To.GetRect();
+            Require(edge.IsVisibleInTree() && points.Length >= 2 && source.End.X < target.Position.X,
+                $"{route} must be displayed and advance to a later column");
+            Require(Mathf.Abs(points[0].X - source.End.X) < tolerance &&
+                points[0].Y >= source.Position.Y && points[0].Y <= source.End.Y &&
+                Mathf.Abs(points[^1].X - target.Position.X) < tolerance &&
+                points[^1].Y >= target.Position.Y && points[^1].Y <= target.End.Y,
+                $"{route} must connect the right face of its source to the left face of its target");
+            for (int i = 1; i < points.Length; i++)
+            {
+                var start = points[i - 1];
+                var end = points[i];
+                Require(end.X >= start.X - tolerance &&
+                    (Mathf.Abs(end.X - start.X) < tolerance || Mathf.Abs(end.Y - start.Y) < tolerance),
+                    $"{route} segment {i} must be orthogonal and never turn left");
+                foreach (var node in nodes)
+                {
+                    if (node == edge.From || node == edge.To) continue;
+                    var rect = node.GetRect().Grow(-tolerance);
+                    var low = start.Min(end);
+                    var high = start.Max(end);
+                    Require(high.X < rect.Position.X || low.X > rect.End.X ||
+                        high.Y < rect.Position.Y || low.Y > rect.End.Y,
+                        $"{route} segment {i} must not run over unrelated node {node.Name}");
+                }
+            }
+        }
     }
 
     private static void SerialProduction()
