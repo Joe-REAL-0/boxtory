@@ -516,7 +516,8 @@ public partial class ResearchSystem : Node
 			CheckCategory(hud, 0, BuildingKind.IronSource, BuildingKind.CopperSource, BuildingKind.Market);
 			CheckCategory(hud, 1, BuildingKind.Furnace);
 			CheckCategory(hud, 2, BuildingKind.Belt, BuildingKind.Splitter);
-			CheckCategory(hud, 3);
+			var researchCategory = (TactileTabButton)hud.FindChild("Category3", true, false);
+			Require(researchCategory.Disabled && !researchCategory.Active, "An empty research category remained selectable");
 			Require(!world.TryPlace(BuildingKind.Processor, Vector2I.Zero, 0), "Placement bypassed paid research");
 			var cameraPosition = workshop.GetCameraPosition();
 			var zoom = workshop.GetZoom();
@@ -694,6 +695,7 @@ public partial class ResearchSystem : Node
 			CheckCategory(hud, 0, BuildingKind.IronSource, BuildingKind.CopperSource, BuildingKind.SingularityOreSource,
 				BuildingKind.CarbonSource, BuildingKind.GoldSource, BuildingKind.SiliconSource, BuildingKind.Market, BuildingKind.Buyer);
 			CheckCategory(hud, 1, BuildingKind.Furnace, BuildingKind.Processor, BuildingKind.Assembler, BuildingKind.BoxLv1, BuildingKind.BoxLv2);
+			CheckCategory(hud, 3, BuildingKind.ResearchLab);
 			Require(world.TryPlace(BuildingKind.Furnace, Vector2I.Zero, 0), "Unlocked furnace cannot be placed");
 			workshop.Select((int)BuildingKind.Assembler);
 			workshop.Place((int)BuildingKind.Assembler, Vector2I.Right);

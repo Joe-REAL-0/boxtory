@@ -125,7 +125,7 @@ public partial class WorkshopHud : Control
 	public Func<BoxBlueprint, bool>? BlueprintFilter { get; set; }
 	private long _lastPlayTimeSeconds = -1;
 	private bool _timePaused;
-	private int _catalogUnlockCount;
+	private int _catalogUnlockCount = -1;
 
 	public bool FreeBuildMode
 	{
@@ -160,7 +160,9 @@ public partial class WorkshopHud : Control
 
 	internal void RefreshFavoriteCards()
 	{
-		if (_category == BlueprintCategory && _cardRow != null) RebuildCategoryCards();
+		if (_cardRow == null) return;
+		if (_category < 0 || _category == BlueprintCategory) RebuildCategoryCards();
+		else _categoryButtons[BlueprintCategory].SetDisabledState(!HasFavoriteBlueprint(BlueprintManager.Instance.GetAll()));
 	}
 
 	public override void _Ready()
@@ -1115,15 +1117,47 @@ public partial class WorkshopHud : Control
 
 	private void SelectCategory(int category)
 	{
-		if (_category == category) return;
+		if (_category == category || _categoryButtons[category].Disabled) return;
 		_category = category;
 		RebuildCategoryCards();
 		_cardScroll.ScrollHorizontal = 0;
 	}
 
+	private bool ShowsBuilding(BuildingKind kind) => _freeBuildMode || MachineManager.Instance.IsUnlocked(kind);
+
+	private bool HasBuildings(BuildingKind[] kinds)
+	{
+		foreach (var kind in kinds)
+			if (ShowsBuilding(kind)) return true;
+		return false;
+	}
+
+	private bool ShowsBlueprint(BoxBlueprint blueprint) => blueprint.IsFavorite && (BlueprintFilter?.Invoke(blueprint) ?? true);
+
+	private bool HasFavoriteBlueprint(IReadOnlyList<BoxBlueprint> blueprints)
+	{
+		for (int i = 0; i < blueprints.Count; i++)
+			if (ShowsBlueprint(blueprints[i])) return true;
+		return false;
+	}
+
 	internal void RebuildCategoryCards()
 	{
 		_catalogUnlockCount = ResearchManager.Instance.UnlockCount;
+		var blueprints = BlueprintManager.Instance.GetAll();
+		int firstAvailable = -1;
+		for (int i = 0; i < _categoryButtons.Count; i++)
+		{
+			bool available = i == BlueprintCategory ? HasFavoriteBlueprint(blueprints) : HasBuildings(Categories[i].Kinds);
+			_categoryButtons[i].SetDisabledState(!available);
+			if (available && firstAvailable < 0) firstAvailable = i;
+		}
+		if (_category < 0 || _categoryButtons[_category].Disabled)
+		{
+			_category = firstAvailable;
+			_cardScroll.ScrollHorizontal = 0;
+		}
+		_cardPanel.Visible = _category >= 0;
 		foreach (var child in _cardRow.GetChildren())
 		{
 			_cardRow.RemoveChild(child);
@@ -1134,23 +1168,13 @@ public partial class WorkshopHud : Control
 		int slot = 1;
 		if (_category == BlueprintCategory)
 		{
-			foreach (var blueprint in BlueprintManager.Instance.GetAll())
-				if (blueprint.IsFavorite && (BlueprintFilter?.Invoke(blueprint) ?? true))
-					AddCard(MachineManager.Instance.Create(blueprint.BoxKind), slot++, blueprint);
-			if (_cards.Count == 0)
-			{
-				var style = StyleManager.Instance;
-				var empty = MakeLabel("暂无已收藏蓝图", style.UiFont, style.SizeLabelControl, style.InkSecondary);
-				empty.CustomMinimumSize = new Vector2(0, BuildCard.CardHeight);
-				_cardRow.AddChild(empty);
-			}
+			for (int i = 0; i < blueprints.Count; i++)
+				if (ShowsBlueprint(blueprints[i]))
+					AddCard(MachineManager.Instance.Create(blueprints[i].BoxKind), slot++, blueprints[i]);
 		}
-		else
+		else if (_category >= 0)
 			foreach (var kind in Categories[_category].Kinds)
-			{
-				var definition = MachineManager.Instance.Create(kind);
-				if (_freeBuildMode || !definition.Locked) AddCard(definition, slot++);
-			}
+				if (ShowsBuilding(kind)) AddCard(MachineManager.Instance.Create(kind), slot++);
 
 		for (int i = 0; i < _categoryButtons.Count; i++)
 			_categoryButtons[i].Active = i == _category;
@@ -1585,10 +1609,18 @@ internal sealed partial class TactileTabButton : Button
 		ButtonUp += QueueRedraw;
 	}
 
+	internal void SetDisabledState(bool disabled)
+	{
+		if (Disabled == disabled) return;
+		Disabled = disabled;
+		MouseDefaultCursorShape = disabled ? CursorShape.Arrow : CursorShape.PointingHand;
+		QueueRedraw();
+	}
+
 	public override void _Draw()
 	{
-		bool hovered = IsHovered();
-		bool pressed = IsPressed();
+		bool hovered = !Disabled && IsHovered();
+		bool pressed = !Disabled && IsPressed();
 		var rect = new Rect2(Vector2.Zero, Size);
 		var style = StyleManager.Instance;
 
