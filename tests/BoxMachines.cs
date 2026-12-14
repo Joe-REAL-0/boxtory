@@ -32,6 +32,7 @@ public partial class BoxMachines : Node
             WarehouseRoundTrip();
             TradesAndRoundTrip();
             ExposedProcessingEnds();
+            InternalPipelineCooldown();
             ForwardAndReverseComponents();
             SplitInletCoreBinding();
             SerialProduction();
@@ -1004,6 +1005,102 @@ public partial class BoxMachines : Node
         Place(world, BuildingKind.Market, 2, 2);
         world.AdvanceTicks(1600);
         Require(world.Earned == 40, "A compiled finite source produced the wrong total of planks");
+    }
+
+    private static void InternalPipelineCooldown()
+    {
+        const string ingot = ItemManager.CopperIngotId, wire = "copper_wire";
+        const string sourceId = "1,1/1,0", destinationId = "4,1";
+        const int travel = 7 * 10, interval = 20, firstDispatch = 41; // Three belts: four handoffs and three center-to-outlet moves.
+        const int firstArrival = firstDispatch + travel, saveTick = firstDispatch + interval;
+
+        var childLayout = new FactoryWorld(3, 3, freeBuild: true);
+        Place(childLayout, BuildingKind.Unpacker, 1, 0);
+        Place(childLayout, BuildingKind.Belt, 1, 2, rotation: 3);
+        Place(childLayout, BuildingKind.Belt, 2, 1);
+        var child = Compile(childLayout, "pipeline-unpacker");
+
+        var layout = new FactoryWorld(5, 5, freeBuild: true);
+        Require(layout.AssignBoxBlueprint(Place(layout, BuildingKind.BoxLv1, 1, 1), child), "Could not nest the unpacker");
+        Place(layout, BuildingKind.Belt, 2, 1);
+        Place(layout, BuildingKind.Belt, 3, 1);
+        Require(Place(layout, BuildingKind.Processor, 4, 1).TrySelectRecipe(wire), "Could not configure the wire processor");
+        var blueprint = Compile(layout, "pipeline-wire", level: 2);
+        var world = new FactoryWorld(5, 5, freeBuild: true);
+        var box = Place(world, BuildingKind.BoxLv2, 1, 1);
+        Require(world.AssignBoxBlueprint(box, blueprint), "Could not install the pipeline");
+        var source = box.Box!.Devices[sourceId];
+        var destination = box.Box.Devices[destinationId];
+        Require(source.Machine!.Accept(ItemManager.Instance.Create(ingot, 1)), "Could not prime the unpacker with a packed ingot");
+
+        world.AdvanceTicks(firstDispatch - 1);
+        Require(world.Serialize().InFlightDeliveries.Count == 0, "Unpacker dispatched before completing its batch");
+        world.AdvanceTicks(1);
+        var first = world.Serialize().InFlightDeliveries.Single();
+        CheckShipment(first, travel);
+        world.AdvanceTicks(interval - 1);
+        CheckShipment(world.Serialize().InFlightDeliveries.Single(), travel - interval + 1);
+        world.AdvanceTicks(1);
+        var saved = world.Serialize();
+        Require(saved.InFlightDeliveries.Count == 2 && destination.GetInputSlot(0).Reserved == 2,
+            "A busy route prevented the second dispatch at the slot cooldown deadline");
+        CheckShipment(saved.InFlightDeliveries[0], travel - interval);
+        CheckShipment(saved.InFlightDeliveries[1], travel);
+        Require(saved.InFlightDeliveries[0].Sequence == first.Sequence && saved.InFlightDeliveries[1].Sequence > first.Sequence,
+            "Overlapping shipments did not retain their dispatch sequence");
+
+        var resumed = FactoryWorld.Deserialize(JsonSerializer.Deserialize<FactoryWorldSaveData>(JsonSerializer.Serialize(saved))!,
+            blueprintResolver: id => id == blueprint.Id ? blueprint : null);
+        Require(resumed.LoadWarnings.Count == 0, string.Join("; ", resumed.LoadWarnings));
+        var resumedBox = resumed.At(box.Cell)!.Box!;
+        var resumedSource = resumedBox.Devices[sourceId];
+        var resumedDestination = resumedBox.Devices[destinationId];
+        CheckResume(saveTick);
+
+        // Without an exterior receiver the processor finishes one job, then fills its inlet.
+        int shipmentLimit = 1 + destination.Definition.InputStackLimit;
+        int lastArrival = firstArrival + (shipmentLimit - 1) * interval;
+        int duration = RecipeManager.Instance.GetInfo(wire).DurationTicks;
+        for (int tick = saveTick + 1; tick <= lastArrival + travel + interval; tick++)
+        {
+            world.AdvanceTicks(1);
+            resumed.AdvanceTicks(1);
+            int dispatched = Math.Min(shipmentLimit, 1 + (tick - firstDispatch) / interval);
+            int arrived = tick < firstArrival ? 0 : Math.Min(shipmentLimit, 1 + (tick - firstArrival) / interval);
+            bool finished = tick >= firstArrival + duration;
+            var deliveries = world.Serialize().InFlightDeliveries;
+            Require(deliveries.Count == dispatched - arrived && source.OutputCount == 100 - dispatched &&
+                destination.GetInputSlot(0).Reserved == dispatched - arrived,
+                $"Wrong dispatch count or reservations at tick {tick}");
+            for (int i = 0; i < deliveries.Count; i++)
+            {
+                CheckShipment(deliveries[i], firstArrival + (arrived + i) * interval - tick);
+                Require(deliveries[i].Sequence == first.Sequence + arrived + i, $"Shipment order changed at tick {tick}");
+            }
+            Require(destination.InputCount == arrived - (finished ? 1 : 0) &&
+                destination.OutputCount == (finished ? 1 : 0) && destination.IsProducing == (arrived > 0 && !finished),
+                $"Processor received or consumed stock at the wrong tick ({tick})");
+            CheckResume(tick);
+        }
+
+        void CheckShipment(InFlightDeliverySaveData delivery, int remaining)
+        {
+            Require(delivery.SenderDevice == sourceId && delivery.SenderPort == 3 &&
+                delivery.ReceiverDevice == destinationId && delivery.ReceiverInputPort == 0 &&
+                delivery.Item.Id == ingot && delivery.Item.PackingLevel == 0 &&
+                delivery.TravelTicks == travel && delivery.RemainingArrivalTicks == remaining,
+                $"Expected nested shipment with {remaining} ticks remaining; got {JsonSerializer.Serialize(delivery)}");
+        }
+
+        void CheckResume(int tick)
+        {
+            Require(source.GetOutputSlot(0) == resumedSource.GetOutputSlot(0) &&
+                destination.GetInputSlot(0) == resumedDestination.GetInputSlot(0) &&
+                destination.GetOutputSlot(0) == resumedDestination.GetOutputSlot(0) &&
+                destination.ProcessingElapsedTicks == resumedDestination.ProcessingElapsedTicks &&
+                JsonSerializer.Serialize(world.Serialize().InFlightDeliveries) == JsonSerializer.Serialize(resumed.Serialize().InFlightDeliveries),
+                $"The resumed pipeline diverged at tick {tick}");
+        }
     }
 
     private static void IncompatibleStagesDoNotShareCore()
