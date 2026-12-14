@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using Godot;
 
@@ -29,20 +30,27 @@ public partial class SessionPersistence : Node
             Require(Engine.PhysicsTicksPerSecond == BuildingManager.TicksPerSecond && Engine.PhysicsTicksPerSecond == 20,
                 "Physics and simulation must use the same fixed rate");
             Require(MachineManager.Instance.GetInfo(BuildingKind.Belt).HalfTransferTicks == 20 && RecipeManager.Instance.GetInfo(RecipeManager.SourceId(ItemManager.CopperOreId)).DurationTicks == 13, "Applying player preferences changed the simulation timing");
+            ResearchManager.Instance.ImportUnlocks(["K01"]);
             CheckResourceBoxPersistence();
 
-            gm.StartingFunds = 123;
+            gm.StartingFunds = 8000;
             Require(saves.TryStartNewSavedSession(1, "Original"), "Could not start saved session");
             var world = gm.ActiveWorld!;
             var fresh = saves.ReadSaveDocument(1)!;
-            Require(world.Money == 123 && fresh.World.Money == 123 && fresh.World.WorldTick == 0 && fresh.PlayTimeTicks == 0,
+            Require(world.Money == 8000 && fresh.World.Money == 8000 && fresh.World.WorldTick == 0 && fresh.PlayTimeTicks == 0,
                 "New save did not use the configured start state");
             var research = ResearchManager.Instance;
-            Require(research.TryEnqueue(ResearchManager.AutoPurchase), "Could not queue buyer research");
-            research.ApplyData(5000);
-            Require(research.TryEnqueue(ResearchManager.Smelting) && research.TryEnqueue(ResearchManager.Warehousing), "Could not queue rollback fixture");
+            Require(ResearchSystem.StationTechnologies.All(research.TryPurchase),
+                "Could not unlock the research station");
+            Require(world.TryPlace(BuildingKind.ResearchLab, new(3, 1), 0) &&
+                world.At(new(3, 1)) is { PendingPurchase: false }, "Could not build a paid research station");
+            Require(research.TryEnqueue("K04"), "Could not queue core research");
+            research.ApplyData(3000);
+            Require(research.TryEnqueue("L05"), "Could not queue buyer research");
+            research.ApplyData(1750);
+            Require(research.TryEnqueue("L04") && research.TryEnqueue("K05"), "Could not queue rollback fixture");
             research.ApplyData(123);
-            research.SetResearchValue(ItemManager.CopperOreId, 91);
+            research.SetResearchValue("gravity_wave_transceiver", 91);
             Require(world.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place buyer");
             gm.AdvancePlayTime(350);
             gm.IsPaused = true;
@@ -55,41 +63,46 @@ public partial class SessionPersistence : Node
             Require(!saves.TrySaveCurrentGameAs(2, "Failed save-as"), "Failed write reported save-as success");
             Require(!saves.TryStartNewSavedSession(2, "Failed restart"), "Failed write reported new session success");
             Require(gm.CurrentSaveSlot == 1 && gm.CurrentSaveName == "Original" && gm.ActiveWorld == world && gm.Funds == world.Money && gm.PlayTimeTicks == 350 && gm.IsPaused, "Write failure changed the active session");
-            Require(!MachineManager.Instance.Create(BuildingKind.Buyer).Locked && research.CurrentProject?.Id == ResearchManager.Smelting &&
-                research.Queue.Count == 2 && research.Queue[1] == ResearchManager.Warehousing && research.CurrentData == 123 &&
-                research.GetResearchValue(ItemManager.CopperOreId) == 91, "Failed restart lost the active session's research state");
+            Require(!MachineManager.Instance.Create(BuildingKind.Buyer).Locked && research.CurrentProject?.Id == "L04" &&
+                research.Queue.Count == 2 && research.Queue[1] == "K05" && research.CurrentData == 123 &&
+                research.GetResearchValue("gravity_wave_transceiver") == 91, "Failed restart lost the active session's research state");
             Require(File.ReadAllBytes(saves.GetSlotFilePath(1)).AsSpan().SequenceEqual(oldBytes), "Write failure changed the original slot");
             Directory.Delete(blockedTarget);
             Require(saves.TrySaveCurrentGameAs(2, "Renamed") && gm.IsPaused && gm.ActiveWorld == world, "Retry did not preserve paused world");
             var committed = saves.ReadSaveDocument(2)!;
             Require(gm.CurrentSaveSlot == 2 && committed.SaveName == "Renamed" && committed.PlayTimeTicks == 350 && committed.World.Money == world.Money, "Save-as retry wrote the wrong session");
 
-            var buyer = committed.World.Buildings[0];
-            buyer.InputSlotFilters = null;
-            buyer.PurchaseItemId = "unknown-item";
+            var buyer = committed.World.Buildings.Single(b => b.Kind == BuildingKind.Buyer);
+            buyer.InputSlotFilters = [ItemManager.CopperIngotId];
+            try
+            {
+                FactoryWorld.Deserialize(committed.World);
+                throw new InvalidOperationException("The ore-only buyer restored an ingot selection");
+            }
+            catch (ArgumentException)
+            {
+                Require(world.Money == committed.World.Money, "An invalid purchase changed the active balance");
+            }
+            buyer.InputSlotFilters = [ItemManager.IronOreId];
             var restored = FactoryWorld.Deserialize(committed.World);
-            restored.AdvanceTicks(13);
-            Require(restored.Money == world.Money && restored.At(Vector2I.Zero)!.GetInputSlotFilter(0) == null, "Unknown item charged the buyer");
-            buyer.PurchaseItemId = ItemManager.CopperIngotId;
-            restored = FactoryWorld.Deserialize(committed.World);
             Require(restored.Money == world.Money, "Loading a selected purchase charged the buyer before the first tick");
             restored.AdvanceTicks(1);
             Require(restored.At(Vector2I.Zero)!.IsProducing && restored.At(Vector2I.Zero)!.DisplayOutput() == null,
                 "Selected purchase did not start on the first tick");
-            restored.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.CopperIngotId)).DurationTicks);
-            Require(restored.Money == world.Money - ItemManager.Instance.GetInfo(ItemManager.CopperIngotId).Value &&
-                restored.At(Vector2I.Zero)!.DisplayOutput()?.Id == ItemManager.CopperIngotId, "Valid purchase was not restored");
+            restored.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.IronOreId)).DurationTicks);
+            Require(restored.Money == world.Money - ItemManager.Instance.GetInfo(ItemManager.IronOreId).Value &&
+                restored.At(Vector2I.Zero)!.DisplayOutput()?.Id == ItemManager.IronOreId, "Valid purchase was not restored");
             var activeWorld = new FactoryWorld(3, 3, freeBuild: true);
             Require(activeWorld.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place active buyer");
             var activeBuyer = activeWorld.At(Vector2I.Zero)!;
             activeBuyer.SetInputSlotFilter(0, ItemManager.CopperOreId);
             activeWorld.AdvanceTicks(1);
-            activeBuyer.SetInputSlotFilter(0, ItemManager.CopperIngotId);
+            activeBuyer.SetInputSlotFilter(0, ItemManager.IronOreId);
             Require(activeBuyer.IsProducing, "Changing buyer selection cancelled its paid purchase");
             var activeRestore = FactoryWorld.Deserialize(activeWorld.Serialize());
             activeRestore.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.CopperOreId)).DurationTicks);
             var restoredActiveBuyer = activeRestore.At(Vector2I.Zero)!;
-            Require(activeRestore.Money == activeWorld.Money && restoredActiveBuyer.GetInputSlotFilter(0) == ItemManager.CopperIngotId &&
+            Require(activeRestore.Money == activeWorld.Money && restoredActiveBuyer.GetInputSlotFilter(0) == ItemManager.IronOreId &&
                 restoredActiveBuyer.DisplayOutput()?.Id == ItemManager.CopperOreId,
                 "Selection change lost the active purchase or restored the wrong recipe");
             restoredActiveBuyer.SetInputSlotFilter(0, null);
@@ -99,27 +112,24 @@ public partial class SessionPersistence : Node
                 bufferedRestore.At(Vector2I.Zero)!.DisplayOutput()?.Id == ItemManager.CopperOreId,
                 "Clearing buyer selection lost or charged again for its restored buffered purchase");
 
-            File.WriteAllText(saves.GetSlotFilePath(3), """
+            string legacyPath = saves.GetSlotFilePath(3);
+            File.WriteAllText(legacyPath, """
                 {"version":4,"playTimeSeconds":17.5,"tickDurationSeconds":2,"travelDurationSeconds":1,
                  "world":{"worldTime":1.25,"remainingToNextTickSeconds":0.1,"money":90}}
                 """);
-            Require(saves.GetSlotSummary(3).PlayTimeTicks == 350 && saves.TryLoadGame(3, out var migrated) &&
-                gm.PlayTimeTicks == 350 && migrated!.CurrentTick == 25, "Legacy clocks were not converted to ticks");
-            Require(saves.SaveCurrentGame(), "Could not rewrite a migrated session");
-            using var json = JsonDocument.Parse(File.ReadAllBytes(saves.GetSlotFilePath(3)));
-            var root = json.RootElement;
-            var board = root.GetProperty("world");
-            Require(root.GetProperty("playTimeTicks").GetInt64() == 350 && board.GetProperty("worldTick").GetInt64() == 25 &&
-                !root.TryGetProperty("playTimeSeconds", out _) && !root.TryGetProperty("tickDurationSeconds", out _) &&
-                !root.TryGetProperty("travelDurationSeconds", out _) && !board.TryGetProperty("worldTime", out _) &&
-                !board.TryGetProperty("remainingToNextTickSeconds", out _), "Rewritten session retained legacy clocks");
+            byte[] legacyBytes = File.ReadAllBytes(legacyPath);
+            Require(!saves.TryLoadGame(3, out var rejected) && rejected == null, "Loaded a v4 session against the Demo catalog");
+            Require(gm.ActiveWorld == world && gm.IsPaused && gm.CurrentSaveSlot == 2 && gm.CurrentSaveName == "Renamed" &&
+                gm.PlayTimeTicks == 350 && research.CurrentProject?.Id == "L04" && research.CurrentData == 123,
+                "Rejecting a v4 session changed the active session");
+            Require(File.ReadAllBytes(legacyPath).AsSpan().SequenceEqual(legacyBytes), "Rejecting a v4 session rewrote its slot");
             var inFlightWorld = new FactoryWorld(3, 3, freeBuild: true);
             Require(inFlightWorld.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place in-flight buyer");
             Require(inFlightWorld.TryPlace(BuildingKind.Belt, Vector2I.Right, 0), "Could not place purchase receiver");
             var inFlightBuyer = inFlightWorld.At(Vector2I.Zero)!;
             inFlightBuyer.SetInputSlotFilter(0, ItemManager.CopperOreId);
             inFlightWorld.AdvanceTicks(1 + RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.CopperOreId)).DurationTicks);
-            inFlightBuyer.SetInputSlotFilter(0, ItemManager.CopperIngotId);
+            inFlightBuyer.SetInputSlotFilter(0, ItemManager.IronOreId);
             var inFlightRestore = FactoryWorld.Deserialize(inFlightWorld.Serialize());
             Require(inFlightRestore.HasMovingItems, "Buyer selection change cancelled an in-flight shipment");
             var deliveredBelt = inFlightRestore.At(Vector2I.Right)!;
@@ -127,7 +137,7 @@ public partial class SessionPersistence : Node
             Require(deliveredBelt.BeltMovingItem?.Id == ItemManager.CopperOreId && deliveredBelt.GetInputSlot(0).Count == 0,
                 "Restored in-flight purchase was rerouted to the newly selected recipe or failed to enter belt motion");
 
-            GD.Print("Session persistence: fixed ticks, legacy migration, save-as rollback, resource stock and active/buffered/in-flight buyer restoration passed.");
+            GD.Print("Session persistence: fixed ticks, legacy rejection, save-as rollback, resource stock and active/buffered/in-flight buyer restoration passed.");
             GetTree().Quit();
         }
         catch (Exception error)
@@ -155,10 +165,10 @@ public partial class SessionPersistence : Node
                 $"{kind} must charge for the ten items placed into its input slot");
 
             source = PlacedBuilding.Deserialize(new BuildingSaveData { Kind = kind, RemainingStock = 3,
-                InputBuffer = [], OutputBuffer = [new() { Id = id }] });
+                InputBuffer = [new() { Id = id }, new() { Id = id }], OutputBuffer = [new() { Id = id }] });
             Require(source.GetInputSlot(0).Count == 2 && source.GetOutputSlot(0).Count == 1 &&
                 source.RemainingStock == 3 && source.StoredItemValue == 3 * unitValue,
-                $"{kind} legacy migration duplicated its staged item");
+                $"{kind} did not restore its staged item separately from its input stock");
 
             var receiver = new PlacedBuilding(MachineManager.Instance.Create(BuildingKind.Market), Vector2I.Right, 0, false);
             while (source.RemainingStock > 0)

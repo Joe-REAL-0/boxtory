@@ -9,6 +9,7 @@ public partial class PackingSystem : Node
     {
         try
         {
+            ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
             WildcardConjunction();
             PackingBoundaryAndReload();
             UnpackingBoundaryAndBackpressure();
@@ -40,41 +41,34 @@ public partial class PackingSystem : Node
         {
             Id = "wildcard-conjunction-test", DurationTicks = 40,
             Inputs = [new AmountResource { ResourceId = ItemManager.CopperOreId, Amount = 1,
-                WildcardIds = [RecipeManager.PackingLevelOneWildcard, RecipeManager.ResearchValueNonzeroWildcard] }],
+                WildcardIds = [RecipeManager.PackingLevelOneWildcard, RecipeManager.AnyItemWildcard] }],
             Outputs = [new AmountResource { ResourceId = "", Amount = 1,
                 WildcardIds = [RecipeManager.AnyItemWildcard], InputIndex = 0 }],
         };
         // The public constructor validates the same serialized resource contracts used by catalog assets.
         var inputs = Recipe.ReadAmounts(recipe.Inputs);
-        var woodP1 = Ore(1);
-        var plankP1 = ItemManager.Instance.Create(ItemManager.CopperIngotId, 1);
-        var woodP0 = Ore(0);
+        var oreP1 = Ore(1);
+        var ingotP1 = ItemManager.Instance.Create(ItemManager.CopperIngotId, 1);
+        var oreP0 = Ore(0);
         var manager = RecipeManager.Instance;
-        Require(inputs[0].Matches(woodP1) && !inputs[0].Matches(plankP1) && !inputs[0].Matches(woodP0),
+        Require(inputs[0].Matches(oreP1) && !inputs[0].Matches(ingotP1) && !inputs[0].Matches(oreP0),
             "Explicit item ID and wildcard predicates were not combined with AND");
         var levelZero = new ResourceAmount("", 1, [RecipeManager.PackingLevelZeroWildcard]);
-        Require(levelZero.Matches(woodP0) && !levelZero.Matches(woodP1), "Grade-zero wildcard returned the wrong result");
+        Require(levelZero.Matches(oreP0) && !levelZero.Matches(oreP1), "Grade-zero wildcard returned the wrong result");
         var researchWildcard = new ResourceAmount("", 1, [RecipeManager.ResearchValueNonzeroWildcard]);
-        Require(researchWildcard.Matches(woodP1), "Nonzero research-value wildcard rejected a researched prototype");
+        var transceiver = ItemManager.Instance.Create("gravity_wave_transceiver");
+        Require(researchWildcard.Matches(transceiver) && !researchWildcard.Matches(oreP0),
+            "Research-value wildcard did not distinguish a transceiver from copper ore");
         var catalogPack = manager.Create(RecipeManager.PackId);
         var genericOutput = catalogPack.Outputs.Single();
         Require(catalogPack.Inputs.Single().WildcardIds.Contains(RecipeManager.CanPackWildcard) &&
             genericOutput.InputIndex == 0 && genericOutput.Matches(Ore(1)),
             "Generic pack recipe failed wildcard matching or input-bound output selection");
-		var research = ResearchManager.Instance;
-		var researchWildcardRecipe = Recipe.ReadAmounts(new Godot.Collections.Array<AmountResource>
-		{
-			new() { ResourceId = ItemManager.CopperOreId, Amount = 1,
-				WildcardIds = [RecipeManager.PackingLevelOneWildcard, RecipeManager.ResearchValueNonzeroWildcard] }
-		});
-		int savedResearchValue = research.GetResearchValue(ItemManager.CopperOreId);
-		try
-		{
-			research.SetResearchValue(ItemManager.CopperOreId, 1);
-			Require(researchWildcardRecipe[0].Matches(woodP1), "Research-value wildcard rejected a nonzero-valued item");
-			// SetResearchValue keeps values positive; direct predicate coverage includes explicit-ID conjunction above.
-		}
-		finally { research.SetResearchValue(ItemManager.CopperOreId, savedResearchValue); }
+        var study = manager.GetInfo(RecipeManager.StudyId(transceiver.Id)).Inputs.Single();
+        var packed = ItemManager.Instance.Create(transceiver.Id, 1);
+        Require(study.Matches(transceiver) && !study.Matches(packed), "Packed transceiver qualified for study");
+        var sale = manager.GetInfo(RecipeManager.SaleId(transceiver.Id)).Inputs.Single();
+        Require(sale.Matches(transceiver) && !sale.Matches(packed), "Packed transceiver qualified for sale");
 	}
 
     private static void PackingBoundaryAndReload()
@@ -95,8 +89,8 @@ public partial class PackingSystem : Node
         restored.Restore(stage.Serialize());
         restored.AdvanceTicks(1);
         var product = restored.GetOutputSlot(0);
-        Require(product.Count == 1 && product.Item is { PackingLevel: 1, ProcessingDifficulty: 3 } && restored.InputCount == 0,
-            "Packing/reload failed to convert exactly 100 wood into one P1 wood");
+        Require(product.Count == 1 && product.Item is { PackingLevel: 1, ProcessingDifficulty: 2 } && restored.InputCount == 0,
+            "Packing/reload failed to convert exactly 100 copper ore into one P1 copper ore");
         Require(ItemManager.Instance.GetInfo(ItemManager.CopperOreId).PackingLevel == 0,
             "Packing mutated the item prototype");
 
@@ -111,13 +105,13 @@ public partial class PackingSystem : Node
     {
         var stage = Stage(BuildingKind.Unpacker);
         Require(stage.OutputCapacity == 100 && !stage.CanAccept(Ore()), "Unpacker accepted unpacked stock or has wrong capacity");
-        Require(stage.Accept(Ore(2)), "Unpacker rejected P2 wood");
+        Require(stage.Accept(Ore(2)), "Unpacker rejected P2 copper ore");
         Start(stage);
         stage.AdvanceTicks(39);
         Require(stage.OutputCount == 0, "Unpacker completed early");
         stage.AdvanceTicks(1);
         var product = stage.GetOutputSlot(0).Item!;
-        Require(stage.OutputCount == 100 && product.PackingLevel == 1 && product.ProcessingDifficulty == 3,
+        Require(stage.OutputCount == 100 && product.PackingLevel == 1 && product.ProcessingDifficulty == 2,
             "Unpacker did not lower both levels and produce 100");
         Require(stage.Accept(Ore(2)), "Unpacker rejected its next input");
         Start(stage);

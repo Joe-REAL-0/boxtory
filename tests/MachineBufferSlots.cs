@@ -10,6 +10,7 @@ public partial class MachineBufferSlots : Node
     {
         try
         {
+            ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
             NativeArrivalDeadline();
             PrimitiveRecipeSelection();
             RestoreLegacyFurnace();
@@ -124,6 +125,7 @@ public partial class MachineBufferSlots : Node
     private static void AssemblerRecipeSlots()
     {
         var assembler = new PlacedBuilding(MachineManager.Instance.Create(BuildingKind.Assembler), FurnaceCell, 0, false);
+        Require(assembler.Definition.Size == Vector2I.One, "Demo assembler must occupy a single cell");
         Require(assembler.TrySelectRecipe("singularity_battery"), "Could not select the three-input assembly recipe");
         var stage = assembler.Machine!;
         var recipe = stage.Recipes[0].Recipe;
@@ -134,11 +136,13 @@ public partial class MachineBufferSlots : Node
             assembler.SetInputSlotFilter(i, null);
         }
         for (int i = 0; i < recipe.Inputs.Count; i++)
-            Require(stage.Accept(ItemManager.Instance.Create(recipe.Inputs[i].ResourceId)), "An unrestricted assembly slot refused an ingredient");
+            Require(stage.Accept(ItemManager.Instance.Create(recipe.Inputs[i].ResourceId), recipe.Inputs[i].Amount),
+                "An unrestricted assembly slot refused its ingredient quantity");
         assembler = PlacedBuilding.Deserialize(assembler.Serialize());
         stage = assembler.Machine!;
         for (int i = 0; i < recipe.Inputs.Count; i++)
-            Require(stage.GetInputSlotFilter(i) == null && stage.GetInputSlot(i).Item?.Id == recipe.Inputs[i].ResourceId,
+            Require(stage.GetInputSlotFilter(i) == null && stage.GetInputSlot(i).Item?.Id == recipe.Inputs[i].ResourceId &&
+                stage.GetInputSlot(i).Count == recipe.Inputs[i].Amount,
                 "Saving unrestricted assembly filters merged or moved its input stock");
         int funds = 0;
         stage.Start(ref funds);

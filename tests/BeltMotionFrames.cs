@@ -16,6 +16,8 @@ public partial class BeltMotionFrames : Node
     {
         try
         {
+            ResearchManager.Instance.ImportUnlocks(null);
+            for (int tier = 1; tier < 3; tier++) MachineManager.Instance.SetUnlocked(BuildingKind.Belt, tier, true);
             // Fixed viewport: window size, DPI scaling and editor embedding cannot change the samples.
             var viewport = new SubViewport { Size = new(1340, 1400), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
             AddChild(viewport);
@@ -69,25 +71,26 @@ public partial class BeltMotionFrames : Node
             foreach (var (origin, oreX, ingotX) in _samples)
             {
                 bool preview = origin == previewOrigin;
-                CheckSprite(frame, origin, ore, oreX, preview ? null : ingotX, "ore");
-                CheckSprite(frame, origin, ingot, ingotX, preview ? oreX : null, "ingot");
+                CheckSprite(frame, origin, ore, ingot, oreX, preview ? null : ingotX, "ore");
+                CheckSprite(frame, origin, ingot, ore, ingotX, preview ? oreX : null, "ingot");
             }
-            uint tip = ore.GetPixel(13, 8).ToRgba32();
+            var oreColors = DistinctColors(ore, ingot);
             int previousEdge = -1;
             for (int column = 0; column < 5; column++)
             {
                 var origin = MachineExitOrigin(column);
                 int edge = -1;
-                for (int x = Cell; x < 2 * Cell; x++)
-                    if (frame.GetPixel(origin.X + x, origin.Y + Cell / 2).ToRgba32() == tip) edge = x;
+                for (int x = SocketEndX; x < 2 * Cell; x++)
+                    for (int y = Cell / 4; y < 3 * Cell / 4; y++)
+                        if (oreColors.Contains(frame.GetPixel(origin.X + x, origin.Y + y).ToRgba32())) edge = x;
                 // Hidden on departure; at +3.75 ticks faster belts expose more cargo; at +4 Lv3 reaches A.
                 if (column == 0 ? edge != -1 : column > 1 && edge <= previousEdge)
                     throw new InvalidOperationException($"Machine exit frame {column}: ore edge {edge}, previous {previousEdge}");
                 previousEdge = edge;
             }
-            CheckSprite(frame, MachineExitOrigin(4), ore, 1.5f, null, "arrived ore", startX: SocketEndX);
+            CheckSprite(frame, MachineExitOrigin(4), ore, ingot, 1.5f, null, "arrived ore", startX: SocketEndX);
             foreach (var (origin, oreX) in _dockSamples)
-                CheckSprite(frame, origin, ore, oreX, null, "docked ore", startX: SocketEndX, sampleX: oreX <= 1 ? 13 : 8);
+                CheckSprite(frame, origin, ore, ingot, oreX, null, "docked ore", startX: SocketEndX);
             GD.Print($"{_samples.Count} conveyor frames, 5 machine exit frames and {_dockSamples.Count} blocked exit frames passed.");
             GetTree().Quit();
         }
@@ -213,42 +216,50 @@ public partial class BeltMotionFrames : Node
         _samples.Add((origin, 1.25f, 0.75f));
     }
 
-    private static void CheckSprite(Image frame, Vector2I origin, Image icon, float expectedX, float? coveringX, string item, int startX = 0, int sampleX = 8)
+    private static HashSet<uint> DistinctColors(Image icon, Image other)
     {
-        var bounds = icon.GetUsedRect();
-        var fill = icon.GetPixel(sampleX, 8).ToRgba32();
-        float center = expectedX * Cell;
-        float scale = Cell * 0.5f / Math.Max(bounds.Size.X, bounds.Size.Y);
-        int sourceY = bounds.Position.Y + bounds.Size.Y / 2;
-        int left = bounds.Position.X, right = bounds.End.X;
-        while (left < right && icon.GetPixel(left, sourceY).ToRgba32() != fill) left++;
-        while (right > left && icon.GetPixel(right - 1, sourceY).ToRgba32() != fill) right--;
-        float pivot = bounds.Position.X + bounds.Size.X * 0.5f;
-        float leftEdge = center + (left - pivot) * scale, rightEdge = center + (right - pivot) * scale;
-        if (coveringX is float other)
-        {
-            float radius = Cell / 4f;
-            float coveringCenter = other * Cell;
-            if (coveringCenter > center) rightEdge = Math.Min(rightEdge, coveringCenter - radius);
-            else leftEdge = Math.Max(leftEdge, coveringCenter + radius);
-        }
-        // In machine-exit frames the socket hides part of the item even after it clears the source cell.
-        leftEdge = Math.Max(startX, leftEdge);
+        var colors = new HashSet<uint>();
+        for (int y = 0; y < icon.GetHeight(); y++)
+        for (int x = 0; x < icon.GetWidth(); x++)
+            if (icon.GetPixel(x, y) is { A: > 0 } pixel) colors.Add(pixel.ToRgba32());
+        for (int y = 0; y < other.GetHeight(); y++)
+        for (int x = 0; x < other.GetWidth(); x++)
+            colors.Remove(other.GetPixel(x, y).ToRgba32());
+        return colors;
+    }
 
-        int first = -1, last = -1, count = 0;
-        for (int x = startX; x < 2 * Cell; x++)
+    private static void CheckSprite(Image frame, Vector2I origin, Image icon, Image other,
+        float expectedX, float? coveringX, string item, int startX = 0)
+    {
+        var colors = DistinctColors(icon, other);
+        var expected = new HashSet<Vector2I>();
+        int left = Mathf.RoundToInt(expectedX * FactoryBoard.CellSize - 8) * ScaleFactor;
+        int top = Cell / 4;
+        for (int y = 0; y < 16; y++)
+        for (int x = 0; x < 16; x++)
         {
-            if (frame.GetPixel(origin.X + x, origin.Y + Cell / 2).ToRgba32() != fill) continue;
-            if (first < 0) first = x;
-            last = x;
-            count++;
+            if (!colors.Contains(icon.GetPixel(x, y).ToRgba32())) continue;
+            int px = left + x * ScaleFactor, py = top + y * ScaleFactor;
+            if (px + ScaleFactor <= startX) continue;
+            if (coveringX is float cover)
+            {
+                int coverLeft = Mathf.RoundToInt(cover * FactoryBoard.CellSize - 8) * ScaleFactor;
+                int cx = (px - coverLeft) / ScaleFactor;
+                if (px >= coverLeft && cx < 16 && other.GetPixel(cx, y).A > 0) continue;
+            }
+            expected.Add(new Vector2I(Math.Max(startX, px), py));
         }
-        if (rightEdge <= startX && count == 0) return; // Entire expected sprite is behind the machine.
-        int clipTolerance = sampleX == 8 ? 1 : 6;
-        if (count == 0 || last - first + 1 != count || Math.Abs(first - leftEdge) > clipTolerance || Math.Abs(last + 1 - rightEdge) > 1)
-            throw new InvalidOperationException($"Frame at {origin}: expected one {item} at {expectedX} cells; found {count} fill pixels at {first}..{last}.");
-
-        if (last - first + 1 > Cell / 2)
-            throw new InvalidOperationException($"Frame at {origin}: {item} is wider than half a tile.");
+        int matches = 0;
+        foreach (var position in expected)
+            if (colors.Contains(frame.GetPixelv(origin + position).ToRgba32())) matches++;
+        if (expected.Count == 0)
+        {
+            for (int x = startX; x < 2 * Cell; x++)
+            for (int y = top; y < 3 * Cell / 4; y++)
+                if (colors.Contains(frame.GetPixel(origin.X + x, origin.Y + y).ToRgba32()))
+                    throw new InvalidOperationException($"Frame at {origin}: {item} was visible before clearing the machine.");
+        }
+        else if (matches * 4 < expected.Count * 3)
+            throw new InvalidOperationException($"Frame at {origin}: expected {item} at {expectedX} cells; matched {matches}/{expected.Count} cargo pixels.");
     }
 }

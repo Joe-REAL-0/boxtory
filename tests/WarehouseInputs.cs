@@ -13,7 +13,7 @@ public partial class WarehouseInputs : Node
     {
         try
         {
-            ResearchManager.Instance.ImportUnlocks(new[] { ResearchManager.Smelting, ResearchManager.Warehousing, ResearchManager.AutoPurchase });
+            ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
             FourBelts();
             SharedOverflow();
             for (int rotation = 0; rotation < 4; rotation++)
