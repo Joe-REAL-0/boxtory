@@ -12,7 +12,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	private const int BufferColumns = 4;
 	private const int BufferSlotSize = 36;
 	private const int SlotGap = 3;
-	private const int PercentWidth = 52;
+	private const int PercentWidth = 86;
 	private readonly PlacedBuilding _building;
 	private readonly TactileTabButton[] _tabs;
 	private readonly List<SlotReadout> _slots = new();
@@ -29,7 +29,6 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	private double _shownFundsConsumption = double.NaN;
 	private double _shownFundsProduction = double.NaN;
 	private double _shownResearchRate = double.NaN;
-	private readonly ScrollContainer? _scroll;
 	private readonly VBoxContainer? _runtime;
 	private readonly Label? _inputDelay;
 	private readonly Label? _outputDelay;
@@ -62,14 +61,18 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		}
 		if (building.Definition.IsBox)
 		{
-			_boxRates = new VBoxContainer { Name = "BoxResourceRates", Visible = false };
-			AddChild(_boxRates);
+			var rates = new VBoxContainer { Name = "BoxResourceRates", Visible = false };
+			_boxRates = rates;
+			AddSectionHeading(rates, "理论速率");
 			_fundsConsumption = AddLine(_boxRates, "");
 			_fundsConsumption.Name = "FundsConsumption";
 			_fundsProduction = AddLine(_boxRates, "");
 			_fundsProduction.Name = "FundsProduction";
 			_researchProduction = AddLine(_boxRates, "");
 			_researchProduction.Name = "ResearchProduction";
+			_fundsConsumption.AddThemeFontOverride("font", StyleManager.Instance.MonoFont);
+			_fundsProduction.AddThemeFontOverride("font", StyleManager.Instance.MonoFont);
+			_researchProduction.AddThemeFontOverride("font", StyleManager.Instance.MonoFont);
 			_fundsProduction.MouseFilter = MouseFilterEnum.Pass;
 			InfoManager.Instance.Register(_fundsProduction, "资金产出 · 理论速率",
 				"汇总所有核心的启用配方及进行中的任务。出售站优先采用当前任务或缓存物品的售价，否则采用启用售价的最大值，并按输入槽的物流上限估算。实际速率受供料与路线限制。");
@@ -83,30 +86,16 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			SelectCore(0, cores[0]);
 			return;
 		}
-		var delays = new HBoxContainer { Name = "CoreDelays" };
+		var delays = new HBoxContainer { Name = "CoreDelays", Visible = building.Definition.IsBox };
 		delays.AddThemeConstantOverride("separation", 12);
 		AddChild(delays);
 		_inputDelay = AddDelayLabel(delays, "InputDelay");
 		_outputDelay = AddDelayLabel(delays, "OutputDelay");
-		_scroll = new ScrollContainer
-		{
-			Name = "CoreDetails",
-			HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-			VerticalScrollMode = ScrollContainer.ScrollMode.Reserve,
-			CustomMinimumSize = new Vector2(0, graphSelection ? 180 : building.Definition.IsBox ? 300 : 228),
-			MouseForcePassScrollEvents = false
-		};
-		AddChild(_scroll);
-		var content = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-		content.AddThemeConstantOverride("separation", 10);
-		var margin = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-		margin.AddThemeConstantOverride("margin_right", 4);
-		_scroll.AddChild(margin);
-		margin.AddChild(content);
-
-		_runtime = new VBoxContainer();
-		content.AddChild(_runtime);
-		if (!graphSelection) AddRecipeCatalog(content, cores);
+		_runtime = new VBoxContainer { Name = "CoreRuntime" };
+		_runtime.AddThemeConstantOverride("separation", 8);
+		AddChild(_runtime);
+		if (!graphSelection) AddRecipeCatalog(this, cores);
+		if (_boxRates != null) AddChild(_boxRates);
 		SelectCore(0, cores[0]);
 	}
 
@@ -172,15 +161,20 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			var title = _building.Definition.IsBox ? $"阶段 {id} · 当前研究项目" : "当前研究项目";
 			var column = new VBoxContainer();
 			_runtime.AddChild(column);
-			column.AddChild(Caption(title, StyleManager.Instance.SignalCyan));
+			AddSectionHeading(column, title);
+			var style = StyleManager.Instance;
 			var bar = new ProgressBar { ShowPercentage = false, CustomMinimumSize = new Vector2(76, 8) };
+			bar.AddThemeStyleboxOverride("background", style.MakeFlatBox(style.SurfaceRecessed, style.BorderStruct, 1, 0, 0));
+			bar.AddThemeStyleboxOverride("fill", style.MakeFlatBox(style.SignalCyan, style.SignalCyan, 0, 0, 0));
 			column.AddChild(bar);
-			var gain = Caption("");
-			gain.Name = "ResearchProject";
-			column.AddChild(gain);
-			_research.Add(new(stage, bar, gain));
+			var project = AddLine(column, "");
+			project.Name = "ResearchProject";
+			project.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+			project.AutowrapMode = TextServer.AutowrapMode.Off;
+			var gain = AddLine(column, "", style.SignalCyan);
+			gain.AddThemeFontOverride("font", style.MonoFont);
+			_research.Add(new(stage, bar, project, gain));
 		}
-		if (_scroll != null) _scroll.ScrollVertical = 0;
 		Refresh();
 		if (_inputDelay != null) RefreshDelays(core);
 	}
@@ -201,11 +195,17 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		var column = new VBoxContainer
 		{
 			Name = input ? "InputBuffer" : "OutputBuffer",
+			SizeFlagsHorizontal = SizeFlags.ExpandFill,
 			CustomMinimumSize = new Vector2(columns * BufferSlotSize + Math.Max(0, columns - 1) * SlotGap, 0)
 		};
 		row.AddChild(column);
-		if (!stage.Definition.RequiresRecipeSelection) column.AddChild(Caption(input ? "输入缓存" : "输出缓存"));
-		var grid = new GridContainer { Name = "Slots", Columns = BufferColumns, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+		if (!stage.Definition.RequiresRecipeSelection)
+		{
+			var heading = Caption(input && stage.Definition.Kind == BuildingKind.ResearchLab ? "样品" : input ? "输入缓存" : "输出缓存");
+			heading.HorizontalAlignment = HorizontalAlignment.Left;
+			column.AddChild(heading);
+		}
+		var grid = new GridContainer { Name = "Slots", Columns = BufferColumns, SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
 		grid.AddThemeConstantOverride("h_separation", SlotGap);
 		grid.AddThemeConstantOverride("v_separation", SlotGap);
 		column.AddChild(grid);
@@ -244,12 +244,13 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		var column = new VBoxContainer
 		{
 			Name = "ActiveProcesses", SizeFlagsHorizontal = SizeFlags.ExpandFill,
-			CustomMinimumSize = new Vector2(160, 0)
+			CustomMinimumSize = new Vector2(176, 0)
 		};
 		column.AddThemeConstantOverride("separation", 6);
 		row.AddChild(column);
-		column.AddChild(Caption("加工进程"));
-		var empty = Caption("暂无加工进程", StyleManager.Instance.InkMuted);
+		AddSectionHeading(column, "加工进程");
+		var empty = Caption("等待原料", StyleManager.Instance.InkSecondary);
+		empty.HorizontalAlignment = HorizontalAlignment.Left;
 		column.AddChild(empty);
 		_serviceStatus.Add((stage, empty));
 		var style = StyleManager.Instance;
@@ -261,7 +262,12 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			var top = new Control { MouseFilter = MouseFilterEnum.Ignore };
 			entry.AddChild(top);
 			var target = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-			target.AddChild(Caption("生产:"));
+			target.AddChild(Caption(stage.Definition.Kind switch
+			{
+				BuildingKind.ResearchLab => "正在研究:",
+				BuildingKind.Buyer => "正在采购:",
+				_ => "生产:"
+			}));
 			var targetIcon = CreateTargetIcon(option.Recipe.Outputs[0]);
 			target.AddChild(targetIcon);
 			top.AddChild(target);
@@ -269,6 +275,8 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			target.OffsetRight = -PercentWidth - SlotGap;
 			var status = Caption("", style.SignalCyan);
 			status.HorizontalAlignment = HorizontalAlignment.Right;
+			status.AddThemeFontOverride("font", style.MonoBoldFont);
+			status.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
 			status.MouseFilter = MouseFilterEnum.Pass;
 			top.AddChild(status);
 			status.SetAnchorsAndOffsetsPreset(LayoutPreset.RightWide);
@@ -338,9 +346,8 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	private void AddRecipeCatalog(VBoxContainer content, ReadOnlySpan<ProcessingCore> cores)
 	{
 		var list = new VBoxContainer { Name = "ProductionRecipes" };
-		content.AddChild(list);
-		AddLine(list, "可执行配方", StyleManager.Instance.SignalCyan);
-		var recipes = new Dictionary<string, (RecipeInfo Control, List<ProcessOption> Options)>(StringComparer.Ordinal);
+		list.AddThemeConstantOverride("separation", 4);
+		var recipes = new SortedDictionary<string, (RecipeInfo Control, List<ProcessOption> Options)>(StringComparer.Ordinal);
 		foreach (var core in cores)
 			foreach (var (_, stage) in core.Stages)
 				foreach (var option in stage.Recipes)
@@ -348,19 +355,37 @@ internal sealed partial class ProductionStockView : VBoxContainer
 					if (!recipes.TryGetValue(option.Recipe.Id, out var entry))
 					{
 						var recipe = RecipeInfo.Create(option.Recipe);
-						list.AddChild(recipe);
 						entry = (recipe, new List<ProcessOption>());
 						recipes.Add(option.Recipe.Id, entry);
-						_recipeCatalog.Add(entry);
-						if (option.Recipe.StudyItemId != null) _studyCatalog.Add(recipe);
 					}
 					entry.Options.Add(option);
 				}
+		if (recipes.Count == 0) return;
+		content.AddChild(list);
+		AddSectionHeading(list, "可执行配方");
+		// Two columns only for compact single-input, single-output flows.
+		bool compact = recipes.Values.All(entry => entry.Options[0].Recipe is { StudyItemId: null } recipe &&
+			recipe.Inputs.Count == 1 && recipe.Outputs.Count == 1 &&
+			recipe.Inputs[0].ResourceId.Length > 0 && recipe.Outputs[0].ResourceId.Length > 0);
+		var grid = new GridContainer { Columns = compact ? 2 : 1, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+		grid.AddThemeConstantOverride("h_separation", 4);
+		grid.AddThemeConstantOverride("v_separation", 4);
+		list.AddChild(grid);
+		foreach (var entry in recipes.Values)
+		{
+			grid.AddChild(entry.Control);
+			_recipeCatalog.Add(entry);
+			if (entry.Options[0].Recipe.StudyItemId != null) _studyCatalog.Add(entry.Control);
+		}
 	}
 
 	private static Label AddDelayLabel(HBoxContainer row, string name)
 	{
 		var label = Caption("");
+		var style = StyleManager.Instance;
+		label.AddThemeFontOverride("font", style.MonoFont);
+		label.AddThemeStyleboxOverride("normal", style.MakeFlatBox(style.SurfaceRecessed, style.BorderStruct, 1, 5, 3));
+		label.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
 		label.Name = name;
 		label.HorizontalAlignment = HorizontalAlignment.Left;
 		label.MouseFilter = MouseFilterEnum.Pass;
@@ -431,6 +456,20 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		AddLine(content, $"物流上限 · {direction} {rate} 件/min/槽").Name = "SlotLogisticsRates";
 	}
 
+	private static ColorRect Divider(bool vertical = false) => new()
+	{
+		Color = StyleManager.Instance.BorderStruct,
+		MouseFilter = MouseFilterEnum.Ignore,
+		CustomMinimumSize = vertical ? new Vector2(1, 0) : new Vector2(0, 1)
+	};
+
+	private static void AddSectionHeading(VBoxContainer column, string title)
+	{
+		column.AddChild(Divider());
+		var style = StyleManager.Instance;
+		column.AddChild(style.ApplyLabelStyle(new Label { Text = title }, style.UiBoldFont, style.SizeLabelControl, style.InkPrimary));
+	}
+
 
 	internal void Refresh()
 	{
@@ -473,9 +512,9 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		_shownFundsProduction = fundsProduction;
 		_shownResearchRate = researchRate;
 		_fundsConsumption!.Visible = fundsConsumption > 0;
-		_fundsConsumption.Text = $"资金消耗 {FormatRate(fundsConsumption)} /秒";
+		_fundsConsumption.Text = $"资金消耗 ¥{FormatRate(fundsConsumption)}/秒";
 		_fundsProduction!.Visible = fundsProduction > 0;
-		_fundsProduction.Text = $"资金产出 {FormatRate(fundsProduction)} /秒";
+		_fundsProduction.Text = $"资金产出 ¥{FormatRate(fundsProduction)}/秒";
 		_researchProduction!.Visible = researchRate > 0;
 		_researchProduction.Text = $"研究数据 +{FormatRate(researchRate)} /秒";
 		_boxRates.Visible = fundsConsumption > 0 || fundsProduction > 0 || researchRate > 0;
@@ -551,7 +590,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		}
 	}
 
-	private sealed class ResearchReadout(ProcessingStage stage, ProgressBar bar, Label gain)
+	private sealed class ResearchReadout(ProcessingStage stage, ProgressBar bar, Label project, Label gain)
 	{
 		private ResearchNode? _head;
 		private int _data = -1, _gain = -1;
@@ -568,7 +607,9 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			_gain = expected;
 			bar.MaxValue = head?.RequiredData ?? 1;
 			bar.Value = _data;
-			gain.Text = head == null ? "研究队列为空 · 等待项目" : $"{head.Name} · {_data}/{head.RequiredData} 数据";
+			project.Text = head == null ? "等待项目" : head.Name;
+			project.TooltipText = head?.Name ?? "";
+			gain.Text = head == null ? "—" : $"{_data}/{head.RequiredData} 数据";
 			if (expected > 0 && head != null) gain.Text += $" · 预计 +{expected}";
 		}
 	}
@@ -602,13 +643,13 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			bool finished = elapsed == duration;
 			bar.SetProgress(elapsed, duration);
 			double percent = duration == 0 ? 100 : 100.0 * elapsed / duration;
-			status.Text = $"{percent:0.##}%";
+			status.Text = paused ? $"暂停 {percent:0.#}%" : $"{percent:0.##}%";
 			if (durationChanged || pauseChanged || previouslyFinished != finished)
 			{
 				var style = StyleManager.Instance;
 				status.AddThemeColorOverride("font_color", paused || finished ? style.SignalAmber : style.SignalCyan);
 				string timing = $"{detail}\n耗时 {option.DurationTicks} 刻";
-				InfoManager.Instance.Register(status, "加工进程", paused ? $"{timing}\n队列为空，暂停研究" : finished ? $"{timing}\n已完成，等待输出" : timing);
+				InfoManager.Instance.Register(status, "加工进程", paused ? $"{timing}\n队列为空，暂停研究 · {percent:0.##}%" : finished ? $"{timing}\n已完成，等待输出" : timing);
 			}
 		}
 	}
@@ -616,8 +657,9 @@ internal sealed partial class ProductionStockView : VBoxContainer
 
 internal sealed partial class ProcessTickBar : Control
 {
-	private const int BlockHeight = 5, Gap = 1, MinimumPitch = 3;
+	private const int BlockHeight = 6, Gap = 1, MinimumPitch = 4;
 	private int _elapsed, _duration;
+	// Packing can multiply a job into thousands of ticks; cap only the visual representation.
 	private int DisplayTicks => Math.Min(_duration, 120);
 	private int Columns => Math.Min(DisplayTicks, Math.Max(1, (int)(Size.X + Gap) / MinimumPitch));
 
@@ -657,8 +699,10 @@ internal sealed partial class ProcessTickBar : Control
 			int col = i % columns;
 			float x = Mathf.Floor(col * pitch);
 			float width = Mathf.Floor((col + 1) * pitch) - Gap - x;
-			DrawRect(new Rect2(x, i / columns * (float)(BlockHeight + Gap), width, BlockHeight),
-				(long)i * _duration < (long)_elapsed * DisplayTicks ? style.SignalCyan : style.BorderStruct);
+			var block = new Rect2(x, i / columns * (float)(BlockHeight + Gap), width, BlockHeight);
+			bool complete = (long)i * _duration < (long)_elapsed * DisplayTicks;
+			DrawRect(block, complete ? style.SignalCyan : style.SurfaceRecessed);
+			DrawRect(new Rect2(block.Position.X, block.End.Y - 1, width, 1), complete ? style.SignalCyanBacking : style.BorderStruct);
 		}
 	}
 }

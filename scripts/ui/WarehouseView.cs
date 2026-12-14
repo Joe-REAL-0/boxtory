@@ -14,17 +14,23 @@ internal sealed partial class WarehouseView : VBoxContainer
 		_stock = new ItemInfo[warehouse.Definition.InputBufferSlots.Count];
 		_ports = new FilterSlot[warehouse.Definition.OutputPorts.Count];
 		_inputLabels = new Label[_ports.Length];
+		AddThemeConstantOverride("separation", 8);
+		AddChild(Heading("库存"));
 		var inventory = new GridContainer { Name = "WarehouseInventory", Columns = 5, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+		inventory.AddThemeConstantOverride("h_separation", 4);
+		inventory.AddThemeConstantOverride("v_separation", 4);
 		AddChild(inventory);
 		for (int i = 0; i < _stock.Length; i++)
 		{
 			var slot = _stock[i] = ItemInfo.Create();
 			slot.CustomMinimumSize = new Vector2(44, 44);
+			slot.ShowCapacity(warehouse.Definition.InputStackLimit);
 			slot.BindStock(new(warehouse, warehouse, StockArea.Input, i), sellRequested);
 			inventory.AddChild(slot);
 		}
 
-		AddChild(Caption("输出筛选 · 点击选择物品"));
+		AddChild(new ColorRect { Color = StyleManager.Instance.BorderStruct, CustomMinimumSize = new Vector2(0, 1), MouseFilter = MouseFilterEnum.Ignore });
+		AddChild(Heading("出货端口"));
 		AddChild(new PortDiagram(warehouse, (facing, i) =>
 		{
 			if (i < 0) throw new InvalidOperationException($"Missing warehouse port: {facing}");
@@ -41,10 +47,10 @@ internal sealed partial class WarehouseView : VBoxContainer
 		}));
 	}
 
-	private static Label Caption(string text) => StyleManager.Instance.ApplyLabelStyle(new Label
+	private static Label Heading(string text) => StyleManager.Instance.ApplyLabelStyle(new Label
 	{
 		Text = text, MouseFilter = MouseFilterEnum.Ignore
-	}, StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+	}, StyleManager.Instance.UiBoldFont, StyleManager.Instance.SizeLabelControl, StyleManager.Instance.InkPrimary);
 
 	public void Refresh(PlacedBuilding warehouse, int inputMask)
 	{

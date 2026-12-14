@@ -13,9 +13,8 @@ public partial class BlueprintWorkbench : Node2D
 	private enum Mode { Inspect, Build, Demolish }
 	private const float PanSpeed = 440f;
 	private const float CameraFollowRate = 12f;
-	private const float ZoomStep = 1.2f;
-	private const float MinZoom = 0.55f;
-	private const float MaxZoom = 2.5f;
+	private const float MinZoom = 1f;
+	private const float MaxZoom = 3f;
 	private static readonly Vector2I Outside = new(-1, -1);
 
 	private FactoryWorld _world = null!;
@@ -116,6 +115,7 @@ public partial class BlueprintWorkbench : Node2D
 
 	private void BuildBlueprintPanel()
 	{
+		var style = StyleManager.Instance;
 		_panel = new ChamferPanelContainer
 		{
 			Name = "BlueprintPanel",
@@ -125,11 +125,11 @@ public partial class BlueprintWorkbench : Node2D
 			AnchorLeft = 0f,
 			AnchorRight = 0f,
 			AnchorTop = 0f,
-			AnchorBottom = 0f,
+			AnchorBottom = 1f,
 			OffsetLeft = 16f,
 			OffsetTop = 66f,
 			OffsetRight = 272f,
-			OffsetBottom = 640f,
+			OffsetBottom = -108f,
 			CustomMinimumSize = new Vector2(256, 0),
 			MouseFilter = Control.MouseFilterEnum.Stop
 		};
@@ -146,12 +146,12 @@ public partial class BlueprintWorkbench : Node2D
 		col.AddThemeConstantOverride("separation", 8);
 		margin.AddChild(col);
 
-		col.AddChild(MakeLabel("蓝图工作台", StyleManager.Instance.UiBoldFont, StyleManager.Instance.SizeTitlePanel, StyleManager.Instance.InkPrimary));
+		col.AddChild(MakeLabel("封装终端", style.UiBoldFont, style.SizeTitlePanel, style.InkPrimary));
 
 		col.AddChild(MakeDivider());
 
 		// Box tier selector
-		col.AddChild(MakeLabel("盒子规格（青色端口映射至外部）", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary));
+		col.AddChild(MakeLabel("盒体规格", style.UiBoldFont, style.SizeBodyMeta, style.InkSecondary));
 		var tierRow = new HBoxContainer();
 		tierRow.AddThemeConstantOverride("separation", 6);
 		col.AddChild(tierRow);
@@ -172,24 +172,13 @@ public partial class BlueprintWorkbench : Node2D
 			PlaceholderText = "输入蓝图名称...",
 			CustomMinimumSize = new Vector2(0, 30)
 		};
-		_nameInput.AddThemeFontOverride("font", StyleManager.Instance.UiFont);
-		_nameInput.AddThemeFontSizeOverride("font_size", StyleManager.Instance.SizeLabelControl);
-		_nameInput.AddThemeColorOverride("font_color", StyleManager.Instance.InkPrimary);
-		_nameInput.AddThemeColorOverride("font_placeholder_color", StyleManager.Instance.InkMuted);
-		var inputBox = new StyleBoxFlat
-		{
-			BgColor = StyleManager.Instance.SurfaceRecessed,
-			BorderColor = StyleManager.Instance.BorderStruct,
-			BorderWidthLeft = 1,
-			BorderWidthTop = 1,
-			BorderWidthRight = 1,
-			BorderWidthBottom = 1,
-			ContentMarginLeft = 8,
-			ContentMarginRight = 8
-		};
-		_nameInput.AddThemeStyleboxOverride("normal", inputBox);
-		var focusBox = (StyleBoxFlat)inputBox.Duplicate();
-		focusBox.BorderColor = StyleManager.Instance.SignalCyan;
+		_nameInput.AddThemeFontOverride("font", style.UiFont);
+		_nameInput.AddThemeFontSizeOverride("font_size", style.SizeLabelControl);
+		_nameInput.AddThemeColorOverride("font_color", style.InkPrimary);
+		_nameInput.AddThemeColorOverride("font_placeholder_color", style.InkSecondary);
+		_nameInput.AddThemeStyleboxOverride("normal", style.MakeFlatBox(style.SurfaceRecessed, style.BorderStruct, 1, 8, 4));
+		var focusBox = style.MakeFlatBox(style.SurfaceRecessed, style.SignalCyan, 1, 8, 4);
+		focusBox.DrawCenter = false;
 		_nameInput.AddThemeStyleboxOverride("focus", focusBox);
 		col.AddChild(_nameInput);
 
@@ -211,10 +200,20 @@ public partial class BlueprintWorkbench : Node2D
 		col.AddChild(_deleteBtn);
 
 		// Live scan status
+		col.AddChild(MakeDivider());
+		col.AddChild(MakeLabel("边界扫描", style.UiBoldFont, style.SizeLabelControl, style.InkPrimary));
 		_compileStatusLabel = MakeLabel("请放置建筑并连接至边界端口", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
 		_compileStatusLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-		_compileStatusLabel.CustomMinimumSize = new Vector2(224, 36);
-		col.AddChild(_compileStatusLabel);
+		_compileStatusLabel.CustomMinimumSize = new Vector2(0, 36);
+		var scanWell = new RecessedSlotContainer();
+		var scanMargin = new MarginContainer();
+		scanMargin.AddThemeConstantOverride("margin_left", 8);
+		scanMargin.AddThemeConstantOverride("margin_right", 8);
+		scanMargin.AddThemeConstantOverride("margin_top", 6);
+		scanMargin.AddThemeConstantOverride("margin_bottom", 6);
+		col.AddChild(scanWell);
+		scanWell.AddChild(scanMargin);
+		scanMargin.AddChild(_compileStatusLabel);
 
 		_diagnosticsHeading = MakeLabel("", StyleManager.Instance.UiBoldFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
 		col.AddChild(_diagnosticsHeading);
@@ -232,8 +231,13 @@ public partial class BlueprintWorkbench : Node2D
 		col.AddChild(MakeDivider());
 
 		// Saved blueprints list
-		col.AddChild(MakeLabel("已保存蓝图（点击加载编辑）", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary));
-		var scroll = new ScrollContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 60) };
+		col.AddChild(MakeLabel("蓝图库", style.UiBoldFont, style.SizeLabelControl, style.InkPrimary));
+		var scroll = new ScrollContainer
+		{
+			SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+			HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+			CustomMinimumSize = new Vector2(0, 60)
+		};
 		col.AddChild(scroll);
 
 		_savedList = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -334,7 +338,7 @@ public partial class BlueprintWorkbench : Node2D
 		_compiledPreview = preview.Ok ? preview.Compiled : null;
 		ShowDiagnostics(preview);
 		if (_world.Buildings.Count == 0)
-			SetStatusMessage($"Lv.{_boxLevel} 空白蓝图 · 按 B 放置建筑，接入青色端口", StyleManager.Instance.InkSecondary);
+			SetStatusMessage($"Lv.{_boxLevel} · 空白蓝图", StyleManager.Instance.InkSecondary);
 		else if (!preview.Ok)
 			SetStatusMessage("无法保存 · 请先修正下列错误", StyleManager.Instance.SignalCoral);
 		else
@@ -493,24 +497,29 @@ public partial class BlueprintWorkbench : Node2D
 		{
 			bool error = issue.Severity == BlueprintDiagnosticSeverity.Error;
 			if (error) errors++; else warnings++;
-			string text = $"{(error ? "错误" : "警告")}：{issue.Message}";
+			string text = $"{(error ? "错误" : "警告")} · {issue.Message}";
 			var style = StyleManager.Instance;
 			var color = error ? style.SignalCoral : style.SignalAmber;
+			var fill = error ? style.SignalCoralBacking : style.SignalAmberBacking;
 			if (issue.Cells.Count == 0)
 			{
 				var label = MakeLabel(text, style.UiFont, style.SizeBodyMeta, color);
+				label.AddThemeStyleboxOverride("normal", style.MakeFlatBox(fill, style.BorderStruct, 1, 8, 4));
 				label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
 				_diagnosticsList.AddChild(label);
 				continue;
 			}
 			var button = new Button
 			{
-				Text = text, Flat = true, Alignment = HorizontalAlignment.Left,
+				Text = text, Alignment = HorizontalAlignment.Left,
 				AutowrapMode = TextServer.AutowrapMode.WordSmart, MouseDefaultCursorShape = Control.CursorShape.PointingHand
 			};
 			button.AddThemeFontOverride("font", style.UiFont);
 			button.AddThemeFontSizeOverride("font_size", style.SizeBodyMeta);
 			button.AddThemeColorOverride("font_color", color);
+			button.AddThemeStyleboxOverride("normal", style.MakeFlatBox(fill, style.BorderStruct, 1, 8, 4));
+			button.AddThemeStyleboxOverride("hover", style.MakeFlatBox(fill, color, 1, 8, 4));
+			button.AddThemeStyleboxOverride("pressed", style.MakeFlatBox(style.SurfaceRecessed, color, 1, 8, 4));
 			button.Pressed += () => FocusDiagnostic(issue);
 			_diagnosticsList.AddChild(button);
 		}
@@ -637,7 +646,7 @@ public partial class BlueprintWorkbench : Node2D
 	private void ZoomAt(Vector2 pointer, float steps)
 	{
 		var before = _camera.GetCanvasTransform().AffineInverse() * pointer;
-		float zoom = Mathf.Clamp(_camera.Zoom.X * Mathf.Pow(ZoomStep, steps), MinZoom, MaxZoom);
+		float zoom = Mathf.Clamp(_camera.Zoom.X + steps, MinZoom, MaxZoom);
 		if (Mathf.IsEqualApprox(zoom, _camera.Zoom.X)) return;
 		_camera.Zoom = Vector2.One * zoom;
 		_camera.ForceUpdateScroll();
@@ -721,7 +730,7 @@ public partial class BlueprintWorkbench : Node2D
 			{
 				if (!BlocksWorld(button.Position))
 				{
-					ZoomAt(button.Position, (button.ButtonIndex == MouseButton.WheelUp ? 1f : -1f) * (button.Factor > 0 ? button.Factor : 1f));
+					ZoomAt(button.Position, button.ButtonIndex == MouseButton.WheelUp ? 1 : -1);
 					GetViewport().SetInputAsHandled();
 				}
 				return;

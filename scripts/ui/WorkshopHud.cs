@@ -75,8 +75,10 @@ public partial class WorkshopHud : Control
 	private HBoxContainer _inspectorAnchor = null!;
 	private ChamferPanelContainer _inspector = null!;
 	private VBoxContainer _inspectorContent = null!;
+	private ScrollContainer _inspectorScroll = null!;
+	private VBoxContainer _inspectorBody = null!;
 	private Label _inspectTitle = null!;
-	private Label _inspectFacingBadge = null!;
+	private Label _inspectDetailBadge = null!;
 	private StatusDotControl _inspectStatusDot = null!;
 	private SearchDropdown? _openPicker;
 	private StockSalePanel _stockSale = null!;
@@ -396,8 +398,7 @@ public partial class WorkshopHud : Control
 		}
 
 		RebuildInspectorContent(building);
-		_inspector.ResetSize();
-
+		FitInspector();
 		if (!wasVisible)
 			AnimateAnchorIn(_inspectorAnchor, ref _inspectorTween, -280f, 66f, -16f, 66f, new Vector2(8f, 0f));
 	}
@@ -407,11 +408,11 @@ public partial class WorkshopHud : Control
 		SetInspection(null, 0);
 		ClearInspectorContent();
 		_inspectTitle.Text = "蓝图输入口";
-		_inspectFacingBadge.Text = portLabel;
+		_inspectDetailBadge.Text = portLabel;
 		_inspectStatusDot.Hide();
-		_inspectorContent.AddChild(settings);
+		_inspectorBody.AddChild(settings);
 		_inspectorDynamic.Add(settings);
-		_inspector.ResetSize();
+		FitInspector();
 		AnimateAnchorIn(_inspectorAnchor, ref _inspectorTween, -280f, 66f, -16f, 66f, new Vector2(8f, 0f));
 	}
 
@@ -458,12 +459,14 @@ public partial class WorkshopHud : Control
 		};
 		_topPodAnchor.AddChild(_telemetryPod);
 
-		var margin = MakeMargin(8, 5, 12, 5);
+		var margin = MakeMargin(10, 6, 10, 6);
 		_telemetryPod.AddChild(margin);
 
 		var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-		row.AddThemeConstantOverride("separation", 10);
+		row.AddThemeConstantOverride("separation", 8);
 		margin.AddChild(row);
+		var modeTag = MakeLabel("操作", StyleManager.Instance.UiFont, StyleManager.Instance.SizeMicroTag, StyleManager.Instance.InkSecondary);
+		row.AddChild(modeTag);
 
 		// 1. Mode Pill
 		_modeBadge = new ModeBadgeControl();
@@ -477,6 +480,7 @@ public partial class WorkshopHud : Control
 		var econRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, Visible = !_freeBuildMode };
 		econRow.AddThemeConstantOverride("separation", 8);
 		row.AddChild(econRow);
+		econRow.AddChild(MakeLabel("余额", StyleManager.Instance.UiFont, StyleManager.Instance.SizeMicroTag, StyleManager.Instance.InkSecondary));
 		_econRow = econRow;
 
 		_moneyWell = new RecessedSlotContainer { CustomMinimumSize = new Vector2(78, 28) };
@@ -517,6 +521,10 @@ public partial class WorkshopHud : Control
 		_buildDockAnchor.AddChild(_cardPanel);
 		var cardMargin = MakeMargin(12, 8, 12, 8);
 		_cardPanel.AddChild(cardMargin);
+		var carousel = new VBoxContainer();
+		carousel.AddThemeConstantOverride("separation", 6);
+		cardMargin.AddChild(carousel);
+		carousel.AddChild(MakeLabel("设备目录", StyleManager.Instance.UiBoldFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary));
 		_cardScroll = new ScrollContainer
 		{
 			Name = "CardScroll",
@@ -524,7 +532,7 @@ public partial class WorkshopHud : Control
 			CustomMaximumSize = new Vector2(VisibleCardCount * BuildCard.CardWidth + (VisibleCardCount - 1) * CardGap, -1),
 			VerticalScrollMode = ScrollContainer.ScrollMode.Disabled
 		};
-		cardMargin.AddChild(_cardScroll);
+		carousel.AddChild(_cardScroll);
 		_cardRow = new HBoxContainer
 		{
 			Name = "BuildCards",
@@ -678,7 +686,7 @@ public partial class WorkshopHud : Control
 		_inspectorContent.AddThemeConstantOverride("separation", 8);
 		margin.AddChild(_inspectorContent);
 
-		// Header row: Building title + Facing badge + Status LED dot
+		_inspectorContent.AddChild(MakeLabel("设备检查", StyleManager.Instance.UiFont, StyleManager.Instance.SizeMicroTag, StyleManager.Instance.InkSecondary));
 		var headerRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Begin };
 		headerRow.AddThemeConstantOverride("separation", 8);
 		_inspectorContent.AddChild(headerRow);
@@ -687,27 +695,53 @@ public partial class WorkshopHud : Control
 		_inspectTitle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
 		headerRow.AddChild(_inspectTitle);
 
-		var facingWell = new RecessedSlotContainer();
-		var facingMargin = MakeMargin(6, 2, 6, 2);
-		facingWell.AddChild(facingMargin);
-		_inspectFacingBadge = MakeLabel("朝右 →", StyleManager.Instance.MonoBoldFont, StyleManager.Instance.SizeMicroTag, StyleManager.Instance.InkSecondary);
-		facingMargin.AddChild(_inspectFacingBadge);
-		headerRow.AddChild(facingWell);
+		var badgeWell = new RecessedSlotContainer();
+		var badgeMargin = MakeMargin(6, 2, 6, 2);
+		badgeWell.AddChild(badgeMargin);
+		_inspectDetailBadge = MakeLabel("", StyleManager.Instance.MonoBoldFont, StyleManager.Instance.SizeMicroTag, StyleManager.Instance.InkSecondary);
+		badgeMargin.AddChild(_inspectDetailBadge);
+		headerRow.AddChild(badgeWell);
 
 		_inspectStatusDot = new StatusDotControl();
 		headerRow.AddChild(_inspectStatusDot);
 
 		_inspectorContent.AddChild(MakeHorizontalDivider());
+		_inspectorScroll = new ScrollContainer
+		{
+			Name = "InspectorScroll",
+			HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+			CustomMinimumSize = new Vector2(236, 0),
+			MouseForcePassScrollEvents = false
+		};
+		_inspectorContent.AddChild(_inspectorScroll);
+		_inspectorBody = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+		_inspectorBody.AddThemeConstantOverride("separation", 8);
+		_inspectorScroll.AddChild(_inspectorBody);
+		_inspectorBody.MinimumSizeChanged += FitInspector;
+		Resized += FitInspector;
+	}
+
+	private void FitInspector()
+	{
+		float available = Mathf.Max(0, Size.Y - 204);
+		var size = _inspectorBody.GetCombinedMinimumSize();
+		// Reserve a gutter when the body overflows so the scrollbar cannot cover slots.
+		float gutter = size.Y > available ? _inspectorScroll.GetVScrollBar().GetCombinedMinimumSize().X + 4 : 0;
+		var minimum = new Vector2(Mathf.Max(236, size.X + gutter), Mathf.Min(size.Y, available));
+		if (_inspectorScroll.CustomMinimumSize == minimum) return;
+		_inspectorScroll.CustomMinimumSize = minimum;
+		_inspector.ResetSize();
 	}
 
 	private void ClearInspectorContent()
 	{
 		foreach (var node in _inspectorDynamic)
 		{
-			_inspectorContent.RemoveChild(node);
+			_inspectorBody.RemoveChild(node);
 			node.QueueFree();
 		}
 		_inspectorDynamic.Clear();
+		_inspectorScroll.ScrollVertical = 0;
 		_stockView = null;
 		_stockHeading = null;
 		_productionView = null;
@@ -721,7 +755,10 @@ public partial class WorkshopHud : Control
 		_stockSale.Hide();
 		_inspectTitle.Text = building.Definition.Name;
 		_inspectTitle.TooltipText = building.Kind == BuildingKind.Belt ? "" : building.Definition.HoverDescription;
-		_inspectFacingBadge.Text = FacingLabel(building.Rotation, building.Mirrored);
+		var definition = building.Definition;
+		var size = definition.RotatedSize(building.Rotation);
+		_inspectDetailBadge.Text = definition.ProcessingLevel is int level
+			? $"{size.X}×{size.Y} · Lv.{level}" : $"{size.X}×{size.Y}";
 		RefreshProductionLight();
 		ClearInspectorContent();
 
@@ -734,14 +771,14 @@ public partial class WorkshopHud : Control
 		if (building.Definition.RequiresRecipeSelection)
 		{
 			var selector = CreateMachineRecipeSelector(building);
-			_inspectorContent.AddChild(selector);
+			_inspectorBody.AddChild(selector);
 			_inspectorDynamic.Add(selector);
 			if (_inspectedRecipeId == null) return;
 		}
 		else if (building.Kind == BuildingKind.Buyer)
 		{
 			var selector = CreatePurchaseSelector(building);
-			_inspectorContent.AddChild(selector);
+			_inspectorBody.AddChild(selector);
 			_inspectorDynamic.Add(selector);
 		}
 
@@ -749,21 +786,10 @@ public partial class WorkshopHud : Control
 		{
 			_boxPortInspector = new BoxPortInspector(building, OpenStockSale);
 			_productionView = _boxPortInspector.Production;
-			var scroll = new ScrollContainer
-			{
-				Name = "BoxInspectionScroll", HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-				CustomMinimumSize = new Vector2(0, Mathf.Clamp(Size.Y - 230, 240, 560)),
-				MouseForcePassScrollEvents = false
-			};
-			_inspectorContent.AddChild(scroll);
-			_inspectorDynamic.Add(scroll);
-			scroll.AddChild(_boxPortInspector);
+			_inspectorBody.AddChild(_boxPortInspector);
+			_inspectorDynamic.Add(_boxPortInspector);
 			_boxPortInspector.SizeFlagsHorizontal = SizeFlags.ExpandFill;
 			BuildBoxBlueprintSelector(building);
-			// Keep the full blueprint picker reachable without extending below the viewport.
-			for (int i = 1; i < _inspectorDynamic.Count; i++)
-				_inspectorDynamic[i].Reparent(_boxPortInspector);
-			_inspectorDynamic.RemoveRange(1, _inspectorDynamic.Count - 1);
 			if (building.ProcessingCores.Length != 0) _productionView.AddBoxRecipeCatalog(_boxPortInspector);
 			return;
 		}
@@ -771,7 +797,8 @@ public partial class WorkshopHud : Control
 		if (!building.Definition.RequiresRecipeSelection && building.ProcessingCores.Length <= 1 && building.Kind != BuildingKind.Splitter)
 		{
 			_stockHeading = MakeLabel(StockHeading(building), StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
-			_inspectorContent.AddChild(_stockHeading);
+			_stockHeading.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+			_inspectorBody.AddChild(_stockHeading);
 			_inspectorDynamic.Add(_stockHeading);
 		}
 		if (building.Definition.SourceItemId != null)
@@ -792,7 +819,7 @@ public partial class WorkshopHud : Control
 				() => ConfigurationChanged?.Invoke());
 		else
 			stock = _stockView = new InspectorStockView(building, OpenStockSale);
-		_inspectorContent.AddChild(stock);
+		_inspectorBody.AddChild(stock);
 		_inspectorDynamic.Add(stock);
 		_warehouseView?.Refresh(building, _warehouseInputMask);
 
@@ -814,7 +841,7 @@ public partial class WorkshopHud : Control
 				building.LogisticsInputOnly = enabled;
 				ConfigurationChanged?.Invoke();
 			};
-			_inspectorContent.AddChild(inputOnly);
+			_inspectorBody.AddChild(inputOnly);
 			_inspectorDynamic.Add(inputOnly);
 		}
 	}
@@ -847,11 +874,11 @@ public partial class WorkshopHud : Control
 		int level = building.Definition.BoxLevel;
 
 		var div = MakeHorizontalDivider();
-		_inspectorContent.AddChild(div);
+		_inspectorBody.AddChild(div);
 		_inspectorDynamic.Add(div);
 
 		var selectHeading = MakeLabel($"选择 Lv.{level} 蓝图", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
-		_inspectorContent.AddChild(selectHeading);
+		_inspectorBody.AddChild(selectHeading);
 		_inspectorDynamic.Add(selectHeading);
 
 		var available = new List<BoxBlueprint>();
@@ -866,22 +893,8 @@ public partial class WorkshopHud : Control
 
 		var listBox = new VBoxContainer { Name = "BoxBlueprintList", SizeFlagsHorizontal = SizeFlags.ExpandFill };
 		listBox.AddThemeConstantOverride("separation", 4);
-		if (available.Count > 5)
-		{
-			var scroll = new ScrollContainer
-			{
-				HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-				CustomMinimumSize = new Vector2(252, 156)
-			};
-			_inspectorContent.AddChild(scroll);
-			_inspectorDynamic.Add(scroll);
-			scroll.AddChild(listBox);
-		}
-		else
-		{
-			_inspectorContent.AddChild(listBox);
-			_inspectorDynamic.Add(listBox);
-		}
+		_inspectorBody.AddChild(listBox);
+		_inspectorDynamic.Add(listBox);
 
 		if (building.Blueprint != null)
 		{
@@ -960,7 +973,7 @@ public partial class WorkshopHud : Control
 			_inspectedCompiledBox != building.CompiledBox || _inspectedBox != building.Box)
 		{
 			RebuildInspectorContent(building);
-			_inspector.ResetSize();
+			FitInspector();
 			return;
 		}
 		RefreshProductionLight();
@@ -970,7 +983,6 @@ public partial class WorkshopHud : Control
 		_stockView?.Refresh(building);
 		_warehouseView?.Refresh(building, _warehouseInputMask);
 		_splitterView?.Refresh();
-		_inspector.ResetSize();
 	}
 
 	private static string StockHeading(PlacedBuilding building)
@@ -1158,10 +1170,12 @@ public partial class WorkshopHud : Control
 		{
 			if (!_buildDockAnchor.Visible)
 			{
+				// Keep the card strip above telemetry and outside the blueprint terminal.
+				float left = _freeBuildMode ? 288f : 16f;
 				if (animate)
-					AnimateAnchorIn(_buildDockAnchor, ref _dockTween, 16f, 0f, -16f, 0f, new Vector2(0, 8f));
+					AnimateAnchorIn(_buildDockAnchor, ref _dockTween, left, 0f, -16f, -56f, new Vector2(0, 8f));
 				else
-					ShowAnchorImmediate(_buildDockAnchor, ref _dockTween, 16f, 0f, -16f, 0f);
+					ShowAnchorImmediate(_buildDockAnchor, ref _dockTween, left, 0f, -16f, -56f);
 			}
 		}
 		else
@@ -1174,7 +1188,7 @@ public partial class WorkshopHud : Control
 			_placementStrip.ResetSize();
 			if (!_placementStripAnchor.Visible)
 			{
-				// Center the strip in the space left of the bottom-right shortcut buttons.
+				// The blueprint terminal ends above this strip; only the shortcut row needs clearance.
 				float right = -16f - _keybindLegend.GetCombinedMinimumSize().X - 8f;
 				if (animate)
 					AnimateAnchorIn(_placementStripAnchor, ref _stripTween, 16f, -16f, right, -16f, new Vector2(0, 8f));
@@ -1530,7 +1544,7 @@ internal sealed partial class TactileTabButton : Button
 		Flat = true;
 		FocusMode = FocusModeEnum.None;
 		MouseDefaultCursorShape = Disabled ? CursorShape.Arrow : CursorShape.PointingHand;
-		CustomMinimumSize = new Vector2(58, 30);
+		if (CustomMinimumSize == Vector2.Zero) CustomMinimumSize = new Vector2(58, 30);
 		MouseEntered += QueueRedraw;
 		MouseExited += QueueRedraw;
 		ButtonDown += QueueRedraw;

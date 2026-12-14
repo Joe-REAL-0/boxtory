@@ -12,7 +12,10 @@ public sealed partial class EscapeMenu : Control
 	public event Action? GameSaved;
 
 	private Label _slotInfoLabel = null!;
-	private Label _statsInfoLabel = null!;
+	private Label _fundsLabel = null!;
+	private Label _earnedLabel = null!;
+	private Label _playTimeLabel = null!;
+	private Label _tickRateLabel = null!;
 	private Label _toastLabel = null!;
 	private Control _mainCardAnchor = null!;
 	private BlueprintActionButton _resumeBtn = null!;
@@ -28,92 +31,42 @@ public sealed partial class EscapeMenu : Control
 		Visible = false;
 
 		var sm = StyleManager.Instance;
+		var center = SessionMenuLayout.AddModalCenter(this, out _mainCardAnchor);
+		var panel = new ChamferPanelContainer { AccentSpine = sm.BorderStruct, CustomMinimumSize = new Vector2(420, 0) };
+		center.AddChild(panel);
+		var body = new VBoxContainer();
+		body.AddThemeConstantOverride("separation", 12);
+		SessionMenuLayout.Pad(panel, 18, 16).AddChild(body);
 
-		var backdrop = new ColorRect
-		{
-			Color = new Color(0.02f, 0.04f, 0.07f, 0.74f),
-			MouseFilter = MouseFilterEnum.Stop
-		};
-		backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-		AddChild(backdrop);
+		body.AddChild(sm.ApplyLabelStyle(new Label { Text = "车间已暂停" }, sm.UiBoldFont, 22, sm.InkPrimary));
 
-		_mainCardAnchor = new CenterContainer();
-		_mainCardAnchor.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-		AddChild(_mainCardAnchor);
+		var summary = new VBoxContainer();
+		summary.AddThemeConstantOverride("separation", 8);
+		SessionMenuLayout.Pad(SessionMenuLayout.Well(body), 12, 10).AddChild(summary);
+		_slotInfoLabel = sm.ApplyLabelStyle(new Label { TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis }, sm.UiBoldFont, sm.SizeLabelControl, sm.InkPrimary);
+		summary.AddChild(_slotInfoLabel);
+		summary.AddChild(SessionMenuLayout.Divider());
+		var metrics = new GridContainer { Columns = 2 };
+		metrics.AddThemeConstantOverride("v_separation", 5);
+		summary.AddChild(metrics);
+		_fundsLabel = SessionMenuLayout.Readout(metrics, "持有资金", sm.SignalAmber);
+		_earnedLabel = SessionMenuLayout.Readout(metrics, "累计收入", sm.InkPrimary);
+		_playTimeLabel = SessionMenuLayout.Readout(metrics, "游玩时长", sm.InkPrimary);
+		_tickRateLabel = SessionMenuLayout.Readout(metrics, "模拟速率", sm.InkPrimary);
 
-		var panel = new ChamferPanelContainer
-		{
-			Cut = 10f,
-			AccentSpine = sm.SignalAmber,
-			CustomMinimumSize = new Vector2(360, 0)
-		};
-		_mainCardAnchor.AddChild(panel);
-
-		var margin = new MarginContainer();
-		margin.AddThemeConstantOverride("margin_left", 24);
-		margin.AddThemeConstantOverride("margin_right", 24);
-		margin.AddThemeConstantOverride("margin_top", 22);
-		margin.AddThemeConstantOverride("margin_bottom", 22);
-		panel.AddChild(margin);
-
-		var col = new VBoxContainer();
-		col.AddThemeConstantOverride("separation", 12);
-		margin.AddChild(col);
-
-		// Title block
-		var headerCol = new VBoxContainer();
-		headerCol.AddThemeConstantOverride("separation", 2);
-		col.AddChild(headerCol);
-
-		headerCol.AddChild(sm.ApplyLabelStyle(
-			new Label { Text = "PAUSED // WORKSHOP INTERRUPT" },
-			sm.MonoFont, sm.SizeMicroTag, sm.SignalAmber));
-
-		headerCol.AddChild(sm.ApplyLabelStyle(
-			new Label { Text = "车间暂停菜单" },
-			sm.UiBoldFont, 20, sm.InkPrimary));
-
-		_slotInfoLabel = sm.ApplyLabelStyle(
-			new Label { Text = "当前存档: 槽位 01" },
-			sm.MonoFont, sm.SizeBodyMeta, sm.SignalCyan);
-		col.AddChild(_slotInfoLabel);
-
-		_statsInfoLabel = sm.ApplyLabelStyle(
-			new Label(),
-			sm.MonoFont, sm.SizeMicroTag, sm.InkSecondary);
-		col.AddChild(_statsInfoLabel);
-
-		col.AddChild(new ColorRect { Color = sm.BorderStruct, CustomMinimumSize = new Vector2(0, 1) });
-
-		// Menu buttons
-		_resumeBtn = new BlueprintActionButton("继续游戏", BlueprintActionButton.AccentKind.Primary, new Vector2(0, 40), "ESC");
+		_resumeBtn = new BlueprintActionButton("继续游戏", BlueprintActionButton.AccentKind.Primary, new Vector2(0, 42), "ESC");
 		_resumeBtn.Pressed += () => ResumeRequested?.Invoke();
-		col.AddChild(_resumeBtn);
+		body.AddChild(_resumeBtn);
 
-		var quickSaveBtn = new BlueprintActionButton("快速保存当前进度", BlueprintActionButton.AccentKind.Neutral, new Vector2(0, 38));
-		quickSaveBtn.Pressed += QuickSave;
-		col.AddChild(quickSaveBtn);
-
-		var saveSlotsBtn = new BlueprintActionButton("存档槽管理 (另存为)", BlueprintActionButton.AccentKind.Neutral, new Vector2(0, 38));
-		saveSlotsBtn.Pressed += OpenSaveSlots;
-		col.AddChild(saveSlotsBtn);
-
-		var settingsBtn = new BlueprintActionButton("游戏设置", BlueprintActionButton.AccentKind.Neutral, new Vector2(0, 38));
-		settingsBtn.Pressed += OpenSettings;
-		col.AddChild(settingsBtn);
-
-		col.AddChild(new ColorRect { Color = sm.BorderStruct, CustomMinimumSize = new Vector2(0, 1) });
-
-		var mainMenuBtn = new BlueprintActionButton("返回主菜单", BlueprintActionButton.AccentKind.Danger, new Vector2(0, 38));
-		mainMenuBtn.Pressed += ReturnToMainMenu;
-		col.AddChild(mainMenuBtn);
-
-		_toastLabel = sm.ApplyLabelStyle(
-			new Label { Text = "", HorizontalAlignment = HorizontalAlignment.Center },
-			sm.MonoFont, sm.SizeMicroTag, sm.SignalCyan);
-		col.AddChild(_toastLabel);
-
-		// Sub-overlays
+		var commands = new GridContainer { Columns = 2 };
+		commands.AddThemeConstantOverride("h_separation", 8);
+		commands.AddThemeConstantOverride("v_separation", 8);
+		body.AddChild(commands);
+		AddCommand(commands, "快速保存", QuickSave);
+		var saveSlotsBtn = AddCommand(commands, "另存为", OpenSaveSlots);
+		var settingsBtn = AddCommand(commands, "系统设置", OpenSettings);
+		AddCommand(commands, "返回主菜单", ReturnToMainMenu);
+		_toastLabel = SessionMenuLayout.StatusLine(body);
 		_savePanel = new SaveSelectPanel { Visible = false };
 		_savePanel.Closed += () =>
 		{
@@ -123,7 +76,7 @@ public sealed partial class EscapeMenu : Control
 		};
 		_savePanel.SessionSaved += slot =>
 		{
-			_toastLabel.Text = $"已保存到槽位 0{slot}";
+			SessionMenuLayout.SetStatus(_toastLabel, $"已保存至槽位 {slot:00}。");
 			GameSaved?.Invoke();
 		};
 		AddChild(_savePanel);
@@ -138,12 +91,20 @@ public sealed partial class EscapeMenu : Control
 		AddChild(_settingsPanel);
 	}
 
+	private static BlueprintActionButton AddCommand(Control parent, string caption, Action action)
+	{
+		var button = new BlueprintActionButton(caption, minSize: new Vector2(0, 36)) { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+		button.Pressed += action;
+		parent.AddChild(button);
+		return button;
+	}
+
 	public void OpenMenu()
 	{
 		_savePanel.Visible = false;
 		_settingsPanel.Visible = false;
 		_mainCardAnchor.Visible = true;
-		_toastLabel.Text = string.Empty;
+		SessionMenuLayout.SetStatus(_toastLabel, string.Empty);
 		RefreshSummary();
 		Visible = true;
 		_resumeBtn.GrabFocus();
@@ -176,8 +137,12 @@ public sealed partial class EscapeMenu : Control
 	public void RefreshSummary()
 	{
 		var gm = GameManager.Instance;
-		_slotInfoLabel.Text = $"当前存档: 槽位 0{gm.CurrentSaveSlot} · {gm.CurrentSaveName}";
-		_statsInfoLabel.Text = $"资金 ¥{gm.Funds} · 时长 {GameManager.FormatPlayTime(gm.PlayTimeTicks)} · 每秒 {BuildingManager.TicksPerSecond} 刻";
+		_slotInfoLabel.Text = $"槽位 {gm.CurrentSaveSlot:00} · {gm.CurrentSaveName}";
+		_slotInfoLabel.TooltipText = _slotInfoLabel.Text;
+		_fundsLabel.Text = $"¥{gm.Funds}";
+		_earnedLabel.Text = $"¥{gm.TotalEarned}";
+		_playTimeLabel.Text = GameManager.FormatPlayTime(gm.PlayTimeTicks);
+		_tickRateLabel.Text = $"{BuildingManager.TicksPerSecond} 刻/秒";
 	}
 
 	private void QuickSave()
@@ -185,15 +150,15 @@ public sealed partial class EscapeMenu : Control
 		if (SaveManager.Instance.SaveCurrentGame())
 		{
 			var gm = GameManager.Instance;
-			_toastLabel.Text = $"已保存至槽位 0{gm.CurrentSaveSlot} ({DateTime.Now:HH:mm:ss})";
+			SessionMenuLayout.SetStatus(_toastLabel, $"已保存至槽位 {gm.CurrentSaveSlot:00} · {DateTime.Now:HH:mm:ss}");
 			RefreshSummary();
 			GameSaved?.Invoke();
 		}
 		else
 		{
-			_toastLabel.Text = GameManager.Instance.ActiveWorld == null
-				? "保存失败：未找到活动世界"
-				: "保存失败：无法写入存档，请检查磁盘空间和权限后重试";
+			SessionMenuLayout.SetStatus(_toastLabel, GameManager.Instance.ActiveWorld == null
+				? "保存失败：未找到活动世界。"
+				: "保存失败：请检查磁盘空间和写入权限。", error: true);
 		}
 	}
 
@@ -212,9 +177,6 @@ public sealed partial class EscapeMenu : Control
 	private void ReturnToMainMenu()
 	{
 		if (!GameManager.Instance.OpenMainMenu())
-		{
-			_toastLabel.Text = "自动保存失败：未返回主菜单，请检查磁盘空间和权限后重试";
-			return;
-		}
+			SessionMenuLayout.SetStatus(_toastLabel, "保存失败，未返回主菜单。", error: true);
 	}
 }

@@ -10,7 +10,7 @@ internal sealed partial class SplitterView : VBoxContainer
 	private readonly Action<ItemInfo, StockLocation, string> _sell;
 	private readonly FilterSlot _input = FilterSlot.Create("SplitterInput");
 	private readonly FilterSlot[] _outputs;
-	private readonly TactileTabButton[] _priorities;
+	private readonly BlueprintActionButton[] _priorities;
 	private readonly TactileTabButton _automatic = new() { Name = "SplitterPriorityAuto", LabelText = "自动", ToggleMode = true };
 	private readonly PopupMenu _menu = new() { Name = "PortMenu" };
 	private ItemInfo _menuSlot = null!;
@@ -27,35 +27,53 @@ internal sealed partial class SplitterView : VBoxContainer
 		_sell = sell;
 		_changed = changed;
 		_outputs = new FilterSlot[building.OutputPorts.Count];
-		_priorities = new TactileTabButton[_outputs.Length];
+		_priorities = new BlueprintActionButton[_outputs.Length];
+		AddThemeConstantOverride("separation", 8);
+		var style = StyleManager.Instance;
+		var menuTheme = new Theme();
+		menuTheme.SetStylebox("panel", "PopupMenu", style.MakeFlatBox(style.SurfacePanelSolid, style.BorderStruct, 1, 8, 6));
+		menuTheme.SetStylebox("hover", "PopupMenu", style.MakeFlatBox(style.SurfaceActive, style.SignalCyan, 1, 4, 2));
+		menuTheme.SetFont("font", "PopupMenu", style.UiFont);
+		menuTheme.SetFontSize("font_size", "PopupMenu", style.SizeLabelControl);
+		menuTheme.SetColor("font_color", "PopupMenu", style.InkPrimary);
+		menuTheme.SetColor("font_disabled_color", "PopupMenu", style.InkMuted);
+		_menu.Theme = menuTheme;
 		_input.Item.SetSlotDetails("输入端口 · 不可配置");
 		_input.Item.BindStock(Location(-1), (slot, location) => sell(slot, location, slot.ItemId!));
 		BindMenu(_input.Item, -1);
 		AddChild(_menu);
 		_menu.IdPressed += ChooseAction;
 		var header = new HBoxContainer();
-		header.AddChild(StyleManager.Instance.ApplyLabelStyle(new Label { Text = "优先出口", SizeFlagsHorizontal = SizeFlags.ExpandFill },
-			StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary));
+		header.AddChild(style.ApplyLabelStyle(new Label { Text = "出货端口", SizeFlagsHorizontal = SizeFlags.ExpandFill },
+			style.UiBoldFont, style.SizeLabelControl, style.InkPrimary));
 		_automatic.Pressed += () => SelectPriority(null);
+		_automatic.TooltipText = "自动选择发货出口";
 		header.AddChild(_automatic);
 		AddChild(header);
 		AddChild(new PortDiagram(building, (facing, port) =>
 		{
 			var side = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ShrinkCenter, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+			side.AddThemeConstantOverride("separation", 3);
 			if (port < 0)
 			{
-				side.AddChild(new TactileTabButton { LabelText = "输入", Disabled = true });
+				side.AddChild(style.ApplyLabelStyle(new Label { Text = "输入", HorizontalAlignment = HorizontalAlignment.Center,
+					CustomMinimumSize = new Vector2(0, 24) }, style.UiFont, style.SizeBodyMeta, style.InkSecondary));
 				side.AddChild(_input);
 				return side;
 			}
-			var priority = _priorities[port] = new TactileTabButton
+			const int priorityHeight = 20;
+			var slot = _outputs[port] = FilterSlot.Create("SplitterOutput" + port);
+			var priority = _priorities[port] = new BlueprintActionButton("设为优先", minSize: new Vector2(0, priorityHeight))
 			{
-				Name = $"SplitterPriority{port}", LabelText = WorkshopHud.PortSide(facing), ToggleMode = true,
+				Name = $"SplitterPriority{port}", SquareStyle = true, ToggleMode = true,
 				TooltipText = $"优先从{WorkshopHud.PortSide(facing)}侧发货"
 			};
 			priority.Pressed += () => SelectPriority(port);
-			side.AddChild(priority);
-			var slot = _outputs[port] = FilterSlot.Create("SplitterOutput" + port);
+			side.AddChild(new Control { CustomMinimumSize = new Vector2(0, priorityHeight), MouseFilter = MouseFilterEnum.Ignore });
+			slot.Item.AddChild(priority);
+			priority.SetAnchorsAndOffsetsPreset(LayoutPreset.TopWide);
+			priority.OffsetTop = -priorityHeight - side.GetThemeConstant("separation");
+			priority.OffsetBottom = priority.OffsetTop + priorityHeight;
 			slot.Item.SetSlotDetails(WorkshopHud.PortSide(facing) + "侧出口 · 左键筛选，右键管理");
 			slot.BindOutput(building, port, trackPicker, changed);
 			BindMenu(slot.Item, port);
@@ -116,7 +134,9 @@ internal sealed partial class SplitterView : VBoxContainer
 		{
 			bool active = _building.PriorityOutputPort == port;
 			_outputs[port].PriorityOutline.Visible = active;
-			_priorities[port].SetPressedNoSignal(_priorities[port].Active = active);
+			var priority = _priorities[port];
+			priority.Accent = active ? BlueprintActionButton.AccentKind.Amber : BlueprintActionButton.AccentKind.Neutral;
+			priority.SetPressedNoSignal(active);
 		}
 	}
 }

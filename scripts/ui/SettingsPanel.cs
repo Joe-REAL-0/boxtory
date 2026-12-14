@@ -22,121 +22,103 @@ public sealed partial class SettingsPanel : Control
 		SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 		MouseFilter = MouseFilterEnum.Stop;
 
-		var backdrop = new ColorRect
-		{
-			Color = new Color(0.02f, 0.04f, 0.06f, 0.78f),
-			MouseFilter = MouseFilterEnum.Stop
-		};
-		backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-		AddChild(backdrop);
-
-		var center = new CenterContainer();
-		center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-		AddChild(center);
-
-		var card = new ChamferPanelContainer
-		{
-			Cut = 10f,
-			AccentSpine = StyleManager.Instance.SignalCyan,
-			CustomMinimumSize = new Vector2(480, 0)
-		};
-		center.AddChild(card);
-
 		var sm = StyleManager.Instance;
-		var margin = new MarginContainer();
-		margin.AddThemeConstantOverride("margin_left", 24);
-		margin.AddThemeConstantOverride("margin_right", 24);
-		margin.AddThemeConstantOverride("margin_top", 20);
-		margin.AddThemeConstantOverride("margin_bottom", 20);
-		card.AddChild(margin);
+		var center = SessionMenuLayout.AddModalCenter(this, out _);
+		var card = new ChamferPanelContainer { AccentSpine = sm.BorderStruct, CustomMinimumSize = new Vector2(468, 0) };
+		center.AddChild(card);
+		var body = new VBoxContainer();
+		body.AddThemeConstantOverride("separation", 12);
+		SessionMenuLayout.Pad(card, 18, 16).AddChild(body);
 
-		var rootCol = new VBoxContainer();
-		rootCol.AddThemeConstantOverride("separation", 14);
-		margin.AddChild(rootCol);
+		var header = new HBoxContainer();
+		body.AddChild(header);
+		header.AddChild(sm.ApplyLabelStyle(new Label { Text = "系统设置", SizeFlagsHorizontal = SizeFlags.ExpandFill }, sm.UiBoldFont, 22, sm.InkPrimary));
+		var close = new BlueprintActionButton("返回", minSize: new Vector2(118, 32), shortcutTag: "ESC");
+		close.Pressed += Close;
+		header.AddChild(close);
 
-		// Header
-		var headerRow = new HBoxContainer();
-		rootCol.AddChild(headerRow);
-
-		var titleCol = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-		titleCol.AddThemeConstantOverride("separation", 2);
-		headerRow.AddChild(titleCol);
-
-		var tagLabel = sm.ApplyLabelStyle(new Label { Text = "SYS // CONFIGURATION" }, sm.MonoFont, sm.SizeMicroTag, sm.SignalCyan);
-		titleCol.AddChild(tagLabel);
-
-		var titleLabel = sm.ApplyLabelStyle(new Label { Text = "系统设置" }, sm.UiBoldFont, 18, sm.InkPrimary);
-		titleCol.AddChild(titleLabel);
-
-		var closeBtn = new BlueprintActionButton("关闭", BlueprintActionButton.AccentKind.Neutral, new Vector2(78, 32));
-		closeBtn.Pressed += Close;
-		headerRow.AddChild(closeBtn);
-
-		rootCol.AddChild(MakeDivider());
-
-		// Audio Master Volume
-		var volSection = new VBoxContainer();
-		volSection.AddThemeConstantOverride("separation", 6);
-		rootCol.AddChild(volSection);
-
-		var volHeader = new HBoxContainer();
-		volSection.AddChild(volHeader);
-		volHeader.AddChild(sm.ApplyLabelStyle(
-			new Label { Text = "主音量 (Master Volume)", SizeFlagsHorizontal = SizeFlags.ExpandFill },
-			sm.UiBoldFont, sm.SizeLabelControl, sm.InkPrimary));
-		_volumeValueLabel = sm.ApplyLabelStyle(new Label { Text = "80%" }, sm.MonoBoldFont, sm.SizeLabelControl, sm.SignalCyan);
-		volHeader.AddChild(_volumeValueLabel);
-
+		var audio = new VBoxContainer();
+		audio.AddThemeConstantOverride("separation", 2);
+		SessionMenuLayout.Pad(SessionMenuLayout.Well(body), 12, 8).AddChild(audio);
+		var volumeHeader = new HBoxContainer();
+		audio.AddChild(volumeHeader);
+		_volumeValueLabel = SessionMenuLayout.Readout(volumeHeader, "主音量", sm.InkPrimary);
 		_volumeSlider = new HSlider
 		{
 			MinValue = 0.0,
 			MaxValue = 1.0,
 			Step = 0.05,
-			Value = 0.8,
-			CustomMinimumSize = new Vector2(0, 24)
+			CustomMinimumSize = new Vector2(0, 28),
+			FocusMode = FocusModeEnum.All,
+			MouseDefaultCursorShape = CursorShape.PointingHand
 		};
+		StyleSlider(_volumeSlider, sm);
 		_volumeSlider.ValueChanged += val => _volumeValueLabel.Text = $"{Mathf.RoundToInt((float)val * 100f)}%";
-		volSection.AddChild(_volumeSlider);
+		audio.AddChild(_volumeSlider);
 
-		rootCol.AddChild(MakeDivider());
+		var switches = new VBoxContainer();
+		switches.AddThemeConstantOverride("separation", 0);
+		SessionMenuLayout.Pad(SessionMenuLayout.Well(body), 6, 4).AddChild(switches);
+		_fullscreenToggle = AddSwitch(switches, "全屏模式");
+		switches.AddChild(SessionMenuLayout.Divider());
+		_productionLightsToggle = AddSwitch(switches, "显示生产指示灯");
+		switches.AddChild(SessionMenuLayout.Divider());
+		_autoSaveToggle = AddSwitch(switches, "退出时自动保存");
 
-		// Window & Save Toggles
-		var toggleGrid = new HBoxContainer();
-		toggleGrid.AddThemeConstantOverride("separation", 10);
-		rootCol.AddChild(toggleGrid);
-
-		_fullscreenToggle = new SquareToggle { Text = "全屏模式", SizeFlagsHorizontal = SizeFlags.ExpandFill };
-		toggleGrid.AddChild(_fullscreenToggle);
-		_autoSaveToggle = new SquareToggle { Text = "退出时自动保存", SizeFlagsHorizontal = SizeFlags.ExpandFill };
-		toggleGrid.AddChild(_autoSaveToggle);
-		_productionLightsToggle = new SquareToggle { Text = "显示生产指示灯" };
-		rootCol.AddChild(_productionLightsToggle);
-
-		_statusFeedbackLabel = sm.ApplyLabelStyle(
-			new Label { Text = "", HorizontalAlignment = HorizontalAlignment.Right },
-			sm.MonoFont, sm.SizeMicroTag, sm.SignalCyan);
-		rootCol.AddChild(_statusFeedbackLabel);
-
-		// Footer Buttons
-		var footerRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
-		footerRow.AddThemeConstantOverride("separation", 10);
-		rootCol.AddChild(footerRow);
-
-		var resetBtn = new BlueprintActionButton("恢复默认", BlueprintActionButton.AccentKind.Neutral, new Vector2(116, 38));
-		resetBtn.Pressed += ResetDefaults;
-		footerRow.AddChild(resetBtn);
-
-		var applyBtn = new BlueprintActionButton("保存并应用", BlueprintActionButton.AccentKind.Primary, new Vector2(150, 38));
-		applyBtn.Pressed += ApplyAndSave;
-		footerRow.AddChild(applyBtn);
-
+		_statusFeedbackLabel = SessionMenuLayout.StatusLine(body);
+		var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
+		buttons.AddThemeConstantOverride("separation", 8);
+		body.AddChild(buttons);
+		var reset = new BlueprintActionButton("恢复默认", minSize: new Vector2(116, 36));
+		reset.Pressed += ResetDefaults;
+		buttons.AddChild(reset);
+		var apply = new BlueprintActionButton("保存并应用", BlueprintActionButton.AccentKind.Primary, new Vector2(148, 36));
+		apply.Pressed += ApplyAndSave;
+		buttons.AddChild(apply);
 		SyncFromGameManager();
+	}
+
+	private static SquareToggle AddSwitch(Control parent, string caption)
+	{
+		var sm = StyleManager.Instance;
+		var toggle = new SquareToggle { Text = caption, CustomMinimumSize = new Vector2(0, 34) };
+		var normal = sm.MakeFlatBox(sm.SurfaceRecessed, sm.SurfaceRecessed, 0, 6, 4);
+		var hover = sm.MakeFlatBox(sm.SurfaceKeycap, sm.BorderStruct, 1, 6, 4);
+		toggle.AddThemeStyleboxOverride("normal", normal);
+		toggle.AddThemeStyleboxOverride("pressed", normal);
+		toggle.AddThemeStyleboxOverride("hover", hover);
+		toggle.AddThemeStyleboxOverride("hover_pressed", hover);
+		var focus = sm.MakeFlatBox(sm.SurfaceRecessed, sm.SignalCyan, 1, 6, 4);
+		focus.DrawCenter = false;
+		toggle.AddThemeStyleboxOverride("focus", focus);
+		parent.AddChild(toggle);
+		return toggle;
+	}
+
+	private static void StyleSlider(HSlider slider, StyleManager sm)
+	{
+		var rail = sm.MakeFlatBox(sm.SurfaceRecessed, sm.BorderStruct, 1, 0, 5);
+		slider.AddThemeStyleboxOverride("slider", rail);
+		slider.AddThemeStyleboxOverride("grabber_area", sm.MakeFlatBox(sm.SignalCyanBacking, sm.BorderStruct, 1, 0, 5));
+		slider.AddThemeStyleboxOverride("grabber_area_highlight", sm.MakeFlatBox(sm.SignalCyanBacking, sm.SignalCyan, 1, 0, 5));
+		slider.AddThemeIconOverride("grabber", MakeSliderCap(sm, sm.BevelLight));
+		slider.AddThemeIconOverride("grabber_highlight", MakeSliderCap(sm, sm.SignalCyan));
+	}
+
+	private static Texture2D MakeSliderCap(StyleManager sm, Color edge)
+	{
+		using var image = Image.CreateEmpty(12, 18, false, Image.Format.Rgba8);
+		image.Fill(sm.OutlineHard);
+		image.FillRect(new Rect2I(1, 1, 10, 16), sm.SurfaceHover);
+		image.FillRect(new Rect2I(1, 1, 10, 2), edge);
+		image.FillRect(new Rect2I(1, 15, 10, 2), sm.BevelDark);
+		return ImageTexture.CreateFromImage(image);
 	}
 
 	public void Open()
 	{
 		SyncFromGameManager();
-		_statusFeedbackLabel.Text = string.Empty;
+		SessionMenuLayout.SetStatus(_statusFeedbackLabel, string.Empty);
 		Visible = true;
 		_volumeSlider.GrabFocus();
 	}
@@ -165,7 +147,7 @@ public sealed partial class SettingsPanel : Control
 	private void ResetDefaults()
 	{
 		SetDraft(new GameSettingsData());
-		_statusFeedbackLabel.Text = "已恢复默认参数（点击“保存并应用”生效）";
+		SessionMenuLayout.SetStatus(_statusFeedbackLabel, "已恢复默认参数，等待应用。");
 	}
 
 	private void ApplyAndSave()
@@ -178,7 +160,7 @@ public sealed partial class SettingsPanel : Control
 			ShowProductionLights = _productionLightsToggle.ButtonPressed
 		};
 		GameManager.Instance.ApplySettings(data, persist: true);
-		_statusFeedbackLabel.Text = "已应用设置";
+		SessionMenuLayout.SetStatus(_statusFeedbackLabel, "已应用设置。");
 	}
 
 	public override void _UnhandledInput(InputEvent @event)
@@ -190,11 +172,4 @@ public sealed partial class SettingsPanel : Control
 			Close();
 		}
 	}
-
-	private static ColorRect MakeDivider() => new()
-	{
-		Color = StyleManager.Instance.BorderStruct,
-		CustomMinimumSize = new Vector2(0, 1),
-		MouseFilter = MouseFilterEnum.Ignore
-	};
 }
