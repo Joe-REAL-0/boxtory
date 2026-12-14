@@ -86,6 +86,7 @@ public partial class Workshop : Node2D
 		_hud.StockSold += RefreshWorld;
 		_hud.ConfigurationChanged += RefreshWorld;
 		_hud.BuildSelected += Select;
+		_hud.FavoriteBlueprintSelected += blueprint => Select(blueprint.BoxKind, blueprint);
 		_hud.ModeRequested += requested => SetMode(requested switch
 		{
 			HudMode.Build => Mode.Build,
@@ -268,7 +269,7 @@ public partial class Workshop : Node2D
 
 	public override void _Input(InputEvent e)
 	{
-		if (_escapeMenu.Visible || ActiveHud.IsPickerOpen) return;
+		if (_escapeMenu.Visible || _blueprints.IsLibraryOpen || ActiveHud.IsPickerOpen) return;
 		if (e is InputEventKey { Keycode: Key.Space } space &&
 			GetViewport().GuiGetFocusOwner() is not LineEdit)
 		{
@@ -309,7 +310,7 @@ public partial class Workshop : Node2D
 				GetViewport().SetInputAsHandled();
 			return;
 		}
-		if (ActiveHud.IsPickerOpen)
+		if (_blueprints.IsLibraryOpen || ActiveHud.IsPickerOpen)
 		{
 			GetViewport().SetInputAsHandled();
 			return;
@@ -399,12 +400,15 @@ public partial class Workshop : Node2D
 		GetViewport().SetInputAsHandled();
 	}
 
-	private void Select(BuildingKind kind)
+	private void Select(BuildingKind kind) => Select(kind, null);
+
+	private void Select(BuildingKind kind, BoxBlueprint? blueprint)
 	{
 		if (_mode != Mode.Build) return;
 		var def = MachineManager.Instance.Create(kind);
 		if (def.Locked) return;
 		_editor.Clear();
+		_board.PlacementBlueprintId = blueprint?.Id;
 		_selected = _board.Selected = kind;
 		_board.RotationSteps = _rotation = 0;
 		_board.PlacementVariant = 0;
@@ -414,18 +418,24 @@ public partial class Workshop : Node2D
 
 	private void RefreshPlacement()
 	{
-		_hud.SetSelection(_selected, _rotation, _board.PlacementVariant, _board.PlacementMirrored);
+		_hud.SetSelection(_selected, _rotation, _board.PlacementVariant, _board.PlacementMirrored, _board.PlacementBlueprint);
 		RefreshPlacementCost();
 	}
 
 	private void RefreshPlacementCost()
 	{
 		if (_selected is BuildingKind kind)
-			_hud.SetPlacementCost(_world.PlacementCost(MachineManager.Instance.GetInfo(kind, _board.PlacementVariant), _hover, _rotation, out _));
+		{
+			int cost = _world.PlacementCost(MachineManager.Instance.GetInfo(kind, _board.PlacementVariant), _hover, _rotation, out _);
+			if (_board.PlacementBlueprint is { } blueprint && _world.At(_hover)?.BlueprintId != blueprint.Id)
+				cost += blueprint.Compiled.InstallationCost;
+			_hud.SetPlacementCost(cost);
+		}
 	}
 
 	private void ClearBuildSelection()
 	{
+		_board.PlacementBlueprintId = null;
 		_selected = _board.Selected = null;
 		_hud.SetSelection(null);
 		_hud.HidePlacementCost();
@@ -456,7 +466,7 @@ public partial class Workshop : Node2D
 	private bool Place(BuildingKind kind, Vector2I cell)
 	{
 		var layout = new BlueprintBuildingData { Kind = kind, Rotation = _rotation,
-			Variant = _board.PlacementVariant, Mirrored = _board.PlacementMirrored };
+			Variant = _board.PlacementVariant, Mirrored = _board.PlacementMirrored, BlueprintId = _board.PlacementBlueprintId };
 		if (!_world.EditPlace(layout, cell))
 		{
 			if (kind is BuildingKind.Crossing or BuildingKind.Splitter && _world.At(cell) is { Kind: BuildingKind.Belt } belt && _world.HasPackedCargo(belt))
@@ -502,7 +512,7 @@ public partial class Workshop : Node2D
 	{
 		_hud = GetNode<WorkshopHud>("UI/WorkshopHud");
 		GameManager.Instance.PauseChanged += OnGamePauseChanged;
-		BlueprintManager.Instance.BlueprintsChanged += _hud.InvalidateBoxBlueprintOptions;
+		BlueprintManager.Instance.BlueprintsChanged += OnBlueprintsChanged;
 		PrototypeCatalog.Changed += RefreshPrototypeUi;
 		if (_sessionUi != null)
 		{
@@ -517,8 +527,18 @@ public partial class Workshop : Node2D
 		if (_sessionUi != null) _sessionUi.WorkspaceRequested -= HandleWorkspaceRequested;
 		if (_escapeMenu != null) DetachEscapeMenuHandlers();
 		GameManager.Instance.PauseChanged -= OnGamePauseChanged;
-		BlueprintManager.Instance.BlueprintsChanged -= _hud.InvalidateBoxBlueprintOptions;
+		BlueprintManager.Instance.BlueprintsChanged -= OnBlueprintsChanged;
 		PrototypeCatalog.Changed -= RefreshPrototypeUi;
+	}
+
+	private void OnBlueprintsChanged()
+	{
+		_hud.InvalidateBoxBlueprintOptions();
+		if (_board?.PlacementBlueprintId == null) return;
+		if (_board.PlacementBlueprint is not { IsFavorite: true, CanInstall: true } blueprint ||
+			blueprint.BoxKind != _selected || ResearchManager.Instance.IsBlueprintLocked(blueprint)) ClearBuildSelection();
+		else RefreshPlacement();
+		_board.Refresh();
 	}
 
 	private void RefreshPrototypeUi() => _prototypeUiDirty = true;

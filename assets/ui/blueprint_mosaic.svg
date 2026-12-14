@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+  <g fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <g transform="translate(0 0)"><path d="M8 5h16 M24 5v11 M24 16v11 M8 27h16 M8 16v11 M8 5v11" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></g>
+    <g transform="translate(32 0)"><path d="M24 5v11 M24 16v11" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></g>
+    <g transform="translate(64 0)"><path d="M8 5h16 M24 5v11 M8 27h16 M8 16v11 M8 16h16" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></g>
+    <g transform="translate(96 0)"><path d="M8 5h16 M24 5v11 M24 16v11 M8 27h16 M8 16h16" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></g>
+    <g transform="translate(128 0)"><path d="M24 5v11 M24 16v11 M8 5v11 M8 16h16" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></g>
+    <g transform="translate(0 32)"><path d="M8 5h16 M24 16v11 M8 27h16 M8 5v11 M8 16h16" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></g>
+    <g transform="translate(32 32)"><path d="M8 5h16 M24 16v11 M8 27h16 M8 16v11 M8 5v11 M8 16h16" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></g>
+    <g transform="translate(64 32)"><path d="M8 5h16 M24 5v11 M24 16v11" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></g>
+    <g transform="translate(96 32)"><path d="M8 5h16 M24 5v11 M24 16v11 M8 27h16 M8 16v11 M8 5v11 M8 16h16" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></g>
+    <g transform="translate(128 32)"><path d="M8 5h16 M24 5v11 M24 16v11 M8 27h16 M8 5v11 M8 16h16" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></g>
+    <g transform="translate(0 64)"><path d="M6 16h20m-10-10v20"/></g>
+    <g transform="translate(32 64)"><path d="M6 16h20"/></g>
+    <g transform="translate(64 64)"><path d="m9 9 14 14m0-14L9 23"/></g>
+    <g transform="translate(96 64)"><path d="M6 16h20"/><circle cx="16" cy="7" r="2" fill="#fff" stroke="none"/><circle cx="16" cy="25" r="2" fill="#fff" stroke="none"/></g>
+    <g transform="translate(128 64)"><circle cx="16" cy="16" r="10"/></g>
+    <g transform="translate(0 96)"><rect x="7" y="7" width="18" height="18"/></g>
+    <g transform="translate(32 96)"><path d="m16 5 11 21H5Z"/></g>
+    <g transform="translate(64 96)"><path d="m16 4 12 12-12 12L4 16Z"/></g>
+    <g transform="translate(96 96)"><rect width="32" height="32" fill="#ef555c" stroke="none"/></g>
+    <g transform="translate(128 96)"><rect width="32" height="32" fill="#f09244" stroke="none"/></g>
+    <g transform="translate(0 128)"><rect width="32" height="32" fill="#f7d24f" stroke="none"/></g>
+    <g transform="translate(32 128)"><rect width="32" height="32" fill="#60cc72" stroke="none"/></g>
+    <g transform="translate(64 128)"><rect width="32" height="32" fill="#4dd6d8" stroke="none"/></g>
+    <g transform="translate(96 128)"><rect width="32" height="32" fill="#5a93fa" stroke="none"/></g>
+    <g transform="translate(128 128)"><rect width="32" height="32" fill="#a877eb" stroke="none"/></g>
+  </g>
+</svg>

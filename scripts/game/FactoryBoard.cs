@@ -19,9 +19,6 @@ public partial class FactoryBoard : Control
 	private static readonly Vector2I Outside = new(-1, -1);
 	// Atlas bits in building-local space: forward, right side, rear, left side.
 	private static readonly Vector2I[] BeltSides = { Vector2I.Right, Vector2I.Down, Vector2I.Left, Vector2I.Up };
-	// Godot can construct this script before the style autoload enters the tree.
-	private static Texture2D? _beltAtlas, _beltAtlasLv2, _beltAtlasLv3, _junctionArt;
-	private static readonly Dictionary<BuildingKind, Texture2D> MachineAtlases = new();
 	private static readonly Dictionary<(BuildingKind Kind, int Variant), BuildingDefinition> DrawDefinitions = new();
 	private static long _drawDefinitionsRevision = -1;
 	private FactoryWorld? _world;
@@ -49,6 +46,8 @@ public partial class FactoryBoard : Control
 		if (IsVisibleInTree()) _items?.QueueRedraw();
 	}
 	private BuildingKind? _selected;
+	internal string? PlacementBlueprintId { get; set; }
+	internal BoxBlueprint? PlacementBlueprint => BlueprintManager.Instance?.Get(PlacementBlueprintId);
 	private int _rotation;
 	private int _variant;
 	private bool _mirrored;
@@ -86,16 +85,6 @@ public partial class FactoryBoard : Control
 	internal IReadOnlyList<BlueprintBuildingData>? PlacementGroup { get => _placementGroup; set { _placementGroup = value; Refresh(); } }
 	public static Texture2D GetItemTexture(string itemId) => ItemManager.Instance.GetIcon(itemId);
 
-	private static Texture2D GetBeltAtlas(int variant) => variant switch
-	{
-		0 => _beltAtlas ??= LoadArt("res://assets/conveyors.png"),
-		1 => _beltAtlasLv2 ??= LoadArt("res://assets/conveyors_lv2.png"),
-		2 => _beltAtlasLv3 ??= LoadArt("res://assets/conveyors_lv3.png"),
-		_ => throw new ArgumentOutOfRangeException(nameof(variant))
-	};
-
-	private static Texture2D LoadArt(string path) => ResourceLoader.Load<Texture2D>(path)
-		?? throw new InvalidOperationException($"Unable to load factory art: {path}");
 
 	public FactoryWorld World
 	{
@@ -465,7 +454,7 @@ public partial class FactoryBoard : Control
 		// The atlas faces up rather than right, so the building-local X reflection is atlas-local Y.
 		canvas.DrawSetTransform(rect.GetCenter(), ((rotation + 1) & 3) * Mathf.Pi / 2f, new Vector2(scale, mirrored ? -scale : scale));
 		var size = Vector2I.One * CellSize;
-		canvas.DrawTextureRectRegion(GetBeltAtlas(variant), new Rect2((Vector2)size * -0.5f, size), new Rect2(tile * CellSize, size));
+		canvas.DrawTextureRectRegion(MachineManager.Instance.BeltArt(variant), new Rect2((Vector2)size * -0.5f, size), new Rect2(tile * CellSize, size));
 		canvas.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
 	}
 
@@ -611,7 +600,8 @@ public partial class FactoryBoard : Control
 
 		var definition = DrawDefinition(kind, _variant);
 		var preview = Footprint(_hover, definition.RotatedSize(_rotation));
-		bool valid = _world?.CanPlace(kind, _hover, _rotation, _variant) == true;
+		var blueprint = PlacementBlueprint;
+		bool valid = (PlacementBlueprintId == null || blueprint != null) && _world?.CanEditPlace(definition, _hover, _rotation, blueprint) == true;
 		Color accent = valid ? StyleManager.Instance.SignalCyan : StyleManager.Instance.SignalCoral;
 
 		if (valid)
@@ -630,7 +620,7 @@ public partial class FactoryBoard : Control
 		StyleManager.Instance.DrawCornerBrackets(canvas, preview.Grow(-2), StyleManager.Instance.OutlineHard, 12f, 4f);
 		StyleManager.Instance.DrawCornerBrackets(canvas, preview.Grow(-2), accent, 10f, 2f);
 
-		DrawPreviewPorts(canvas, definition, _hover, _rotation, _mirrored);
+		DrawPreviewPorts(canvas, definition, _hover, _rotation, _mirrored, blueprint);
 	}
 
 	private static void InvalidateDrawDefinitions()
@@ -670,41 +660,12 @@ public partial class FactoryBoard : Control
 		else
 		{
 			DrawMetalBase(canvas, local);
-			var texture = GetMachineAtlas(definition.Kind);
+			var texture = MachineManager.Instance.MachineArt(definition.Kind);
 			// Frames are laid out idle first, then working, at the unrotated footprint size.
 			int x = producing && texture.GetWidth() > size.X ? (int)size.X : 0;
 			canvas.DrawTextureRectRegion(texture, local, new Rect2(x, 0, size.X, size.Y));
 		}
 		canvas.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
-	}
-
-	private static Texture2D GetMachineAtlas(BuildingKind kind)
-	{
-		if (MachineAtlases.TryGetValue(kind, out var texture)) return texture;
-		string name = kind switch
-		{
-			BuildingKind.SingularityOreSource => "singularity_ore_source",
-			BuildingKind.CopperSource => "copper_ore_source",
-			BuildingKind.IronSource => "iron_ore_source",
-			BuildingKind.CarbonSource => "carbon_ore_source",
-			BuildingKind.GoldSource => "gold_ore_source",
-			BuildingKind.SiliconSource => "silicon_ore_source",
-			BuildingKind.Processor => "processor",
-			BuildingKind.Furnace => "furnace",
-			BuildingKind.Assembler => "assembler",
-			BuildingKind.Market => "market",
-			BuildingKind.Warehouse => "warehouse",
-			BuildingKind.Buyer => "buyer",
-			BuildingKind.BoxLv1 => "box_lv1",
-			BuildingKind.BoxLv2 => "box_lv2",
-			BuildingKind.ResearchLab => "research_lab",
-			BuildingKind.Packer => "packer",
-			BuildingKind.Unpacker => "unpacker",
-			_ => throw new ArgumentOutOfRangeException(nameof(kind))
-		};
-		texture = LoadArt($"res://assets/machines/{name}.png");
-		MachineAtlases.Add(kind, texture);
-		return texture;
 	}
 
 	private static void DrawCrossingLayer(CanvasItem canvas, PlacedBuilding crossing, Rect2 rect, bool cover)
@@ -719,7 +680,7 @@ public partial class FactoryBoard : Control
 
 	private static void DrawJunctionHousing(CanvasItem canvas)
 	{
-		canvas.DrawTexture(_junctionArt ??= LoadArt("res://assets/machines/junction.png"), -Vector2.One * (CellSize / 2));
+		canvas.DrawTexture(MachineManager.Instance.JunctionArt, -Vector2.One * (CellSize / 2));
 	}
 
 	private static void DrawJunction(CanvasItem canvas, BuildingDefinition definition, PlacedBuilding? placed = null)

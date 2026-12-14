@@ -17,6 +17,7 @@ public enum HudMode { Inspect, Build, Demolish }
 public partial class WorkshopHud : Control
 {
 	public event Action<BuildingKind>? BuildSelected;
+	internal event Action<BoxBlueprint>? FavoriteBlueprintSelected;
 	public event Action<HudMode>? ModeRequested;
 	public event Action? CancelRequested;
 	public event Action? WorkbenchRequested;
@@ -27,13 +28,15 @@ public partial class WorkshopHud : Control
 
 	private const int CardGap = 14;
 	private const int VisibleCardCount = 7;
+	private const int BlueprintCategory = 4;
 
 	private static readonly (string Label, BuildingKind[] Kinds)[] Categories =
 	{
 		("资源", [BuildingKind.IronSource, BuildingKind.CopperSource, BuildingKind.SingularityOreSource, BuildingKind.CarbonSource, BuildingKind.GoldSource, BuildingKind.SiliconSource, BuildingKind.Market, BuildingKind.Buyer]),
 		("生产", [BuildingKind.Furnace, BuildingKind.Processor, BuildingKind.Assembler, BuildingKind.BoxLv1, BuildingKind.BoxLv2]),
 		("物流", [BuildingKind.Belt, BuildingKind.Crossing, BuildingKind.Splitter, BuildingKind.Warehouse, BuildingKind.Packer, BuildingKind.Unpacker]),
-		("科研", [BuildingKind.ResearchLab])
+		("科研", [BuildingKind.ResearchLab]),
+		("蓝图", [])
 	};
 	private static readonly string[] RotationNames = { "朝右 →", "朝下 ↓", "朝左 ←", "朝上 ↑" };
 	private static string FacingLabel(int rotation, bool mirrored) => mirrored
@@ -132,7 +135,7 @@ public partial class WorkshopHud : Control
 			_freeBuildMode = value;
 			if (_econRow != null) _econRow.Visible = !value;
 			if (_econDivider != null) _econDivider.Visible = !value;
-			foreach (var card in _cards) card.Affordable = value || FactoryWorld.CanAffordPlacement(_money, MachineManager.Instance.Create(card.Kind).PlacementPrice);
+			foreach (var card in _cards) card.Affordable = value || FactoryWorld.CanAffordPlacement(_money, card.PlacementPrice);
 		}
 	}
 	private Tween? _dockTween;
@@ -142,8 +145,23 @@ public partial class WorkshopHud : Control
 
 	public Vector2 WorkspaceCenter => Size * 0.5f;
 
-	public override void _EnterTree() => GameManager.Instance.SettingsChanged += RefreshProductionLight;
-	public override void _ExitTree() => GameManager.Instance.SettingsChanged -= RefreshProductionLight;
+	public override void _EnterTree()
+	{
+		GameManager.Instance.SettingsChanged += RefreshProductionLight;
+		BlueprintManager.Instance.BlueprintsChanged += RefreshFavoriteCards;
+		RefreshFavoriteCards();
+	}
+
+	public override void _ExitTree()
+	{
+		GameManager.Instance.SettingsChanged -= RefreshProductionLight;
+		BlueprintManager.Instance.BlueprintsChanged -= RefreshFavoriteCards;
+	}
+
+	internal void RefreshFavoriteCards()
+	{
+		if (_category == BlueprintCategory && _cardRow != null) RebuildCategoryCards();
+	}
 
 	public override void _Ready()
 	{
@@ -210,7 +228,7 @@ public partial class WorkshopHud : Control
 	public void SetDemolishMode(bool enabled) =>
 		SetHudMode(enabled ? HudMode.Demolish : HudMode.Inspect);
 
-	public void SetSelection(BuildingKind? kind, int rotationSteps = 0, int variant = 0, bool mirrored = false)
+	public void SetSelection(BuildingKind? kind, int rotationSteps = 0, int variant = 0, bool mirrored = false, BoxBlueprint? blueprint = null)
 	{
 		bool changed = _selectedKind != kind;
 		_selectedKind = kind;
@@ -225,7 +243,7 @@ public partial class WorkshopHud : Control
 			_variantChip.ActionText = "换线";
 			var size = def.RotatedSize(_rotationSteps);
 			string facing = FacingLabel(_rotationSteps, mirrored);
-			_placementTitleLabel.Text = k switch
+			_placementTitleLabel.Text = blueprint != null ? $"{blueprint.Name} · Lv.{blueprint.Level} ({size.X}×{size.Y}) · {facing}" : k switch
 			{
 				_ when def.RequiresRecipeSelection => $"{def.Name} ({size.X}×{size.Y}) · {def.ProcessingLevel} 级 · ¥{def.PlacementPrice} · {facing}",
 				BuildingKind.Crossing => $"{def.Name} ({size.X}×{size.Y}) · {facing} · 线路 {variant % 3 + 1}/3",
@@ -240,7 +258,7 @@ public partial class WorkshopHud : Control
 	{
 		if (_mode != HudMode.Build || _selectedKind.HasValue) return;
 		if ((uint)zeroBasedIndex < (uint)_cards.Count)
-			BuildSelected?.Invoke(_cards[zeroBasedIndex].Kind);
+			SelectCard(_cards[zeroBasedIndex]);
 	}
 
 	internal void SetPlacementCost(int cost)
@@ -289,7 +307,7 @@ public partial class WorkshopHud : Control
 		if (!_freeBuildMode && _catalogUnlockCount != ResearchManager.Instance.UnlockCount) RebuildCategoryCards();
 
 		foreach (var card in _cards)
-			card.Affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(money, MachineManager.Instance.Create(card.Kind).PlacementPrice);
+			card.Affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(money, card.PlacementPrice);
 
 		if (animate && prevMoney >= 0 && money != prevMoney)
 		{
@@ -901,63 +919,27 @@ public partial class WorkshopHud : Control
 		_inspectorBody.AddChild(selectHeading);
 		_inspectorDynamic.Add(selectHeading);
 
-		var available = new List<BoxBlueprint>();
-		if (BlueprintManager.Instance != null)
-		{
-			foreach (var candidate in BlueprintManager.Instance.GetByLevel(level))
-			{
-				if (BlueprintFilter == null || BlueprintFilter(candidate))
-					available.Add(candidate);
-			}
-		}
-
-		var listBox = new VBoxContainer { Name = "BoxBlueprintList", SizeFlagsHorizontal = SizeFlags.ExpandFill };
-		listBox.AddThemeConstantOverride("separation", 4);
-		_inspectorBody.AddChild(listBox);
-		_inspectorDynamic.Add(listBox);
+		var selector = new VBoxContainer { Name = "BoxBlueprintSelector", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+		selector.AddThemeConstantOverride("separation", 4);
+		_inspectorBody.AddChild(selector);
+		_inspectorDynamic.Add(selector);
 
 		if (building.Blueprint != null)
 		{
 			var clearBtn = new TactileTabButton { Name = "ClearBoxBlueprint", LabelText = "清空蓝图", CustomMinimumSize = new Vector2(236, 28) };
 			clearBtn.Pressed += () => BoxBlueprintSelected?.Invoke(building, null);
-			listBox.AddChild(clearBtn);
+			selector.AddChild(clearBtn);
 		}
 
-		if (available.Count == 0)
-		{
-			var empty = MakeLabel($"暂无可用 Lv.{level} 蓝图，请前往蓝图工作台制作。", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkMuted);
-			empty.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-			empty.CustomMinimumSize = new Vector2(236, 0);
-			listBox.AddChild(empty);
-		}
-		else
-		{
-		foreach (var candidate in available)
-		{
-			string missing = _freeBuildMode ? "" : ResearchManager.Instance.MissingBlueprintResearch(candidate);
-			var btn = new TactileTabButton
-			{
-				Name = "Bp_" + candidate.Id,
-				LabelText = _freeBuildMode ? candidate.Name : $"{candidate.Name} · ¥{candidate.Compiled.InstallationCost}",
-				Active = building.Blueprint == candidate,
-				CustomMinimumSize = new Vector2(236, 28),
-				Disabled = missing.Length != 0
-			};
-			InfoManager.Instance.Register(btn, $"{candidate.Name} (Lv.{candidate.Level})", missing.Length != 0
-				? $"包含未解锁科技的建筑，需先解锁：{missing}" : candidate.Compiled.Summary);
-				btn.Pressed += () =>
-				{
-					if (building.Blueprint != candidate) BoxBlueprintSelected?.Invoke(building, candidate);
-				};
-				listBox.AddChild(btn);
-			}
-		}
+		selector.AddChild(new BlueprintLibrary(candidate => BoxBlueprintSelected?.Invoke(building, candidate),
+			building.BlueprintId, candidate => candidate.Level == level && (BlueprintFilter?.Invoke(candidate) ?? true),
+			showPrice: !_freeBuildMode, emptyText: $"此文件夹没有 Lv.{level} 蓝图") { Name = "BoxBlueprintLibrary" });
 
 		if (!_freeBuildMode)
 		{
 			var openWb = new TactileTabButton { LabelText = "打开蓝图工作台 [G]", Active = false, CustomMinimumSize = new Vector2(236, 28) };
 			openWb.Pressed += () => WorkbenchRequested?.Invoke();
-			listBox.AddChild(openWb);
+			selector.AddChild(openWb);
 		}
 	}
 
@@ -1142,39 +1124,65 @@ public partial class WorkshopHud : Control
 	internal void RebuildCategoryCards()
 	{
 		_catalogUnlockCount = ResearchManager.Instance.UnlockCount;
-		foreach (var card in _cards)
+		foreach (var child in _cardRow.GetChildren())
 		{
-			_cardRow.RemoveChild(card);
-			card.QueueFree();
+			_cardRow.RemoveChild(child);
+			child.QueueFree();
 		}
 		_cards.Clear();
 
 		int slot = 1;
-		foreach (var kind in Categories[_category].Kinds)
+		if (_category == BlueprintCategory)
 		{
-			var definition = MachineManager.Instance.Create(kind);
-			if (_freeBuildMode || !definition.Locked)
-				AddCard(definition, slot++);
+			foreach (var blueprint in BlueprintManager.Instance.GetAll())
+				if (blueprint.IsFavorite && (BlueprintFilter?.Invoke(blueprint) ?? true))
+					AddCard(MachineManager.Instance.Create(blueprint.BoxKind), slot++, blueprint);
+			if (_cards.Count == 0)
+			{
+				var style = StyleManager.Instance;
+				var empty = MakeLabel("暂无已收藏蓝图", style.UiFont, style.SizeLabelControl, style.InkSecondary);
+				empty.CustomMinimumSize = new Vector2(0, BuildCard.CardHeight);
+				_cardRow.AddChild(empty);
+			}
 		}
+		else
+			foreach (var kind in Categories[_category].Kinds)
+			{
+				var definition = MachineManager.Instance.Create(kind);
+				if (_freeBuildMode || !definition.Locked) AddCard(definition, slot++);
+			}
 
 		for (int i = 0; i < _categoryButtons.Count; i++)
 			_categoryButtons[i].Active = i == _category;
 	}
 
-	private void AddCard(BuildingDefinition def, int slotNumber)
+	private void AddCard(BuildingDefinition def, int slotNumber, BoxBlueprint? blueprint = null)
 	{
 		var kind = def.Kind;
+		bool locked = blueprint != null && (!blueprint.CanInstall || !_freeBuildMode &&
+			(def.Locked || ResearchManager.Instance.IsBlueprintLocked(blueprint)));
 		var card = new BuildCard
 		{
-			Name = kind.ToString(),
+			Name = blueprint == null ? kind.ToString() : "Favorite_" + blueprint.Id,
 			Kind = kind,
+			Blueprint = blueprint,
+			Disabled = locked,
 			SlotNumber = slotNumber,
-			Affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(_money, def.PlacementPrice)
+			Affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(_money, def.PlacementPrice + (blueprint?.Compiled.InstallationCost ?? 0))
 		};
-		InfoManager.Instance.Register(card, def.Name, def.HoverDescription);
-		card.Pressed += () => BuildSelected?.Invoke(kind);
+		string description = blueprint?.Compiled.Summary ?? def.HoverDescription;
+		if (locked) description = !blueprint!.CanInstall ? "蓝图未通过扫描" : "包含未解锁的建筑 · " + description;
+		InfoManager.Instance.Register(card, blueprint == null ? def.Name : $"{blueprint.Name} (Lv.{blueprint.Level})", description);
+		card.Pressed += () => SelectCard(card);
 		_cardRow.AddChild(card);
 		_cards.Add(card);
+	}
+
+	private void SelectCard(BuildCard card)
+	{
+		if (card.Disabled) return;
+		if (card.Blueprint is { } blueprint) FavoriteBlueprintSelected?.Invoke(blueprint);
+		else BuildSelected?.Invoke(card.Kind);
 	}
 
 	// -------------------------------------------------------------------------
@@ -1192,10 +1200,11 @@ public partial class WorkshopHud : Control
 			{
 				// Keep the card strip above telemetry and outside the blueprint terminal.
 				float left = _freeBuildMode ? 288f : 16f;
+				float bottom = _freeBuildMode ? -96f : -56f;
 				if (animate)
-					AnimateAnchorIn(_buildDockAnchor, ref _dockTween, left, 0f, -16f, -56f, new Vector2(0, 8f));
+					AnimateAnchorIn(_buildDockAnchor, ref _dockTween, left, 0f, -16f, bottom, new Vector2(0, 8f));
 				else
-					ShowAnchorImmediate(_buildDockAnchor, ref _dockTween, left, 0f, -16f, -56f);
+					ShowAnchorImmediate(_buildDockAnchor, ref _dockTween, left, 0f, -16f, bottom);
 			}
 		}
 		else
@@ -1551,7 +1560,12 @@ internal sealed partial class ModeBadgeControl : Control
 /// <summary>Category segmented button with bottom 2px SignalCyan indicator bar and tactile press feedback.</summary>
 internal sealed partial class TactileTabButton : Button
 {
-	public string LabelText { get; init; } = "";
+	private string _labelText = "";
+	public string LabelText
+	{
+		get => _labelText;
+		set { _labelText = value; QueueRedraw(); }
+	}
 	private bool _active;
 	public bool Active
 	{
@@ -1595,7 +1609,7 @@ internal sealed partial class TactileTabButton : Button
 		float textY = 20f + (pressed ? 2f : 0f);
 		DrawString(
 			_active && !Disabled ? style.UiBoldFont : style.UiFont,
-			new Vector2(0, textY),
+			new Vector2(0f, textY),
 			LabelText,
 			HorizontalAlignment.Center,
 			Size.X,

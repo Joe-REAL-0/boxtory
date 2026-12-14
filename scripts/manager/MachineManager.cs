@@ -7,9 +7,25 @@ using Godot;
 public partial class MachineManager : Node
 {
 	public static MachineManager Instance { get; private set; } = null!;
+	[Export] private Godot.Collections.Dictionary<BuildingKind, Texture2D> _machineArt = new();
+	[Export] private Texture2D _junctionArt = null!;
+	[Export] private Godot.Collections.Array<Texture2D> _beltArt = new();
+	internal Texture2D MachineArt(BuildingKind kind) => _machineArt[kind];
+	internal Texture2D JunctionArt => _junctionArt;
+	internal Texture2D BeltArt(int variant) => _beltArt[variant];
+
 	private readonly Dictionary<(BuildingKind Kind, int Variant), BuildingDefinition> _prototypes = new();
 	private readonly Dictionary<BuildingKind, int> _variantCounts = new();
 	private readonly Dictionary<(BuildingKind Kind, int Variant), bool> _unlocked = new();
+
+	internal IEnumerable<(BuildingKind Kind, int Variant, string Name)> MosaicMachines
+	{
+		get
+		{
+			foreach (var definition in _prototypes.Values)
+				yield return (definition.Kind, definition.Variant, definition.Name);
+		}
+	}
 
 	public override void _EnterTree()
 	{

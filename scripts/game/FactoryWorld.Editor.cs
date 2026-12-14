@@ -18,13 +18,17 @@ public sealed partial class FactoryWorld
 	}
 	private readonly Stack<LayoutEdit> _editHistory = new();
 
-	internal bool CanEditPlace(BlueprintBuildingData layout, Vector2I cell) =>
-		CanEditPlace(layout, cell, MachineManager.Instance.GetInfo(layout.Kind, layout.Variant));
+	internal bool CanEditPlace(BuildingDefinition definition, Vector2I cell, int rotation, BoxBlueprint? blueprint) =>
+		CanPlace(definition, cell, rotation) &&
+		(blueprint == null || blueprint.CanInstall && blueprint.Level == definition.BoxLevel &&
+		 (FreeBuild || !ResearchManager.Instance.IsBlueprintLocked(blueprint)) &&
+		 (MatchingBuilding(definition, cell, rotation) is not { } existing || existing.BlueprintId == blueprint.Id));
 
-	private bool CanEditPlace(BlueprintBuildingData layout, Vector2I cell, BuildingDefinition definition) =>
-		CanPlace(definition, cell, layout.Rotation) &&
-		(layout.BlueprintId == null || ResolveStampBlueprint(layout) is { } blueprint &&
-		 blueprint.Level == definition.BoxLevel && (FreeBuild || !ResearchManager.Instance.IsBlueprintLocked(blueprint)));
+	private bool CanEditPlace(BlueprintBuildingData layout, Vector2I cell, BuildingDefinition definition)
+	{
+		var blueprint = ResolveStampBlueprint(layout);
+		return (layout.BlueprintId == null || blueprint != null) && CanEditPlace(definition, cell, layout.Rotation, blueprint);
+	}
 
 	private static BoxBlueprint? ResolveStampBlueprint(BlueprintBuildingData layout) =>
 		BlueprintManager.Instance?.Get(layout.BlueprintId) ?? layout.StampBlueprint;

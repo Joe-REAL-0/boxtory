@@ -115,6 +115,16 @@ public sealed class BlueprintBuildingData : IJsonOnDeserialized
 		StampBlueprint = building.Blueprint,
 	};
 
+	internal BlueprintBuildingData Copy()
+	{
+		var copy = (BlueprintBuildingData)MemberwiseClone();
+		copy.InputSlotFilters = InputSlotFilters?.ToArray();
+		copy.WarehouseFilters = WarehouseFilters?.ToArray();
+		copy.SplitterFilters = SplitterFilters?.ToArray();
+		copy.SplitterAllowlists = SplitterAllowlists?.Select(ids => ids?.ToArray()).ToArray();
+		return copy;
+	}
+
 	internal bool MatchesPlacement(PlacedBuilding building, Vector2I cell)
 	{
 		if (building.Cell != cell || building.Kind != Kind || building.Definition.Variant != Variant ||
@@ -273,6 +283,16 @@ public sealed class BoxBlueprint
 {
 	public string Id { get; set; } = "";
 	public string Name { get; set; } = "";
+	[JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	internal string? FolderId { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public BlueprintMosaic Mosaic { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public bool IsFavorite { get; set; }
+	[JsonIgnore]
+	internal BuildingKind BoxKind => Level == 2 ? BuildingKind.BoxLv2 : BuildingKind.BoxLv1;
+	[JsonIgnore]
+	internal bool CanInstall => Level is 1 or 2 && Compiled.Version == CompiledBoxData.CurrentVersion && Compiled.ActiveInputPorts.Count + Compiled.ActiveOutputPorts.Count > 0;
 	public int Level { get; set; } = 1; // 1 => 3x3 -> 1x1; 2 => 5x5 -> 2x2
 	public List<BlueprintBuildingData> Buildings { get; set; } = new();
 	/// <summary>Explicit accepted resource IDs by interior input boundary index; absent indexes use inference.</summary>
