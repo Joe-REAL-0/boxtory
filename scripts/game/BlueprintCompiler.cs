@@ -372,6 +372,7 @@ public static class BlueprintCompiler
 			Devices = graph.Devices,
 			Edges = graph.Edges,
 			Cores = cores,
+			CoreLinks = cores.Count > 1 ? BuildCoreLinks(flow, stageCores) : new(),
 			EntryRoutes = BuildEntryRoutes(graph, flow.Inputs, inputs, stageCores),
 			ExitRoutes = BuildExitRoutes(graph, flow.Outputs, activeOutputs, stageCores, exitAvailable),
 			Inputs = inputs,
@@ -696,6 +697,33 @@ public static class BlueprintCompiler
 			int delimiter = id.IndexOf('/');
 			return delimiter < 0 ? id : id[..delimiter];
 		}
+	}
+
+	// Follow one cargo through logistics, stopping at the first processing stage. A missing
+	// second ingredient prevents that stage from running, not the first ingredient from arriving.
+	private static List<CoreLink> BuildCoreLinks(AvailabilityGraph flow, Dictionary<string, string> stageCores)
+	{
+		var links = new HashSet<CoreLink>();
+		var visited = new HashSet<Step>(); // Each transit step is specific to one inlet and item.
+		var pending = new Stack<Link>();
+		foreach (var source in flow.Steps.Where(step => step.Next.Count != 0 && stageCores.ContainsKey(step.DeviceId))
+			.GroupBy(step => stageCores[step.DeviceId], StringComparer.Ordinal))
+		{
+			visited.Clear();
+			foreach (var producer in source)
+				foreach (var hop in producer.Next) pending.Push(hop);
+			while (pending.TryPop(out var hop))
+			{
+				if (stageCores.TryGetValue(hop.Step.DeviceId, out var target))
+				{
+					if (target != source.Key) links.Add(new(source.Key, target, hop.ResourceId));
+				}
+				else if (visited.Add(hop.Step))
+					foreach (var next in hop.Step.Next) pending.Push(next);
+			}
+		}
+		return links.OrderBy(link => link.FromCoreId, StringComparer.Ordinal).ThenBy(link => link.ToCoreId, StringComparer.Ordinal)
+			.ThenBy(link => link.ResourceId, StringComparer.Ordinal).ToList();
 	}
 
 	private sealed class CoreNode
