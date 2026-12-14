@@ -724,17 +724,26 @@ public partial class ResearchSystem : Node
 		try
 		{
 			workshop.SetTimePaused(true);
-			workshop.SetMode(1);
 			var hud = workshop.GetNode<WorkshopHud>("UI/WorkshopHud");
 			var factoryTab = (TactileTabButton)main.FindChild("FactoryTab", recursive: true, owned: false);
 			var blueprintTab = (TactileTabButton)main.FindChild("BlueprintTab", recursive: true, owned: false);
 			var researchTab = (TactileTabButton)main.FindChild("ResearchTab", recursive: true, owned: false);
 			Require(factoryTab.Active && !blueprintTab.Active && !researchTab.Active,
 				"Entering the workshop must highlight the factory workspace tab");
+			var overlay = main.GetNode<Control>("GlobalUI/SessionOverlay");
+			var resources = overlay.GetNode<Control>("GlobalResources");
+			var funds = (Label)resources.GetNode("Funds").FindChild("Value", true, false);
+			var data = (Label)resources.GetNode("ResearchData").FindChild("Value", true, false);
+			var mode = overlay.GetNode<Label>("WorkspaceTabs/ModeStatus");
+			Require(mode.Text == "查看模式" && resources.IsVisibleInTree() && funds.Text == "8000" && data.Text == "0",
+				"The world did not open with the session resources and inspection status");
+			workshop.SetMode(1);
+			Require(mode.Text == "建筑模式", "The global status did not switch to build mode");
 			CheckCategory(hud, 0, BuildingKind.IronSource, BuildingKind.CopperSource, BuildingKind.Market);
 			CheckCategory(hud, 1, BuildingKind.Furnace);
 			CheckCategory(hud, 2, BuildingKind.Belt, BuildingKind.Splitter);
-			CheckCategory(hud, 3);
+			var researchCategory = (TactileTabButton)hud.FindChild("Category3", true, false);
+			Require(researchCategory.Disabled && !researchCategory.Active, "An empty research category remained selectable");
 			Require(!world.TryPlace(BuildingKind.Processor, Vector2I.Zero, 0), "Placement bypassed paid research");
 			var cameraPosition = workshop.GetCameraPosition();
 			var zoom = workshop.GetZoom();
@@ -759,12 +768,15 @@ public partial class ResearchSystem : Node
 				"The research tree tab did not switch to a standalone research scene");
 			Require(researchTab.Active && !factoryTab.Active && !blueprintTab.Active,
 				"Opening the research tree must highlight its workspace tab");
+			Require(mode.Text == "查看模式" && resources.IsVisibleInTree() && funds.Text == "8000",
+				"Research did not retain the global resource controls or show inspection mode");
 			var tree = (ResearchTree)host.GetChild(0);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			var mapViewport = (Control)tree.FindChild("MapViewport", true, false);
 			var map = mapViewport.GetNode<Control>("ResearchMap");
 			Button Card(string id) => (Button)map.FindChild(id, true, false);
 			var cards = ResearchManager.Nodes.Select(node => Card(node.Id)).ToArray();
+			Control Frame(string id) => (Control)Card(id).GetParent();
 			var mainCards = MainTechnologies.Select(Card).ToArray();
 			var laneIds = new[] { "K00", "P01", "M01", "L01", "L03" };
 			var lanes = tree.FindChild("LaneLabels", true, false).GetChildren().OfType<Label>();
@@ -832,14 +844,17 @@ public partial class ResearchSystem : Node
 			Click(viewport, enqueue);
 			Require(Unlocked("P02") && !Unlocked("P03") && enqueue.Disabled && world.Money == 7890 && research.Queue.Count == 0,
 				"P02 did not unlock immediately and debit its funding without touching the queue");
+			Require(funds.Text == "7890", "Research spending did not update the shared funds balance");
 			Click(viewport, enqueue);
 			Require(world.Money == 7890, "Repeated click charged an already-owned technology");
 			var assembly = ResearchManager.GetNode("P03");
 			Require(assembly.Prerequisites.ToHashSet().SetEquals(new[] { "P02", "K01" }) && !research.HasPrerequisites(assembly) &&
 				!research.TryPurchase("P03"), "P03 did not require both prerequisite technologies");
 			var assemblyLock = map.GetNode<Control>("LockP03");
-			Require(assemblyLock.IsVisibleInTree() && !Card("P03").IsVisibleInTree() && Card("P03").Disabled,
-				"A card with unmet prerequisites showed more than its lock icon");
+			Require(Frame("P03").IsVisibleInTree() && assemblyLock.IsVisibleInTree() &&
+				assemblyLock.GetGlobalRect().GetCenter().IsEqualApprox(Frame("P03").GetGlobalRect().GetCenter()) &&
+				!Card("P03").IsVisibleInTree() && Card("P03").Disabled,
+				"A card with unmet prerequisites did not show a centered lock on an inactive frame");
 			ClickMap(assemblyLock);
 			ClickMap(assemblyLock, doubleClick: true);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -857,7 +872,8 @@ public partial class ResearchSystem : Node
 				"Could not complete the paid tree after buying assembly");
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			await Pick("M18");
-			Require(enqueue.Disabled && requiredLabel.Text.Contains("750"), "M18 did not show its data requirement or station gate");
+			Require(enqueue.Disabled && requiredLabel.Text.Contains("750") && Frame("M18").Modulate.R < 1,
+				"M18 did not appear dimmed or show its station gate and data requirement");
 			ClickMap(Card("M18"), doubleClick: true);
 			Require(research.Queue.Count == 0, "Double-click enqueued without a station");
 			await Pick("L05");
@@ -868,21 +884,22 @@ public partial class ResearchSystem : Node
 			Require(!Unlocked("K04") && !enqueue.Disabled && requiredLabel.Text.Contains("1750"),
 				"Buyer research could not be started as soon as the station was built");
 			await Pick("M18");
-			Require(!station.PendingPurchase && !enqueue.Disabled && research.Queue.Count == 0,
-				"A paid research station did not enable the selected technology");
+			Require(!station.PendingPurchase && !enqueue.Disabled && Frame("M18").Modulate == Colors.White && research.Queue.Count == 0,
+				"A paid research station did not brighten and enable the selected technology");
 			Click(viewport, enqueue);
 			Require(research.CurrentProject?.Id == "M18" && enqueue.Disabled && !Unlocked("M18") && world.Money == 255,
 				"Enqueue charged cash or granted the project before study");
 			Click(viewport, enqueue);
 			ClickMap(map.GetNode<Control>("LockP04"), doubleClick: true);
 			Require(research.Queue.SequenceEqual(new[] { "M18" }) && enqueue.Disabled, "Queued prerequisite enabled a dependent project");
-			research.ApplyData(5000);
+			research.ApplyData(5001);
 			Require(research.TryEnqueue("P04") && research.TryEnqueue("K04") && research.TryEnqueue("M19") && research.TryEnqueue("P06"),
 				"Could not spend overflow on the route to packing");
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Require(!overlayQueue.IsVisibleInTree() && chart.OffsetTop == emptyMapTop,
 				"Completing the head did not clear the queue strip");
+			Require(data.Text == "1", "Banked research data did not appear in the global readout");
 			await Pick("K05");
 			Require(!enqueue.Disabled, "Completing the head did not make its dependent selectable");
 			Click(viewport, enqueue);
@@ -935,6 +952,7 @@ public partial class ResearchSystem : Node
 			CheckCategory(hud, 0, BuildingKind.IronSource, BuildingKind.CopperSource, BuildingKind.SingularityOreSource,
 				BuildingKind.CarbonSource, BuildingKind.GoldSource, BuildingKind.SiliconSource, BuildingKind.Market, BuildingKind.Buyer);
 			CheckCategory(hud, 1, BuildingKind.Furnace, BuildingKind.Processor, BuildingKind.Assembler, BuildingKind.BoxLv1, BuildingKind.BoxLv2);
+			CheckCategory(hud, 3, BuildingKind.ResearchLab);
 			Require(world.TryPlace(BuildingKind.Furnace, Vector2I.Zero, 0), "Unlocked furnace cannot be placed");
 			workshop.Select((int)BuildingKind.Assembler);
 			workshop.Place((int)BuildingKind.Assembler, Vector2I.Right);
@@ -953,16 +971,22 @@ public partial class ResearchSystem : Node
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Require(host.GetChild(0) == workshop && !workshop.IsTimePaused && workshop.GetSelection() == (int)BuildingKind.Belt,
 				"Esc did not restore running time and the placement selection from the research tree");
+			Require(mode.Text == "建筑模式", "Returning from research did not restore the world mode");
 
 			Click(viewport, blueprintTab);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Require(blueprintTab.Active && !factoryTab.Active &&
 				((Control)workshop.FindChild("BlueprintPanel", recursive: true, owned: false)).IsVisibleInTree(),
 				"The blueprint workspace tab did not reveal the blueprint workbench");
+			Require(resources.IsVisibleInTree() && funds.Text == world.Money.ToString() && mode.Text == "查看模式",
+				"Blueprint editing lost the session balance or showed the world mode");
+			viewport.PushInput(new InputEventKey { Keycode = Key.X, Pressed = true }, inLocalCoords: true);
+			Require(mode.Text == "拆除模式", "Blueprint demolition did not update the global status");
 			Click(viewport, factoryTab);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Require(factoryTab.Active && !((Control)workshop.FindChild("BlueprintPanel", recursive: true, owned: false)).IsVisibleInTree(),
 				"The factory workspace tab did not restore the factory floor");
+			Require(mode.Text == "建筑模式", "Returning from blueprints did not restore the world mode");
 		}
 		finally
 		{
