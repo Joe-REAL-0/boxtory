@@ -1344,6 +1344,7 @@ internal sealed partial class ChamferPanelContainer : PanelContainer
 	public float Cut { get; set; } = 8f;
 	public bool AllCorners { get; set; }
 	public Color? AccentSpine { get; set; }
+	internal bool BlackOutline { get; set; }
 
 	public override void _Ready()
 	{
@@ -1358,10 +1359,11 @@ internal sealed partial class ChamferPanelContainer : PanelContainer
 			rect,
 			Cut,
 			StyleManager.Instance.SurfacePanel,
-			StyleManager.Instance.BorderStruct,
-			topBevel: new Color(StyleManager.Instance.BevelLight, 0.45f),
-			bottomShadow: StyleManager.Instance.BevelDark,
-			allCorners: AllCorners);
+			BlackOutline ? Colors.Black : StyleManager.Instance.BorderStruct,
+			topBevel: BlackOutline ? null : new Color(StyleManager.Instance.BevelLight, 0.45f),
+			bottomShadow: BlackOutline ? Colors.Black : StyleManager.Instance.BevelDark,
+			allCorners: AllCorners,
+			outline: BlackOutline ? Colors.Black : null);
 
 		if (AccentSpine is Color spine)
 		{

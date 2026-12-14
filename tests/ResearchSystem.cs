@@ -544,6 +544,7 @@ public partial class ResearchSystem : Node
 			var map = mapViewport.GetNode<Control>("ResearchMap");
 			Button Card(string id) => (Button)map.FindChild(id, true, false);
 			var cards = ResearchManager.Nodes.Select(node => Card(node.Id)).ToArray();
+			Control Frame(string id) => (Control)Card(id).GetParent();
 			var mainCards = MainTechnologies.Select(Card).ToArray();
 			var laneIds = new[] { "K00", "P01", "M01", "L01", "L03" };
 			var lanes = tree.FindChild("LaneLabels", true, false).GetChildren().OfType<Label>();
@@ -618,8 +619,10 @@ public partial class ResearchSystem : Node
 			Require(assembly.Prerequisites.ToHashSet().SetEquals(new[] { "P02", "K01" }) && !research.HasPrerequisites(assembly) &&
 				!research.TryPurchase("P03"), "P03 did not require both prerequisite technologies");
 			var assemblyLock = map.GetNode<Control>("LockP03");
-			Require(assemblyLock.IsVisibleInTree() && !Card("P03").IsVisibleInTree() && Card("P03").Disabled,
-				"A card with unmet prerequisites showed more than its lock icon");
+			Require(Frame("P03").IsVisibleInTree() && assemblyLock.IsVisibleInTree() &&
+				assemblyLock.GetGlobalRect().GetCenter().IsEqualApprox(Frame("P03").GetGlobalRect().GetCenter()) &&
+				!Card("P03").IsVisibleInTree() && Card("P03").Disabled,
+				"A card with unmet prerequisites did not show a centered lock on an inactive frame");
 			ClickMap(assemblyLock);
 			ClickMap(assemblyLock, doubleClick: true);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -637,13 +640,14 @@ public partial class ResearchSystem : Node
 				"Could not complete the paid tree after buying assembly");
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			await Pick("K04");
-			Require(enqueue.Disabled && requiredLabel.Text.Contains("3000"), "K04 did not show its data requirement or station gate");
+			Require(enqueue.Disabled && requiredLabel.Text.Contains("3000") && Frame("K04").Modulate.R < 1,
+				"K04 did not appear dimmed or show its station gate");
 			ClickMap(Card("K04"), doubleClick: true);
 			Require(research.Queue.Count == 0, "Double-click enqueued without a station");
 			var station = Place(world, BuildingKind.ResearchLab, new Vector2I(0, 2));
 			await Pick("K04");
-			Require(!station.PendingPurchase && !enqueue.Disabled && research.Queue.Count == 0,
-				"A paid research station did not enable the selected technology");
+			Require(!station.PendingPurchase && !enqueue.Disabled && Frame("K04").Modulate == Colors.White && research.Queue.Count == 0,
+				"A paid research station did not brighten and enable the selected technology");
 			Click(viewport, enqueue);
 			Require(research.CurrentProject?.Id == "K04" && enqueue.Disabled && !Unlocked("K04") && world.Money == 255,
 				"Enqueue charged cash or granted the project before study");

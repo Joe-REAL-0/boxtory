@@ -27,8 +27,8 @@ public sealed partial class ResearchTree : Control
 	];
 	private static readonly Dictionary<ResearchCategory, int> LaneByCategory = Lanes
 		.Select((lane, index) => (lane.Category, Index: index)).ToDictionary(lane => lane.Category, lane => lane.Index);
-	private enum NodeState { Locked, Ready, Queued, Running, Unlocked }
-	private sealed record Card(ResearchNode Node, ChamferPanelContainer Panel, Button Button, Control Lock, Label? Status, Label? Data, StatusDotControl? Lamp)
+	private enum NodeState { Locked, Unavailable, Ready, Queued, Running, Unlocked }
+	private sealed record Card(ResearchNode Node, ChamferPanelContainer Panel, Control Content, Button Button, Control Lock, Label? Status, Label? Data, StatusDotControl? Lamp)
 	{
 		internal NodeState State = NodeState.Locked;
 	}
@@ -256,7 +256,7 @@ public sealed partial class ResearchTree : Control
 		var style = StyleManager.Instance;
 		var panel = new ChamferPanelContainer
 		{
-			Cut = 7, Position = position, Size = CardSize, Visible = false, MouseFilter = MouseFilterEnum.Ignore
+			Cut = 7, Position = position, Size = CardSize, BlackOutline = true, MouseFilter = MouseFilterEnum.Ignore
 		};
 		_map.AddChild(panel);
 		var lockIcon = LockIcon((int)LockSize);
@@ -267,6 +267,7 @@ public sealed partial class ResearchTree : Control
 
 		var text = Column(1);
 		text.Alignment = BoxContainer.AlignmentMode.Center;
+		text.Hide();
 		AddInset(panel, text, 4, 10);
 		var title = Caption(node.Name, 16, style.InkPrimary, bold: true);
 		title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
@@ -300,7 +301,7 @@ public sealed partial class ResearchTree : Control
 
 		var button = new Button
 		{
-			Name = node.Id, Size = CardSize, Flat = true, Disabled = true, FocusMode = FocusModeEnum.None,
+			Name = node.Id, Size = CardSize, Flat = true, Visible = false, Disabled = true, FocusMode = FocusModeEnum.None,
 			MouseFilter = MouseFilterEnum.Ignore, MouseDefaultCursorShape = CursorShape.PointingHand
 		};
 		var noStyle = new StyleBoxEmpty();
@@ -323,7 +324,7 @@ public sealed partial class ResearchTree : Control
 			if (click.DoubleClick && node.RequiredData > 0) ResearchManager.Instance.TryEnqueue(node.Id);
 			Select(node);
 		};
-		_cards.Add(node.Id, new(node, panel, button, lockIcon, status, data, lamp));
+		_cards.Add(node.Id, new(node, panel, text, button, lockIcon, status, data, lamp));
 	}
 
 	private void BuildDetail()
@@ -564,7 +565,10 @@ public sealed partial class ResearchTree : Control
 		_shownData = research.CurrentData;
 		_shownStoredData = research.StoredData;
 		_shownUnlocks = research.UnlockCount;
-		_shownFunds = GameManager.Instance.ActiveWorld?.Money ?? 0;
+		var world = GameManager.Instance.ActiveWorld;
+		_shownFunds = world?.Money ?? 0;
+		bool hasStation = research.HasResearchStation;
+		bool dataOnly = _cards.TryGetValue(ResearchManager.ResearchStationTechnology, out var station) && research.IsUnlocked(station.Node);
 		_shownQueue.Clear();
 		_shownQueue.AddRange(research.Queue);
 		LayoutPanes();
@@ -574,23 +578,37 @@ public sealed partial class ResearchTree : Control
 			var node = card.Node;
 			int position = _shownQueue.IndexOf(node.Id) + 1;
 			bool revealed = research.HasPrerequisites(node);
-			card.State = research.IsUnlocked(node) ? NodeState.Unlocked : !revealed ? NodeState.Locked
-				: position == 1 ? NodeState.Running : position > 1 ? NodeState.Queued : NodeState.Ready;
-			if (card.Panel.Visible != revealed)
+			string? unavailable = null;
+			if (research.IsUnlocked(node)) card.State = NodeState.Unlocked;
+			else if (!revealed) card.State = NodeState.Locked;
+			else if (position > 0) card.State = position == 1 ? NodeState.Running : NodeState.Queued;
+			else
 			{
-				card.Panel.Visible = revealed;
+				unavailable = node.RequiredFunds > 0
+					? dataOnly ? "已转入数据科研"
+						: node.RequiredFunds < ResearchManager.MinimumTechPrice ? "暂不可购买"
+						: world == null || research.GetPurchaseShortfall(node) > 0 ? "信用点不足" : null
+					: hasStation ? null : "尚未建造研究站";
+				card.State = unavailable == null ? NodeState.Ready : NodeState.Unavailable;
+			}
+			if (card.Button.Visible != revealed)
+			{
+				card.Panel.BlackOutline = !revealed;
+				card.Content.Visible = revealed;
 				card.Lock.Visible = !revealed;
+				card.Button.Visible = revealed;
 				card.Button.Disabled = !revealed;
 				card.Button.MouseFilter = revealed ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
 				InfoManager.Instance.Register(card.Button, revealed ? node.Name : "",
 					node.RequiredData > 0 ? "单击查看 · 双击入队" : "单击查看");
 			}
-			if (!revealed || card.Status == null || card.Lamp == null) continue;
 			Color color = StateColor(card.State);
+			card.Panel.Modulate = card.State == NodeState.Unavailable ? new Color(0.65f, 0.65f, 0.65f) : Colors.White;
 			card.Panel.AccentSpine = card.State is NodeState.Unlocked or NodeState.Running ? color : null;
 			card.Panel.QueueRedraw();
+			if (!revealed || card.Status == null || card.Lamp == null) continue;
 			card.Lamp.StatusColor = LampColor(card.State);
-			card.Status.Text = card.State == NodeState.Ready && node.RequiredFunds > 0 ? "可购买" : StateText(card.State, position);
+			card.Status.Text = unavailable ?? (card.State == NodeState.Ready && node.RequiredFunds > 0 ? "可购买" : StateText(card.State, position));
 			card.Status.AddThemeColorOverride("font_color", color);
 			if (card.Data != null) card.Data.Text = DataText(card);
 		}
@@ -598,9 +616,8 @@ public sealed partial class ResearchTree : Control
 
 		if (_selected is not ResearchNode selected) return;
 		var current = _cards[selected.Id];
-		if (!current.Panel.Visible) { Select(null); return; }
+		if (!current.Button.Visible) { Select(null); return; }
 		if (selected.Id == WelcomeTechnology) return;
-		bool hasStation = research.HasResearchStation;
 		_detailStatus.Text = current.Status!.Text;
 		_detailStatus.AddThemeColorOverride("font_color", StateColor(current.State));
 		UpdateDataReadout(current);
@@ -608,7 +625,7 @@ public sealed partial class ResearchTree : Control
 		foreach (string id in selected.Prerequisites)
 		{
 			var prerequisite = _cards[id];
-			string title = prerequisite.Panel.Visible ? prerequisite.Node.Name : "未揭示科技";
+			string title = prerequisite.Button.Visible ? prerequisite.Node.Name : "未揭示科技";
 			requirements.Add($"{title} · {(prerequisite.State == NodeState.Unlocked ? "已解锁" : "未解锁")}");
 		}
 		if (selected.RequiredData > 0) requirements.Add(hasStation ? "研究站 · 已建造" : "研究站 · 未建造");
@@ -616,7 +633,7 @@ public sealed partial class ResearchTree : Control
 		bool paid = selected.RequiredFunds > 0;
 		_costIcon.Texture = paid ? _fundsIcon : _dataIcon;
 		_costLabel.Text = paid ? "信用点" : selected.IsStartingTechnology ? "初始科技" : "研究数据";
-		bool buying = paid && current.State == NodeState.Ready;
+		bool buying = paid && (current.State is NodeState.Ready or NodeState.Unavailable);
 		((Control)_progress.GetParent()).Visible = selected.RequiredData > 0;
 		long shortfall = buying ? research.GetPurchaseShortfall(selected) : 0;
 		string shortfallText = shortfall > 0 ? $"\n距离可购买还差 {shortfall} 信用点" : "";
@@ -626,13 +643,8 @@ public sealed partial class ResearchTree : Control
 			: "";
 		_sample.Visible = selected.RequiredData > 0 || selected.Id == ResearchManager.ResearchStationTechnology;
 		UpdateSampleReadout(research);
-		bool affordable = shortfall == 0 && GameManager.Instance.ActiveWorld != null;
-		bool dataOnly = paid && _cards.TryGetValue(ResearchManager.ResearchStationTechnology, out var station)
-			&& station.State == NodeState.Unlocked;
-		_enqueue.LabelText = current.State != NodeState.Ready ? _detailStatus.Text : paid
-			? dataOnly ? "已转入数据科研" : affordable ? "购买科技" : "信用点不足"
-			: hasStation ? "加入研究队列" : "尚未建造研究站";
-		_enqueue.SetDisabledState(current.State != NodeState.Ready || (paid ? dataOnly || !affordable : !hasStation));
+		_enqueue.LabelText = current.State != NodeState.Ready ? _detailStatus.Text : paid ? "购买科技" : "加入研究队列";
+		_enqueue.SetDisabledState(current.State != NodeState.Ready);
 	}
 
 	private void UpdateSampleReadout(ResearchManager research)
@@ -924,25 +936,13 @@ public sealed partial class ResearchTree : Control
 					: new Color(style.InkSecondary, satisfied ? 0.65f : 0.35f);
 				float width = route.Main ? 4 : 1.5f;
 				if (highlighted) width += 1.5f;
-				float lockInset = (CardSize.X - LockSize) / 2;
 				if (route.Main)
 				{
-					var start = route.Points[0] - Vector2.Right * (route.Source.Panel.Visible ? 0 : lockInset);
-					var finish = route.Points[^1] + Vector2.Right * (route.Target.Panel.Visible ? 0 : lockInset);
-					_map.DrawLine(start, finish, color, width);
+					_map.DrawLine(route.Points[0], route.Points[^1], color, width);
 					continue;
 				}
 				_map.DrawPolyline(route.Points, color, width);
-				var begin = route.Points[0];
 				var end = route.Points[^1];
-				if (!route.Source.Panel.Visible)
-					_map.DrawLine(begin, begin - Vector2.Right * lockInset, color, width);
-				if (!route.Target.Panel.Visible)
-				{
-					var lockEdge = end + Vector2.Right * lockInset;
-					_map.DrawLine(end, lockEdge, color, width);
-					end = lockEdge;
-				}
 				var tail = end - Vector2.Right * 6;
 				var fin = Vector2.Down * 3;
 				_map.DrawLine(tail - fin, end, color, width * 0.65f);

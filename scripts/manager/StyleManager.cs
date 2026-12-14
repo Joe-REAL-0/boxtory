@@ -124,7 +124,8 @@ public partial class StyleManager : Node
 		Color border,
 		Color? topBevel = null,
 		Color? bottomShadow = null,
-		bool allCorners = false)
+		bool allCorners = false,
+		Color? outline = null)
 	{
 		if (rect.Size.X <= 2 || rect.Size.Y <= 2) return;
 
@@ -136,7 +137,7 @@ public partial class StyleManager : Node
 		// Outer 2px hard black silhouette + drop thickness
 		var outerRect = rect.Grow(1f);
 		var outerPoly = BuildChamferPolygon(outerRect, tl > 0 ? tl + 1 : 0, tr > 0 ? tr + 1 : 0, br > 0 ? br + 1 : 0, bl > 0 ? bl + 1 : 0);
-		canvas.DrawColoredPolygon(outerPoly, OutlineHard);
+		canvas.DrawColoredPolygon(outerPoly, outline ?? OutlineHard);
 
 		if (bottomShadow.HasValue)
 		{
