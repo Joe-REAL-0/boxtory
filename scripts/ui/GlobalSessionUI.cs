@@ -6,35 +6,67 @@ public enum WorkspaceKind { Factory, Blueprints, Research }
 
 public sealed partial class GlobalSessionUI : CanvasLayer
 {
+	private const float TabWidth = 52f;
+	private const float TabHeight = 24f;
+	private const float TabPaddingY = 4f;
+	private const float TabsHeight = TabHeight + 2 * TabPaddingY;
+	internal const float HeaderHeight = TabsHeight + 24f;
+	private const float TabGap = 8f;
+	private const float HeaderWidth = 224f;
+	private const float HeaderTaper = 25f;
+	private const float PauseLabelTop = 102f;
+	private const float PauseLabelHeight = 26f;
 	private Control _overlay = null!;
 	private Control _pauseFrame = null!;
 	private Label _pausedLabel = null!;
-	private ChamferPanelContainer _workspaceTabs = null!;
+	private Control _workspaceTabs = null!;
+	private Label _modeStatus = null!;
+	private HBoxContainer _resources = null!;
+	private RecessedSlotContainer _fundsWell = null!;
+	private Label _funds = null!;
+	private Label _researchData = null!;
+	private Tween? _fundsFeedback;
+	private int? _shownFunds;
+	private int _shownResearchData = -1;
 	private TactileTabButton _factoryTab = null!;
 	private TactileTabButton _blueprintTab = null!;
 	private TactileTabButton _researchTab = null!;
 	internal GlobalResearchQueue ResearchQueue { get; private set; } = null!;
 	internal EscapeMenu Menu { get; private set; } = null!;
+	internal float QueueBottom => ResearchManager.Instance.Queue.Count == 0 ? 0 : ResearchQueue.OffsetTop + GlobalResearchQueue.TileHeight;
+	internal float ResearchContentTop => Mathf.Max(HeaderHeight, GameManager.Instance.IsPaused
+		? Mathf.Max(PauseLabelTop, QueueBottom + 8f) + PauseLabelHeight : QueueBottom) + 8f;
 
 	/// <summary>Raised when the player picks a workspace tab. The active scene
 	/// (workshop or research tree) handles the request while it is inside the tree.</summary>
 	internal event Action<WorkspaceKind>? WorkspaceRequested;
 
-	/// <summary>The top-center tab pod, shared by the workshop HUDs for pointer blocking.</summary>
-	internal Control WorkspaceTabs => _workspaceTabs;
+	internal bool BlocksWorld(Vector2 pointer) => _overlay.Visible &&
+		(Hit(_workspaceTabs, pointer) || Hit(_resources, pointer) || Hit(ResearchQueue, pointer));
+
+	private static bool Hit(Control control, Vector2 pointer) => control.IsVisibleInTree() &&
+		new Rect2(Vector2.Zero, control.Size).HasPoint(control.GetGlobalTransformWithCanvas().AffineInverse() * pointer);
 
 	public override void _EnterTree()
 	{
 		_overlay = GetNode<Control>("SessionOverlay");
 		_pauseFrame = _overlay.GetNode<Control>("PauseFrame");
-		_pauseFrame.Draw += DrawPauseFrame;
-		_pauseFrame.Resized += _pauseFrame.QueueRedraw;
 		_pausedLabel = _overlay.GetNode<Label>("PausedLabel");
 		ResearchQueue = _overlay.GetNode<GlobalResearchQueue>("ResearchQueue");
 		Menu = _overlay.GetNode<EscapeMenu>("EscapeMenu");
-		BuildWorkspaceTabs();
-		GameManager.Instance.PauseChanged += ShowPause;
-		ShowPause(GameManager.Instance.IsPaused);
+		if (_workspaceTabs == null)
+		{
+			_pauseFrame.Draw += DrawPauseFrame;
+			_pauseFrame.Resized += _pauseFrame.QueueRedraw;
+			ResearchQueue.VisibilityChanged += LayoutPauseLabel;
+			BuildWorkspaceTabs();
+			BuildResources();
+			_overlay.MoveChild(Menu, -1);
+		}
+		var game = GameManager.Instance;
+		game.PauseChanged += ShowPause;
+		game.EconomyChanged += UpdateFunds;
+		ShowPause(game.IsPaused);
 	}
 
 	public override void _Ready()
@@ -44,66 +76,92 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 		_pausedLabel.AddThemeStyleboxOverride("normal", style.MakeFlatBox(style.SurfaceRecessed, style.SignalAmberBacking, 1, 10, 2));
 	}
 
-	public override void _ExitTree() => GameManager.Instance.PauseChanged -= ShowPause;
+	public override void _ExitTree()
+	{
+		GameManager.Instance.PauseChanged -= ShowPause;
+		GameManager.Instance.EconomyChanged -= UpdateFunds;
+	}
+
+	public override void _Process(double delta)
+	{
+		int stored = ResearchManager.Instance.StoredData;
+		if (stored == _shownResearchData) return;
+		_shownResearchData = stored;
+		_researchData.Text = stored.ToString();
+	}
 
 	internal void SetSessionVisible(bool visible)
 	{
 		_overlay.Visible = visible;
 		_overlay.ProcessMode = visible ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
-		if (!visible && Menu.Visible) Menu.CloseMenu();
+		SetProcess(visible);
+		if (visible)
+		{
+			UpdateFunds(GameManager.Instance.Funds, GameManager.Instance.TotalEarned);
+			_shownResearchData = ResearchManager.Instance.StoredData;
+			_researchData.Text = _shownResearchData.ToString();
+		}
+		else
+		{
+			_shownFunds = null;
+			_fundsFeedback?.Kill();
+			_fundsWell.AlertBorder = null;
+			if (Menu.Visible) Menu.CloseMenu();
+		}
 	}
 
-	internal void SetActiveWorkspace(WorkspaceKind kind)
+	internal void SetActiveWorkspace(WorkspaceKind kind, HudMode mode = HudMode.Inspect)
 	{
 		_factoryTab.Active = kind == WorkspaceKind.Factory;
 		_blueprintTab.Active = kind == WorkspaceKind.Blueprints;
 		_researchTab.Active = kind == WorkspaceKind.Research;
+		SetMode(mode);
 	}
 
 	private void BuildWorkspaceTabs()
 	{
-		var anchor = new HBoxContainer
-		{
-			Name = "WorkspaceTabsAnchor",
-			Alignment = BoxContainer.AlignmentMode.Center,
-			MouseFilter = Control.MouseFilterEnum.Ignore
-		};
-		anchor.AnchorLeft = 0f;
-		anchor.AnchorRight = 1f;
-		anchor.OffsetTop = 12f;
-		anchor.OffsetBottom = 50f;
-		anchor.GrowVertical = Control.GrowDirection.End;
-		_overlay.AddChild(anchor);
-
-		_workspaceTabs = new ChamferPanelContainer
+		_workspaceTabs = new Control
 		{
 			Name = "WorkspaceTabs",
-			Cut = 8f,
-			AllCorners = true,
-			SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter,
-			SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+			AnchorLeft = 0.5f, AnchorRight = 0.5f,
+			OffsetLeft = -HeaderWidth * 0.5f, OffsetRight = HeaderWidth * 0.5f, OffsetBottom = HeaderHeight,
 			MouseFilter = Control.MouseFilterEnum.Stop
 		};
-		anchor.AddChild(_workspaceTabs);
+		_workspaceTabs.Draw += DrawWorkspaceTabs;
+		_overlay.AddChild(_workspaceTabs);
 
-		var margin = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-		margin.AddThemeConstantOverride("margin_left", 8);
-		margin.AddThemeConstantOverride("margin_top", 4);
-		margin.AddThemeConstantOverride("margin_right", 8);
-		margin.AddThemeConstantOverride("margin_bottom", 4);
-		_workspaceTabs.AddChild(margin);
-
-		var row = new HBoxContainer();
-		row.AddThemeConstantOverride("separation", 6);
-		margin.AddChild(row);
-
-		_factoryTab = AddTab("FactoryTab", "工厂车间", WorkspaceKind.Factory, 88f, "工厂车间 (H)：返回生产车间");
-		_blueprintTab = AddTab("BlueprintTab", "蓝图工作台", WorkspaceKind.Blueprints, 100f, "蓝图工作台 (G)：设计工厂盒子蓝图");
-		_researchTab = AddTab("ResearchTab", "科技树", WorkspaceKind.Research, 88f, "科技树 (Y)：安排研究顺序");
-
-		TactileTabButton AddTab(string name, string label, WorkspaceKind kind, float width, string hint)
+		var row = new HBoxContainer
 		{
-			var tab = new TactileTabButton { Name = name, LabelText = label, CustomMinimumSize = new Vector2(width, 30) };
+			Position = new Vector2((HeaderWidth - (3 * TabWidth + 2 * TabGap)) * 0.5f, TabPaddingY),
+			MouseFilter = Control.MouseFilterEnum.Ignore
+		};
+		row.AddThemeConstantOverride("separation", (int)TabGap);
+		_blueprintTab = AddTab("BlueprintTab", "蓝图", WorkspaceKind.Blueprints, "蓝图 (G)");
+		_factoryTab = AddTab("FactoryTab", "世界", WorkspaceKind.Factory, "世界 (H)");
+		_researchTab = AddTab("ResearchTab", "科研", WorkspaceKind.Research, "科研 (Y)");
+
+		_modeStatus = new Label
+		{
+			Name = "ModeStatus", Position = new Vector2(HeaderTaper, TabsHeight),
+			HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+			MouseFilter = Control.MouseFilterEnum.Ignore
+		};
+		var style = StyleManager.Instance;
+		style.ApplyLabelStyle(_modeStatus, style.UiBoldFont, style.SizeMicroTag, style.InkSecondary);
+		_modeStatus.AddThemeStyleboxOverride("normal", style.MakeFlatBox(style.SurfaceRecessed, style.BorderStruct, 1, 0, 0));
+		_workspaceTabs.AddChild(_modeStatus);
+		// Draw the active underline over the shared edge, not behind the mode strip.
+		_workspaceTabs.AddChild(row);
+		SetActiveWorkspace(WorkspaceKind.Factory);
+		_modeStatus.Size = new Vector2(HeaderWidth - 2 * HeaderTaper, HeaderHeight - TabsHeight);
+
+		TactileTabButton AddTab(string name, string label, WorkspaceKind kind, string hint)
+		{
+			var tab = new TactileTabButton
+			{
+				Name = name, LabelText = label, SquareStyle = true, CustomMinimumSize = new Vector2(TabWidth, TabHeight),
+				UnderlineOffsetY = TabPaddingY + 1f
+			};
 			tab.Pressed += () => WorkspaceRequested?.Invoke(kind);
 			InfoManager.Instance.Register(tab, hint);
 			row.AddChild(tab);
@@ -111,10 +169,104 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 		}
 	}
 
+	internal void SetMode(HudMode mode)
+	{
+		var style = StyleManager.Instance;
+		var (text, color) = mode switch
+		{
+			HudMode.Build => ("建筑模式", style.SignalCyan),
+			HudMode.Demolish => ("拆除模式", style.SignalCoral),
+			_ => ("查看模式", style.InkSecondary)
+		};
+		_modeStatus.Text = text;
+		_modeStatus.AddThemeColorOverride("font_color", color);
+	}
+
+	private void DrawWorkspaceTabs()
+	{
+		var style = StyleManager.Instance;
+		float width = _workspaceTabs.Size.X;
+		Vector2[] corners = [new(1, 0), new(width - 1, 0), new(width - HeaderTaper, TabsHeight), new(HeaderTaper, TabsHeight)];
+		_workspaceTabs.DrawColoredPolygon(corners, style.SurfacePanelSolid);
+		for (int i = 0; i < corners.Length; i++)
+			_workspaceTabs.DrawLine(corners[i], corners[(i + 1) % corners.Length], style.BorderStruct, 1f, true);
+	}
+
+	private void BuildResources()
+	{
+		_resources = new HBoxContainer
+		{
+			Name = "GlobalResources", Position = new Vector2(16, 12), MouseFilter = Control.MouseFilterEnum.Stop
+		};
+		_resources.AddThemeConstantOverride("separation", 6);
+		_overlay.AddChild(_resources);
+		var style = StyleManager.Instance;
+		(_fundsWell, _funds) = AddResource("Funds", "信用点", "res://assets/funds.svg", style.SignalAmber);
+		(_, _researchData) = AddResource("ResearchData", "研究数据", "res://assets/research_data.svg", style.SignalCyan);
+
+		(RecessedSlotContainer, Label) AddResource(string name, string title, string asset, Color color)
+		{
+			var well = new RecessedSlotContainer { Name = name, CustomMinimumSize = new Vector2(109, 26) };
+			var margin = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+			margin.AddThemeConstantOverride("margin_left", 6);
+			margin.AddThemeConstantOverride("margin_right", 6);
+			var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass };
+			row.AddThemeConstantOverride("separation", 6);
+			var icon = new TextureRect
+			{
+				Name = "Icon", Texture = GD.Load<Texture2D>(asset), StretchMode = TextureRect.StretchModeEnum.KeepCentered,
+				TextureFilter = CanvasItem.TextureFilterEnum.Nearest, MouseFilter = Control.MouseFilterEnum.Ignore
+			};
+			var value = new Label
+			{
+				Name = "Value", Text = "0", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+				HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+				MouseFilter = Control.MouseFilterEnum.Ignore
+			};
+			style.ApplyLabelStyle(value, style.MonoBoldFont, 14, color);
+			InfoManager.Instance.Register(row, title);
+			row.AddChild(icon);
+			row.AddChild(value);
+			margin.AddChild(row);
+			well.AddChild(margin);
+			_resources.AddChild(well);
+			return (well, value);
+		}
+	}
+
+	private void UpdateFunds(int funds, int _)
+	{
+		if (!_overlay.Visible || _shownFunds == funds) return;
+		int? previous = _shownFunds;
+		_shownFunds = funds;
+		_funds.Text = funds.ToString();
+		if (previous.HasValue)
+			FlashFunds(funds > previous.Value ? StyleManager.Instance.SignalCyan : StyleManager.Instance.SignalAmber);
+	}
+
+	internal void PulseInsufficientFunds() => FlashFunds(StyleManager.Instance.SignalCoral);
+
+	private void FlashFunds(Color color)
+	{
+		_fundsFeedback?.Kill();
+		_fundsWell.AlertBorder = color;
+		_fundsFeedback = CreateTween();
+		_fundsFeedback.TweenInterval(0.12);
+		_fundsFeedback.TweenCallback(Callable.From(() => { _fundsWell.AlertBorder = null; }));
+	}
+
 	private void ShowPause(bool paused)
 	{
 		_pauseFrame.Visible = paused;
 		_pausedLabel.Visible = paused;
+		if (paused) LayoutPauseLabel();
+	}
+
+	private void LayoutPauseLabel()
+	{
+		float top = Mathf.Max(PauseLabelTop, QueueBottom + 8f);
+		_pausedLabel.OffsetTop = top;
+		_pausedLabel.OffsetBottom = top + PauseLabelHeight;
 	}
 
 	private void DrawPauseFrame()

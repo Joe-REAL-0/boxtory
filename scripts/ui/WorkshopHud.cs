@@ -7,8 +7,7 @@ using Godot;
 public enum HudMode { Inspect, Build, Demolish }
 
 /// <summary>
-/// Floating Modular HUD implementing the Tactile Blueprint design language:
-/// A. Top Telemetry Pod (center-top below the global workspace tabs, 42px height: Mode Pill | Economy Readout)
+/// Floating Workshop HUD; the shared header lives in GlobalSessionUI.
 /// B. Build Dock (single horizontal card strip above an independent bottom-edge category bar)
 /// C. Placement Strip (center-bottom compact 36px tactical bar when a building is selected for placement)
 /// D. Contextual Inspector (top-right, at least 264px wide, expands for processing readouts)
@@ -25,6 +24,7 @@ public partial class WorkshopHud : Control
 	public event Action? MenuRequested;
 	public event Action? PauseToggleRequested;
 	internal event Action? ConfigurationChanged;
+	internal event Action? HudModeChanged;
 
 	private const int CardGap = 14;
 	private const int VisibleCardCount = 7;
@@ -46,13 +46,9 @@ public partial class WorkshopHud : Control
 	private readonly List<TactileTabButton> _categoryButtons = new();
 	private readonly List<Node> _inspectorDynamic = new();
 
-	// Module A: Top Telemetry Pod
-	private HBoxContainer _topPodAnchor = null!;
-	private ChamferPanelContainer _telemetryPod = null!;
-	internal Control? WorkspaceTabs { get; set; }
-	private ModeBadgeControl _modeBadge = null!;
-	private RecessedSlotContainer _moneyWell = null!;
-	private Label _moneyLabel = null!;
+	internal GlobalSessionUI? SessionUI { get; set; }
+	internal HudMode Mode => _mode;
+
 	private Label _playTimeLabel = null!;
 	private KeycapActionChip _pauseKeyChip = null!;
 	private Label _cursorCoordLabel = null!;
@@ -120,12 +116,10 @@ public partial class WorkshopHud : Control
 	private BoxRuntime? _inspectedBox;
 	private bool _boxBlueprintOptionsDirty;
 	private bool _freeBuildMode;
-	private Control? _econRow;
-	private Control? _econDivider;
 	public Func<BoxBlueprint, bool>? BlueprintFilter { get; set; }
 	private long _lastPlayTimeSeconds = -1;
 	private bool _timePaused;
-	private int _catalogUnlockCount;
+	private int _catalogUnlockCount = -1;
 
 	public bool FreeBuildMode
 	{
@@ -133,15 +127,12 @@ public partial class WorkshopHud : Control
 		set
 		{
 			_freeBuildMode = value;
-			if (_econRow != null) _econRow.Visible = !value;
-			if (_econDivider != null) _econDivider.Visible = !value;
 			foreach (var card in _cards) card.Affordable = value || FactoryWorld.CanAffordPlacement(_money, card.PlacementPrice);
 		}
 	}
 	private Tween? _dockTween;
 	private Tween? _stripTween;
 	private Tween? _inspectorTween;
-	private Tween? _moneyTween;
 
 	public Vector2 WorkspaceCenter => Size * 0.5f;
 
@@ -160,7 +151,9 @@ public partial class WorkshopHud : Control
 
 	internal void RefreshFavoriteCards()
 	{
-		if (_category == BlueprintCategory && _cardRow != null) RebuildCategoryCards();
+		if (_cardRow == null) return;
+		if (_category < 0 || _category == BlueprintCategory) RebuildCategoryCards();
+		else _categoryButtons[BlueprintCategory].SetDisabledState(!HasFavoriteBlueprint(BlueprintManager.Instance.GetAll()));
 	}
 
 	public override void _Ready()
@@ -173,7 +166,6 @@ public partial class WorkshopHud : Control
 			DefaultFontSize = StyleManager.Instance.SizeBodyMeta
 		};
 
-		BuildTelemetryPod();
 		BuildFloatingDock();
 		BuildPlacementStrip();
 		BuildContextualInspector();
@@ -193,7 +185,7 @@ public partial class WorkshopHud : Control
 		AddChild(_notice);
 		_notice.Hide();
 
-		SetEconomy(FactoryWorld.StartingMoney, animate: false);
+		SetEconomy(GameManager.Instance.Funds);
 		SetPlayTime(GameManager.Instance.PlayTimeTicks);
 		SetTimePaused(GameManager.Instance.IsPaused);
 		SetCursorTelemetry(new Vector2I(-1, -1), null, 0);
@@ -208,7 +200,6 @@ public partial class WorkshopHud : Control
 	{
 		bool changed = _mode != mode;
 		_mode = mode;
-		_modeBadge.Mode = mode;
 
 		if (mode != HudMode.Build)
 			_selectedKind = null;
@@ -220,6 +211,7 @@ public partial class WorkshopHud : Control
 		_returnKeyChip.Visible = mode == HudMode.Demolish;
 
 		UpdateBottomModules(animate && changed);
+		if (changed) HudModeChanged?.Invoke();
 	}
 
 	public void SetBuildMode(bool enabled) =>
@@ -284,55 +276,12 @@ public partial class WorkshopHud : Control
 
 	internal void HidePlacementCost() => _placementCostLabel.Visible = false;
 
-	public void PulseInsufficientFunds()
+	internal void SetEconomy(int money)
 	{
-		_moneyTween?.Kill();
-		_moneyWell.AlertBorder = StyleManager.Instance.SignalCoral;
-		float baseX = _moneyWell.Position.X;
-		_moneyTween = CreateTween().SetTrans(Tween.TransitionType.Quart).SetEase(Tween.EaseType.Out);
-		_moneyTween.TweenProperty(_moneyWell, "position:x", baseX - 3f, 0.025);
-		_moneyTween.TweenProperty(_moneyWell, "position:x", baseX + 3f, 0.025);
-		_moneyTween.TweenProperty(_moneyWell, "position:x", baseX - 2f, 0.025);
-		_moneyTween.TweenProperty(_moneyWell, "position:x", baseX, 0.025);
-		_moneyTween.TweenCallback(Callable.From(() => { _moneyWell.AlertBorder = null; }));
-	}
-
-	public void SetEconomy(int money) => SetEconomy(money, animate: true);
-
-	private void SetEconomy(int money, bool animate)
-	{
-		int prevMoney = _money;
 		_money = money;
-		_moneyLabel.Text = $"¥{money}";
 		if (!_freeBuildMode && _catalogUnlockCount != ResearchManager.Instance.UnlockCount) RebuildCategoryCards();
-
 		foreach (var card in _cards)
 			card.Affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(money, card.PlacementPrice);
-
-		if (animate && prevMoney >= 0 && money != prevMoney)
-		{
-			_moneyTween?.Kill();
-			if (money > prevMoney)
-			{
-				// 120ms bright white -> SignalAmber pulse on sale income
-				_moneyLabel.Modulate = new Color(1.35f, 1.35f, 1.35f, 1f);
-				_moneyLabel.AddThemeColorOverride("font_color", StyleManager.Instance.InkPrimary);
-				_moneyTween = CreateTween().SetTrans(Tween.TransitionType.Quart).SetEase(Tween.EaseType.Out);
-				_moneyTween.TweenProperty(_moneyLabel, "modulate", Colors.White, 0.12);
-				_moneyTween.TweenCallback(Callable.From(() =>
-				{
-					_moneyLabel.AddThemeColorOverride("font_color", StyleManager.Instance.SignalAmber);
-				}));
-			}
-			else
-			{
-				// Subtle deduction feedback
-				_moneyWell.AlertBorder = StyleManager.Instance.SignalAmber;
-				_moneyTween = CreateTween().SetTrans(Tween.TransitionType.Quart).SetEase(Tween.EaseType.Out);
-				_moneyTween.TweenInterval(0.10);
-				_moneyTween.TweenCallback(Callable.From(() => { _moneyWell.AlertBorder = null; }));
-			}
-		}
 	}
 
 
@@ -385,13 +334,6 @@ public partial class WorkshopHud : Control
 			_timePaused ? StyleManager.Instance.SignalAmber : StyleManager.Instance.InkSecondary);
 	}
 
-	public void SetStatus(string hint)
-	{
-		// Long sentence status prompts have been superseded by contextual mode pill,
-		// placement strip, and keybind legend per Tactile Blueprint Section 1.3 & 6.
-		if (hint.Contains("资金不足", StringComparison.Ordinal))
-			PulseInsufficientFunds();
-	}
 
 	internal void ShowNotice(string text)
 	{
@@ -438,7 +380,7 @@ public partial class WorkshopHud : Control
 		RebuildInspectorContent(building);
 		FitInspector();
 		if (!wasVisible)
-			AnimateAnchorIn(_inspectorAnchor, ref _inspectorTween, -280f, 66f, -16f, 66f, new Vector2(8f, 0f));
+			AnimateAnchorIn(_inspectorAnchor, ref _inspectorTween, -280f, GlobalSessionUI.HeaderHeight + 4f, -16f, GlobalSessionUI.HeaderHeight + 4f, new Vector2(8f, 0f));
 	}
 
 	internal void ShowBlueprintInlet(string portLabel, Control settings)
@@ -451,84 +393,17 @@ public partial class WorkshopHud : Control
 		_inspectorBody.AddChild(settings);
 		_inspectorDynamic.Add(settings);
 		FitInspector();
-		AnimateAnchorIn(_inspectorAnchor, ref _inspectorTween, -280f, 66f, -16f, 66f, new Vector2(8f, 0f));
+		AnimateAnchorIn(_inspectorAnchor, ref _inspectorTween, -280f, GlobalSessionUI.HeaderHeight + 4f, -16f, GlobalSessionUI.HeaderHeight + 4f, new Vector2(8f, 0f));
 	}
 
 	public bool BlocksWorld(Vector2 viewportPosition) =>
 		IsVisibleInTree() &&
 		ContainsPoint(this, viewportPosition) &&
-		(IsPickerOpen || ContainsPoint(_telemetryPod, viewportPosition) ||
-		 (WorkspaceTabs != null && ContainsPoint(WorkspaceTabs, viewportPosition)) ||
+		(IsPickerOpen || SessionUI?.BlocksWorld(viewportPosition) == true ||
 		 ContainsPoint(_cardPanel, viewportPosition) || ContainsPoint(_categoryPanel, viewportPosition) ||
 		 (_placementStripAnchor.Visible && ContainsPoint(_placementStrip, viewportPosition)) ||
 		 (_inspectorAnchor.Visible && ContainsPoint(_inspector, viewportPosition)) ||
 		 ContainsPoint(_bottomRightAnchor, viewportPosition));
-
-	// -------------------------------------------------------------------------
-	// Module A: Top Telemetry Pod
-	// -------------------------------------------------------------------------
-
-	private void BuildTelemetryPod()
-	{
-		_topPodAnchor = new HBoxContainer
-		{
-			Name = "TopTelemetryAnchor",
-			Alignment = BoxContainer.AlignmentMode.Center,
-			AnchorLeft = 0f,
-			AnchorRight = 1f,
-			AnchorTop = 0f,
-			AnchorBottom = 0f,
-			OffsetTop = 54f,
-			OffsetBottom = 96f,
-			GrowVertical = GrowDirection.End,
-			MouseFilter = MouseFilterEnum.Ignore
-		};
-		AddChild(_topPodAnchor);
-
-		_telemetryPod = new ChamferPanelContainer
-		{
-			Name = "TopTelemetryPod",
-			Cut = 8f,
-			AllCorners = true,
-			CustomMinimumSize = new Vector2(0, 42),
-			SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
-			SizeFlagsVertical = SizeFlags.ShrinkBegin,
-			MouseFilter = MouseFilterEnum.Stop
-		};
-		_topPodAnchor.AddChild(_telemetryPod);
-
-		var margin = MakeMargin(10, 6, 10, 6);
-		_telemetryPod.AddChild(margin);
-
-		var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-		row.AddThemeConstantOverride("separation", 8);
-		margin.AddChild(row);
-		var modeTag = MakeLabel("操作", StyleManager.Instance.UiFont, StyleManager.Instance.SizeMicroTag, StyleManager.Instance.InkSecondary);
-		row.AddChild(modeTag);
-
-		// 1. Mode Pill
-		_modeBadge = new ModeBadgeControl();
-		row.AddChild(_modeBadge);
-
-		// 2. Core Economy Readout (the pause menu keeps the full ledger)
-		_econDivider = MakeVerticalDivider();
-		_econDivider.Visible = !_freeBuildMode;
-		row.AddChild(_econDivider);
-
-		var econRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, Visible = !_freeBuildMode };
-		econRow.AddThemeConstantOverride("separation", 8);
-		row.AddChild(econRow);
-		econRow.AddChild(MakeLabel("余额", StyleManager.Instance.UiFont, StyleManager.Instance.SizeMicroTag, StyleManager.Instance.InkSecondary));
-		_econRow = econRow;
-
-		_moneyWell = new RecessedSlotContainer { CustomMinimumSize = new Vector2(78, 28) };
-		var moneyMargin = MakeMargin(10, 2, 10, 2);
-		_moneyWell.AddChild(moneyMargin);
-		_moneyLabel = MakeLabel("¥100", StyleManager.Instance.MonoBoldFont, StyleManager.Instance.SizeDataHero, StyleManager.Instance.SignalAmber);
-		_moneyLabel.HorizontalAlignment = HorizontalAlignment.Center;
-		moneyMargin.AddChild(_moneyLabel);
-		econRow.AddChild(_moneyWell);
-	}
 
 	// -------------------------------------------------------------------------
 	// Module B: Floating Build Dock
@@ -692,8 +567,8 @@ public partial class WorkshopHud : Control
 			AnchorBottom = 0f,
 			OffsetLeft = -280f,
 			OffsetRight = -16f,
-			OffsetTop = 66f,
-			OffsetBottom = 66f,
+			OffsetTop = GlobalSessionUI.HeaderHeight + 4f,
+			OffsetBottom = GlobalSessionUI.HeaderHeight + 4f,
 			GrowHorizontal = GrowDirection.Begin,
 			GrowVertical = GrowDirection.End,
 			MouseFilter = MouseFilterEnum.Ignore
@@ -1115,15 +990,47 @@ public partial class WorkshopHud : Control
 
 	private void SelectCategory(int category)
 	{
-		if (_category == category) return;
+		if (_category == category || _categoryButtons[category].Disabled) return;
 		_category = category;
 		RebuildCategoryCards();
 		_cardScroll.ScrollHorizontal = 0;
 	}
 
+	private bool ShowsBuilding(BuildingKind kind) => _freeBuildMode || MachineManager.Instance.IsUnlocked(kind);
+
+	private bool HasBuildings(BuildingKind[] kinds)
+	{
+		foreach (var kind in kinds)
+			if (ShowsBuilding(kind)) return true;
+		return false;
+	}
+
+	private bool ShowsBlueprint(BoxBlueprint blueprint) => blueprint.IsFavorite && (BlueprintFilter?.Invoke(blueprint) ?? true);
+
+	private bool HasFavoriteBlueprint(IReadOnlyList<BoxBlueprint> blueprints)
+	{
+		for (int i = 0; i < blueprints.Count; i++)
+			if (ShowsBlueprint(blueprints[i])) return true;
+		return false;
+	}
+
 	internal void RebuildCategoryCards()
 	{
 		_catalogUnlockCount = ResearchManager.Instance.UnlockCount;
+		var blueprints = BlueprintManager.Instance.GetAll();
+		int firstAvailable = -1;
+		for (int i = 0; i < _categoryButtons.Count; i++)
+		{
+			bool available = i == BlueprintCategory ? HasFavoriteBlueprint(blueprints) : HasBuildings(Categories[i].Kinds);
+			_categoryButtons[i].SetDisabledState(!available);
+			if (available && firstAvailable < 0) firstAvailable = i;
+		}
+		if (_category < 0 || _categoryButtons[_category].Disabled)
+		{
+			_category = firstAvailable;
+			_cardScroll.ScrollHorizontal = 0;
+		}
+		_cardPanel.Visible = _category >= 0;
 		foreach (var child in _cardRow.GetChildren())
 		{
 			_cardRow.RemoveChild(child);
@@ -1134,23 +1041,13 @@ public partial class WorkshopHud : Control
 		int slot = 1;
 		if (_category == BlueprintCategory)
 		{
-			foreach (var blueprint in BlueprintManager.Instance.GetAll())
-				if (blueprint.IsFavorite && (BlueprintFilter?.Invoke(blueprint) ?? true))
-					AddCard(MachineManager.Instance.Create(blueprint.BoxKind), slot++, blueprint);
-			if (_cards.Count == 0)
-			{
-				var style = StyleManager.Instance;
-				var empty = MakeLabel("暂无已收藏蓝图", style.UiFont, style.SizeLabelControl, style.InkSecondary);
-				empty.CustomMinimumSize = new Vector2(0, BuildCard.CardHeight);
-				_cardRow.AddChild(empty);
-			}
+			for (int i = 0; i < blueprints.Count; i++)
+				if (ShowsBlueprint(blueprints[i]))
+					AddCard(MachineManager.Instance.Create(blueprints[i].BoxKind), slot++, blueprints[i]);
 		}
-		else
+		else if (_category >= 0)
 			foreach (var kind in Categories[_category].Kinds)
-			{
-				var definition = MachineManager.Instance.Create(kind);
-				if (_freeBuildMode || !definition.Locked) AddCard(definition, slot++);
-			}
+				if (ShowsBuilding(kind)) AddCard(MachineManager.Instance.Create(kind), slot++);
 
 		for (int i = 0; i < _categoryButtons.Count; i++)
 			_categoryButtons[i].Active = i == _category;
@@ -1447,6 +1344,7 @@ internal sealed partial class ChamferPanelContainer : PanelContainer
 	public float Cut { get; set; } = 8f;
 	public bool AllCorners { get; set; }
 	public Color? AccentSpine { get; set; }
+	internal bool BlackOutline { get; set; }
 
 	public override void _Ready()
 	{
@@ -1461,10 +1359,11 @@ internal sealed partial class ChamferPanelContainer : PanelContainer
 			rect,
 			Cut,
 			StyleManager.Instance.SurfacePanel,
-			StyleManager.Instance.BorderStruct,
-			topBevel: new Color(StyleManager.Instance.BevelLight, 0.45f),
-			bottomShadow: StyleManager.Instance.BevelDark,
-			allCorners: AllCorners);
+			BlackOutline ? Colors.Black : StyleManager.Instance.BorderStruct,
+			topBevel: BlackOutline ? null : new Color(StyleManager.Instance.BevelLight, 0.45f),
+			bottomShadow: BlackOutline ? Colors.Black : StyleManager.Instance.BevelDark,
+			allCorners: AllCorners,
+			outline: BlackOutline ? Colors.Black : null);
 
 		if (AccentSpine is Color spine)
 		{
@@ -1501,65 +1400,11 @@ internal sealed partial class RecessedSlotContainer : PanelContainer
 	}
 }
 
-/// <summary>
-/// Mode Pill inside Top Telemetry Pod:
-/// - Inspect: BorderStruct spine + "查看"
-/// - Build: SignalCyan spine + #123532 backing + "建造中"
-/// - Demolish: SignalCoral spine + #3A171A hazard hatching backing + "拆除 · 退50%"
-/// </summary>
-internal sealed partial class ModeBadgeControl : Control
-{
-	private HudMode _mode = HudMode.Inspect;
-	public HudMode Mode
-	{
-		get => _mode;
-		set
-		{
-			if (_mode == value) return;
-			_mode = value;
-			UpdateMinimumSize();
-			QueueRedraw();
-		}
-	}
-
-	public override Vector2 _GetMinimumSize() => _mode switch
-	{
-		HudMode.Demolish => new Vector2(106, 28),
-		HudMode.Build => new Vector2(74, 28),
-		_ => new Vector2(62, 28)
-	};
-
-	public override void _Draw()
-	{
-		var rect = new Rect2(Vector2.Zero, Size);
-		(Color bg, Color spine, Color textCol, string label, bool hazard) = _mode switch
-		{
-			HudMode.Build => (StyleManager.Instance.SignalCyanBacking, StyleManager.Instance.SignalCyan, StyleManager.Instance.SignalCyan, "建造中", false),
-			HudMode.Demolish => (StyleManager.Instance.SignalCoralBacking, StyleManager.Instance.SignalCoral, StyleManager.Instance.SignalCoral, "拆除 · 退50%", true),
-			_ => (StyleManager.Instance.SurfaceRecessed, StyleManager.Instance.BorderStruct, StyleManager.Instance.InkPrimary, "查看", false)
-		};
-
-		DrawRect(rect, bg);
-		if (hazard)
-			StyleManager.Instance.DrawHazardHatching(this, rect.Grow(-1f), new Color(StyleManager.Instance.SignalCoral, 0.24f), 8f, 2f);
-		DrawRect(rect, new Color(spine, 0.55f), false, 1f);
-		// 3px left status spine
-		DrawRect(new Rect2(0, 0, 3f, Size.Y), spine);
-
-		DrawString(
-			StyleManager.Instance.UiBoldFont,
-			new Vector2(8f, 19f),
-			label,
-			HorizontalAlignment.Center,
-			Size.X - 10f,
-			StyleManager.Instance.SizeLabelControl,
-			textCol);
-	}
-}
-
 /// <summary>Category segmented button with bottom 2px SignalCyan indicator bar and tactile press feedback.</summary>
 internal sealed partial class TactileTabButton : Button
 {
+	internal bool SquareStyle { get; init; }
+	internal float UnderlineOffsetY { get; init; }
 	private string _labelText = "";
 	public string LabelText
 	{
@@ -1585,10 +1430,18 @@ internal sealed partial class TactileTabButton : Button
 		ButtonUp += QueueRedraw;
 	}
 
+	internal void SetDisabledState(bool disabled)
+	{
+		if (Disabled == disabled) return;
+		Disabled = disabled;
+		MouseDefaultCursorShape = disabled ? CursorShape.Arrow : CursorShape.PointingHand;
+		QueueRedraw();
+	}
+
 	public override void _Draw()
 	{
-		bool hovered = IsHovered();
-		bool pressed = IsPressed();
+		bool hovered = !Disabled && IsHovered();
+		bool pressed = !Disabled && IsPressed();
 		var rect = new Rect2(Vector2.Zero, Size);
 		var style = StyleManager.Instance;
 
@@ -1598,17 +1451,24 @@ internal sealed partial class TactileTabButton : Button
 			: _active ? style.SignalCyan : (hovered ? style.BevelLight : style.BorderStruct);
 		var topBevel = Disabled ? style.BevelDark : _active ? style.SignalCyan.Darkened(0.35f) : style.BevelLight;
 
-		style.DrawKeycap(this, rect, fill, border, topBevel, style.BevelDark, topRightCut: 4f, pressed: pressed);
+		if (SquareStyle)
+			DrawRect(rect, pressed ? style.SurfaceRecessed : fill);
+		else
+			style.DrawKeycap(this, rect, fill, border, topBevel, style.BevelDark, topRightCut: 4f, pressed: pressed);
 
 		if (_active && !Disabled)
 		{
-			float barY = rect.End.Y - (pressed ? 2f : 3f);
-			DrawRect(new Rect2(3f, barY, Size.X - 6f, 2f), style.SignalCyan);
+			float inset = SquareStyle ? 0f : 3f;
+			float barY = rect.End.Y - (SquareStyle || pressed ? 2f : 3f) + UnderlineOffsetY;
+			DrawRect(new Rect2(inset, barY, Size.X - 2f * inset, 2f), style.SignalCyan);
 		}
 
-		float textY = 20f + (pressed ? 2f : 0f);
+		var font = _active && !Disabled ? style.UiBoldFont : style.UiFont;
+		float textY = SquareStyle
+			? (Size.Y - font.GetHeight(style.SizeLabelControl)) * 0.5f + font.GetAscent(style.SizeLabelControl)
+			: 20f + (pressed ? 2f : 0f);
 		DrawString(
-			_active && !Disabled ? style.UiBoldFont : style.UiFont,
+			font,
 			new Vector2(0f, textY),
 			LabelText,
 			HorizontalAlignment.Center,

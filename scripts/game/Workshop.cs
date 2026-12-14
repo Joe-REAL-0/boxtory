@@ -105,8 +105,10 @@ public partial class Workshop : Node2D
 		_sessionUi = SceneManager.Instance.GetSessionUI(this);
 		_escapeMenu = _sessionUi.Menu;
 		_sessionUi.WorkspaceRequested += HandleWorkspaceRequested;
-		_sessionUi.SetActiveWorkspace(WorkspaceKind.Factory);
-		_hud.WorkspaceTabs = _blueprints.Hud.WorkspaceTabs = _sessionUi.WorkspaceTabs;
+		_hud.SessionUI = _blueprints.Hud.SessionUI = _sessionUi;
+		_hud.HudModeChanged += RefreshModeStatus;
+		_blueprints.Hud.HudModeChanged += RefreshModeStatus;
+		RefreshWorkspaceStatus();
 		AttachEscapeMenuHandlers();
 		_camera.Position = _viewAnchor.Position = ClampViewPosition(_board.Position + _board.Size * 0.5f);
 		_camera.MakeCurrent();
@@ -135,9 +137,9 @@ public partial class Workshop : Node2D
 		if (_editingBlueprint == blueprints || _escapeMenu.Visible) return;
 		_editor.Clear();
 		_editingBlueprint = blueprints;
-		_sessionUi.SetActiveWorkspace(blueprints ? WorkspaceKind.Blueprints : WorkspaceKind.Factory);
 		_factoryRoot.Visible = _factoryUi.Visible = _camera.Enabled = !blueprints;
 		_blueprints.SetActive(blueprints);
+		RefreshWorkspaceStatus();
 
 		ActiveHud.SetPlayTime(GameManager.Instance.PlayTimeTicks);
 		ActiveHud.SetTimePaused(_timePaused);
@@ -153,7 +155,7 @@ public partial class Workshop : Node2D
 		if (!_world.AssignBoxBlueprint(box, blueprint))
 		{
 			if (_world.HasPackedCargo(box)) _hud.ShowNotice("先运走或解包盒内打包货");
-			else _hud.PulseInsufficientFunds();
+			else _sessionUi.PulseInsufficientFunds();
 		}
 		RefreshWorld();
 	}
@@ -508,6 +510,11 @@ public partial class Workshop : Node2D
 		_board.Refresh();
 	}
 
+	private void RefreshModeStatus() => _sessionUi.SetMode(ActiveHud.Mode);
+
+	private void RefreshWorkspaceStatus() => _sessionUi.SetActiveWorkspace(
+		_editingBlueprint ? WorkspaceKind.Blueprints : WorkspaceKind.Factory, ActiveHud.Mode);
+
 	public override void _EnterTree()
 	{
 		_hud = GetNode<WorkshopHud>("UI/WorkshopHud");
@@ -517,7 +524,7 @@ public partial class Workshop : Node2D
 		if (_sessionUi != null)
 		{
 			_sessionUi.WorkspaceRequested += HandleWorkspaceRequested;
-			_sessionUi.SetActiveWorkspace(_editingBlueprint ? WorkspaceKind.Blueprints : WorkspaceKind.Factory);
+			RefreshWorkspaceStatus();
 		}
 		if (_escapeMenu != null) AttachEscapeMenuHandlers();
 	}
