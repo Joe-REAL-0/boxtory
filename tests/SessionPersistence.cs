@@ -194,30 +194,29 @@ public partial class SessionPersistence : Node
             }
             Require(PlacedBuilding.Deserialize(source.Serialize()).RemainingStock == 0,
                 $"Loading an exhausted {kind} replenished its stock");
-            CheckResourceBoxDispatchCooldown(kind);
+            CheckResourceBoxDispatchEveryTick(kind);
         }
     }
 
-    private static void CheckResourceBoxDispatchCooldown(BuildingKind kind)
+    private static void CheckResourceBoxDispatchEveryTick(BuildingKind kind)
     {
         var world = new FactoryWorld(2, 1, freeBuild: true);
         Require(world.TryPlace(kind, Vector2I.Zero, 0) && world.TryPlace(BuildingKind.Warehouse, Vector2I.Right, 0),
-            $"Could not build the {kind} cooldown fixture");
+            $"Could not build the {kind} dispatch fixture");
         var source = world.At(Vector2I.Zero)!;
         world.AdvanceTicks(1);
         Require(world.TryGetDelivery(source, 0, out _, out _), $"{kind} delayed its first shipment");
-        world.AdvanceTicks(1);
-        Require(source.OutputCount == 1 && world.At(Vector2I.Right)!.InputCount == 1 && !world.TryGetDelivery(source, 0, out _, out _),
-            $"{kind} did not refill its output slot immediately on arrival, or dispatched during cooldown");
-
-        var json = JsonSerializer.Serialize(world.Serialize(), SaveManager.JsonOptions);
+        var json = JsonSerializer.SerializeToNode(world.Serialize(), SaveManager.JsonOptions)!;
+        json["buildings"]![0]!["sourceOutputReadyTick"] = 21;
         world = FactoryWorld.Deserialize(JsonSerializer.Deserialize<FactoryWorldSaveData>(json, SaveManager.JsonOptions)!);
         source = world.At(Vector2I.Zero)!;
-        world.AdvanceTicks(18);
-        Require(source.OutputCount == 1 && !world.TryGetDelivery(source, 0, out _, out _) && world.At(Vector2I.Right)!.InputCount == 1,
-            $"{kind} did not stage stock during cooldown, or bypassed cooldown after reload");
-        world.AdvanceTicks(1);
-        Require(world.TryGetDelivery(source, 0, out _, out _), $"{kind} did not dispatch exactly 20 ticks after its first shipment");
+        var warehouse = world.At(Vector2I.Right)!;
+        for (int received = 1; received <= 3; received++)
+        {
+            world.AdvanceTicks(1);
+            Require(warehouse.InputCount == received && source.OutputCount == 1 && world.TryGetDelivery(source, 0, out _, out _),
+                $"{kind} did not deliver and dispatch on consecutive ticks after loading a legacy cooldown");
+        }
     }
 
     private static void Require(bool condition, string message)

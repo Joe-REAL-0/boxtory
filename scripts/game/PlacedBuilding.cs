@@ -40,7 +40,6 @@ public sealed class PlacedBuilding
 	private int _disabledOutputMask;
 	private bool _logisticsInputOnly;
 	private readonly List<ItemDefinition> _output;
-	private long _sourceOutputReadyTick;
 	// Staged and in-flight outputs reserve space in their original storage stack until delivery.
 	private readonly int[] _warehouseOutputSources;
 	private readonly Dictionary<string, int>? _nextOutputByItem;
@@ -679,7 +678,6 @@ public sealed class PlacedBuilding
 		Array.Clear(_warehouseOutputSources);
 		_nextOutputByItem?.Clear();
 		_sendingRoutes = NextSplitterOutputPort = 0;
-		_sourceOutputReadyTick = 0;
 		_isProducing = false;
 		_machine?.ClearItems();
 		if (_box != null)
@@ -830,7 +828,6 @@ public sealed class PlacedBuilding
 			_nextOutputByItem![item.Id] = (portIndex + 1) % OutputPorts.Count;
 			return ItemManager.Instance.Copy(item);
 		}
-		if (Definition.SourceItemId != null) _sourceOutputReadyTick = checked(tick + ProcessingStage.LogisticsIntervalTicks);
 		return item;
 	}
 
@@ -875,7 +872,6 @@ public sealed class PlacedBuilding
 	internal ItemDefinition? GetDispatchItem(int outputPort, PlacedBuilding receiver, int inputPort, IReadOnlyList<string>? edgeResources, long tick, bool stagedOnly = false)
 	{
 		if (Definition.IsBox || !IsOutputEnabled(outputPort) || receiver.LogisticsInputOnly && !Definition.IsTransport) return null;
-		if (tick < _sourceOutputReadyTick) return null;
 		// Check the destination's cooldown at arrival, not at the start of transport.
 		long? arrivalTick = receiver.Machine != null ? checked(tick + Definition.TravelTicksTo(receiver.Definition)) : null;
 		if (_machine is { } machine)
@@ -934,7 +930,6 @@ public sealed class PlacedBuilding
 			Rotation = Rotation,
 			Mirrored = Mirrored,
 			RemainingStock = RemainingStock,
-			SourceOutputReadyTick = _sourceOutputReadyTick,
 			IsProducing = _isProducing,
 			InputBuffer = _input.ConvertAll(item => item.Serialize()),
 			OutputBuffer = _output.ConvertAll(item => item.Serialize()),
@@ -1004,7 +999,6 @@ public sealed class PlacedBuilding
 		}
 		else if (definition.SourceItemId is string sourceId)
 		{
-			building._sourceOutputReadyTick = Math.Max(0, data.SourceOutputReadyTick);
 			if (data.OutputBuffer is { Count: > 0 } && data.OutputBuffer[0]?.Id == sourceId &&
 				ItemDefinition.DeserializeOrNull(data.OutputBuffer[0]) is { } output)
 				building._output.Add(output);

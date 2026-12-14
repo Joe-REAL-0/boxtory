@@ -38,8 +38,6 @@ public sealed class BuildingSaveData
 
 	public int RemainingStock { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-	public long SourceOutputReadyTick { get; set; }
-	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double ProcessingElapsedSeconds { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double ProcessingDurationSeconds { get; set; }
