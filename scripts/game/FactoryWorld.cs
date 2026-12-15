@@ -13,6 +13,7 @@ public sealed partial class FactoryWorld
 	public int Width { get; }
 	public int Height { get; }
 	public bool FreeBuild { get; }
+	internal PlayerInventory Inventory { get; } = new();
 
 
 	private readonly PlacedBuilding?[,] _cells;
@@ -296,13 +297,15 @@ public sealed partial class FactoryWorld
 	private static bool ShipmentOwnsItem(PlacedBuilding sender) =>
 		sender.Definition.IsTransport || sender.Machine != null || sender.Kind == BuildingKind.Warehouse;
 
-	private void CreditFunds(PlacedBuilding building, Credits sale, int bodyRefund = 0)
+	internal void CreditPlayerSale(Credits value) => CreditFunds(null, value);
+
+	private void CreditFunds(PlacedBuilding? building, Credits sale, int bodyRefund = 0)
 	{
 		Credits total = sale + bodyRefund;
 		if (total == 0 || _preview != null) return;
 		Money += total;
 		Earned += sale;
-		FundsGained?.Invoke(building, total);
+		if (building != null) FundsGained?.Invoke(building, total);
 		SettlePendingPurchases();
 	}
 
@@ -368,35 +371,44 @@ public sealed partial class FactoryWorld
 		return true;
 	}
 
-	internal int AvailableForSale(StockLocation location, string itemId)
+	internal PlayerStack TryTakeStock(StockLocation location, string itemId, int packingLevel, int limit = 1)
 	{
-		if (FreeBuild || string.IsNullOrEmpty(itemId) || !ItemManager.Instance.TryGetInfo(itemId, out _) ||
-			!IsLiveStockLocation(location)) return 0;
+		if (limit <= 0 || !CanTransferStock(location)) return default;
 		var device = location.Device;
-		int count = device.AvailableForSale(location.Area, location.Index, itemId);
-		if (count == 0 || location.Area != StockArea.Output || ShipmentOwnsItem(device))
-			return count;
-		// These senders retain the shipped item in their visible output until arrival.
-		foreach (var (outlet, _) in _inFlight)
-			if (outlet.Sender == device) return 0;
-		return count;
-	}
-
-	internal bool TrySell(StockLocation location, string itemId, int quantity)
-	{
-		if (quantity <= 0 || quantity > AvailableForSale(location, itemId)) return false;
-		var device = location.Device;
-		device.RemoveSoldStock(location.Area, location.Index, quantity);
-		if (device == location.Owner && device.Definition.SourceItemId != null && device.RemainingStock == 0)
+		var taken = device.TryTakeStock(location.Area, location.Index, itemId, packingLevel, limit);
+		if (taken.Count > 0 && device == location.Owner && device.Definition.SourceItemId != null && device.RemainingStock == 0)
 			Remove(device);
-		CreditFunds(location.Owner, (Credits)ItemManager.Instance.GetInfo(itemId).Value * quantity);
-		return true;
+		return taken;
 	}
 
-	private bool IsLiveStockLocation(StockLocation location)
+	internal int PutStock(StockLocation location, ItemDefinition item, int count) =>
+		count > 0 && CanTransferStock(location) ? location.Device.PutStock(location.Area, location.Index, item, count) : 0;
+
+	private bool CanTransferStock(StockLocation location)
+	{
+		if (FreeBuild || !IsLiveStockLocation(location)) return false;
+		// A finite source retains its staged item until the delivery settles.
+		return location.Area != StockArea.Output || location.Device.Definition.SourceItemId == null ||
+			!_inFlight.ContainsKey(new Outlet(location.Device, 0));
+	}
+
+	internal int FeedMachine(PlacedBuilding building, ItemDefinition item, int count)
+	{
+		if (FreeBuild || count <= 0 || building.PendingPurchase || At(building.Cell) != building) return 0;
+		int moved = 0;
+		for (int port = 0; port < building.InputPorts.Count && moved < count; port++)
+		{
+			if (!TryResolvePort(building, port, input: true, out var device, out int inlet, out var resources) ||
+				resources != null && !resources.Contains(item.Id)) continue;
+			moved += device.FeedInput(inlet, item, count - moved);
+		}
+		return moved;
+	}
+
+	internal bool IsLiveStockLocation(StockLocation location)
 	{
 		if (location.Owner is not { PendingPurchase: false } owner || location.Device is not { } device ||
-			At(owner.Cell) != owner || !_buildings.Contains(owner)) return false;
+			At(owner.Cell) != owner) return false;
 		if (device == owner) return !owner.Definition.IsBox;
 		if (owner.Box is not { } box) return false;
 		foreach (var liveDevice in box.Devices.Values)
@@ -968,6 +980,7 @@ public sealed partial class FactoryWorld
 			PurchasedPlots = _purchasedPlots,
 			Money = _money,
 			Earned = _earned,
+			Inventory = Inventory.Serialize(),
 			UploadedEnginesLv1 = UploadedEngines.Level1,
 			UploadedEnginesLv2 = UploadedEngines.Level2,
 			WorldTick = CurrentTick,
@@ -1034,6 +1047,7 @@ public sealed partial class FactoryWorld
 			_purchasedPlots = data.PurchasedPlots,
 			Earned = data.Earned,
 		};
+		world.Inventory.Restore(data.Inventory);
 		world.RestoreUploadedEngines(data);
 		world._buildingManager.CurrentTick = Math.Max(0L, data.WorldTick ?? checked((long)Math.Floor(data.WorldTime * BuildingManager.TicksPerSecond)));
 

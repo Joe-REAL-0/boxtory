@@ -568,7 +568,6 @@ public sealed partial class ResearchTree : Control
 		var world = GameManager.Instance.ActiveWorld;
 		_shownFunds = world?.Money ?? 0;
 		bool hasStation = research.HasResearchStation;
-		bool dataOnly = _cards.TryGetValue(ResearchManager.ResearchStationTechnology, out var station) && research.IsUnlocked(station.Node);
 		_shownQueue.Clear();
 		_shownQueue.AddRange(research.Queue);
 		LayoutPanes();
@@ -585,8 +584,7 @@ public sealed partial class ResearchTree : Control
 			else
 			{
 				unavailable = node.RequiredFunds > 0
-					? dataOnly ? "已转入数据科研"
-						: node.RequiredFunds < ResearchManager.MinimumTechPrice ? "暂不可购买"
+					? node.RequiredFunds < ResearchManager.MinimumTechPrice ? "暂不可购买"
 						: world == null || research.GetPurchaseShortfall(node) > 0 ? "信用点不足" : null
 					: hasStation ? null : "尚未建造研究站";
 				card.State = unavailable == null ? NodeState.Ready : NodeState.Unavailable;

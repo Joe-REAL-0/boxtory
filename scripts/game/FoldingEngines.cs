@@ -26,7 +26,7 @@ public sealed partial class FactoryWorld
 	{
 		get
 		{
-			int total = UploadedEngines.Total;
+			int total = UploadedEngines.Total + Inventory.CountFoldingEngines();
 			foreach (var building in _buildings) total += building.CountFoldingEngines();
 			foreach (var (outlet, shipment) in _inFlight)
 				if (ShipmentOwnsItem(outlet.Sender)) total += FoldingEngines.Count(shipment.Item);

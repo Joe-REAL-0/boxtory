@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "L09"
+DisplayName = "背包扩容"
+Description = "增加四个背包格，背包共可存放八组物品。"
+Category = 2
+Column = 12
+RequiredData = 750
+Prerequisites = PackedStringArray("K03", "L02")

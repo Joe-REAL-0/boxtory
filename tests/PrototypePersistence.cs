@@ -15,6 +15,15 @@ public partial class PrototypePersistence : Node
         try
         {
             saves.SaveDirectoryPath = directory.FullName;
+#if BOXTORY_DEBUG
+            if (DebugMode.Enabled)
+            {
+                CheckDebugResearch(saves);
+                GD.Print("Debug research: new game and locked save load grant all technologies and backpack capacity without spending credits.");
+                GetTree().Quit();
+                return;
+            }
+#endif
             PrototypeCatalog.ResetToResources();
             var baseline = PrototypeCatalog.Capture();
             var gm = GameManager.Instance;
@@ -52,6 +61,7 @@ public partial class PrototypePersistence : Node
 
             PrototypeCatalog.ResetToResources();
             Require(saves.TryLoadGame(1, out var loaded) && loaded != null, "Cannot load prototype snapshot");
+            Require(ResearchManager.Nodes.Count(node => node.Id is "L02" or "L09" or "L10") == 3, "Current snapshot is missing backpack research");
             Require(ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value == 17 && research.GetResearchValue("gravity_wave_transceiver") == 42,
                 "Load lost prototype item values");
             Require(!ItemManager.Instance.IsUnlocked(ItemManager.CopperIngotId) && !RecipeManager.Instance.IsUnlocked(RecipeManager.CopperSmeltingId) &&
@@ -138,9 +148,13 @@ public partial class PrototypePersistence : Node
                 "Switching save slots lost prototype isolation");
             RejectLegacyPrototypeSnapshots(saves);
             RoundTripTransportSnapshot(saves);
+            MigratePreBackpackSave(saves);
+            MigrateExistingBackpack(saves);
             MigratePreExpansionResearch(saves);
             MigrateMainlineFloor(saves);
             MigratePreCrateVariantsSave(saves);
+            MigrateMainWithoutBackpack(saves);
+            MigrateOverlappingV16(saves);
             MigrateLegacyResearch(saves);
             MigratePreEngineSave(saves);
             MigrateIrisCutover(saves);
@@ -163,12 +177,111 @@ public partial class PrototypePersistence : Node
         }
     }
 
+#if BOXTORY_DEBUG
+    private static void CheckDebugResearch(SaveManager saves)
+    {
+        var research = ResearchManager.Instance;
+        Require(saves.TryStartNewSavedSession(1, "debug unlocks") && ResearchManager.Nodes.All(research.IsUnlocked) &&
+            research.BackpackSlotCount == 8 && research.BackpackStackCapacity == 20, "New debug game did not grant full backpack capacity");
+
+        var saved = saves.ReadSaveDocument(1)!;
+        foreach (var node in saved.Prototypes!.Research) node.Unlocked = false;
+        saved.Prototypes.Machines.Single(m => m.Kind == BuildingKind.ResearchLab && m.Variant == 0).Unlocked = false;
+        saved.ResearchQueue = [ResearchManager.BackpackSlotsTechnology];
+        saved.CurrentResearchData = 120;
+        saved.World.Money = 17;
+        File.WriteAllBytes(saves.GetSlotFilePath(1), JsonSerializer.SerializeToUtf8Bytes(saved, SaveManager.JsonOptions));
+
+        Require(saves.TryLoadGame(1, out var world) && world!.Money == 17 && ResearchManager.Nodes.All(research.IsUnlocked) &&
+            world.Inventory.SlotCount == 8 && world.Inventory.StackCapacity == 20 && research.Queue.Count == 0 &&
+            MachineManager.Instance.IsUnlocked(BuildingKind.ResearchLab), "Debug load restored locks or charged for automatic research grants");
+    }
+#endif
+
+    private static void MigratePreBackpackSave(SaveManager saves)
+    {
+        var old = PreEngineDocument(saves, SaveManager.PreEngineSaveVersion);
+        old.World.Money = 215;
+        old.ResearchQueue = ["K05"];
+        old.CurrentResearchData = 623; // The first 500 fund the iris portion split out of K05.
+        old.StoredResearchData = 0;
+        string path = saves.GetSlotFilePath(2);
+        byte[] original = JsonSerializer.SerializeToUtf8Bytes(old, SaveManager.JsonOptions);
+        File.WriteAllBytes(path, original);
+
+        var research = ResearchManager.Instance;
+        Require(!saves.GetSlotSummary(2).IsIncompatible && saves.TryLoadGame(2, out _) &&
+            File.ReadAllBytes(path).AsSpan().SequenceEqual(original) &&
+            research.CurrentProject?.Id == "K05" && research.CurrentData == 123 &&
+            ResearchManager.GetNode("K04").Description == "Saved prototype description" &&
+            Unlocked("P06") && research.BackpackSlotCount == 0 && research.BackpackStackCapacity == 10,
+            "Loading a pre-backpack save changed its queue, prototypes, starting capacity or source file");
+        Require(!research.TryEnqueue("L09") && research.TryPurchase("L02") && GameManager.Instance.Funds == 65 &&
+            research.TryEnqueue("L09") && !research.TryEnqueue("L10"), "Migrated backpack research has incorrect price or availability");
+        research.ApplyData(ResearchManager.GetNode("K05").RequiredData - 123 + 749);
+        Require(research.CurrentProject?.Id == "L09" && research.BackpackSlotCount == 4 && !research.TryEnqueue("L10"),
+            "An unfinished expansion increased capacity or admitted its dependent");
+        research.ApplyData(1);
+        Require(research.BackpackSlotCount == 8 && research.BackpackStackCapacity == 10 && research.TryEnqueue("L10"),
+            "Completing expansion did not unlock the extra slots and stack project independently");
+        research.ApplyData(1500);
+        Require(research.BackpackStackCapacity == 20 && saves.SaveCurrentGame(), "Could not save the completed backpack upgrades");
+        research.Reset();
+        Require(research.BackpackSlotCount == 0 && research.BackpackStackCapacity == 10 && saves.TryLoadGame(2, out _) &&
+            research.BackpackSlotCount == 8 && research.BackpackStackCapacity == 20,
+            "Reset or reload lost the backpack capacity associated with its research state");
+    }
+
+    private static void MigrateExistingBackpack(SaveManager saves)
+    {
+        var old = PreEngineDocument(saves, 13, withBackpack: true);
+        old.Prototypes!.Research.RemoveAll(node => node.Id == "L02");
+        old.Prototypes.Research.Single(node => node.Id == "L09").Prerequisites.Remove("L02");
+        old.World.Inventory = new() { Slots = [new() { ItemId = ItemManager.IronOreId, Count = 4 }] };
+        string path = saves.GetSlotFilePath(2);
+        File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(old, SaveManager.JsonOptions));
+        Require(saves.TryLoadGame(2, out var world) && world!.Inventory.Slot(0) is { Count: 4, Item.Id: ItemManager.IronOreId } &&
+            world.Inventory.SlotCount == 4 && world.Money == old.World.Money && Unlocked("P04") &&
+            MachineManager.Instance.IsUnlocked(BuildingKind.Uploader), "Migration charged for or lost an existing backpack or missed its engine grant");
+        old.World.Inventory = null;
+        old.ResearchQueue = ["L09"];
+        old.CurrentResearchData = 271;
+        File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(old, SaveManager.JsonOptions));
+        var research = ResearchManager.Instance;
+        Require(saves.TryLoadGame(2, out _) && research.BackpackSlotCount == 4 && research.CurrentProject?.Id == "L09" &&
+            research.CurrentData == 271, "Migration lost the in-progress expansion of an empty backpack");
+
+        var paid = PreEngineDocument(saves, 14, withBackpack: true);
+        var expansion = paid.Prototypes!.Research.Single(node => node.Id == "L09");
+        expansion.RequiredData = 800;
+        SetCompleted(paid.Prototypes, [.. paid.Prototypes.Research.Where(node => node.Unlocked).Select(node => node.Id), "L02", "L09", "K05"]);
+        paid.ResearchQueue = ["L10"];
+        paid.CurrentResearchData = 321;
+        paid.StoredResearchData = 27;
+        paid.World.Inventory = new() { Hand = new() { ItemId = ItemManager.CopperOreId, Count = 2 },
+            Slots = [null, null, null, null, null, null, null, new() { ItemId = ItemManager.IronOreId, Count = 9 }] };
+        File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(paid, SaveManager.JsonOptions));
+        Require(saves.TryLoadGame(2, out world) && world!.Money == paid.World.Money && world.Inventory.SlotCount == 8 &&
+            world.Inventory.Hand is { Count: 2, Item.Id: ItemManager.CopperOreId } && world.Inventory.Slot(7) is { Count: 9, Item.Id: ItemManager.IronOreId } &&
+            research.CurrentProject?.Id == "L10" && research.CurrentData == 321 && research.StoredData == 27 &&
+            ResearchManager.GetNode("L09").RequiredData == 800 && Unlocked("P04") && Unlocked("P06"),
+            "Backpack v14 lost purchased capacity, queue, stock, prototype customization or legacy engine prerequisites");
+
+        var combined = PreIrisDocument(saves, 13, withBackpack: true);
+        SetCompleted(combined.Prototypes!, [.. ResearchSystem.StationTechnologies, "M18", "P04", "K04", "L02", "L09"]);
+        combined.ResearchQueue = ["K05"];
+        combined.CurrentResearchData = 623;
+        combined.World.Inventory = new() { Slots = [null, null, null, null, new() { ItemId = ItemManager.IronOreId, Count = 6 }] };
+        File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(combined, SaveManager.JsonOptions));
+        Require(saves.TryLoadGame(2, out world) && world!.Inventory.Slot(4) is { Count: 6, Item.Id: ItemManager.IronOreId } &&
+            world.Inventory.SlotCount == 8 && ResearchManager.GetNode("L09").Prerequisites.Count(id => id == "L02") == 1 &&
+            Unlocked("P06") && research.CurrentProject?.Id == "K05" && research.CurrentData == 123 &&
+            MachineManager.Instance.IsUnlocked(BuildingKind.CopperSource, 2), "Combined v13 duplicated backpack research or skipped the iris/crate cutover");
+    }
+
     private static void MigratePreExpansionResearch(SaveManager saves)
     {
         var old = PreEngineDocument(saves, SaveManager.PreEngineSaveVersion);
-        old.World.Width = old.World.Height = 5;
-        old.World.PurchasedPlots = null;
-        foreach (var building in old.World.Buildings) { building.CellX -= 5; building.CellY -= 5; }
         var nodes = old.Prototypes!.Research;
         string[] expansion = ["T01", "T02", "T03", "T04"];
         var custom = nodes.Single(node => node.Id == "P03");
@@ -181,7 +294,6 @@ public partial class PrototypePersistence : Node
         string path = saves.GetSlotFilePath(2);
         byte[] original = JsonSerializer.SerializeToUtf8Bytes(old, SaveManager.JsonOptions);
         File.WriteAllBytes(path, original);
-
         var research = ResearchManager.Instance;
         Require(!saves.GetSlotSummary(2).IsIncompatible && saves.TryLoadGame(2, out var migrated) &&
             migrated!.PurchasedPlotCount == 0 && migrated.At(new(6, 6))?.Kind == BuildingKind.Furnace &&
@@ -198,7 +310,7 @@ public partial class PrototypePersistence : Node
         research.ApplyData(123);
         Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out _) && research.CurrentData == 123 &&
             research.CurrentProject?.Id == "T02", "Could not restore in-progress expansion research");
-        var industrial = PreEngineDocument(saves, SaveManager.PreCrateVariantsSaveVersion);
+        var industrial = PreEngineDocument(saves, SaveManager.PreCrateVariantsSaveVersion, withPlots: true);
         industrial.ResearchQueue = ["T02"];
         industrial.CurrentResearchData = 123;
         industrial.World.Money = (Credits)long.MaxValue + 456;
@@ -230,12 +342,10 @@ public partial class PrototypePersistence : Node
     {
         var old = saves.ReadSaveDocument(1)!;
         old.Version = SaveManager.PrePlotSaveVersion;
-        old.World.Width = old.World.Height = 5;
-        old.World.PurchasedPlots = null;
+        RemovePlots(old);
+        RemoveBackpack(old);
         old.World.UploadedEnginesLv2 = 2;
-        foreach (var building in old.World.Buildings) { building.CellX -= 5; building.CellY -= 5; }
-        old.Prototypes!.Research.RemoveAll(node => node.Id is "T01" or "T02" or "T03" or "T04");
-        var buyer = old.Prototypes.Research.Single(node => node.Id == "L05");
+        var buyer = old.Prototypes!.Research.Single(node => node.Id == "L05");
         buyer.Column = 13; // Custom position in a mainline slot; T01 must not displace it.
         old.ResearchQueue = ["L05"];
         old.CurrentResearchData = 987;
@@ -254,8 +364,6 @@ public partial class PrototypePersistence : Node
         var old = PreIrisDocument(saves, SaveManager.PreCrateVariantsSaveVersion);
         var prototypes = old.Prototypes!;
         var buyer = prototypes.Research.Single(node => node.Id == "L05");
-        buyer.Column = 13;
-        buyer.Prerequisites = ["K04", "L03"];
         buyer.RequiredData = 1800;
         buyer.Unlocked = false;
         prototypes.Machines.Single(m => m.Kind == BuildingKind.Buyer).Unlocked = false;
@@ -277,21 +385,98 @@ public partial class PrototypePersistence : Node
         Require(MachineManager.Instance.IsUnlocked(BuildingKind.Buyer), "Migrated research did not unlock the procurement station");
     }
 
-    private static void MigrateLegacyResearch(SaveManager saves)
+    private static void MigrateMainWithoutBackpack(SaveManager saves)
     {
         var old = saves.ReadSaveDocument(1)!;
-        old.Version = 11;
-        string[] completed = ["f0", "f1", "f2", "f3", "r1"];
-        old.UnlockedResearch = [.. completed];
+        old.Version = 15;
+        RemoveBackpack(old);
+        RemovePlots(old);
+        var saved = old.Prototypes!;
+        SetCompleted(saved, [.. ResearchSystem.StationTechnologies, "M18", "P04", "K04", "M19", "P06"]);
+        var housing = saved.Recipes.Single(recipe => recipe.Id == "box_housing");
+        housing.Inputs.Single().Amount = 2; // Valid v15 customization; this isn't a pre-iris recipe.
+        saved.Machines.Single(machine => machine.Kind == BuildingKind.CopperSource && machine.Variant == 2).Unlocked = false;
+        old.ResearchQueue = ["K05"];
+        old.CurrentResearchData = 623;
+        old.StoredResearchData = 18;
+        old.World.UploadedEnginesLv1 = 3;
+        File.WriteAllBytes(saves.GetSlotFilePath(2), JsonSerializer.SerializeToUtf8Bytes(old, SaveManager.JsonOptions));
+
+        var research = ResearchManager.Instance;
+        Require(saves.TryLoadGame(2, out var world) && world!.Inventory.SlotCount == 0 && world.Money == old.World.Money &&
+            world.UploadedEngines.Level1 == 3 && new[] { "L02", "L09", "L10" }.All(id => !Unlocked(id)) &&
+            ResearchManager.GetNode("L09").Prerequisites.Count(id => id == "L02") == 1 &&
+            research.CurrentProject?.Id == "K05" && research.CurrentData == 623 && research.StoredData == 18 &&
+            RecipeManager.Instance.GetInfo("box_housing").Inputs.Single().Amount == 2 && !MachineManager.Instance.IsUnlocked(BuildingKind.CopperSource, 2),
+            "Main v15 failed to add a locked backpack or replayed an already applied engine/iris/crate migration");
+    }
+
+    private static void MigrateOverlappingV16(SaveManager saves)
+    {
+        var research = ResearchManager.Instance;
+        string path = saves.GetSlotFilePath(2);
+        var plots = saves.ReadSaveDocument(1)!;
+        plots.Version = 16;
+        RemoveBackpack(plots);
+        var saved = plots.Prototypes!;
+        saved.Research.Single(node => node.Id == "T01").Unlocked = true;
+        var study = saved.Research.Single(node => node.Id == "T02");
+        study.Description = "Saved plot notes";
+        study.RequiredData = 1625;
+        saved.Research.Single(node => node.Id == "L04").Column = 12; // Occupies the new backpack expansion's default cell.
+        plots.ResearchQueue = ["T02"];
+        plots.CurrentResearchData = 319;
+        plots.StoredResearchData = 41;
+        plots.World.Money = (Credits)long.MaxValue + 123;
+        plots.World.Earned = plots.World.Money + 456;
+        plots.World.PurchasedPlots = 128;
+        plots.World.Buildings.Add(new() { Kind = BuildingKind.CopperSource, CellX = 1, CellY = 1, RemainingStock = 7 });
+        File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(plots, SaveManager.JsonOptions));
+        Require(saves.TryLoadGame(2, out var world) && world!.PurchasedPlotCount == 1 && world.OwnsPlot(7) &&
+            world.At(new(1, 1))?.RemainingStock == 7 && world.At(new(6, 6))?.Kind == BuildingKind.Furnace &&
+            world.Money == plots.World.Money && world.Earned == plots.World.Earned && world.Inventory.SlotCount == 0 &&
+            ResearchManager.GetNode("L04").Column == 12 && ResearchManager.GetNode("L09").Column != 12 &&
+            research.UnlockedLandPairs == 1 && research.CurrentProject is { Id: "T02", Description: "Saved plot notes", RequiredData: 1625 } &&
+            research.CurrentData == 319 && research.StoredData == 41, "Plot v16 changed its floor, exact credits, custom layout or plot research");
+
+        var backpack = saves.ReadSaveDocument(1)!;
+        backpack.Version = 16;
+        RemovePlots(backpack);
+        backpack.Prototypes!.Research.Single(node => node.Id == "L02").Unlocked = true;
+        backpack.World.Inventory = new() { Slots = [new() { ItemId = ItemManager.IronOreId, Count = 5 }] };
+        backpack.World.UploadedEnginesLv1 = 2;
+        backpack.ResearchQueue = ["L09"];
+        backpack.CurrentResearchData = 271;
+        backpack.StoredResearchData = 33;
+        // The backpack lineage wrote JSON numbers, not the exact decimal strings of the plot lineage.
+        var json = JsonSerializer.SerializeToNode(backpack, SaveManager.JsonOptions)!;
+        json["world"]!["money"] = 1250;
+        json["world"]!["earned"] = 827;
+        File.WriteAllText(path, json.ToJsonString());
+        Require(saves.TryLoadGame(2, out world) && world!.HasLandPlots && world.PurchasedPlotCount == 0 &&
+            world.At(new(6, 6))?.Kind == BuildingKind.Furnace && world.Money == 1250 && world.Earned == 827 &&
+            world.UploadedEngines.Level1 == 2 && world.Inventory.SlotCount == 4 && world.Inventory.Slot(0) is { Count: 5, Item.Id: ItemManager.IronOreId } &&
+            research.UnlockedLandPairs == 0 && research.CurrentProject?.Id == "L09" && research.CurrentData == 271 && research.StoredData == 33 &&
+            saves.SaveCurrentGame() && saves.ReadSaveDocument(2)!.Version == SaveManager.CurrentSaveVersion && saves.TryLoadGame(2, out world) &&
+            world!.At(new(6, 6))?.Kind == BuildingKind.Furnace && world.Inventory.Slot(0).Count == 5 && research.TryEnqueue("T01"),
+            "Backpack v16 lost inventory, engines, numeric credits or queue; or its floor was recentered twice");
+    }
+
+    private static void MigrateLegacyResearch(SaveManager saves)
+    {
+        var old = LegacyResearchDocument(saves, ["f0", "f1", "f2", "f3", "r1"]);
         old.ResearchQueue = ["r2", "r_b2"];
         old.CurrentResearchData = 987;
-        var prototypes = old.Prototypes!;
-        prototypes.Research = completed.Select(id => new ResearchPrototypeSnapshot { Id = id, Unlocked = true }).ToList();
         const string crystal = "refined_singularity_crystal";
-        prototypes.Items.RemoveAll(item => item.Id == crystal);
-        prototypes.Recipes.RemoveAll(recipe => recipe.Outputs.Any(output => output.ResourceId == crystal));
-        prototypes.Recipes.Single(recipe => recipe.Id == "singularity_wafer").Inputs
-            .Single(input => input.ResourceId == crystal).ResourceId = ItemManager.SingularityOreId;
+        old.World.Buildings.Add(new()
+        {
+            Kind = BuildingKind.Processor, CellX = 0, CellY = 4, SelectedRecipeId = "singularity_wafer",
+            Processing = new()
+            {
+                Inputs = [new() { ItemId = ItemManager.SingularityOreId, SlotIndex = 0, Count = 2 }],
+                Jobs = [new() { RecipeId = "singularity_wafer", ItemId = ItemManager.SingularityOreId, ElapsedTicks = 7, DurationTicks = 40 }]
+            }
+        });
         string path = saves.GetSlotFilePath(2);
         byte[] legacy = JsonSerializer.SerializeToUtf8Bytes(old, SaveManager.JsonOptions);
         File.WriteAllBytes(path, legacy);
@@ -307,55 +492,11 @@ public partial class PrototypePersistence : Node
             "Migration lost legacy box technology, queue order or in-progress research");
         Require(ItemManager.Instance.IsUnlocked(crystal) && RecipeManager.Instance.GetInfo("singularity_wafer").Inputs
             .Any(input => input.ResourceId == crystal), "Migration did not add the refined crystal or update wafer manufacturing");
+        Require(loaded!.At(new(5, 9)) is { IsProducing: true, ProcessingElapsedTicks: 7, InputCount: 2 } wafer &&
+            wafer.GetInputSlot(0).Item?.Id == crystal, "Wafer cutover discarded the old processor's active job or stock");
         Require(File.ReadAllBytes(path).AsSpan().SequenceEqual(legacy) && saves.SaveCurrentGame() &&
             saves.ReadSaveDocument(2)!.Version == SaveManager.CurrentSaveVersion && research.UnlockedLandPairs == 0 && research.TryEnqueue("T01"),
             "Migration rewrote the source before saving or did not preserve access to expansion research");
-    }
-
-    private static GameSaveDocument PreEngineDocument(SaveManager saves, int version)
-    {
-        var old = saves.ReadSaveDocument(1)!;
-        old.Version = version;
-        var prototypes = old.Prototypes!;
-        var newItems = new[] { "folding_engine", "folding_engine_mk2", "industrial_diamond", "array_tuner", "folding_iris" }.ToHashSet();
-        var newRecipes = prototypes.Recipes.Where(r => newItems.Contains(r.Id) || r.Id == "folding_engine_iris" || r.Id.StartsWith("upload:", StringComparison.Ordinal))
-            .Select(r => r.Id).ToHashSet();
-        prototypes.Items.RemoveAll(i => newItems.Contains(i.Id));
-        prototypes.Recipes.RemoveAll(r => newRecipes.Contains(r.Id));
-        prototypes.Machines.RemoveAll(m => m.Kind == BuildingKind.Uploader);
-        prototypes.Machines.RemoveAll(m => m.Variant != 0 && !string.IsNullOrEmpty(m.SourceItemId));
-        foreach (var machine in prototypes.Machines)
-        {
-            machine.RecipeIds.RemoveAll(newRecipes.Contains);
-            machine.AcceptedItemIds.RemoveAll(newItems.Contains);
-            if (machine.Kind == BuildingKind.BoxLv2) machine.Price = 140;
-        }
-        prototypes.Research.RemoveAll(n => n.Id is "P04" or "P05" or "P06" or "M26");
-        var nodes = prototypes.Research.ToDictionary(node => node.Id);
-        var transceiver = nodes["M25"];
-        transceiver.Id = "K02";
-        transceiver.Category = ResearchCategory.Main;
-        transceiver.Prerequisites.Add("K01");
-        nodes["K03"].Prerequisites = ["K02"];
-        nodes["K04"].Prerequisites = ["K03"];
-        nodes["K04"].RequiredData = 3000;
-        nodes["K05"].Prerequisites = ["K04"];
-        nodes["K05"].RequiredData = 2000;
-        nodes["K06"].Prerequisites = ["K05"];
-        nodes["K06"].RequiredData = 7500;
-        nodes["M19"].Category = ResearchCategory.Resource;
-        nodes["M19"].Prerequisites = ["K03"];
-        nodes["M20"].Prerequisites = ["K03"];
-        nodes["M28"].Prerequisites = ["K06", "M22"];
-        nodes["L05"].Prerequisites = ["K04", "L03"];
-        foreach (var (id, column) in new (string, int)[]
-        {
-            ("K05", 13), ("K06", 14), ("K07", 16), ("M19", 12), ("M20", 13), ("M22", 14), ("M28", 15), ("L05", 13)
-        }) nodes[id].Column = column;
-        if (version == SaveManager.PreEngineSaveVersion)
-            prototypes.Research.RemoveAll(node => node.Id is "T01" or "T02" or "T03" or "T04");
-        else nodes["T01"].Column = 12;
-        return old;
     }
 
     private static void MigratePreEngineSave(SaveManager saves)
@@ -375,6 +516,14 @@ public partial class PrototypePersistence : Node
             !research.IsUnlocked(ResearchManager.GetNode("K07")) && MachineManager.Instance.IsUnlocked(BuildingKind.Uploader) &&
             MachineManager.Instance.GetInfo(BuildingKind.Assembler).CanSelectRecipe(RecipeManager.Instance.Create("folding_engine_mk2")),
             "The existing box tier did not receive its engine technology and manufacturing path");
+
+        var pending = PreEngineDocument(saves, SaveManager.PreEngineSaveVersion);
+        SetCompleted(pending.Prototypes!, ResearchSystem.StationTechnologies.Select(id => id == "M25" ? "K02" : id).ToArray());
+        pending.ResearchQueue = ["K04"];
+        pending.CurrentResearchData = 987;
+        ApplyMigration(pending);
+        Require(pending.ResearchQueue!.SequenceEqual(new[] { "P04", "K04" }) && pending.CurrentResearchData == 237 && Unlocked("M18") && !Unlocked("K04"),
+            "A pre-engine box project did not fund its new prerequisites in order");
     }
 
     private static void MigrateIrisCutover(SaveManager saves)
@@ -529,66 +678,144 @@ public partial class PrototypePersistence : Node
 
     private static void MigrateLegacyResearchEdges(SaveManager saves)
     {
-        var shell = PreIrisDocument(saves, SaveManager.LegacyResearchSaveVersion);
-        shell.Prototypes!.Research = [new() { Id = "f0", Unlocked = true }, new() { Id = "f2", Unlocked = true }];
+        var shell = LegacyResearchDocument(saves, ["f0", "f2"]);
         ApplyMigration(shell);
-        Require(shell.Prototypes.Research.Single(node => node.Id == "M18").Unlocked && shell.Prototypes.Research.Single(node => node.Id == "M19").Unlocked &&
+        Require(shell.Prototypes!.Research.Single(node => node.Id == "M18").Unlocked && shell.Prototypes.Research.Single(node => node.Id == "M19").Unlocked &&
             !shell.Prototypes.Research.Single(node => node.Id == "K03").Unlocked && !shell.Prototypes.Research.Single(node => node.Id == "K04").Unlocked &&
             shell.Prototypes.Items.Single(item => item.Id == "copper_heat_sink").Unlocked,
             "Legacy f2 lost its material processes or received unearned station/box milestones");
 
-        var gold = PreIrisDocument(saves, SaveManager.LegacyResearchSaveVersion);
-        gold.Prototypes!.Research = [new() { Id = "f3", Unlocked = true }];
+        var gold = LegacyResearchDocument(saves, ["f3"]);
         ApplyMigration(gold);
-        Require(gold.Prototypes.Research.Single(node => node.Id == "M20").Unlocked && gold.Prototypes.Research.Single(node => node.Id == "M22").Unlocked &&
+        Require(gold.Prototypes!.Research.Single(node => node.Id == "M20").Unlocked && gold.Prototypes.Research.Single(node => node.Id == "M22").Unlocked &&
             !gold.Prototypes.Research.Single(node => node.Id == "K05").Unlocked,
             "Legacy f3 received packing while preserving its early gold line");
 
-        var completed = PreIrisDocument(saves, SaveManager.LegacyResearchSaveVersion);
-        completed.Prototypes!.Research = new[] { "f0", "f1", "f2", "f3", "r1", "r2" }
-            .Select(id => new ResearchPrototypeSnapshot { Id = id, Unlocked = true }).ToList();
+        var completed = LegacyResearchDocument(saves, ["f0", "f1", "f2", "f3", "r1", "r2"]);
         completed.ResearchQueue = ["r2", "r_b1"];
         completed.CurrentResearchData = 321;
         completed.StoredResearchData = 9;
         ApplyMigration(completed);
-        Require(completed.Prototypes.Research.Where(node => node.Id is "P06" or "M26" or "P05" or "K06").All(node => node.Unlocked) &&
+        Require(completed.Prototypes!.Research.Where(node => node.Id is "P06" or "M26" or "P05" or "K06").All(node => node.Unlocked) &&
             completed.Prototypes.Items.Where(item => item.Id is "industrial_diamond" or "basic_control_board" or "folding_engine_mk2").All(item => item.Unlocked) &&
             completed.ResearchQueue!.SequenceEqual(new[] { "L04" }) && completed.CurrentResearchData == 0 && completed.StoredResearchData == 330 &&
             !completed.Prototypes.Research.Single(node => node.Id == "K07").Unlocked,
             "Legacy r2 lost advanced manufacturing, head overflow or the unpaid finale");
 
-        var packer = PreIrisDocument(saves, SaveManager.LegacyResearchSaveVersion);
-        packer.Prototypes!.Research = new[] { "f0", "f1", "f2", "f3", "r1" }
-            .Select(id => new ResearchPrototypeSnapshot { Id = id, Unlocked = true }).ToList();
+        var packer = LegacyResearchDocument(saves, ["f0", "f1", "f2", "f3", "r1"]);
         packer.ResearchQueue = ["r_b2", "r_b2", "r_b1"];
         packer.CurrentResearchData = 1750;
         ApplyMigration(packer);
-        Require(packer.Prototypes.Research.Single(node => node.Id == "P06").Unlocked && !packer.Prototypes.Research.Single(node => node.Id == "K05").Unlocked &&
+        Require(packer.Prototypes!.Research.Single(node => node.Id == "P06").Unlocked && !packer.Prototypes.Research.Single(node => node.Id == "K05").Unlocked &&
             packer.ResearchQueue!.SequenceEqual(new[] { "K05", "L05", "L04" }) && packer.CurrentResearchData == 1250,
             "Legacy packing queue did not split in order or applied duplicate progress");
     }
 
-    private static GameSaveDocument PreIrisDocument(SaveManager saves, int version)
+    private static void RemoveBackpack(GameSaveDocument document)
+    {
+        var nodes = document.Prototypes!.Research;
+        nodes.RemoveAll(node => node.Id is "L02" or "L09" or "L10");
+        nodes.Single(node => node.Id == "L01").Name = "基础运输";
+        document.World.Inventory = null;
+    }
+
+    private static GameSaveDocument LegacyResearchDocument(SaveManager saves, string[] completed)
+    {
+        var document = PreEngineDocument(saves, SaveManager.LegacyResearchSaveVersion);
+        var saved = document.Prototypes!;
+        string[] ids = ["f0", "f1", "f2", "f3", "r1", "r2", "r_b1", "r_b2", "r_b3", "r_b4"];
+        saved.Research = ids.Select(id => new ResearchPrototypeSnapshot { Id = id, Unlocked = completed.Contains(id) }).ToList();
+        document.UnlockedResearch = [.. completed];
+        const string crystal = "refined_singularity_crystal";
+        var wafer = saved.Recipes.Single(recipe => recipe.Id == "singularity_wafer");
+        wafer.Inputs.Single().ResourceId = ItemManager.SingularityOreId;
+        wafer.Outputs.Single().Amount = 1;
+        RemoveContent(document, [crystal], [crystal, RecipeManager.SaleId(crystal)]);
+        return document;
+    }
+
+    private static GameSaveDocument PreEngineDocument(SaveManager saves, int version, bool withBackpack = false, bool withPlots = false)
+    {
+        // Both backpack versions branched from the same pre-engine, pre-bulk-crate catalog as v12.
+        var document = PreIrisDocument(saves, SaveManager.PreEngineSaveVersion, withBackpack, withPlots);
+        document.Version = version;
+        var saved = document.Prototypes!;
+        string[] items = ["folding_engine", "folding_engine_mk2", "industrial_diamond", "array_tuner"];
+        saved.Machines.RemoveAll(machine => machine.Kind == BuildingKind.Uploader);
+        RemoveContent(document, items, [.. items, "upload:folding_engine", "upload:folding_engine_mk2"]);
+        saved.Recipes.Single(recipe => recipe.Id == "box_housing").Inputs = [new() { ResourceId = "iron_plate", Amount = 2 }];
+        saved.Machines.Single(machine => machine.Kind == BuildingKind.BoxLv1).Price = 60;
+        saved.Machines.Single(machine => machine.Kind == BuildingKind.BoxLv2).Price = 140;
+        saved.Research.RemoveAll(node => node.Id is "P04" or "P05");
+        var transceiver = saved.Research.Single(node => node.Id == "M25");
+        transceiver.Id = "K02";
+        transceiver.Category = ResearchCategory.Main;
+        transceiver.Prerequisites = ["K01", "M17", "M24"];
+        saved.Research.Single(node => node.Id == "K03").Prerequisites = ["K02"];
+        var firstBox = saved.Research.Single(node => node.Id == "K04");
+        firstBox.Prerequisites = ["K03"];
+        firstBox.RequiredData = 3000;
+        var secondBox = saved.Research.Single(node => node.Id == "K06");
+        secondBox.Prerequisites = ["K05"];
+        secondBox.RequiredData = 7500;
+        saved.Research.Single(node => node.Id == "M28").Prerequisites = ["K06", "M22"];
+        document.UnlockedResearch = saved.Research.Where(node => node.Unlocked).Select(node => node.Id).ToList();
+        return document;
+    }
+
+    private static void RemoveContent(GameSaveDocument document, string[] items, string[] recipes)
+    {
+        var saved = document.Prototypes!;
+        saved.Items.RemoveAll(item => items.Contains(item.Id));
+        saved.Recipes.RemoveAll(recipe => recipes.Contains(recipe.Id));
+        foreach (string item in items) document.ResearchValues.Remove(item);
+        foreach (var machine in saved.Machines)
+        {
+            machine.AcceptedItemIds.RemoveAll(id => items.Contains(id));
+            machine.RecipeIds.RemoveAll(id => recipes.Contains(id));
+        }
+        foreach (var node in saved.Research)
+        {
+            node.Items.RemoveAll(id => items.Contains(id));
+            node.Recipes.RemoveAll(id => recipes.Contains(id));
+        }
+    }
+
+    private static void RemovePlots(GameSaveDocument document)
+    {
+        document.Prototypes!.Research.RemoveAll(node => ResearchManager.LandExpansionTechnologies.Contains(node.Id));
+        var world = document.World;
+        const int offset = FactoryWorld.PlotSize;
+        world.Width = world.Height = offset;
+        world.PurchasedPlots = null;
+        foreach (var building in world.Buildings) { building.CellX -= offset; building.CellY -= offset; }
+        foreach (var shipment in world.InFlightDeliveries)
+        {
+            shipment.SenderX -= offset; shipment.SenderY -= offset;
+            shipment.ReceiverX -= offset; shipment.ReceiverY -= offset;
+        }
+        if (world.WaitingDocks != null)
+            foreach (var dock in world.WaitingDocks) { dock.SenderX -= offset; dock.SenderY -= offset; }
+    }
+
+    private static GameSaveDocument PreIrisDocument(SaveManager saves, int version, bool withBackpack = false, bool withPlots = false)
     {
         var document = saves.ReadSaveDocument(1)!;
         document.Version = version;
-        document.World.Width = document.World.Height = 5;
-        document.World.PurchasedPlots = null;
-        foreach (var building in document.World.Buildings) { building.CellX -= 5; building.CellY -= 5; }
+        if (!withPlots) RemovePlots(document);
         document.ResearchQueue = [];
         document.CurrentResearchData = document.StoredResearchData = 0;
         var saved = document.Prototypes!;
-        string[] newRecipes = ["folding_iris", "folding_engine_iris"];
-        saved.Items.RemoveAll(item => item.Id == "folding_iris");
-        saved.Recipes.RemoveAll(recipe => newRecipes.Contains(recipe.Id));
-        saved.Research.RemoveAll(node => node.Id is "P06" or "M26" or "T01" or "T02" or "T03" or "T04");
-        foreach (var machine in saved.Machines)
+        if (!withBackpack) RemoveBackpack(document);
+        RemoveContent(document, ["folding_iris"], ["folding_iris", "folding_engine_iris"]);
+        saved.Research.RemoveAll(node => node.Id is "P06" or "M26");
+        if (version <= SaveManager.PreCrateVariantsSaveVersion)
         {
-            machine.AcceptedItemIds.Remove("folding_iris");
-            machine.RecipeIds.RemoveAll(newRecipes.Contains);
-        }
-        if (version == SaveManager.PreCrateVariantsSaveVersion)
             saved.Machines.RemoveAll(machine => machine.Variant != 0 && !string.IsNullOrEmpty(machine.SourceItemId));
+            var buyer = saved.Research.Single(node => node.Id == "L05");
+            buyer.Column = 13;
+            buyer.Prerequisites = ["K04", "L03"];
+        }
         saved.Recipes.Single(recipe => recipe.Id == "box_housing").Inputs = [new() { ResourceId = "singularity_plate", Amount = 2 }];
         foreach (var (id, column) in new (string, int)[]
         {

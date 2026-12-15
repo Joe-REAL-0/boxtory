@@ -33,6 +33,8 @@ public partial class SessionPersistence : Node
             ResearchManager.Instance.ImportUnlocks(["K01"]);
             CheckExactCredits();
             CheckResourceBoxPersistence();
+            ResearchManager.Instance.ImportUnlocks(["K01", ResearchManager.BackpackTechnology]);
+            CheckBackpackPersistence();
 
             gm.StartingFunds = 8000;
             Require(saves.TryStartNewSavedSession(1, "Original"), "Could not start saved session");
@@ -157,6 +159,36 @@ public partial class SessionPersistence : Node
             saves.SaveDirectoryPath = originalDirectory;
             directory.Delete(recursive: true);
         }
+    }
+
+    private static void CheckBackpackPersistence()
+    {
+        const string id = ItemManager.IronOreId;
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Buildings = [new() {
+            Kind = BuildingKind.Warehouse, InputSlots = [new() { ItemId = id, Count = 19 }, new() { ItemId = id, PackingLevel = 1, Count = 1 }]
+        }] });
+        var warehouse = world.At(Vector2I.Zero)!;
+        var loose = new StockLocation(warehouse, warehouse, StockArea.Input, 0);
+        var packed = loose with { Index = 1 };
+        var bag = world.Inventory;
+        for (int i = 0; i < 9; i++) Require(bag.TakeStock(world, loose, id, 0), "Could not take a loose item");
+        Require(bag.StoreOrSell(world, 2), "Could not store a stack");
+        for (int i = 0; i < 10; i++) Require(bag.TakeStock(world, loose, id, 0), "Could not fill the hand");
+        Require(!bag.TakeFromBag(2) && bag.Slot(2).Count == 9, "Full hand consumed the next item");
+        Require(bag.StoreOrSell(world, 2) && bag.Hand.Count == 9 && bag.Slot(2).Count == 10 && world.Earned == 0,
+            "Partial return sold the remainder or overfilled a slot");
+        Require(!bag.TakeStock(world, packed, id, 1) && warehouse.GetInputSlot(1).Count == 1, "Hand mixed packing grades");
+        var json = JsonSerializer.Serialize(world.Serialize(), SaveManager.JsonOptions);
+        world = FactoryWorld.Deserialize(JsonSerializer.Deserialize<FactoryWorldSaveData>(json, SaveManager.JsonOptions)!);
+        bag = world.Inventory;
+        Require(bag.Hand is { Count: 9, Item.Id: id } && bag.Slot(2) is { Count: 10, Item.Id: id } && bag.Slot(0).Count == 0,
+            "Reload lost the hand, slot order, or stack counts");
+        Credits money = world.Money, proceeds = (Credits)ItemManager.Instance.GetInfo(id).Value * 9;
+        Require(bag.StoreOrSell(world, 2) && bag.Hand.Item == null && world.Money == money + proceeds && world.Earned == proceeds,
+            "Full slot did not settle exactly the held stack");
+        warehouse = world.At(Vector2I.Zero)!;
+        Require(bag.TakeStock(world, new(warehouse, warehouse, StockArea.Input, 1), id, 1) && !bag.Sell(world) &&
+            bag.Hand is { Count: 1, Item.PackingLevel: 1 } && world.Earned == proceeds, "Sale consumed or credited packed cargo");
     }
 
     private static void CheckExactCredits()

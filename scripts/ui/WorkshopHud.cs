@@ -81,12 +81,11 @@ public partial class WorkshopHud : Control
 	private Label _inspectStatusText = null!;
 	private StatusDotControl _inspectStatusDot = null!;
 	private SearchDropdown? _openPicker;
-	private StockSalePanel _stockSale = null!;
 	private Label _notice = null!;
 	private Tween? _noticeTimer;
 	internal FactoryWorld? StockWorld { get; set; }
-	internal event Action? StockSold;
-	public bool IsPickerOpen => _openPicker != null || _splitterView?.MenuVisible == true || (_stockSale?.Visible ?? false);
+	internal event Action? StockChanged;
+	public bool IsPickerOpen => _openPicker != null;
 	private InspectorStockView? _stockView;
 	private Label? _stockHeading;
 	private ProductionStockView? _productionView;
@@ -175,8 +174,6 @@ public partial class WorkshopHud : Control
 		BuildPlacementStrip();
 		BuildContextualInspector();
 		BuildKeybindLegend();
-		_stockSale = new StockSalePanel { Name = "StockSale" };
-		AddChild(_stockSale);
 		var style = StyleManager.Instance;
 		_placementCostLabel = MakeLabel("", style.UiFont, style.SizeBodyMeta, style.SignalAmber);
 		_placementCostLabel.Name = "PlacementCost";
@@ -406,8 +403,6 @@ public partial class WorkshopHud : Control
 		}
 
 		_openPicker?.Close(restoreFocus: false);
-		_stockSale.Hide();
-		_splitterView?.CloseMenu();
 		bool wasVisible = _inspectorAnchor.Visible;
 		_inspected = building;
 
@@ -727,7 +722,7 @@ public partial class WorkshopHud : Control
 		_subInfo.ClearPages();
 		foreach (var node in _inspectorDynamic)
 		{
-			_inspectorBody.RemoveChild(node);
+			node.GetParent().RemoveChild(node);
 			node.QueueFree();
 		}
 		_inspectorDynamic.Clear();
@@ -742,7 +737,7 @@ public partial class WorkshopHud : Control
 
 	private void RebuildInspectorContent(PlacedBuilding building)
 	{
-		_stockSale.Hide();
+		ItemInfo.StockInteraction? interact = !_freeBuildMode && StockWorld is { FreeBuild: false } ? InteractWithStock : null;
 		_inspectTitle.Text = building.Definition.Name;
 		_inspectTitle.TooltipText = building.Kind == BuildingKind.Belt ? "" : building.Definition.HoverDescription;
 		RefreshProductionLight();
@@ -770,7 +765,7 @@ public partial class WorkshopHud : Control
 
 		if (building.Definition.IsBox && building.Blueprint != null)
 		{
-			_boxPortInspector = new BoxPortInspector(building, OpenStockSale, _subInfo);
+			_boxPortInspector = new BoxPortInspector(building, interact, _subInfo);
 			_productionView = _boxPortInspector.Production;
 			_inspectorBody.AddChild(_boxPortInspector);
 			_inspectorDynamic.Add(_boxPortInspector);
@@ -796,14 +791,14 @@ public partial class WorkshopHud : Control
 
 		Control stock;
 		if (building.Definition.ProcessingLevel.HasValue || building.Definition.IsBox)
-			stock = _productionView = new ProductionStockView(building, OpenStockSale);
+			stock = _productionView = new ProductionStockView(building, interact);
 		else if (building.Kind == BuildingKind.Warehouse)
-			stock = _warehouseView = new WarehouseView(building, TrackPicker, OpenStockSale, () => ConfigurationChanged?.Invoke());
+			stock = _warehouseView = new WarehouseView(building, TrackPicker, interact, () => ConfigurationChanged?.Invoke());
 		else if (building.Kind == BuildingKind.Splitter)
-			stock = _splitterView = new SplitterView(building, TrackPicker, OpenStockSale, StockWorld,
+			stock = _splitterView = new SplitterView(building, TrackPicker, interact,
 				() => ConfigurationChanged?.Invoke());
 		else
-			stock = _stockView = new InspectorStockView(building, OpenStockSale);
+			stock = _stockView = new InspectorStockView(building, interact);
 		_inspectorBody.AddChild(stock);
 		_inspectorDynamic.Add(stock);
 		_warehouseView?.Refresh(building, _warehouseInputMask);
@@ -831,27 +826,13 @@ public partial class WorkshopHud : Control
 		}
 	}
 
-	private void OpenStockSale(ItemInfo slot, StockLocation location)
+	private void InteractWithStock(StockLocation location, InputEventMouseButton click, string? displayedId, int packingLevel)
 	{
-		if (slot.ItemId is { } item) OpenStockSale(slot, location, item, checkDisplayedItem: true);
-	}
-
-	private void OpenStockSale(ItemInfo slot, StockLocation location, string itemId) =>
-		OpenStockSale(slot, location, itemId, checkDisplayedItem: false);
-
-	private void OpenStockSale(ItemInfo slot, StockLocation location, string itemId, bool checkDisplayedItem)
-	{
-		if (StockWorld is not { FreeBuild: false } world) return;
-		_openPicker?.Close(restoreFocus: false);
-		_stockSale.Open(slot, itemId,
-			() => _inspected == location.Owner && (!checkDisplayedItem || slot.ItemId == itemId)
-				? world.AvailableForSale(location, itemId) : 0,
-			quantity =>
-			{
-				if (!world.TrySell(location, itemId, quantity)) return false;
-				StockSold?.Invoke();
-				return true;
-			});
+		if (_freeBuildMode || StockWorld is not { FreeBuild: false } world || _inspected != location.Owner || IsPickerOpen) return;
+		bool changed = click.ButtonIndex == MouseButton.Right
+			? displayedId != null && world.Inventory.TakeStock(world, location, displayedId, packingLevel, bulk: click.ShiftPressed)
+			: world.Inventory.ReturnOrSell(world, location);
+		if (changed) StockChanged?.Invoke();
 	}
 
 	private void BuildBoxBlueprintSelector(PlacedBuilding building)

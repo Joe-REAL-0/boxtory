@@ -97,12 +97,12 @@ public partial class ResearchSystem : Node
 		Require(research.GetResearchValue(SampleId) == SampleYield, "Reset did not restore the sample yield");
 		var nodes = ResearchManager.Nodes;
 		string[] initial = ["K00", "M01", "P01", "L01", "L03"];
-		string[] data = ["P04", "K04", "P06", "K05", "P05", "K06", "K07", "M18", "M19", "M20", "M22", "M26", "M28", "L04", "L05", "L08", "T01", "T02", "T03", "T04"];
-		Require(nodes.Count == 38 && nodes.Select(node => node.Id).ToHashSet().SetEquals([.. initial, .. StationTechnologies, .. data]) &&
+		string[] data = ["P04", "K04", "P06", "K05", "P05", "K06", "K07", "M18", "M19", "M20", "M22", "M26", "M28", "L04", "L05", "L08", "L09", "L10", "T01", "T02", "T03", "T04"];
+		Require(nodes.Count == 41 && nodes.Select(node => node.Id).ToHashSet().SetEquals([.. initial, .. StationTechnologies, "L02", .. data]) &&
 			nodes.All(node => initial.Contains(node.Id) ? node.RequiredFunds == 0 && node.RequiredData == 0 :
 				data.Contains(node.Id) ? node.RequiredData > 0 && node.RequiredFunds == 0 : node.RequiredFunds >= 100 && node.RequiredData == 0) &&
 			nodes.Where(node => research.IsUnlocked(node)).Select(node => node.Id).ToHashSet().SetEquals(initial) &&
-			nodes.Sum(node => node.RequiredFunds) == 7700 && nodes.Sum(node => node.RequiredData) == 36000,
+			nodes.Sum(node => node.RequiredFunds) == 7850 && nodes.Sum(node => node.RequiredData) == 38250,
 			"Wrong Phase I technology catalog, prices or initial unlocks");
 		Require(!MachineManager.Instance.IsUnlocked(BuildingKind.Belt, 1) && !MachineManager.Instance.IsUnlocked(BuildingKind.Splitter, 1),
 			"Starting logistics admitted high-level variants");
@@ -229,7 +229,9 @@ public partial class ResearchSystem : Node
 		foreach (var machine in new[] { a, b })
 		{
 			Require(machine.TrySelectRecipe(first), "P04 did not grant the level-one recipe");
-			Require(!machine.CanAcceptAt(0, ItemManager.Instance.Create("box_core", 1)), "Engine assembly admitted a packed ingredient");
+			var packedCore = ItemManager.Instance.Create("box_core", 1);
+			Require(!machine.CanAcceptAt(0, packedCore) && world.FeedMachine(machine, packedCore, 1) == 0,
+				"Engine assembly admitted a packed ingredient from transport or the player");
 			Stock(machine, "box_core", 2);
 			Stock(machine, "box_housing", 1);
 		}
@@ -275,7 +277,7 @@ public partial class ResearchSystem : Node
 		world.AdvanceTicks(45);
 		Require(world.UploadedEngines == new EngineStock(10, 0), "The restored iris recipe did not upload one ordinary level-one engine");
 
-		research.ImportUnlocks([.. StationTechnologies, "M18", "P04", "K04", "M19", "P06", "K05", "M20", "M22", "M28", "M26", "P05"]);
+		research.ImportUnlocks([.. StationTechnologies, "L02", "M18", "P04", "K04", "M19", "P06", "K05", "M20", "M22", "M28", "M26", "P05"]);
 		world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 8 });
 		var press = Place(world, BuildingKind.Processor, Vector2I.Zero);
 		var tuner = Place(world, BuildingKind.Assembler, Vector2I.Right);
@@ -294,8 +296,14 @@ public partial class ResearchSystem : Node
 		Stock(tuner, "etched_singularity_circuit", 1);
 		world.AdvanceTicks(1);
 		Require(tuner.IsProducing && tuner.ProcessingDurationTicks == 400, "Tuner did not use the new batch duration");
-		Require(!world.TrySell(new(mk2, mk2, StockArea.Input, 0), first, 1) &&
-			!MachineManager.Instance.GetInfo(BuildingKind.Packer).Accepts(ItemManager.Instance.Create(first)), "Engine could be sold or packed");
+		var engineSlot = new StockLocation(mk2, mk2, StockArea.Input, 0);
+		var inventory = world.Inventory;
+		Require(inventory.TakeStock(world, engineSlot, first, 0) && world.EngineUsage == 10 && !inventory.Sell(world),
+			"Taking an engine freed capacity or allowed a hand sale");
+		Require(inventory.StoreOrSell(world, 0) && inventory.Slot(0).Count == 1 && world.EngineUsage == 10 &&
+			inventory.TakeFromBag(0) && inventory.ReturnOrSell(world, engineSlot) && world.EngineUsage == 10,
+			"Storing or returning an engine changed the shared cap");
+		Require(!MachineManager.Instance.GetInfo(BuildingKind.Packer).Accepts(ItemManager.Instance.Create(first)), "Engine could be packed");
 		for (int i = 0; i < 450 && !mk2.IsProducing; i++) world.AdvanceTicks(1);
 		Require(mk2.IsProducing && world.EngineUsage == 9, "A full factory could not convert two engines into one reserved Mk.II");
 		world = FactoryWorld.Deserialize(world.Serialize());
@@ -858,6 +866,10 @@ public partial class ResearchSystem : Node
 		{
 			workshop.SetTimePaused(true);
 			var hud = workshop.GetNode<WorkshopHud>("UI/WorkshopHud");
+			var backpack = workshop.GetNode<Control>("UI/Backpack/BackpackPanel");
+			void PressE() => viewport.PushInput(new InputEventKey { Keycode = Key.E, Pressed = true }, inLocalCoords: true);
+			PressE();
+			Require(!backpack.IsVisibleInTree() && world.Inventory.SlotCount == 0, "New factory opened an unpurchased backpack");
 			var factoryTab = (TactileTabButton)main.FindChild("FactoryTab", recursive: true, owned: false);
 			var blueprintTab = (TactileTabButton)main.FindChild("BlueprintTab", recursive: true, owned: false);
 			var researchTab = (TactileTabButton)main.FindChild("ResearchTab", recursive: true, owned: false);
@@ -964,6 +976,10 @@ public partial class ResearchSystem : Node
 				Require(enqueue.IsVisibleInTree(), $"Clicking {id} did not open research details");
 			}
 
+			await Pick("L02");
+			var backpackTech = ResearchManager.GetNode("L02");
+			Require(backpackTech.Category == ResearchCategory.Logistics && backpackTech.Prerequisites.SequenceEqual(["L01"]) &&
+				backpackTech.RequiredFunds == 150 && !enqueue.Disabled, "Backpack was not offered after basic logistics for 150 credits");
 			await Pick("P02");
 			Require(!enqueue.Disabled && world.Money == 8000 && !Unlocked("P02"), "Selecting a fundable technology purchased it");
 			ClickMap(Card("P02"), doubleClick: true);
@@ -1080,6 +1096,11 @@ public partial class ResearchSystem : Node
 			}
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Require(!Input.IsPhysicalKeyPressed(Key.D), "Pan input was still pressed before switching workspaces");
+			await Pick("L02");
+			Credits moneyBeforeBag = world.Money;
+			Click(viewport, enqueue);
+			Click(viewport, enqueue);
+			Require(world.Money == moneyBeforeBag - 150 && world.Inventory.SlotCount == 4, "Late backpack purchase was blocked or charged twice");
 			Click(viewport, factoryTab);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Require(host.GetChild(0) == workshop && workshop.IsTimePaused && workshop.GetCameraPosition() == cameraPosition &&
@@ -1089,6 +1110,9 @@ public partial class ResearchSystem : Node
 			CheckCategory(hud, 0, BuildingKind.IronSource, BuildingKind.CopperSource, BuildingKind.SingularityOreSource,
 				BuildingKind.CarbonSource, BuildingKind.GoldSource, BuildingKind.SiliconSource, BuildingKind.Market, BuildingKind.Buyer);
 			CheckCategory(hud, 1, BuildingKind.Furnace, BuildingKind.Processor, BuildingKind.Assembler, BuildingKind.BoxLv1, BuildingKind.BoxLv2);
+			PressE();
+			Require(backpack.IsVisibleInTree() && backpack.FindChild("BagSlot3", true, false) != null, "Purchased backpack did not open with four slots");
+			PressE();
 			CheckCategory(hud, 3, BuildingKind.ResearchLab);
 			Require(world.TryPlace(BuildingKind.Furnace, Vector2I.Zero, 0), "Unlocked furnace cannot be placed");
 			workshop.Select((int)BuildingKind.Assembler);

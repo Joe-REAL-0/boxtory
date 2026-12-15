@@ -13,7 +13,7 @@ public partial class WarehouseInputs : Node
     {
         try
         {
-            ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
+            ResearchManager.Instance.ImportUnlocks([.. ResearchSystem.AllMachineTechnologies, ResearchManager.BackpackTechnology]);
             FourBelts();
             SharedOverflow();
             LargeStockTransactions();
@@ -84,13 +84,16 @@ public partial class WarehouseInputs : Node
             Credits receipts = 0;
             world.FundsGained += (_, amount) => receipts += amount;
             Credits sale = 2L * int.MaxValue;
-            if (!world.TrySell(new(first, first, StockArea.Input, 0), id, 2) || world.Money != sale || receipts != sale)
-                throw new Exception("A multi-item sale overflowed before reaching the wallet or receipt");
+            var slot = new StockLocation(first, first, StockArea.Input, 0);
+            var inventory = world.Inventory;
+            if (!inventory.TakeStock(world, slot, id, 0) || !inventory.TakeStock(world, slot, id, 0) ||
+                inventory.SaleValue != sale || !inventory.Sell(world) || world.Money != sale || world.Earned != sale || receipts != 0)
+                throw new Exception("A multi-item hand sale overflowed or was credited to a building");
 
             Credits stock = 3L * int.MaxValue;
             Credits refunds = stock + first.Definition.Price / 2 + second.Definition.Price / 2;
             if (world.RemovalRefund(first) + world.RemovalRefund(second) != refunds || !world.EditRemove([first, second]) ||
-                world.Money != sale + refunds || receipts != sale + refunds || world.Earned != sale + stock)
+                world.Money != sale + refunds || receipts != refunds || world.Earned != sale + stock)
                 throw new Exception("Group demolition lost stock value or counted body refunds as sales");
             if (!world.UndoEdit() || world.Money != sale || world.Earned != sale ||
                 first.StoredItemValue + second.StoredItemValue != stock || world.At(first.Cell) != first || world.At(second.Cell) != second)

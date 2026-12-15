@@ -19,6 +19,25 @@ internal static class ResearchSaveMigration
 		["r_b1"] = ["L04"], ["r_b2"] = ["L05", "K05"], ["r_b3"] = ["L08"], ["r_b4"] = ["M28"]
 	};
 
+	private static void MigrateBackpack(GameSaveDocument doc, PrototypeSnapshot baseline)
+	{
+		var saved = doc.Prototypes!.Research;
+		var logistics = saved.Single(node => node.Id == "L01");
+		if (logistics.Name == "基础运输") logistics.Name = "基础物流";
+		foreach (var node in baseline.Research)
+		{
+			if (node.Id is not (ResearchManager.BackpackTechnology or ResearchManager.BackpackSlotsTechnology or ResearchManager.BackpackStackTechnology) ||
+				saved.Any(existing => existing.Id == node.Id)) continue;
+			// Before L02 was introduced, inventory or upgrade progress proves the player was using the free backpack.
+			node.Unlocked = node.Id == ResearchManager.BackpackTechnology && (doc.World.Inventory != null ||
+				saved.Any(existing => existing.Unlocked && existing.Id is ResearchManager.BackpackSlotsTechnology or ResearchManager.BackpackStackTechnology) ||
+				doc.ResearchQueue?.Any(id => id is ResearchManager.BackpackSlotsTechnology or ResearchManager.BackpackStackTechnology) == true);
+			while (saved.Exists(existing => existing.Category == node.Category && existing.Column == node.Column)) node.Column++;
+			saved.Add(node);
+		}
+		AddPrerequisite(saved.Single(node => node.Id == ResearchManager.BackpackSlotsTechnology), ResearchManager.BackpackTechnology);
+	}
+
 	// Add the four studies to mainline slots. Plot-branch v13 already has them; retain
 	// those definitions and progress, moving only obsolete or conflicting positions.
 	private static void UpgradeLandResearch(PrototypeSnapshot saved, PrototypeSnapshot baseline)
@@ -31,7 +50,7 @@ internal static class ResearchSaveMigration
 			var standard = baseline.Research.Single(node => node.Id == id);
 			var study = saved.Research.Find(node => node.Id == id);
 			if (study == null) saved.Research.Add(study = standard);
-			study.Description = standard.Description;
+			if (study.Description == "开放初始厂区指定方向的两块土地。") study.Description = standard.Description;
 			if (study.Category == ResearchCategory.Industry) study.Category = ResearchCategory.Trade;
 			study.Column = Math.Max(study.Column, previous + 1);
 			while (!occupied.Add((study.Category, study.Column))) study.Column++;
@@ -42,23 +61,28 @@ internal static class ResearchSaveMigration
 	internal static void Apply(GameSaveDocument doc, PrototypeSnapshot baseline)
 	{
 		var saved = doc.Prototypes!;
-		if (doc.Version == SaveManager.PrePlotSaveVersion)
+		// Independent engine, backpack and plot releases reused version numbers. Inspect their catalog features.
+		bool legacyTree = doc.Version == SaveManager.LegacyResearchSaveVersion;
+		bool preEngine = !saved.Research.Any(node => node.Id == "P04");
+		bool preIris = !saved.Research.Any(node => node.Id == "P06");
+		bool preCrates = !saved.Machines.Any(machine => machine.Variant != 0 && !string.IsNullOrEmpty(machine.SourceItemId));
+		if (!legacyTree) MigrateBackpack(doc, baseline);
+		if (!preEngine && !preIris && !preCrates)
 		{
-			UpgradeLandResearch(saved, baseline);
+			if (saved.Research.Count(node => ResearchManager.LandExpansionTechnologies.Contains(node.Id)) != ResearchManager.LandExpansionTechnologies.Length)
+				UpgradeLandResearch(saved, baseline);
 			return;
 		}
-		bool legacyTree = doc.Version == SaveManager.LegacyResearchSaveVersion;
-		// Both branches wrote v13. Only the plot branch retained the pre-engine K02 milestone.
-		bool preEngine = doc.Version <= SaveManager.PreEngineSaveVersion ||
-			doc.Version == SaveManager.PreCrateVariantsSaveVersion && saved.Research.Exists(node => node.Id == "K02");
 		var completed = saved.Research.Where(node => node.Unlocked).Select(node => node.Id).ToHashSet(StringComparer.Ordinal);
 		var queue = doc.ResearchQueue ?? [];
 		var itemIds = saved.Items.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
 		var recipeIds = saved.Recipes.Select(recipe => recipe.Id).ToHashSet(StringComparer.Ordinal);
 		AddContent(saved, baseline, itemIds, recipeIds, preEngine);
+
 		if (legacyTree) saved.Research = baseline.Research;
-		else UpdateResearch(saved, baseline, preEngine, doc.Version <= SaveManager.PreCrateVariantsSaveVersion);
+		else UpdateResearch(saved, baseline, preEngine, preCrates, preIris);
 		UpgradeLandResearch(saved, baseline);
+		if (!preEngine && !preIris) return;
 		var housing = saved.Recipes.Single(recipe => recipe.Id == "box_housing");
 		if (housing.Inputs is [{ ResourceId: "singularity_plate", Amount: 2 } plate] &&
 			!doc.World.Buildings.Any(building => HasActiveHousingJob(building, saved))) plate.Amount = 1;
@@ -92,6 +116,7 @@ internal static class ResearchSaveMigration
 				"r_b2" => ["P06", "K05", "L05"],
 				"P05" => ["M26", "P05"],
 				"r2" => Available("K05") ? ["M28", "M26", "P05", "K06"] : [],
+				"K06" when preEngine && !Available("K05") => [],
 				_ => preEngine && Completed.TryGetValue(source, out var mapped) ? mapped : [source]
 			};
 			foreach (string id in targets)
@@ -139,20 +164,21 @@ internal static class ResearchSaveMigration
 	}
 
 	private static void AddContent(PrototypeSnapshot saved, PrototypeSnapshot baseline, HashSet<string> itemIds,
-		HashSet<string> recipeIds, bool legacy)
+		HashSet<string> recipeIds, bool preEngine)
 	{
 		saved.Items.AddRange(baseline.Items.Where(item => !itemIds.Contains(item.Id)));
 		saved.Recipes.AddRange(baseline.Recipes.Where(recipe => !recipeIds.Contains(recipe.Id)));
-		if (legacy)
+		if (preEngine)
 			foreach (var input in saved.Recipes.Single(recipe => recipe.Id == WaferRecipe).Inputs)
 				if (input.ResourceId == ItemManager.SingularityOreId) input.ResourceId = RefinedCrystal;
 		var machines = baseline.Machines.ToDictionary(machine => (machine.Kind, machine.Variant));
 		var machineIds = saved.Machines.Select(machine => (machine.Kind, machine.Variant)).ToHashSet();
+		var baseMachines = saved.Machines.Where(machine => machine.Variant == 0).ToDictionary(machine => machine.Kind);
 		foreach (var machine in baseline.Machines)
 		{
 			if (machineIds.Contains((machine.Kind, machine.Variant))) continue;
-			if (machine.Variant != 0 && !string.IsNullOrEmpty(machine.SourceItemId))
-				machine.Unlocked = saved.Machines.Single(source => source.Kind == machine.Kind && source.Variant == 0).Unlocked;
+			if (machine.Variant != 0 && !string.IsNullOrEmpty(machine.SourceItemId) && baseMachines.TryGetValue(machine.Kind, out var source))
+				machine.Unlocked = source.Unlocked;
 			saved.Machines.Add(machine);
 		}
 		foreach (var machine in saved.Machines)
@@ -164,8 +190,8 @@ internal static class ResearchSaveMigration
 				if (!recipeIds.Contains(recipe) && !machine.RecipeIds.Contains(recipe)) machine.RecipeIds.Add(recipe);
 			if (machine.Kind == BuildingKind.Packer && machine.Description == "将 100 件同种、同打包等级物品打包为 1 件高一级物品 · 耗时 40 tick")
 				machine.Description = standard.Description;
-			if (!legacy) continue;
-			if (machine.Kind is BuildingKind.BoxLv1 or BuildingKind.BoxLv2) machine.Price = 0;
+			if (preEngine && machine.Kind is BuildingKind.BoxLv1 or BuildingKind.BoxLv2) machine.Price = 0;
+			if (!preEngine) continue;
 			if (standard.AcceptedItemIds.Contains(RefinedCrystal) && !machine.AcceptedItemIds.Contains(RefinedCrystal)) machine.AcceptedItemIds.Add(RefinedCrystal);
 			if (standard.RecipeIds.Contains(RefinedCrystal) && !machine.RecipeIds.Contains(RefinedCrystal)) machine.RecipeIds.Add(RefinedCrystal);
 			string sale = RecipeManager.SaleId(RefinedCrystal);
@@ -173,7 +199,7 @@ internal static class ResearchSaveMigration
 		}
 	}
 
-	private static void UpdateResearch(PrototypeSnapshot saved, PrototypeSnapshot baseline, bool preEngine, bool preCrates)
+	private static void UpdateResearch(PrototypeSnapshot saved, PrototypeSnapshot baseline, bool preEngine, bool preCrates, bool preIris)
 	{
 		var nodes = saved.Research.ToDictionary(node => node.Id, StringComparer.Ordinal);
 		var standards = baseline.Research.ToDictionary(node => node.Id, StringComparer.Ordinal);
@@ -192,9 +218,9 @@ internal static class ResearchSaveMigration
 			Move(transceiver);
 			foreach (var node in saved.Research)
 				if (node.Prerequisites.Contains("K02")) ReplacePrerequisite(node, "K02", "M25");
-			if (!nodes["K03"].Prerequisites.Contains("K01")) nodes["K03"].Prerequisites.Add("K01");
-			if (!nodes["K04"].Prerequisites.Contains("P04")) nodes["K04"].Prerequisites.Add("P04");
-			if (!nodes["K06"].Prerequisites.Contains("P05")) nodes["K06"].Prerequisites.Add("P05");
+			AddPrerequisite(nodes["K03"], "K01");
+			AddPrerequisite(nodes["K04"], "P04");
+			AddPrerequisite(nodes["K06"], "P05");
 			if (nodes["K04"].RequiredData == 3000) nodes["K04"].RequiredData = standards["K04"].RequiredData;
 			if (nodes["K06"].RequiredData == 7500) nodes["K06"].RequiredData = standards["K06"].RequiredData;
 			nodes["M28"].Prerequisites.Remove("K06");
@@ -203,8 +229,8 @@ internal static class ResearchSaveMigration
 		{
 			("M19", 12), ("K05", 13), ("M20", 13), ("M22", 14), ("M28", 15), ("P05", 14), ("K06", 14), ("K07", 16)
 		})
-			if (nodes.TryGetValue(id, out var node) && node.Column == oldColumn) Move(node);
-		if (nodes["M19"].Category == ResearchCategory.Resource)
+			if (preIris && nodes.TryGetValue(id, out var node) && node.Column == oldColumn) Move(node);
+		if (preIris && nodes["M19"].Category == ResearchCategory.Resource)
 		{
 			nodes["M19"].Category = ResearchCategory.Industry;
 			moved.Add(nodes["M19"]);
@@ -213,7 +239,7 @@ internal static class ResearchSaveMigration
 		{
 			var buyer = nodes["L05"];
 			if (buyer.Column == 13) Move(buyer);
-			buyer.Prerequisites = standards[buyer.Id].Prerequisites;
+			if (buyer.Prerequisites is ["K04", "L03"]) buyer.Prerequisites = standards[buyer.Id].Prerequisites;
 		}
 		foreach (var standard in baseline.Research)
 			if (!ResearchManager.LandExpansionTechnologies.Contains(standard.Id) && nodes.TryAdd(standard.Id, standard))
@@ -228,19 +254,25 @@ internal static class ResearchSaveMigration
 		var conflicts = moved.Where(node => !occupied.Add((node.Category, node.Column))).ToArray();
 		foreach (var node in conflicts)
 			do { node.Column++; } while (!occupied.Add((node.Category, node.Column)));
+		if (!preIris) return;
 		var packer = nodes["K05"];
 		if (packer.RequiredData == 2000) packer.RequiredData = 1500;
 		if (packer.Description == "是不是已经开始嫌弃机器的生产效率太低了？把物品打包，集中进行加工，可以为你节省20%的生产时间")
 			packer.Description = baseline.Research.Single(node => node.Id == packer.Id).Description;
-		if (!packer.Prerequisites.Contains("P06")) packer.Prerequisites.Add("P06");
+		AddPrerequisite(packer, "P06");
 		ReplacePrerequisite(nodes["M19"], "K03", "K04");
 		ReplacePrerequisite(nodes["M20"], "K03", "K05");
 		var array = nodes["P05"];
 		ReplacePrerequisite(array, "K04", "K05");
-		if (!array.Prerequisites.Contains("M28")) array.Prerequisites.Add("M28");
-		if (!array.Prerequisites.Contains("M26")) array.Prerequisites.Add("M26");
+		AddPrerequisite(array, "M28");
+		AddPrerequisite(array, "M26");
 		array.Items.Remove("industrial_diamond");
 		array.Recipes.Remove("industrial_diamond");
+	}
+
+	private static void AddPrerequisite(ResearchPrototypeSnapshot node, string id)
+	{
+		if (!node.Prerequisites.Contains(id)) node.Prerequisites.Add(id);
 	}
 
 	private static void ReplacePrerequisite(ResearchPrototypeSnapshot node, string previous, string replacement)

@@ -28,6 +28,11 @@ public partial class ResearchManager : Node
 	internal const int MinimumTechPrice = 100;
 	internal const string ResearchStationTechnology = "K03";
 	internal const string DemoFinaleTechnology = "K07";
+	internal const string BackpackTechnology = "L02";
+	internal const string BackpackSlotsTechnology = "L09";
+	internal const string BackpackStackTechnology = "L10";
+	internal int BackpackSlotCount => !_unlocked.Contains(BackpackTechnology) ? 0 : _unlocked.Contains(BackpackSlotsTechnology) ? 8 : 4;
+	internal int BackpackStackCapacity => _unlocked.Contains(BackpackStackTechnology) ? 20 : 10;
 	private static readonly string[] LandExpansionIds = ["T01", "T02", "T03", "T04"];
 	internal static ReadOnlySpan<string> LandExpansionTechnologies => LandExpansionIds;
 	public int UnlockedLandPairs
@@ -224,7 +229,7 @@ public partial class ResearchManager : Node
 	internal bool TryPurchase(string id)
 	{
 		if (!NodesById.TryGetValue(id, out var node) || node.RequiredFunds < MinimumTechPrice ||
-			_unlocked.Contains(ResearchStationTechnology) || IsUnlocked(node) || !HasPrerequisites(node) || GetPurchaseShortfall(node) > 0 ||
+			IsUnlocked(node) || !HasPrerequisites(node) || GetPurchaseShortfall(node) > 0 ||
 			GameManager.Instance.ActiveWorld is not { } world || !world.TrySpend(node.RequiredFunds)) return false;
 		_unlocked.Add(id);
 		Grant(node);

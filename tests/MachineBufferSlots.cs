@@ -12,6 +12,7 @@ public partial class MachineBufferSlots : Node
         {
             ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
             NativeArrivalDeadline();
+            HandTransfers();
             PrimitiveRecipeSelection();
             RestoreLegacyFurnace();
             OutputBlockage();
@@ -32,6 +33,48 @@ public partial class MachineBufferSlots : Node
         }
     }
 
+    private static void HandTransfers()
+    {
+        var world = new FactoryWorld();
+        Require(world.TryPlace(BuildingKind.Furnace, FurnaceCell, 0), "Could not place hand transfer fixture");
+        var furnace = world.At(FurnaceCell)!;
+        Require(furnace.TrySelectRecipe(RecipeManager.CopperSmeltingId), "Could not configure furnace");
+        var ore = ItemManager.Instance.Create(ItemManager.CopperOreId);
+        var product = ItemManager.Instance.Create(ItemManager.CopperIngotId);
+        var input = new StockLocation(furnace, furnace, StockArea.Input, 0);
+        var output = new StockLocation(furnace, furnace, StockArea.Output, 0);
+        Credits funds = world.Money;
+        furnace.ReserveInput(0, ore);
+        Require(world.FeedMachine(furnace, product, 2) == 0 && world.FeedMachine(furnace, ore, 10) == 9 &&
+            world.PutStock(input, ore, 1) == 0, "Hand feed ignored the recipe filter or inbound reservation");
+        furnace.CancelInput(0);
+        world.AdvanceTicks(1);
+        Require(world.TryTakeStock(input, ore.Id, 0, 10).Count == 8 &&
+            furnace.GetInputSlot(0) is { Count: 1, Occupied: 1 } && world.PutStock(output, product, 1) == 0,
+            "Hand transfer stole an active job's input or output claim");
+        world.AdvanceTicks(furnace.ProcessingDurationTicks);
+        Require(world.TryTakeStock(output, product.Id, 0).Count == 1 && world.PutStock(output, ore, 1) == 0 &&
+            world.PutStock(output, product, 10) == 1, "Empty output return did not respect its product and stack limit");
+        Require(world.Money == funds && world.Earned == 0, "Physical transfers changed funds");
+
+        Require(world.TryPlace(BuildingKind.Crossing, Vector2I.Zero, 0), "Could not place crossing fixture");
+        var crossing = world.At(Vector2I.Zero)!;
+        var packed = ItemManager.Instance.Create(ore.Id, 2);
+        var lane = new StockLocation(crossing, crossing, StockArea.Input, 1);
+        crossing.ReserveInput(0, ore);
+        Require(world.FeedMachine(crossing, packed, 10) == 1 && crossing.GetInputSlot(0).Item == null &&
+            world.TryTakeStock(lane, ore.Id, 0).Count == 0 && world.TryTakeStock(lane, ore.Id, 2, 10) is { Count: 1, Item.PackingLevel: 2 },
+            "Crossing feed bypassed the busy lane or lost packing identity");
+        crossing.CancelInput(0);
+        Require(world.TryRemove(crossing.Cell) && world.PutStock(lane, ore, 1) == 0 && world.FeedMachine(crossing, ore, 1) == 0,
+            "A stale building still accepted stock");
+
+        var preview = new FactoryWorld(freeBuild: true);
+        Require(preview.TryPlace(BuildingKind.CopperSource, Vector2I.Zero, 0), "Could not place preview fixture");
+        var source = preview.At(Vector2I.Zero)!;
+        Require(preview.TryTakeStock(new(source, source, StockArea.Input, 0), ore.Id, 0).Count == 0 &&
+            preview.PutStock(new(source, source, StockArea.Output, 0), ore, 1) == 0, "Transferred preview inventory");
+    }
     private static void NativeArrivalDeadline()
     {
         var world = new FactoryWorld(freeBuild: true);

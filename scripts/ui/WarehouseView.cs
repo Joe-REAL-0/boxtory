@@ -9,7 +9,7 @@ internal sealed partial class WarehouseView : VBoxContainer
 	private readonly Label[] _inputLabels;
 
 	public WarehouseView(PlacedBuilding warehouse, Action<SearchDropdown> trackPicker,
-		Action<ItemInfo, StockLocation> sellRequested, Action changed)
+		ItemInfo.StockInteraction? interact, Action changed)
 	{
 		_stock = new ItemInfo[warehouse.Definition.InputBufferSlots.Count];
 		_ports = new FilterSlot[warehouse.Definition.OutputPorts.Count];
@@ -25,7 +25,7 @@ internal sealed partial class WarehouseView : VBoxContainer
 			var slot = _stock[i] = ItemInfo.Create();
 			slot.CustomMinimumSize = new Vector2(44, 44);
 			slot.ShowCapacity(warehouse.Definition.InputStackLimit);
-			slot.BindStock(new(warehouse, warehouse, StockArea.Input, i), sellRequested);
+			slot.BindStock(new(warehouse, warehouse, StockArea.Input, i), interact);
 			inventory.AddChild(slot);
 		}
 

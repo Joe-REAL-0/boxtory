@@ -161,6 +161,8 @@ public sealed class FactoryWorldSaveData
 	public int UploadedEnginesLv1 { get; set; }
 	public int UploadedEnginesLv2 { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public PlayerInventorySaveData? Inventory { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public long? WorldTick { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double WorldTime { get; set; }
@@ -217,7 +219,7 @@ public partial class SaveManager : Node
 	internal const int PreCrateVariantsSaveVersion = 13;
 	internal const int PreIrisSaveVersion = 14;
 	internal const int PrePlotSaveVersion = 15;
-	public const int CurrentSaveVersion = 16;
+	public const int CurrentSaveVersion = 17;
 	private static bool SupportsVersion(int version) => version is >= LegacyResearchSaveVersion and <= CurrentSaveVersion;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
@@ -426,13 +428,19 @@ public partial class SaveManager : Node
 			previousPrototypes = PrototypeCatalog.Capture();
 			if (doc.Version < CurrentSaveVersion)
 			{
+				// A plot-era save can also hold a fixed-size world without a purchase mask.
+				// Only pre-plot worlds need their original five-by-five floor moved to the center.
+				if (!doc.World.PurchasedPlots.HasValue && !doc.Prototypes.Research.Exists(node => ResearchManager.LandExpansionTechnologies.Contains(node.Id)))
+					CenterLegacyFloor(doc.World);
 				PrototypeCatalog.ResetToResources();
 				ResearchSaveMigration.Apply(doc, PrototypeCatalog.Capture());
 			}
 			PrototypeCatalog.Restore(doc.Prototypes);
+#if BOXTORY_DEBUG
+			// Apply debug research grants before restoring the queue and the world's inventory.
+			if (DebugMode.Enabled) research.ImportUnlocks(null);
+#endif
 			research.ImportQueue(doc.ResearchQueue, doc.CurrentResearchData, doc.StoredResearchData);
-			if (doc.Version < CurrentSaveVersion && !doc.World.PurchasedPlots.HasValue)
-				CenterLegacyFloor(doc.World);
 			world = FactoryWorld.Deserialize(doc.World);
 			GameManager.Instance.AttachSession(slotIndex, doc.SaveName, doc.PlayTimeTicks, world);
 			return true;

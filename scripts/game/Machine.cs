@@ -348,6 +348,8 @@ internal sealed class ProcessingStage
 	}
 
 	private bool InputSlotAccepts(int index, string id) => _inputFilters[index] == null || _inputFilters[index] == id;
+	private bool AcceptsInputItem(int index, ItemDefinition item) => InputSlotAccepts(index, item.Id) && Definition.Accepts(item) &&
+		(item.PackingLevel == 0 || _recipes.Length != 1 || !_recipes[0].LooseOnly);
 
 	internal bool IsEnabled(ProcessOption option)
 	{
@@ -377,12 +379,37 @@ internal sealed class ProcessingStage
 	internal ItemDefinition? GetDispatchableOutput(int index, long tick) =>
 		_outputs[index].LogisticsReadyTick <= tick ? GetBufferedOutput(index) : null;
 
-	internal void RemoveSoldStock(bool input, int index, int quantity)
+	internal void TakeStock(bool input, int index, int count)
 	{
 		ref var slot = ref (input ? ref _inputs[index] : ref _outputs[index]);
-		slot.Count -= quantity;
-		if (input) InputCount -= quantity;
-		else OutputCount -= quantity;
+		slot.Count -= count;
+		if (input) InputCount -= count;
+		else OutputCount -= count;
+	}
+
+	internal int PutStock(bool input, int index, ItemDefinition item, int count)
+	{
+		ref var slot = ref (input ? ref _inputs[index] : ref _outputs[index]);
+		if (slot.Count + slot.Reserved != 0 && !SameItem(slot.Item, item)) return 0;
+		if (input)
+		{
+			// The buyer's input filter selects a purchase recipe; it isn't physical storage.
+			if (Definition.Kind == BuildingKind.Buyer || !AcceptsInputItem(index, item)) return 0;
+			count = Math.Min(count, InputStackLimit - slot.Count - slot.Reserved);
+		}
+		else
+		{
+			// Delivery settlement looks up a product's slot by ID. Never accept an unroutable output.
+			if (OutputSlotFor(item) != index || !_outputDefinitions[index].Accepts(item.Id) ||
+				slot.Occupied != 0 && !SameItem(slot.ClaimedItem, item)) return 0;
+			count = Math.Min(count, OutputStackLimit - slot.Count - slot.Reserved - slot.Occupied);
+		}
+		if (count <= 0) return 0;
+		slot.Item = item;
+		slot.Count += count;
+		if (input) InputCount += count;
+		else OutputCount += count;
+		return count;
 	}
 
 	private bool CanFitInput(in Slot slot, ItemDefinition item, int amount) =>
@@ -405,8 +432,7 @@ internal sealed class ProcessingStage
 	internal bool CanAccept(ItemDefinition item, long? arrivalTick = null)
 	{
 		int index = InputSlotFor(item.Id);
-		if (index < 0 || !InputSlotAccepts(index, item.Id) || !Definition.Accepts(item)) return false;
-		if (_recipes.Length == 1 && _recipes[0].LooseOnly && item.PackingLevel != 0) return false;
+		if (index < 0 || !AcceptsInputItem(index, item)) return false;
 		ref readonly var slot = ref _inputs[index];
 		return (arrivalTick is not long tick || IsTradeStation || CanSchedulePhysicalInput(in slot, tick)) &&
 			CanFitInput(in slot, item, 1);
@@ -414,8 +440,7 @@ internal sealed class ProcessingStage
 	internal bool Accept(ItemDefinition item, int amount = 1)
 	{
 		int index = InputSlotFor(item.Id);
-		if (amount <= 0 || index < 0 || !InputSlotAccepts(index, item.Id) || !Definition.Accepts(item) || !CanFitInput(in _inputs[index], item, amount)) return false;
-		if (_recipes.Length == 1 && _recipes[0].LooseOnly && item.PackingLevel != 0) return false;
+		if (amount <= 0 || index < 0 || !AcceptsInputItem(index, item) || !CanFitInput(in _inputs[index], item, amount)) return false;
 		_inputs[index].Item = ItemManager.Instance.Copy(item);
 		_inputs[index].Count += amount;
 		InputCount += amount;
