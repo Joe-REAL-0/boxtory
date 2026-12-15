@@ -73,6 +73,7 @@ public partial class WorkshopHud : Control
 	// Module D: Contextual Inspector
 	private HBoxContainer _inspectorAnchor = null!;
 	private ChamferPanelContainer _inspector = null!;
+	private InspectorSubPanel _subInfo = null!;
 	private VBoxContainer _inspectorContent = null!;
 	private ScrollContainer _inspectorScroll = null!;
 	private VBoxContainer _inspectorBody = null!;
@@ -443,7 +444,7 @@ public partial class WorkshopHud : Control
 		 ContainsPoint(_engineRow, viewportPosition) ||
 		 ContainsPoint(_cardPanel, viewportPosition) || ContainsPoint(_categoryPanel, viewportPosition) ||
 		 (_placementStripAnchor.Visible && ContainsPoint(_placementStrip, viewportPosition)) ||
-		 (_inspectorAnchor.Visible && ContainsPoint(_inspector, viewportPosition)) ||
+		 ContainsPoint(_inspector, viewportPosition) || ContainsPoint(_subInfo, viewportPosition) ||
 		 ContainsPoint(_bottomRightAnchor, viewportPosition));
 
 	private void BuildEngineInventory()
@@ -640,6 +641,9 @@ public partial class WorkshopHud : Control
 			MouseFilter = MouseFilterEnum.Ignore
 		};
 		AddChild(_inspectorAnchor);
+		_inspectorAnchor.AddThemeConstantOverride("separation", 8);
+		_subInfo = new InspectorSubPanel();
+		_inspectorAnchor.AddChild(_subInfo);
 
 		_inspector = new ChamferPanelContainer
 		{
@@ -707,13 +711,23 @@ public partial class WorkshopHud : Control
 		// Reserve a gutter when the body overflows so the scrollbar cannot cover slots.
 		float gutter = size.Y > available ? _inspectorScroll.GetVScrollBar().GetCombinedMinimumSize().X + 4 : 0;
 		var minimum = new Vector2(Mathf.Max(236, size.X + gutter), Mathf.Min(size.Y, available));
-		if (_inspectorScroll.CustomMinimumSize == minimum) return;
-		_inspectorScroll.CustomMinimumSize = minimum;
-		_inspector.ResetSize();
+		if (_inspectorScroll.CustomMinimumSize != minimum)
+		{
+			_inspectorScroll.CustomMinimumSize = minimum;
+			_inspector.ResetSize();
+		}
+		if (_boxPortInspector != null)
+		{
+			var frame = _subInfo.GetThemeStylebox("panel").GetMinimumSize();
+			float width = Size.X - 32 - _inspector.GetCombinedMinimumSize().X - _inspectorAnchor.GetThemeConstant("separation") - frame.X;
+			float height = Size.Y - GlobalSessionUI.HeaderHeight - 20 - _subInfo.GetTabBar().GetCombinedMinimumSize().Y - frame.Y;
+			_boxPortInspector.FitGraphPage(Mathf.Clamp(width, 1, 480), height);
+		}
 	}
 
 	private void ClearInspectorContent()
 	{
+		_subInfo.ClearPages();
 		foreach (var node in _inspectorDynamic)
 		{
 			_inspectorBody.RemoveChild(node);
@@ -763,13 +777,12 @@ public partial class WorkshopHud : Control
 
 		if (building.Definition.IsBox && building.Blueprint != null)
 		{
-			_boxPortInspector = new BoxPortInspector(building, OpenStockSale);
+			_boxPortInspector = new BoxPortInspector(building, OpenStockSale, _subInfo);
 			_productionView = _boxPortInspector.Production;
 			_inspectorBody.AddChild(_boxPortInspector);
 			_inspectorDynamic.Add(_boxPortInspector);
 			_boxPortInspector.SizeFlagsHorizontal = SizeFlags.ExpandFill;
 			BuildBoxBlueprintSelector(building);
-			if (building.ProcessingCores.Length != 0) _productionView.AddBoxRecipeCatalog(_boxPortInspector);
 			return;
 		}
 
@@ -1395,6 +1408,56 @@ public partial class WorkshopHud : Control
 			CustomMinimumSize = new Vector2(0, 1),
 			MouseFilter = MouseFilterEnum.Ignore
 		};
+	}
+}
+
+// Auxiliary pages share the inspector's anchor, not its vertical scroll container.
+internal sealed partial class InspectorSubPanel : TabContainer
+{
+	internal InspectorSubPanel()
+	{
+		Name = "SubInfoPanel";
+		Visible = false;
+		SizeFlagsVertical = SizeFlags.ShrinkBegin;
+		MouseFilter = MouseFilterEnum.Stop;
+		var style = StyleManager.Instance;
+		AddThemeStyleboxOverride("panel", style.MakeFlatBox(style.SurfacePanelSolid, style.BorderStruct, 1, 6, 6));
+		var tabs = GetTabBar();
+		tabs.AddThemeFontOverride("font", style.UiBoldFont);
+		tabs.AddThemeFontSizeOverride("font_size", style.SizeLabelControl);
+		tabs.AddThemeStyleboxOverride("tab_selected", style.MakeFlatBox(style.SurfaceActive, style.BorderStruct, 1, 10, 5));
+	}
+
+	internal void AddPage(Control page, string title)
+	{
+		AddChild(page);
+		int index = GetTabIdxFromControl(page);
+		SetTabTitle(index, title);
+		SetTabHidden(index, true);
+	}
+
+	internal void ShowPage(Control page, bool show)
+	{
+		int index = GetTabIdxFromControl(page);
+		SetTabHidden(index, !show);
+		if (show) { CurrentTab = index; Show(); }
+		else
+		{
+			for (int i = 0; i < GetTabCount(); i++)
+				if (!IsTabHidden(i)) return;
+			Hide();
+		}
+	}
+
+	internal void ClearPages()
+	{
+		Hide();
+		for (int i = GetTabCount() - 1; i >= 0; i--)
+		{
+			var page = GetTabControl(i);
+			RemoveChild(page);
+			page.QueueFree();
+		}
 	}
 }
 

@@ -284,6 +284,8 @@ public sealed partial class FactoryWorld
 
 	private bool HasLiveDelivery(PlacedBuilding building)
 	{
+		foreach (var (cargo, _) in _processCargo.UnorderedItems)
+			if (cargo.Owner == building) return true;
 		foreach (var (outlet, delivery) in _inFlight)
 			if (BelongsTo(outlet.Sender, building) || BelongsTo(delivery.Inlet.Receiver, building)) return true;
 		return false;

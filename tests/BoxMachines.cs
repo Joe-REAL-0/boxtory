@@ -7,7 +7,7 @@ using Godot;
 
 public partial class BoxMachines : Node
 {
-    public override void _Ready()
+    public override async void _Ready()
     {
         try
         {
@@ -34,8 +34,10 @@ public partial class BoxMachines : Node
             WarehouseRoundTrip();
             TradesAndRoundTrip();
             ExposedProcessingEnds();
+            InternalPipelineCooldown();
             ForwardAndReverseComponents();
             SplitInletCoreBinding();
+            await MixedAssemblyFeeds();
             SerialProduction();
             IncompatibleStagesDoNotShareCore();
             SelectedFurnaceRoutes();
@@ -1053,6 +1055,173 @@ public partial class BoxMachines : Node
             "A split inlet lost cargo, duplicated a core's work, or failed to dispatch both same-item outlets");
     }
 
+    private async System.Threading.Tasks.Task MixedAssemblyFeeds()
+    {
+        const string wafer = "singularity_wafer", graphite = "graphite", foil = "copper_foil", battery = "singularity_battery";
+        const string furnace = "1,0", processor = "1,2", assembler = "2,1";
+        var layout = new FactoryWorld(3, 3, freeBuild: true);
+        // All three feeds share the center belt. Only wafers can enter it from the left inlet.
+        Place(layout, BuildingKind.Splitter, 0, 1).SetOutputAllowlist(0, [wafer]);
+        Place(layout, BuildingKind.Furnace, 1, 0, rotation: 1, smeltingRecipe: graphite);
+        Require(Place(layout, BuildingKind.Processor, 1, 2, rotation: 3).TrySelectRecipe(foil), "Could not select copper foil");
+        Place(layout, BuildingKind.Belt, 1, 1);
+        Require(Place(layout, BuildingKind.Assembler, 2, 1).TrySelectRecipe(battery), "Could not select the battery recipe");
+        var blueprint = Compile(layout, "mixed-assembly-feeds");
+        var data = blueprint.Compiled;
+        var entries = data.EntryRoutes.Select(r => (r.PortIndex, r.CoreId, r.StageId, r.ResourceId)).ToArray();
+        Require(entries.Length == 3 && entries.ToHashSet().SetEquals([
+            (0, assembler, assembler, wafer), (1, furnace, furnace, "carbon_ore"), (3, processor, processor, ItemManager.CopperIngotId)]),
+            "Assembly inlets must stop at the first machine that consumes each ingredient");
+        Require(data.ExitRoutes.Single() is { PortIndex: 2, CoreId: assembler, StageId: assembler, ResourceId: battery },
+            "Only the assembled battery should be bound to the outlet");
+        var links = data.CoreLinks.Select(link => (link.FromCoreId, link.ToCoreId, link.ResourceId)).ToArray();
+        Require(links.Length == 2 && links.ToHashSet().SetEquals([(furnace, assembler, graphite), (processor, assembler, foil)]),
+            "The shared belt must deliver graphite and foil from their respective cores to the assembler exactly once");
+
+        var world = new FactoryWorld(3, 3, freeBuild: true);
+        var box = Place(world, BuildingKind.BoxLv1, 1, 1);
+        Require(world.AssignBoxBlueprint(box, blueprint), "Could not install the assembly line");
+        var hud = new WorkshopHud();
+        AddChild(hud);
+        try
+        {
+            hud.Show();
+            hud.SetHudMode(HudMode.Inspect, animate: false);
+            hud.SetInspection(box, 0);
+            var main = (Control)hud.FindChild("BuildingInspector", owned: false)!;
+            var side = (TabContainer)hud.FindChild("SubInfoPanel", owned: false)!;
+            Require(main.IsVisibleInTree() && !side.IsVisibleInTree(), "Inspecting a box must initially show only the main panel");
+            void OpenOutlet() => main.FindChild("BoxPort2", owned: false)!.EmitSignal(BaseButton.SignalName.Pressed);
+            OpenOutlet();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            var graph = (BoxRouteGraph)side.FindChild("BoxRouteGraph", owned: false)!;
+            var scroll = (ScrollContainer)side.FindChild("BoxGraphScroll", owned: false)!;
+            Require(!main.IsAncestorOf(side) && !side.IsAncestorOf(main) && side.Size.X > 0 &&
+                side.GetGlobalRect().End.X <= main.GetGlobalRect().Position.X + 1,
+                "The graph tab must occupy a separate panel to the left of the building inspector");
+            Require(scroll.IsAncestorOf(graph) && scroll.HorizontalScrollMode != ScrollContainer.ScrollMode.Disabled &&
+                scroll.VerticalScrollMode == ScrollContainer.ScrollMode.Disabled && !scroll.GetVScrollBar().IsVisibleInTree(),
+                "The route graph must allow only horizontal scrolling");
+            string CoreNode(string id) => $"GraphCore{data.Cores.FindIndex(core => core.Id == id)}";
+            var arrows = graph.GetChildren().OfType<BoxRouteEdge>().Select(edge => (edge.From.Name.ToString(), edge.To.Name.ToString())).ToArray();
+            Require(graph.IsVisibleInTree() && arrows.Length == 6 && arrows.ToHashSet().SetEquals([
+                ("GraphInput0", CoreNode(assembler)), ("GraphInput1", CoreNode(furnace)), ("GraphInput3", CoreNode(processor)),
+                (CoreNode(furnace), CoreNode(assembler)), (CoreNode(processor), CoreNode(assembler)), (CoreNode(assembler), "GraphOutput2")]),
+                "Selecting the battery outlet must show each ingredient's actual supplier and the assembled product's destination");
+            void CheckMixedLayout(string layoutName)
+            {
+                CheckRouteGeometry(graph, layoutName);
+                var furnaceNode = graph.GetNode<BoxGraphNode>(CoreNode(furnace));
+                var processorNode = graph.GetNode<BoxGraphNode>(CoreNode(processor));
+                var assemblerNode = graph.GetNode<BoxGraphNode>(CoreNode(assembler));
+                Require(furnaceNode.GetRect().End.X < assemblerNode.Position.X &&
+                    processorNode.GetRect().End.X < assemblerNode.Position.X,
+                    $"{layoutName}: both suppliers must be in columns to the left of the assembler");
+                var waferEdge = graph.GetChildren().OfType<BoxRouteEdge>().Single(edge => edge.From.Name == "GraphInput0");
+                Require(waferEdge.Points[0].X < Mathf.Max(furnaceNode.Position.X, processorNode.Position.X),
+                    $"{layoutName}: the wafer route must span the supplier columns without going through their nodes");
+            }
+            CheckMixedLayout("normal assembly graph");
+            float normalBudget = graph.HeightBudget;
+            graph.HeightBudget = 100;
+            CheckMixedLayout("short assembly graph");
+            graph.HeightBudget = normalBudget;
+            graph.GetNode<BaseButton>(CoreNode(assembler)).EmitSignal(BaseButton.SignalName.Pressed);
+            Require(main.FindChild("ProductionStock", owned: false) is Control stock && stock.IsVisibleInTree() &&
+                hud.FindChild("ProductionRecipes", owned: false) == null,
+                "Selecting the assembler must show its production in the main inspector without a recipe catalog");
+
+            // Keep the installed box and its boundary routes, but feed a back link to the displayed graph.
+            OpenOutlet();
+            var cyclicData = new CompiledBoxData
+            {
+                Cores = data.Cores, Devices = data.Devices, Edges = data.Edges,
+                Inputs = data.Inputs, Outputs = data.Outputs,
+                ActiveInputPorts = data.ActiveInputPorts, ActiveOutputPorts = data.ActiveOutputPorts,
+                EntryRoutes = data.EntryRoutes, ExitRoutes = data.ExitRoutes,
+                CoreLinks = [.. data.CoreLinks, new CoreLink(assembler, furnace, battery)]
+            };
+            Require(graph.ShowRoutes(box, cyclicData, new HashSet<string> { assembler }, 2, port => port.ToString()) == 3 &&
+                graph.IsVisibleInTree(), "The displayed cyclic graph must include all three real cores");
+            CheckRouteGeometry(graph, "cyclic assembly graph");
+            var displayedNodes = graph.GetChildren().OfType<BoxGraphNode>().ToArray();
+            var reference = displayedNodes.Single(node => node.Category == "核心引用");
+            var realCore = displayedNodes.Single(node => node.Category == "核心" && node.Caption == reference.Caption);
+            string LogicalTarget(Control node) => node == reference ? realCore.Name.ToString() : node.Name.ToString();
+            var cyclicArrows = graph.GetChildren().OfType<BoxRouteEdge>().ToArray();
+            Require(cyclicArrows.Length == arrows.Length + 1 &&
+                cyclicArrows.Select(edge => (edge.From.Name.ToString(), LogicalTarget(edge.To))).ToHashSet()
+                    .SetEquals(arrows.Append((CoreNode(assembler), CoreNode(furnace)))) &&
+                cyclicArrows.Count(edge => edge.To == reference) == 1 && !cyclicArrows.Any(edge => edge.From == reference),
+                "The cycle must preserve both link directions and all boundary routes, using the reference only as a target");
+            Require(reference.IsVisibleInTree() && !reference.Disabled, "The core reference must be a visible, enabled button");
+            reference.EmitSignal(BaseButton.SignalName.Pressed);
+            int coreNumber = data.Cores.FindIndex(core => realCore.Name == CoreNode(core.Id)) + 1;
+            Require(main.FindChild("SelectedCoreHeading", owned: false) is Label heading && heading.IsVisibleInTree() &&
+                heading.Text == $"核心 {coreNumber} · 生产状态",
+                "Clicking the core reference must select the referenced core in the main inspector");
+            hud.SetInspection(Place(world, BuildingKind.Belt, 0, 0), 0);
+            Require(main.IsVisibleInTree() && !side.IsVisibleInTree(), "Switching buildings must hide the old box graph");
+            hud.SetInspection(box, 0);
+            OpenOutlet();
+            Require(side.IsVisibleInTree(), "The graph must reopen for a newly inspected box");
+            hud.SetInspection(null, 0);
+            Require(!side.IsVisibleInTree(), "Clearing inspection must hide the box graph");
+        }
+        finally { hud.Free(); }
+
+        var waferSupplier = Place(world, BuildingKind.Processor, 0, 1);
+        Require(waferSupplier.TrySelectRecipe(wafer) && waferSupplier.Machine!.Accept(ItemManager.Instance.Create("refined_singularity_crystal")),
+            "Could not supply the external wafers");
+        Place(world, BuildingKind.CarbonSource, 1, 0, rotation: 1);
+        var copperSupplier = Place(world, BuildingKind.Furnace, 1, 2, rotation: 3);
+        Require(copperSupplier.Machine!.Accept(ItemManager.Instance.Create(ItemManager.CopperOreId)), "Could not supply one copper ingot");
+        var warehouse = Place(world, BuildingKind.Warehouse, 2, 1);
+        world.AdvanceTicks(800);
+        int waferYield = RecipeManager.Instance.GetInfo(wafer).Outputs.Single().Amount;
+        Require(warehouse.InputCount == waferYield && warehouse.GetInputSlot(0).Item?.Id == battery,
+            $"The boxed assembly line did not deliver {waferYield} batteries from one wafer batch");
+    }
+
+    private static void CheckRouteGeometry(BoxRouteGraph graph, string layoutName)
+    {
+        const float tolerance = 0.01f;
+        var nodes = graph.GetChildren().OfType<BoxGraphNode>().ToArray();
+        foreach (var edge in graph.GetChildren().OfType<BoxRouteEdge>())
+        {
+            string route = $"{layoutName}: {edge.From.Name} → {edge.To.Name}";
+            var points = edge.Points;
+            var source = edge.From.GetRect();
+            var target = edge.To.GetRect();
+            Require(edge.IsVisibleInTree() && points.Length >= 2 && source.End.X < target.Position.X,
+                $"{route} must be displayed and advance to a later column");
+            Require(Mathf.Abs(points[0].X - source.End.X) < tolerance &&
+                points[0].Y >= source.Position.Y && points[0].Y <= source.End.Y &&
+                Mathf.Abs(points[^1].X - target.Position.X) < tolerance &&
+                points[^1].Y >= target.Position.Y && points[^1].Y <= target.End.Y,
+                $"{route} must connect the right face of its source to the left face of its target");
+            for (int i = 1; i < points.Length; i++)
+            {
+                var start = points[i - 1];
+                var end = points[i];
+                Require(end.X >= start.X - tolerance &&
+                    (Mathf.Abs(end.X - start.X) < tolerance || Mathf.Abs(end.Y - start.Y) < tolerance),
+                    $"{route} segment {i} must be orthogonal and never turn left");
+                foreach (var node in nodes)
+                {
+                    if (node == edge.From || node == edge.To) continue;
+                    var rect = node.GetRect().Grow(-tolerance);
+                    var low = start.Min(end);
+                    var high = start.Max(end);
+                    Require(high.X < rect.Position.X || low.X > rect.End.X ||
+                        high.Y < rect.Position.Y || low.Y > rect.End.Y,
+                        $"{route} segment {i} must not run over unrelated node {node.Name}");
+                }
+            }
+        }
+    }
+
     private static void SerialProduction()
     {
         var layout = new FactoryWorld(3, 3, freeBuild: true);
@@ -1071,6 +1240,103 @@ public partial class BoxMachines : Node
         Place(world, BuildingKind.Market, 2, 2);
         world.AdvanceTicks(1600);
         Require(world.Earned == 40, "A compiled finite source produced the wrong total of planks");
+    }
+
+    private static void InternalPipelineCooldown()
+    {
+        const string ingot = ItemManager.CopperIngotId, wire = "copper_wire";
+        const string sourceId = "1,1/1,0", destinationId = "4,1";
+        const int travel = 7 * 10, interval = 20, firstDispatch = 41; // Three belts: four handoffs and three center-to-outlet moves.
+        const int firstArrival = firstDispatch + travel, saveTick = firstDispatch + interval;
+
+        var childLayout = new FactoryWorld(3, 3, freeBuild: true);
+        Place(childLayout, BuildingKind.Unpacker, 1, 0);
+        Place(childLayout, BuildingKind.Belt, 1, 2, rotation: 3);
+        Place(childLayout, BuildingKind.Belt, 2, 1);
+        var child = Compile(childLayout, "pipeline-unpacker");
+
+        var layout = new FactoryWorld(5, 5, freeBuild: true);
+        Require(layout.AssignBoxBlueprint(Place(layout, BuildingKind.BoxLv1, 1, 1), child), "Could not nest the unpacker");
+        Place(layout, BuildingKind.Belt, 2, 1);
+        Place(layout, BuildingKind.Belt, 3, 1);
+        Require(Place(layout, BuildingKind.Processor, 4, 1).TrySelectRecipe(wire), "Could not configure the wire processor");
+        var blueprint = Compile(layout, "pipeline-wire", level: 2);
+        var world = new FactoryWorld(5, 5, freeBuild: true);
+        var box = Place(world, BuildingKind.BoxLv2, 1, 1);
+        Require(world.AssignBoxBlueprint(box, blueprint), "Could not install the pipeline");
+        var source = box.Box!.Devices[sourceId];
+        var destination = box.Box.Devices[destinationId];
+        Require(source.Machine!.Accept(ItemManager.Instance.Create(ingot, 1)), "Could not prime the unpacker with a packed ingot");
+
+        world.AdvanceTicks(firstDispatch - 1);
+        Require(world.Serialize().InFlightDeliveries.Count == 0, "Unpacker dispatched before completing its batch");
+        world.AdvanceTicks(1);
+        var first = world.Serialize().InFlightDeliveries.Single();
+        CheckShipment(first, travel);
+        world.AdvanceTicks(interval - 1);
+        CheckShipment(world.Serialize().InFlightDeliveries.Single(), travel - interval + 1);
+        world.AdvanceTicks(1);
+        var saved = world.Serialize();
+        Require(saved.InFlightDeliveries.Count == 2 && destination.GetInputSlot(0).Reserved == 2,
+            "A busy route prevented the second dispatch at the slot cooldown deadline");
+        CheckShipment(saved.InFlightDeliveries[0], travel - interval);
+        CheckShipment(saved.InFlightDeliveries[1], travel);
+        Require(saved.InFlightDeliveries[0].Sequence == first.Sequence && saved.InFlightDeliveries[1].Sequence > first.Sequence,
+            "Overlapping shipments did not retain their dispatch sequence");
+
+        var resumed = FactoryWorld.Deserialize(JsonSerializer.Deserialize<FactoryWorldSaveData>(JsonSerializer.Serialize(saved))!,
+            blueprintResolver: id => id == blueprint.Id ? blueprint : null);
+        Require(resumed.LoadWarnings.Count == 0, string.Join("; ", resumed.LoadWarnings));
+        var resumedBox = resumed.At(box.Cell)!.Box!;
+        var resumedSource = resumedBox.Devices[sourceId];
+        var resumedDestination = resumedBox.Devices[destinationId];
+        CheckResume(saveTick);
+
+        // Without an exterior receiver the processor finishes one job, then fills its inlet.
+        int shipmentLimit = 1 + destination.Definition.InputStackLimit;
+        int lastArrival = firstArrival + (shipmentLimit - 1) * interval;
+        int duration = RecipeManager.Instance.GetInfo(wire).DurationTicks;
+        int wireYield = RecipeManager.Instance.GetInfo(wire).Outputs.Single().Amount;
+        for (int tick = saveTick + 1; tick <= lastArrival + travel + interval; tick++)
+        {
+            world.AdvanceTicks(1);
+            resumed.AdvanceTicks(1);
+            int dispatched = Math.Min(shipmentLimit, 1 + (tick - firstDispatch) / interval);
+            int arrived = tick < firstArrival ? 0 : Math.Min(shipmentLimit, 1 + (tick - firstArrival) / interval);
+            bool finished = tick >= firstArrival + duration;
+            var deliveries = world.Serialize().InFlightDeliveries;
+            Require(deliveries.Count == dispatched - arrived && source.OutputCount == 100 - dispatched &&
+                destination.GetInputSlot(0).Reserved == dispatched - arrived,
+                $"Wrong dispatch count or reservations at tick {tick}");
+            for (int i = 0; i < deliveries.Count; i++)
+            {
+                CheckShipment(deliveries[i], firstArrival + (arrived + i) * interval - tick);
+                Require(deliveries[i].Sequence == first.Sequence + arrived + i, $"Shipment order changed at tick {tick}");
+            }
+            Require(destination.InputCount == arrived - (finished ? 1 : 0) &&
+                destination.OutputCount == (finished ? wireYield : 0) && destination.IsProducing == (arrived > 0 && !finished),
+                $"Processor received or consumed stock at the wrong tick ({tick})");
+            CheckResume(tick);
+        }
+
+        void CheckShipment(InFlightDeliverySaveData delivery, int remaining)
+        {
+            Require(delivery.SenderDevice == sourceId && delivery.SenderPort == 3 &&
+                delivery.ReceiverDevice == destinationId && delivery.ReceiverInputPort == 0 &&
+                delivery.Item.Id == ingot && delivery.Item.PackingLevel == 0 &&
+                delivery.TravelTicks == travel && delivery.RemainingArrivalTicks == remaining,
+                $"Expected nested shipment with {remaining} ticks remaining; got {JsonSerializer.Serialize(delivery)}");
+        }
+
+        void CheckResume(int tick)
+        {
+            Require(source.GetOutputSlot(0) == resumedSource.GetOutputSlot(0) &&
+                destination.GetInputSlot(0) == resumedDestination.GetInputSlot(0) &&
+                destination.GetOutputSlot(0) == resumedDestination.GetOutputSlot(0) &&
+                destination.ProcessingElapsedTicks == resumedDestination.ProcessingElapsedTicks &&
+                JsonSerializer.Serialize(world.Serialize().InFlightDeliveries) == JsonSerializer.Serialize(resumed.Serialize().InFlightDeliveries),
+                $"The resumed pipeline diverged at tick {tick}");
+        }
     }
 
     private static void IncompatibleStagesDoNotShareCore()

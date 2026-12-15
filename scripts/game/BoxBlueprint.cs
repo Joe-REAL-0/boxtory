@@ -214,6 +214,8 @@ public readonly record struct CompiledEndpoint(string DeviceId, int Port);
 /// <summary>A physical hop. Null means unrestricted; an empty resource list means a blocked box boundary.</summary>
 public sealed record CompiledEdge(CompiledEndpoint From, CompiledEndpoint To, IReadOnlyList<string>? ResourceIds = null);
 
+public readonly record struct CoreLink(string FromCoreId, string ToCoreId, string ResourceId);
+
 public sealed record CompiledCore(string Id, List<string> StageIds)
 {
 	public bool HasInternalSupply { get; init; }
@@ -240,6 +242,7 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 	public List<CompiledDevice> Devices { get; set; } = new();
 	public List<CompiledEdge> Edges { get; set; } = new();
 	public List<CompiledCore> Cores { get; set; } = new();
+	public List<CoreLink> CoreLinks { get; set; } = new();
 	public List<CoreBoundaryRoute> EntryRoutes { get; set; } = new();
 	public List<CoreBoundaryRoute> ExitRoutes { get; set; } = new();
 	public List<int> ActiveInputPorts { get; set; } = new();
