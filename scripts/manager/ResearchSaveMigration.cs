@@ -97,9 +97,67 @@ internal static class ResearchSaveMigration
 		}
 	}
 
+	private static bool IsEngineUpload(string? id) => id is "upload:folding_engine" or "upload:folding_engine_mk2";
+
+	private static void UpgradeUploader(GameSaveDocument doc, PrototypeSnapshot baseline)
+	{
+		var saved = doc.Prototypes!;
+		if (!saved.Recipes.Exists(recipe => IsEngineUpload(recipe.Id))) return;
+		var recipe = baseline.Recipes.Single(r => r.Id == "upload");
+		recipe.Unlocked = saved.Recipes.Exists(r => IsEngineUpload(r.Id) && r.Unlocked) ||
+			saved.Research.Exists(node => node.Id == "P04" && node.Unlocked);
+		saved.Recipes.RemoveAll(r => IsEngineUpload(r.Id));
+		saved.Recipes.Add(recipe);
+		foreach (var machine in saved.Machines)
+		{
+			machine.RecipeIds.RemoveAll(IsEngineUpload);
+			if (machine.Kind != BuildingKind.Uploader) continue;
+			machine.RecipeIds.Add(recipe.Id);
+			machine.InputBufferSlots = [null, null];
+		}
+		foreach (var node in saved.Research)
+		{
+			node.Recipes.RemoveAll(IsEngineUpload);
+			if (node.Id != "P04") continue;
+			node.Recipes.Add(recipe.Id);
+			if (node.Description == "上传器是一种用于工厂物资管理的设备，被上传后的重要物品可以被传送到组装大型机密仪器的现场，由于技术尚不成熟，只有部分关键物品适合使用这种传输途径")
+				node.Description = baseline.Research.Single(r => r.Id == node.Id).Description;
+		}
+		foreach (var building in doc.World.Buildings) UpgradeDevice(building);
+
+		static void UpgradeDevice(BuildingSaveData device)
+		{
+			if (device.Kind == BuildingKind.Uploader)
+			{
+				device.InputSlotFilters = null; // Keep both slots, their contents and their individual logistics deadlines.
+				// An instantaneous transfer has no paid cost or output claims. Its inputs are still buffered.
+				device.Processing?.Jobs.RemoveAll(job => IsEngineUpload(job.RecipeId));
+				if (device.Machine is { } pooled)
+				{
+					foreach (var job in pooled.Jobs)
+					{
+						if (job == null || pooled.KeepsActiveInputs) continue;
+						string item = (job.RecipeId, job.RecipeIndex) switch
+						{
+							("upload:folding_engine", _) or (null, 0) => FoldingEngines.Level1Id,
+							("upload:folding_engine_mk2", _) or (null, 1) => FoldingEngines.Level2Id,
+							_ => throw new ArgumentException("Unknown legacy uploader job."),
+						};
+						pooled.Inputs[item] = checked(pooled.Inputs.GetValueOrDefault(item) + 1);
+					}
+					pooled.Jobs.Clear();
+				}
+			}
+			if (device.Box is { } box)
+				foreach (var child in box.Devices.Values) UpgradeDevice(child);
+		}
+	}
+
 	internal static void Apply(GameSaveDocument doc, PrototypeSnapshot baseline)
 	{
 		var saved = doc.Prototypes!;
+		MetalFormingMigration.Apply(doc);
+		UpgradeUploader(doc, baseline);
 		// Independent engine, backpack and plot releases reused version numbers. Inspect their catalog features.
 		bool legacyTree = doc.Version == SaveManager.LegacyResearchSaveVersion;
 		bool preEngine = !saved.Research.Any(node => node.Id == "P04");

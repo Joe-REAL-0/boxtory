@@ -29,6 +29,7 @@ public partial class BoxMachines : Node
             RevisionRebind();
             PreEngineTransportRevision();
             PreIrisTransportRevision();
+            CopperPlateTransportRevision();
             InventorySettlement();
             InstallationPricing();
             WarehouseRoundTrip();
@@ -652,10 +653,11 @@ public partial class BoxMachines : Node
         var old = legacy.Compiled;
         foreach (var port in old.Inputs.Concat(old.Outputs))
             port.ResourceIds.RemoveAll(id => id is "folding_engine" or "folding_engine_mk2" or "industrial_diamond" or "array_tuner" or "folding_iris");
-        old.Revision = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        string legacyPayload = JsonSerializer.Serialize(new
         {
             old.Version, old.Devices, old.Edges, old.Inputs, old.Outputs, old.Cores, old.EntryRoutes,
-        })));
+        });
+        old.Revision = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(legacyPayload)));
         Require(old.Revision != current.Compiled.Revision, "The legacy line needs a different admission catalog");
         var world = new FactoryWorld(5, 3, freeBuild: true);
         Place(world, BuildingKind.CopperSource, 0, 1);
@@ -670,6 +672,30 @@ public partial class BoxMachines : Node
         loaded.AdvanceTicks(400);
         Require(world.Earned == 20 && loaded.Earned == world.Earned && loaded.At(market.Cell) != null,
             "Old cargo was lost or duplicated after loading the expanded admission catalog");
+    }
+
+    private static void CopperPlateTransportRevision()
+    {
+        var layout = new FactoryWorld(3, 3, freeBuild: true);
+        Place(layout, BuildingKind.Belt, 0, 1);
+        Place(layout, BuildingKind.Belt, 2, 1);
+        Require(Place(layout, BuildingKind.Processor, 1, 1).TrySelectRecipe("copper_wire"), "Could not configure the wire processor");
+        var blueprint = Compile(layout, "plate-revision");
+        var world = new FactoryWorld(3, 3, freeBuild: true);
+        var box = Place(world, BuildingKind.BoxLv1, 1, 1);
+        Require(world.AssignBoxBlueprint(box, blueprint) && box.Box!.Devices["1,1"].Machine!.Accept(ItemManager.Instance.Create(ItemManager.CopperIngotId)),
+            "Could not seed the bound processor");
+        var saved = world.Serialize();
+        var binding = saved.Buildings.Single().Box!;
+        binding.Definition = null;
+        var data = blueprint.Compiled;
+        string payload = JsonSerializer.Serialize(new { data.Version, data.Devices, data.Edges, data.Inputs, data.Outputs, data.Cores, data.EntryRoutes });
+        string platePayload = payload.Replace("copper_wire", "copper_plate", StringComparison.Ordinal);
+        Require(platePayload != payload, "The v19 binding must include the copper plate recipe");
+        binding.Revision = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(platePayload)));
+        var loaded = FactoryWorld.Deserialize(saved, blueprintResolver: _ => blueprint);
+        Require(loaded.LoadWarnings.Count == 0 && loaded.At(box.Cell)!.Box!.Devices["1,1"].InputCount == 1,
+            "Loading a v19 copper plate binding discarded the processor's ingot");
     }
 
     private static void PreIrisTransportRevision()

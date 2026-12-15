@@ -1133,6 +1133,21 @@ public sealed class PlacedBuilding
 		{
 			var resolver = blueprintResolver ?? (id => BlueprintManager.Instance?.Get(id));
 			var blueprint = resolver(data.BlueprintId);
+			if (data.Box is { Definition: { } installed } snapshot && installed.Revision == snapshot.Revision &&
+				installed.Devices.Any(d => d.Layout.HasLegacyUploaderSlots))
+			{
+				if (blueprint != null) BlueprintCompiler.PreserveUploaderRevision(installed, blueprint.Compiled);
+				if (blueprint == null || blueprint.Compiled.LegacyUploaderRevision != snapshot.Revision)
+				{
+					// A deleted or revised library entry can leave the installed graph as the only copy.
+					BlueprintCompiler.UpgradeInstalledUploader(installed);
+					snapshot.Revision = installed.Revision;
+				}
+			}
+			if ((building.PendingPurchase || blueprint == null) && data.Box?.Definition is { } planned &&
+				planned.Revision == data.Box.Revision && blueprint?.Compiled.Revision != planned.Revision &&
+				(blueprint == null || !BlueprintCompiler.MatchesPreviousRevision(blueprint.Compiled, planned.Revision)))
+				blueprint = new BoxBlueprint { Id = data.BlueprintId, Name = blueprint?.Name ?? data.BlueprintId, Level = definition.BoxLevel, Compiled = planned };
 			if (blueprint != null && blueprint.Level == definition.BoxLevel)
 			{
 				bool locked = ResearchManager.Instance.IsBlueprintLocked(blueprint);

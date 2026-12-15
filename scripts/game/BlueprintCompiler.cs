@@ -962,7 +962,7 @@ public static class BlueprintCompiler
 
 	// Exit routes are a derived readout: adding them must not invalidate running box instances.
 	private static string ComputeRevision(CompiledBoxData data, bool previousSlotLists = false, bool legacyPurchaseSelection = false,
-		bool preEngineCatalog = false, bool preIrisCatalog = false)
+		bool preEngineCatalog = false, bool preIrisCatalog = false, bool copperPlateCatalog = false)
 	{
 		var payload = JsonSerializer.SerializeToNode(new
 		{
@@ -1000,7 +1000,25 @@ public static class BlueprintCompiler
 			}
 		if (preEngineCatalog || preIrisCatalog) RemoveNewResources(payload, preEngineCatalog);
 
-		return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(payload)));
+		var bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
+		if (!copperPlateCatalog) return Convert.ToHexString(SHA256.HashData(bytes));
+		// v19 hashed the same ordered graph with copper_plate in its item and sale IDs.
+		// Hash the replacement tokens directly: no second graph or expanded JSON buffer.
+		ReadOnlySpan<byte> remaining = bytes;
+		ReadOnlySpan<byte> suffix = "copper_wire\""u8;
+		int at = remaining.IndexOf(suffix);
+		if (at < 0) return Convert.ToHexString(SHA256.HashData(bytes));
+		using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+		do
+		{
+			bool isId = remaining[..at].EndsWith("\""u8) || remaining[..at].EndsWith("\"sale:"u8);
+			hash.AppendData(remaining[..at]);
+			hash.AppendData(isId ? "copper_plate\""u8 : suffix);
+			remaining = remaining[(at + suffix.Length)..];
+			at = remaining.IndexOf(suffix);
+		} while (at >= 0);
+		hash.AppendData(remaining);
+		return Convert.ToHexString(hash.GetHashAndReset());
 	}
 
 	// Widening a transport lane to accept new resources does not change the saved legacy cargo.
@@ -1029,9 +1047,76 @@ public static class BlueprintCompiler
 			preEngineCatalog && (id?.GetValue<string>() is FoldingEngines.Level1Id or FoldingEngines.Level2Id or "industrial_diamond" or "array_tuner");
 	}
 
+	internal static void UpgradeInstalledUploader(CompiledBoxData data)
+	{
+		var graph = new LayoutGraph();
+		foreach (var device in data.Devices)
+		{
+			if (device.Layout.HasLegacyUploaderSlots) device.Layout.InputSlotFilters = [null, null];
+			graph.Buildings.Add(device.Id, device.Layout.Instantiate());
+		}
+		graph.Edges.AddRange(data.Edges); // Retain installed restrictions, especially at nested boundaries.
+		var items = ItemManager.Instance.ItemIds.Order(StringComparer.Ordinal).ToArray();
+		var flow = new AvailabilityGraph(graph, items);
+		var cores = data.Cores.SelectMany(core => core.StageIds.Select(id => (id, core.Id))).ToDictionary(p => p.id, p => p.Id);
+		// Only widen implicit admission where the new cargo can actually reach an uploader.
+		var candidates = data.Inputs.Select(p => new MachinePortBinding { PortIndex = p.PortIndex, Endpoint = p.Endpoint,
+			ResourceIds = p.ExplicitAdmission ? p.ResourceIds : items.ToList() }).ToList();
+		var routes = BuildEntryRoutes(graph, flow.Inputs, candidates, cores);
+		foreach (var port in data.Inputs)
+		{
+			if (port.ExplicitAdmission) continue;
+			var allowed = port.ResourceIds.ToHashSet(StringComparer.Ordinal);
+			foreach (var route in routes)
+				if (route.PortIndex == port.PortIndex && graph.Buildings[route.StageId].Kind == BuildingKind.Uploader) allowed.Add(route.ResourceId);
+			port.ResourceIds = items.Where(allowed.Contains).ToList();
+		}
+		data.EntryRoutes = routes.Where(route => data.Inputs.Exists(p => p.PortIndex == route.PortIndex && p.ResourceIds.Contains(route.ResourceId))).ToList();
+		data.Revision = ComputeRevision(data);
+	}
+
+	// Reuse an old uploader instance only if its saved layout still matches the
+	// rebuilt library graph. Implicit cargo admission may widen, not move or narrow a link.
+	internal static void PreserveUploaderRevision(CompiledBoxData old, CompiledBoxData current)
+	{
+		if (old.Version != CompiledBoxData.CurrentVersion || old.Version != current.Version ||
+			old.Devices.Count != current.Devices.Count || old.Edges.Count != current.Edges.Count ||
+			!old.Devices.Any(d => d.Layout.HasLegacyUploaderSlots) ||
+			(old.Revision != ComputeRevision(old) && old.Revision != ComputeRevision(old, copperPlateCatalog: true))) return;
+		for (int i = 0; i < old.Devices.Count; i++)
+		{
+			var previous = old.Devices[i];
+			var next = current.Devices[i];
+			if (previous.Id != next.Id) return;
+			var layout = previous.Layout.Copy();
+			if (layout.HasLegacyUploaderSlots) layout.InputSlotFilters = [null, null];
+			if (JsonSerializer.Serialize(layout) != JsonSerializer.Serialize(next.Layout)) return;
+		}
+		for (int i = 0; i < old.Edges.Count; i++)
+		{
+			var before = old.Edges[i];
+			var after = current.Edges[i];
+			if (before.From != after.From || before.To != after.To || after.ResourceIds != null &&
+				(before.ResourceIds == null || before.ResourceIds.Any(id => !after.ResourceIds.Contains(id)))) return;
+		}
+		if (PortsCompatible(old.Inputs, current.Inputs) && PortsCompatible(old.Outputs, current.Outputs))
+			current.LegacyUploaderRevision = old.Revision;
+
+		static bool PortsCompatible(List<MachinePortBinding> before, List<MachinePortBinding> after)
+		{
+			foreach (var port in before)
+			{
+				var next = after.Find(p => p.PortIndex == port.PortIndex);
+				if (next == null || next.Endpoint != port.Endpoint || next.ExplicitAdmission != port.ExplicitAdmission ||
+					(port.ExplicitAdmission ? !next.ResourceIds.SequenceEqual(port.ResourceIds) : port.ResourceIds.Any(id => !next.ResourceIds.Contains(id)))) return false;
+			}
+			return after.All(port => !port.ExplicitAdmission || before.Exists(p => p.PortIndex == port.PortIndex));
+		}
+	}
+
 	internal static bool MatchesPreviousRevision(CompiledBoxData data, string revision) =>
-		!string.IsNullOrEmpty(revision) && (ComputeRevision(data, preIrisCatalog: true) == revision ||
-		ComputeRevision(data, preEngineCatalog: true) == revision ||
+		!string.IsNullOrEmpty(revision) && (data.LegacyUploaderRevision == revision || ComputeRevision(data, copperPlateCatalog: true) == revision ||
+		ComputeRevision(data, preIrisCatalog: true) == revision || ComputeRevision(data, preEngineCatalog: true) == revision ||
 		ComputeRevision(data, previousSlotLists: true) == revision || ComputeRevision(data, legacyPurchaseSelection: true) == revision ||
 		ComputeRevision(data, previousSlotLists: true, preIrisCatalog: true) == revision ||
 		ComputeRevision(data, legacyPurchaseSelection: true, preIrisCatalog: true) == revision ||

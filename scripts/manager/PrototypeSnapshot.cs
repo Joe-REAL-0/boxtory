@@ -138,6 +138,9 @@ public static class PrototypeCatalog
 			RecipeManager.Instance.ImportPrototypeSnapshot(snapshot.Recipes);
 			MachineManager.Instance.ImportPrototypeSnapshot(snapshot.Machines);
 			ResearchManager.Instance.ImportPrototypeSnapshot(snapshot.Research);
+			// The library loads at startup before a save's recipe grants are installed. Recover the
+			// legacy upload revision against the saved catalog before any active box is restored.
+			BlueprintManager.Instance?.RecompileLegacyUploaderLayouts();
 		}
 		finally { EndChange(); }
 	}

@@ -258,6 +258,8 @@ public partial class BlueprintManager : Node
 		RefreshWorldBoxes(GameManager.Instance?.ActiveWorld, affected);
 	}
 
+	internal void RecompileLegacyUploaderLayouts() => RecompileLayouts(_order.Where(id => _blueprints[id].LegacyUploaderDefinition != null));
+
 	private void RecompileLayouts(IEnumerable<string> ids, string? alreadyCompiled = null)
 	{
 		var visiting = new HashSet<string>(StringComparer.Ordinal);
@@ -273,6 +275,7 @@ public partial class BlueprintManager : Node
 			blueprint.Compiled = blueprint.Level is 1 or 2
 				? BlueprintCompiler.Compile(InstantiateBlueprintWorld(blueprint), blueprint.Level, Get, blueprint.Id, blueprint.AdmissionOverrides).Compiled
 				: new CompiledBoxData();
+			if (blueprint.LegacyUploaderDefinition is { } old) BlueprintCompiler.PreserveUploaderRevision(old, blueprint.Compiled);
 			visiting.Remove(blueprint.Id);
 			compiled.Add(blueprint.Id);
 		}
@@ -314,7 +317,12 @@ public partial class BlueprintManager : Node
 		foreach (var bp in list)
 		{
 			if (bp.Level is not (1 or 2) || bp.Buildings.Any(b =>
-					!Enum.IsDefined(b.Kind) || (uint)b.Variant >= MachineManager.Instance.DemoVariantCount(b.Kind))) continue;
+					!Enum.IsDefined(b.Kind) || (uint)b.Variant >= MachineManager.Instance.DemoVariantCount(b.Kind) ||
+					!PlacedBuilding.IsValidUploadTarget(b.Kind, b.UploadTargetSlot))) continue;
+			if (bp.Compiled.Devices.Any(device => device.Layout.HasLegacyUploaderSlots)) bp.LegacyUploaderDefinition = bp.Compiled;
+			MetalFormingMigration.UpgradeBlueprint(bp);
+			foreach (var building in bp.Buildings)
+				if (building.HasLegacyUploaderSlots) building.InputSlotFilters = null;
 			bp.FolderId = FindFolderId(bp.FolderId);
 			if (bp.AdmissionOverrides == null) bp.AdmissionOverrides = new();
 			if (_blueprints.TryAdd(bp.Id, bp)) _order.Add(bp.Id);

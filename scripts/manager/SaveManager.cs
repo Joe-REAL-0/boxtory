@@ -228,7 +228,7 @@ public partial class SaveManager : Node
 	internal const int PreCrateVariantsSaveVersion = 13;
 	internal const int PreIrisSaveVersion = 14;
 	internal const int PrePlotSaveVersion = 15;
-	public const int CurrentSaveVersion = 17;
+	public const int CurrentSaveVersion = 20;
 	private static bool SupportsVersion(int version) => version is >= LegacyResearchSaveVersion and <= CurrentSaveVersion;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
