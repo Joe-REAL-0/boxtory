@@ -13,6 +13,10 @@ public sealed partial class FactoryWorld
 	public int Width { get; }
 	public int Height { get; }
 	public bool FreeBuild { get; }
+
+	// The initial plot is centered in the fixed map; buying land never moves this origin.
+	internal Vector2I MapCoordinate(Vector2I cell) => MapCoordinate(cell, new(Width / 2, Height / 2));
+	internal static Vector2I MapCoordinate(Vector2I cell, Vector2I origin) => new(cell.X - origin.X, origin.Y - cell.Y);
 	internal PlayerInventory Inventory { get; } = new();
 
 
@@ -1063,7 +1067,7 @@ public sealed partial class FactoryWorld
 				// Old packer plans reserved land but never bought the machine or its engine.
 				if (savedBuilding.Kind == BuildingKind.Packer && savedBuilding.PendingPurchase)
 				{
-					world._loadWarnings.Add($"打包机 ({savedBuilding.CellX + 1}, {savedBuilding.CellY + 1}) 的旧待购计划已取消，未扣费。");
+					world._loadWarnings.Add($"打包机 {world.MapCoordinate(new(savedBuilding.CellX, savedBuilding.CellY))} 的旧待购计划已取消，未扣费。");
 					continue;
 				}
 				var building = PlacedBuilding.Deserialize(savedBuilding, blueprintResolver);
@@ -1113,10 +1117,10 @@ public sealed partial class FactoryWorld
 							building.SetBlueprint(building.Blueprint, building.BlueprintLocked, null);
 						resetBoxes.Add(building);
 						world._loadWarnings.Add(building.BlueprintLocked
-							? $"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图包含未解锁科技的建筑，解锁后自动运行。"
+							? $"盒子 {world.MapCoordinate(building.Cell)} 的蓝图包含未解锁科技的建筑，解锁后自动运行。"
 							: building.Box == null && building.CompiledBox?.PackerCount > 0
-								? $"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图已更新，需重新选择蓝图并支付安装费用。"
-								: $"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 未能恢复原有生产进度。请检查盒内设备和供料。");
+								? $"盒子 {world.MapCoordinate(building.Cell)} 的蓝图已更新，需重新选择蓝图并支付安装费用。"
+								: $"盒子 {world.MapCoordinate(building.Cell)} 未能恢复原有生产进度。请检查盒内设备和供料。");
 					}
 				}
 			}

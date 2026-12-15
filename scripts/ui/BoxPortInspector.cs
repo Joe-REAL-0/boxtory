@@ -330,7 +330,7 @@ internal sealed partial class BoxRouteGraph : Control
 			var button = AddNode($"GraphCore{i}", "核心", (i + 1).ToString(), ranks[core.Id], StyleManager.Instance.InkSecondary);
 			button.Pressed += () => _selectCore(core.Id, index);
 			foreach (string stage in core.StageIds)
-				stageLabels.Add(stage, $"{BlueprintDiagnostics.Location(stage)} · {building.Box!.Devices[stage].Definition.Name}");
+				stageLabels.Add(stage, $"{building.DeviceLocation(stage)} · {building.Box!.Devices[stage].Definition.Name}");
 			InfoManager.Instance.Register(button, $"核心 {i + 1}", CoreDevices(core));
 			_cores.Add(core.Id, button);
 		}

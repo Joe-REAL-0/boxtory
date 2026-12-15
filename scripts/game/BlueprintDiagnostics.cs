@@ -1,7 +1,6 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Godot;
 
 public enum BlueprintDiagnosticSeverity { Warning, Error }
@@ -57,28 +56,18 @@ public static class BlueprintDiagnostics
 			foreach (var finding in rule.Evaluate(context)) yield return finding;
 	}
 
-	// Device IDs are position paths, including each enclosing box. Match the editor's grid labels.
-	internal static string Location(Vector2I cell) => $"{(char)('A' + cell.X)}{cell.Y + 1}";
-	internal static string Location(string deviceId) => string.Join("/", deviceId.Split('/').Select(cell =>
-	{
-		int comma = cell.IndexOf(',');
-		return comma > 0 && int.TryParse(cell.AsSpan(0, comma), out int x) && int.TryParse(cell.AsSpan(comma + 1), out int y) &&
-			x is >= 0 and < 26 && y >= 0 ? Location(new Vector2I(x, y)) : "未知位置";
-	}));
-
 	private sealed class BuyerRule : IBlueprintDiagnosticRule
 	{
 		public IEnumerable<BlueprintDiagnostic> Evaluate(BlueprintDiagnosticContext context)
 		{
 			foreach (var building in context.World.Buildings)
 			{
-				string cell = Location(building.Cell);
 				if (building.Kind == BuildingKind.Buyer && building.GetInputSlotFilter(0) == null)
-					yield return Unconfigured(cell, building.Cell);
-				if (!building.Definition.IsBox || building.CompiledBox == null) continue;
+					yield return Unconfigured(context.World.MapCoordinate(building.Cell).ToString(), building.Cell);
+				if (building.Blueprint is not { } blueprint || building.CompiledBox == null) continue;
 				foreach (var device in building.CompiledBox.Devices)
 					if (device.Layout.Kind == BuildingKind.Buyer && device.Layout.BuyerItem == null)
-						yield return Unconfigured($"{cell}/{Location(device.Id)}", building.Cell);
+						yield return Unconfigured($"{context.World.MapCoordinate(building.Cell)}/{blueprint.DeviceLocation(device.Id, context.BlueprintResolver)}", building.Cell);
 			}
 		}
 

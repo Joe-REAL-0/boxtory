@@ -264,7 +264,7 @@ public static class BlueprintCompiler
 			{
 				if (building.Definition.RequiresRecipeSelection && building.SelectedRecipeId == null)
 				{
-					Fail($"请为 {BlueprintDiagnostics.Location(id)} 的{building.Definition.Name}选择配方。", building.Cell);
+					Fail($"请为 {world.MapCoordinate(building.Cell)} 的{building.Definition.Name}选择配方。", building.Cell);
 					continue;
 				}
 				graph.AddNative(id, building);
@@ -272,18 +272,19 @@ public static class BlueprintCompiler
 			}
 			if (building.Blueprint is not { } child)
 			{
-				Fail($"{BlueprintDiagnostics.Location(id)} 的盒子没有可用蓝图，请为它选择蓝图。", building.Cell);
+				Fail($"{world.MapCoordinate(building.Cell)} 的盒子没有可用蓝图，请为它选择蓝图。", building.Cell);
 				continue;
 			}
 			int before = diagnostics.Count;
-			CheckChildReferences(child, BlueprintDiagnostics.Location(id), building.Cell, blueprintResolver, selfBlueprintId,
+			string location = world.MapCoordinate(building.Cell).ToString();
+			CheckChildReferences(child, location, building.Cell, blueprintResolver, selfBlueprintId,
 				new HashSet<string>(StringComparer.Ordinal), checkedReferences, blueprintResolver?.Invoke(child.Id) != null, diagnostics);
 			if (before != diagnostics.Count) continue;
 			if (child.Level != building.Definition.BoxLevel || !TryLoadChild(child, out var devices))
 			{
 				Fail(child.Level != building.Definition.BoxLevel
-					? $"{BlueprintDiagnostics.Location(building.Cell)} 的盒子需要 Lv.{building.Definition.BoxLevel} 蓝图，「{child.Name}」为 Lv.{child.Level}。"
-					: $"{BlueprintDiagnostics.Location(building.Cell)} 的盒子无法使用「{child.Name}」的产线，请打开这张蓝图并重新保存。", building.Cell);
+					? $"{location} 的盒子需要 Lv.{building.Definition.BoxLevel} 蓝图，「{child.Name}」为 Lv.{child.Level}。"
+					: $"{location} 的盒子无法使用「{child.Name}」的产线，请打开这张蓝图并重新保存。", building.Cell);
 				continue;
 			}
 			graph.AddChild(id, building, child.Compiled, devices);
@@ -378,7 +379,7 @@ public static class BlueprintCompiler
 		if (inputs.Count == 0 && outputs.Count == 0 && diagnostics.Count == 0)
 			Fail(DescribeBoundaryFailure(world, boxLevel, boundary, graph, candidatesIn, candidatesOut), boundary.Select(port => port.Cell).ToArray());
 		var cores = BuildCores(graph, flow, inputs, outputs);
-		if (cores.Count > 1) context.LogisticsConflicts = FindLogisticsConflicts(graph, flow, activeInputs, activeOutputs, available, boxLevel);
+		if (cores.Count > 1) context.LogisticsConflicts = FindLogisticsConflicts(graph, flow, activeInputs, activeOutputs, available, context);
 		if (diagnostics.Count != 0) return null;
 		var stageCores = new Dictionary<string, string>(StringComparer.Ordinal);
 		foreach (var core in cores)
@@ -426,16 +427,19 @@ public static class BlueprintCompiler
 	// belt never forms a valid route *to* that furnace. Trace both actual cargo arrivals
 	// and item-specific drains, stopping at every recipe (which changes the cargo).
 	private static IEnumerable<LogisticsConflict> FindLogisticsConflicts(LayoutGraph graph, AvailabilityGraph flow,
-		List<BoundaryResource> inputs, List<BoundaryResource> outputs, HashSet<Step> available, int level)
+		List<BoundaryResource> inputs, List<BoundaryResource> outputs, HashSet<Step> available, BlueprintDiagnosticContext context)
 	{
 		var origins = new Dictionary<Step, List<(string Label, Vector2I Cell)>>();
+		int level = context.BoxLevel;
 		var ports = BoxGeometry.InteriorPorts(level);
 		foreach (var inlet in inputs.GroupBy(input => input.Index))
 			Trace(inlet.SelectMany(input => input.Steps), forward: true, step =>
 				Add(origins, step, (BoxGeometry.PortLabel(level, inlet.Key), ports[inlet.Key].Cell)));
 		foreach (var producer in available.Where(step => !IsTransit(step) && step.Outputs.Length != 0).GroupBy(step => step.DeviceId))
-			Trace(producer.SelectMany(step => step.Next.Select(link => link.Step)), forward: true, step =>
-				Add(origins, step, (BlueprintDiagnostics.Location(producer.Key), BoardCell(producer.Key))));
+		{
+			var origin = (Location(producer.Key), BoardCell(producer.Key));
+			Trace(producer.SelectMany(step => step.Next.Select(link => link.Step)), forward: true, step => Add(origins, step, origin));
+		}
 
 		var targets = new Dictionary<Step, List<string>>();
 		foreach (var stage in flow.Steps.Where(step => !IsTransit(step) && step.Inputs.Length != 0).GroupBy(step => step.DeviceId))
@@ -474,11 +478,19 @@ public static class BlueprintCompiler
 					atDivergence |= step.Previous.Any(link => drains.Contains(link.Step) && origins.ContainsKey(link.Step));
 				}
 			if (blocked.Count == 0 || consumers.Count == 0 || usedInputs.Count < 2 && !atDivergence) continue;
-			string location = BlueprintDiagnostics.Location(lane.Key.DeviceId);
+			string location = Location(lane.Key.DeviceId);
 			if (lane.Key.Port >= 0) location += $"（通道 {lane.Key.Port + 1}）";
 			yield return new(location, string.Join("、", blockedOrigins), string.Join("、", blocked),
-				string.Join("、", consumers.Select(BlueprintDiagnostics.Location)),
+				string.Join("、", consumers.Select(Location)),
 				consumers.Select(BoardCell).Concat(originCells).Prepend(BoardCell(lane.Key.DeviceId)).Distinct().ToArray());
+		}
+
+		string Location(string id)
+		{
+			var cell = BoardCell(id);
+			string position = context.World.MapCoordinate(cell).ToString();
+			int slash = id.IndexOf('/');
+			return slash < 0 ? position : position + "/" + context.World.At(cell)!.Blueprint!.DeviceLocation(id.AsSpan(slash + 1), context.BlueprintResolver);
 		}
 
 		// The first component of a compiled device ID is always the placement on this board.
@@ -526,8 +538,7 @@ public static class BlueprintCompiler
 			{
 				var definition = MachineManager.Instance.GetInfo(building.Kind, building.Variant);
 				if (!definition.IsBox && (!definition.RequiresRecipeSelection || building.SelectedRecipeId != null)) continue;
-				string cell = string.Create(CultureInfo.InvariantCulture, $"{building.X},{building.Y}");
-				string path = $"{location}/{BlueprintDiagnostics.Location(cell)}";
+				string path = $"{location}/{BoxGeometry.MapCoordinate(new(building.X, building.Y), child.Level)}";
 				if (definition.RequiresRecipeSelection)
 				{
 					Error(path, $"请为{definition.Name}选择配方。");
@@ -543,7 +554,7 @@ public static class BlueprintCompiler
 				if (next == null)
 				{
 					// A directly assigned graph can stand alone if it already contains this nested placement.
-					string prefix = cell + "/";
+					string prefix = string.Create(CultureInfo.InvariantCulture, $"{building.X},{building.Y}/");
 					if (checkMissing || string.IsNullOrEmpty(id) || !child.Compiled.Devices.Any(device => device.Id.StartsWith(prefix, StringComparison.Ordinal)))
 						Error(path, string.IsNullOrEmpty(id) ? "请为盒子选择蓝图。" : "原先选择的蓝图已不存在，请为盒子选择另一张蓝图。");
 					continue;
@@ -967,7 +978,7 @@ public static class BlueprintCompiler
 				reason = details.Count != 0 ? string.Join("、", details) : building.Definition.IsBox
 					? "子蓝图未开放这一侧端口" : "没有朝向边界的端口";
 			}
-			reasons.Add($"{BoxGeometry.PortLabel(level, i)}（{BlueprintDiagnostics.Location(port.Cell)}）：{reason}");
+			reasons.Add($"{BoxGeometry.PortLabel(level, i)} {world.MapCoordinate(port.Cell)}：{reason}");
 		}
 		return $"没有连通的产线，请检查边界端口。{string.Join("；", reasons)}。";
 	}
