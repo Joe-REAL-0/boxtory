@@ -36,8 +36,8 @@ public partial class Workshop : Node2D
 	private bool _phaseOneComplete;
 	private MapEditor _editor = null!;
 
-	public int GetMoney() => _world.Money;
-	public int GetEarned() => _world.Earned;
+	public string GetMoney() => _world.Money.ToString();
+	public string GetEarned() => _world.Earned.ToString();
 	public int GetBuildingCount() => _world.Buildings.Count;
 	public float GetZoom() => _camera.Zoom.X;
 	public Vector2 GetCameraPosition() => _camera.Position;
@@ -428,7 +428,7 @@ public partial class Workshop : Node2D
 	{
 		if (_selected is BuildingKind kind)
 		{
-			int cost = _world.PlacementCost(MachineManager.Instance.GetInfo(kind, _board.PlacementVariant), _hover, _rotation, out _);
+			Credits cost = _world.PlacementCost(MachineManager.Instance.GetInfo(kind, _board.PlacementVariant), _hover, _rotation, out _);
 			if (_board.PlacementBlueprint is { } blueprint && _world.At(_hover)?.BlueprintId != blueprint.Id)
 				cost += blueprint.Compiled.InstallationCost;
 			_hud.SetPlacementCost(cost);

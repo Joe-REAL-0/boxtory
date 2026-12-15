@@ -18,7 +18,7 @@ public partial class BuildCard : Button
 
 	public BuildingKind Kind { get; init; }
 	internal BoxBlueprint? Blueprint { get; init; }
-	internal int PlacementPrice => Definition.PlacementPrice + (Blueprint?.Compiled.InstallationCost ?? 0);
+	internal Credits PlacementPrice => Definition.PlacementPrice + (Blueprint?.Compiled.InstallationCost ?? 0);
 	public int SlotNumber { get; init; }
 
 	private bool _affordable = true;

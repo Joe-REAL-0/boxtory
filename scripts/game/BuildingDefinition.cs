@@ -60,7 +60,7 @@ public sealed class BuildingDefinition
     public string Name { get; }
     public int Price { get; }
     internal IReadOnlyList<ResourceAmount> InitialItems { get; }
-    internal int PlacementPrice { get; }
+    internal Credits PlacementPrice { get; }
     public bool Locked => !MachineManager.Instance.IsUnlocked(Kind, Variant);
     internal string HoverDescription => IsTransport
         ? $"Lv.{TransportLevel} · {TransportRate} · {Size.X}×{Size.Y} · ¥{PlacementPrice}\n{Description}"
@@ -101,9 +101,9 @@ public sealed class BuildingDefinition
         InitialItems = initialItems == null ? Array.Empty<ResourceAmount>() : Array.AsReadOnly(initialItems);
         PlacementPrice = price;
         foreach (var item in InitialItems)
-            PlacementPrice = checked(PlacementPrice + ItemManager.Instance.GetInfo(item.ResourceId).Value * item.Amount);
+            PlacementPrice += (Credits)ItemManager.Instance.GetInfo(item.ResourceId).Value * item.Amount;
 #if BOXTORY_DEBUG
-        if (DebugMode.Enabled) Price = PlacementPrice = 0;
+        if (DebugMode.Enabled) PlacementPrice = Price = 0;
 #endif
         Size = size;
         InputPorts = Array.AsReadOnly(inputs);

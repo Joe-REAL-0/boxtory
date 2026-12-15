@@ -199,8 +199,12 @@ public partial class ResearchManager : Node
 		return true;
 	}
 
-	internal long GetPurchaseShortfall(ResearchNode node) =>
-		Math.Max(0, (long)node.RequiredFunds + RequiredWorkingFunds - (GameManager.Instance.ActiveWorld?.Money ?? 0));
+	internal Credits GetPurchaseShortfall(ResearchNode node)
+	{
+		Credits required = (long)node.RequiredFunds + RequiredWorkingFunds;
+		Credits funds = GameManager.Instance.ActiveWorld?.Money ?? 0;
+		return required > funds ? required - funds : default;
+	}
 
 	internal bool TryPurchase(string id)
 	{

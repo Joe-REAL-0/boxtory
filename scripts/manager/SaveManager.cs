@@ -96,7 +96,7 @@ public sealed class BuildingSaveData
 	public int PendingBoxSaleIncome { get; set; }
 	public bool PendingPurchase { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-	public int? PendingPurchasePrice { get; set; }
+	public Credits? PendingPurchasePrice { get; set; }
 }
 
 public sealed record JunctionMotionSaveData(ItemSaveData Item, long ReadyTick);
@@ -152,8 +152,8 @@ public sealed class FactoryWorldSaveData
 {
 	public int Width { get; set; } = FactoryWorld.DefaultWidth;
 	public int Height { get; set; } = FactoryWorld.DefaultHeight;
-	public int Money { get; set; } = FactoryWorld.StartingMoney;
-	public int Earned { get; set; }
+	public Credits Money { get; set; } = FactoryWorld.StartingMoney;
+	public Credits Earned { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public long? WorldTick { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -194,8 +194,8 @@ public sealed record SaveSlotSummary(
 	bool Exists,
 	string SaveName,
 	string SavedAtDisplay,
-	int Funds,
-	int TotalEarned,
+	Credits Funds,
+	Credits TotalEarned,
 	long PlayTimeTicks,
 	int BuildingCount,
 	bool IsCorrupted = false, bool IsIncompatible = false);

@@ -247,7 +247,7 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 	public List<MachinePortBinding> Outputs { get; set; } = new();
 	public int ConnectedBuildingCount { get; set; }
 	public int TotalBuildingCount { get; set; }
-	public int InstallationCost { get; set; }
+	public Credits InstallationCost { get; set; }
 	public string Summary { get; set; } = "";
 
 	void IJsonOnDeserialized.OnDeserialized()

@@ -94,9 +94,9 @@ public partial class RecipeInfo : PanelContainer
 			var (id, amount) = resources[i];
 			if (id == RecipeManager.FundsId)
 			{
-				var funds = AddDataLabel(side, $"¥{amount}", style.SignalAmber);
+				var funds = AddDataLabel(side, $"¥{(Credits)amount}", style.SignalAmber);
 				funds.MouseFilter = MouseFilterEnum.Pass;
-				InfoManager.Instance.Register(funds, "资金", $"全局资源 · ¥{amount}，不占用物品缓存槽。");
+				InfoManager.Instance.Register(funds, "资金", $"全局资源 · ¥{(Credits)amount}，不占用物品缓存槽。");
 				continue;
 			}
 			if (id == RecipeManager.ResearchDataId)

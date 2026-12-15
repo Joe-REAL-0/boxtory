@@ -512,9 +512,9 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		_shownFundsProduction = fundsProduction;
 		_shownResearchRate = researchRate;
 		_fundsConsumption!.Visible = fundsConsumption > 0;
-		_fundsConsumption.Text = $"资金消耗 ¥{FormatRate(fundsConsumption)}/秒";
+		_fundsConsumption.Text = $"资金消耗 ¥{Credits.FormatRate(fundsConsumption)}/秒";
 		_fundsProduction!.Visible = fundsProduction > 0;
-		_fundsProduction.Text = $"资金产出 ¥{FormatRate(fundsProduction)}/秒";
+		_fundsProduction.Text = $"资金产出 ¥{Credits.FormatRate(fundsProduction)}/秒";
 		_researchProduction!.Visible = researchRate > 0;
 		_researchProduction.Text = $"研究数据 +{FormatRate(researchRate)} /秒";
 		_boxRates.Visible = fundsConsumption > 0 || fundsProduction > 0 || researchRate > 0;

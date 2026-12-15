@@ -16,6 +16,7 @@ public partial class WarehouseInputs : Node
             ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
             FourBelts();
             SharedOverflow();
+            LargeStockTransactions();
             for (int rotation = 0; rotation < 4; rotation++)
                 for (int mirror = 0; mirror < 2; mirror++) ConcurrentOutputs(rotation, mirror != 0);
             ScarceOutputs();
@@ -61,6 +62,42 @@ public partial class WarehouseInputs : Node
 
     private static int SourceDrainTicks => 2 +
         (MachineManager.Instance.GetInfo(BuildingKind.CopperSource).InitialItems.Sum(item => item.Amount) - 1) * 20;
+
+    private static void LargeStockTransactions()
+    {
+        var items = ItemManager.Instance;
+        const string id = ItemManager.IronOreId;
+        int originalValue = items.GetInfo(id).Value;
+        items.SetValue(id, int.MaxValue);
+        try
+        {
+            var world = FactoryWorld.Deserialize(new FactoryWorldSaveData
+            {
+                Money = 0,
+                Buildings = [
+                    new() { Kind = BuildingKind.Warehouse, CellX = 1, CellY = 1, InputSlots = [new() { ItemId = id, Count = 3 }] },
+                    new() { Kind = BuildingKind.Warehouse, CellX = 4, CellY = 1, InputSlots = [new() { ItemId = id, Count = 2 }] },
+                ],
+            });
+            var first = world.At(new(1, 1))!;
+            var second = world.At(new(4, 1))!;
+            Credits receipts = 0;
+            world.FundsGained += (_, amount) => receipts += amount;
+            Credits sale = 2L * int.MaxValue;
+            if (!world.TrySell(new(first, first, StockArea.Input, 0), id, 2) || world.Money != sale || receipts != sale)
+                throw new Exception("A multi-item sale overflowed before reaching the wallet or receipt");
+
+            Credits stock = 3L * int.MaxValue;
+            Credits refunds = stock + first.Definition.Price / 2 + second.Definition.Price / 2;
+            if (world.RemovalRefund(first) + world.RemovalRefund(second) != refunds || !world.EditRemove([first, second]) ||
+                world.Money != sale + refunds || receipts != sale + refunds || world.Earned != sale + stock)
+                throw new Exception("Group demolition lost stock value or counted body refunds as sales");
+            if (!world.UndoEdit() || world.Money != sale || world.Earned != sale ||
+                first.StoredItemValue + second.StoredItemValue != stock || world.At(first.Cell) != first || world.At(second.Cell) != second)
+                throw new Exception("Undo did not restore the exact group sale and warehouse stock");
+        }
+        finally { items.SetValue(id, originalValue); }
+    }
 
     private static void SharedOverflow()
     {
@@ -111,7 +148,7 @@ public partial class WarehouseInputs : Node
             warehouse.InputSlots.Any(slot => slot.Count != 100 || slot.Reserved != 0) || retained != 19 || world.HasMovingItems)
             throw new Exception("Ten full stacks failed to backpressure the remaining wood shipments");
         GD.Print("Unified warehouse: four incoming reservations survive reload, wood shares two stacks, and full stacks backpressure sources.");
-        int balance = world.Money;
+        Credits balance = world.Money;
         int refund = warehouse.Definition.Price / 2 + 800 * ItemManager.Instance.GetInfo(ItemManager.IronOreId).Value +
             200 * ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value;
         if (world.RemovalRefund(warehouse) != refund || !world.TryRemove(Center) || world.Money != balance + refund)

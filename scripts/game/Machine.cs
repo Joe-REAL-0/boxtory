@@ -55,7 +55,7 @@ public sealed class ProcessingStageSaveData
 	public List<ProcessingSlotSaveData> Inputs { get; set; } = new();
 	public List<ProcessingSlotSaveData> Outputs { get; set; } = new();
 	public List<ProcessingJobSaveData> Jobs { get; set; } = new();
-	public int PendingFunds { get; set; }
+	public Credits PendingFunds { get; set; }
 }
 
 // Recipe IDs are unique within a core; each process claims only its own stage's slots.
@@ -162,8 +162,7 @@ internal sealed class ProcessingStage
 	private readonly IReadOnlyList<BufferSlotDefinition> _outputDefinitions;
 	private int _activeJobs;
 	private int _runningJobs; // Excludes finished jobs whose outputs cannot settle yet.
-	private int _jobFunds;
-	private int _pendingFunds;
+	private Credits _pendingFunds;
 	internal bool IsPreview { get; set; }
 	private bool ResearchAvailable => IsPreview || ResearchManager.Instance.Queue.Count != 0;
 
@@ -467,15 +466,14 @@ internal sealed class ProcessingStage
 		OutputCount++;
 	}
 
-	internal void Start(ref int funds)
+	internal void Start(ref Credits funds)
 	{
 		if (_activeJobs == _recipes.Length) return;
 		foreach (var option in _recipes)
 		{
 			while (option.Enabled && !option.Active && (option.Recipe.StudyItemId == null || ResearchAvailable) &&
 				(IsPreview || option.FundsCost == 0 || option.FundsCost <= funds) &&
-				InputsReady(option) && PrepareClaims(option, out int duration) && CanClaimOutputs(option, includeBuffered: true) &&
-				option.FundsYield <= int.MaxValue - _pendingFunds - _jobFunds)
+				InputsReady(option) && PrepareClaims(option, out int duration) && CanClaimOutputs(option, includeBuffered: true))
 			{
 				if (!IsPreview) funds -= option.FundsCost;
 				Claim(option, 0, duration);
@@ -589,7 +587,6 @@ internal sealed class ProcessingStage
 			_outputs[claim.Slot].Occupied += claim.Amount;
 		}
 		if (option.ActiveItemId == null && option.ActiveInputCount > 0) option.ActiveItemId = option.ActiveInputs[0].Item.Id;
-		_jobFunds += option.FundsYield;
 		option.Active = true;
 		option.DurationTicks = durationTicks;
 		option.ElapsedTicks = elapsedTicks;
@@ -630,7 +627,6 @@ internal sealed class ProcessingStage
 			OutputCount += claim.Amount;
 		}
 		_pendingFunds += option.FundsYield;
-		_jobFunds -= option.FundsYield;
 		option.Active = false;
 		option.ElapsedTicks = 0;
 		_activeJobs--;
@@ -667,9 +663,9 @@ internal sealed class ProcessingStage
 		return completed;
 	}
 
-	internal int DrainFunds()
+	internal Credits DrainFunds()
 	{
-		int funds = _pendingFunds;
+		Credits funds = _pendingFunds;
 		_pendingFunds = 0;
 		return funds;
 	}
@@ -678,7 +674,8 @@ internal sealed class ProcessingStage
 	{
 		Array.Clear(_inputs);
 		Array.Clear(_outputs);
-		InputCount = OutputCount = _activeJobs = _runningJobs = _jobFunds = _pendingFunds = 0;
+		InputCount = OutputCount = _activeJobs = _runningJobs = 0;
+		_pendingFunds = default;
 		foreach (var option in _recipes)
 		{
 			option.Active = false;
@@ -719,7 +716,7 @@ internal sealed class ProcessingStage
 		int activePacking = state.Jobs.Count > 0 && state.Jobs[0] is { } firstJob ? firstJob.PackingLevel : 0;
 		InputCount = RestoreSlots(state.Inputs, _inputs, InputStackLimit, output: false, activeIngredient, activePacking);
 		OutputCount = RestoreSlots(state.Outputs, _outputs, OutputStackLimit, output: true, null, 0);
-		_activeJobs = _runningJobs = _jobFunds = 0;
+		_activeJobs = _runningJobs = 0;
 		_pendingFunds = state.PendingFunds;
 		foreach (var option in _recipes)
 		{
@@ -746,8 +743,7 @@ internal sealed class ProcessingStage
 			bool claimsReady = inputsReady && PrepareClaims(option, out _);
 			bool identityMatches = string.IsNullOrEmpty(job.ItemId) || option.ActiveItemId == job.ItemId;
 			bool outputsFit = claimsReady && CanClaimOutputs(option, includeBuffered: false);
-			if (!inputsReady || !claimsReady || !identityMatches || !outputsFit ||
-				option.FundsYield > int.MaxValue - _pendingFunds - _jobFunds)
+			if (!inputsReady || !claimsReady || !identityMatches || !outputsFit)
 				throw new ArgumentException($"Invalid saved recipe '{job.RecipeId}': inputs={inputsReady}, claims={claimsReady}, identity={identityMatches}, outputs={outputsFit}.", "state");
 			Claim(option, Math.Min(elapsed, duration), duration);
 		}

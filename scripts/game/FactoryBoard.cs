@@ -158,7 +158,7 @@ public partial class FactoryBoard : Control
 		foreach (Node child in _overlay.GetChildren()) child.QueueFree();
 	}
 
-	private void OnFundsGained(PlacedBuilding building, int amount)
+	private void OnFundsGained(PlacedBuilding building, Credits amount)
 	{
 		if (_overlay == null || !IsVisibleInTree()) return;
 		var font = StyleManager.Instance.MonoBoldFont;

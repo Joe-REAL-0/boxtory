@@ -68,7 +68,7 @@ public partial class WorkshopHud : Control
 	private Label _placementTitleLabel = null!;
 	private KeycapActionChip _variantChip = null!;
 	private Label _placementCostLabel = null!;
-	private (int Cost, bool Affordable) _displayedPrice = (-1, false);
+	private (Credits Cost, bool Affordable) _displayedPrice = (-1, false);
 
 	// Module D: Contextual Inspector
 	private HBoxContainer _inspectorAnchor = null!;
@@ -108,7 +108,7 @@ public partial class WorkshopHud : Control
 	private BuildingKind? _selectedKind;
 	private int _rotationSteps;
 	private int _category;
-	private int _money = -1;
+	private Credits _money = -1;
 	private PlacedBuilding? _inspected;
 	private string? _inspectedRecipeId;
 	private BoxBlueprint? _inspectedBlueprint;
@@ -253,7 +253,7 @@ public partial class WorkshopHud : Control
 			SelectCard(_cards[zeroBasedIndex]);
 	}
 
-	internal void SetPlacementCost(int cost)
+	internal void SetPlacementCost(Credits cost)
 	{
 		bool affordable = FactoryWorld.CanAffordPlacement(_money, cost);
 		if (_displayedPrice == (cost, affordable)) return;
@@ -276,7 +276,7 @@ public partial class WorkshopHud : Control
 
 	internal void HidePlacementCost() => _placementCostLabel.Visible = false;
 
-	internal void SetEconomy(int money)
+	internal void SetEconomy(Credits money)
 	{
 		_money = money;
 		if (!_freeBuildMode && _catalogUnlockCount != ResearchManager.Instance.UnlockCount) RebuildCategoryCards();
@@ -1237,7 +1237,7 @@ public partial class WorkshopHud : Control
 		{
 			if (id == null) return "选择采购配方";
 			var product = ItemManager.Instance.GetInfo(id);
-			return $"¥{product.Value} >>> {product.Name}";
+			return $"¥{(Credits)product.Value} >>> {product.Name}";
 		}
 		var choices = new Dictionary<string, Button>(StringComparer.Ordinal);
 		var anchor = new BlueprintActionButton(Caption(building.GetInputSlotFilter(0)), shortcutTag: "▾") { Name = "BuyerPurchaseRecipe" };

@@ -64,7 +64,7 @@ public partial class MachineBufferSlots : Node
         Require(!furnace.TrySelectRecipe(RecipeManager.IronSmeltingId), "An incoming item allowed a recipe change");
         stage.ReleaseInput(ItemManager.Instance.Create(ItemManager.CopperOreId), arrived: true);
         Require(!furnace.TrySelectRecipe(null), "Buffered ingredients allowed recipe clearing");
-        int funds = 0;
+        Credits funds = 0;
         stage.Start(ref funds);
         Require(!furnace.TrySelectRecipe(RecipeManager.IronSmeltingId), "Active work allowed a recipe change");
         stage.AdvanceTicks(stage.FirstActive!.DurationTicks);
@@ -148,7 +148,7 @@ public partial class MachineBufferSlots : Node
             Require(stage.GetInputSlotFilter(i) == null && stage.GetInputSlot(i).Item?.Id == recipe.Inputs[i].ResourceId &&
                 stage.GetInputSlot(i).Count == recipe.Inputs[i].Amount,
                 "Saving unrestricted assembly filters merged or moved its input stock");
-        int funds = 0;
+        Credits funds = 0;
         stage.Start(ref funds);
         Require(stage.IsProducing && stage.AdvanceTicks(recipe.DurationTicks) && stage.GetOutputSlot(0).Item?.Id == "singularity_battery",
             "Three-input assembly failed to produce the selected output");
@@ -172,10 +172,10 @@ public partial class MachineBufferSlots : Node
         int enabled = 0;
         foreach (var option in stage.Recipes) if (option.Enabled) enabled++;
         Require(enabled == 1, "A scalar purchase filter enabled more than one recipe");
-        int funds = 100;
+        Credits funds = 100;
         stage.Start(ref funds);
         Require(stage.FirstActive != null && funds < 100, "Selected purchase did not start");
-        int paidBalance = funds;
+        Credits paidBalance = funds;
         buyer.SetInputSlotFilter(0, null);
         foreach (var option in stage.Recipes) Require(!option.Enabled, "Clearing the purchase filter left a recipe enabled");
         Require(stage.FirstActive is { } purchase && stage.AdvanceTicks(purchase.DurationTicks) && stage.OutputCount > 0,

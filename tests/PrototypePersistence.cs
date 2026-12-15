@@ -60,11 +60,11 @@ public partial class PrototypePersistence : Node
             Require(loaded!.At(new(1, 1))!.Definition.Price == 77 && loaded.At(new(1, 1))!.GetInputSlot(0).Item?.Value == 17,
                 "World reconstructed before saved prototypes were applied");
 			RecipeManager.Instance.SetUnlocked(RecipeManager.CopperSmeltingId, true);
-			int itemLockFunds = 0;
+			Credits itemLockFunds = 0;
 			loaded.At(new(1, 1))!.Machine!.Start(ref itemLockFunds);
 			Require(!loaded.At(new(1, 1))!.IsProducing, "Unlocked recipe produced a locked item");
 			RecipeManager.Instance.SetUnlocked(RecipeManager.CopperSmeltingId, false);
-            int funds = 0;
+            Credits funds = 0;
             loaded.At(new(1, 1))!.Machine!.Start(ref funds);
             Require(!loaded.At(new(1, 1))!.IsProducing, "Locked recipe started production");
             var restoredGrant = ResearchManager.GetNode("K04");

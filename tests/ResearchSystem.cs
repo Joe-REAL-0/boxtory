@@ -340,7 +340,7 @@ public partial class ResearchSystem : Node
 				"A factory box ran a blueprint with locked buildings");
 			world.AdvanceTicks(100);
 			Require(box.Box == null && !world.HasMovingItems && world.Earned == 0, "A locked blueprint processed items");
-			int cash = world.Money;
+			Credits cash = world.Money;
 			Require(research.TryPurchase("P02") && world.Money == cash - 110 - wire.Compiled.InstallationCost,
 				"Buying processor technology did not charge the node and pending blueprint installation");
 			Require(box.Box != null && !box.BlueprintLocked,
@@ -517,7 +517,7 @@ public partial class ResearchSystem : Node
 			var funds = (Label)resources.GetNode("Funds").FindChild("Value", true, false);
 			var data = (Label)resources.GetNode("ResearchData").FindChild("Value", true, false);
 			var mode = overlay.GetNode<Label>("WorkspaceTabs/ModeStatus");
-			Require(mode.Text == "查看模式" && resources.IsVisibleInTree() && funds.Text == "8000" && data.Text == "0",
+			Require(mode.Text == "查看模式" && resources.IsVisibleInTree() && funds.Text == ((Credits)8000).ToString() && data.Text == "0",
 				"The world did not open with the session resources and inspection status");
 			workshop.SetMode(1);
 			Require(mode.Text == "建筑模式", "The global status did not switch to build mode");
@@ -536,7 +536,7 @@ public partial class ResearchSystem : Node
 				"The research tree tab did not switch to a standalone research scene");
 			Require(researchTab.Active && !factoryTab.Active && !blueprintTab.Active,
 				"Opening the research tree must highlight its workspace tab");
-			Require(mode.Text == "查看模式" && resources.IsVisibleInTree() && funds.Text == "8000",
+			Require(mode.Text == "查看模式" && resources.IsVisibleInTree() && funds.Text == ((Credits)8000).ToString(),
 				"Research did not retain the global resource controls or show inspection mode");
 			var tree = (ResearchTree)host.GetChild(0);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -612,7 +612,7 @@ public partial class ResearchSystem : Node
 			Click(viewport, enqueue);
 			Require(Unlocked("P02") && !Unlocked("P03") && enqueue.Disabled && world.Money == 7890 && research.Queue.Count == 0,
 				"P02 did not unlock immediately and debit its funding without touching the queue");
-			Require(funds.Text == "7890", "Research spending did not update the shared funds balance");
+			Require(funds.Text == ((Credits)7890).ToString(), "Research spending did not update the shared funds balance");
 			Click(viewport, enqueue);
 			Require(world.Money == 7890, "Repeated click charged an already-owned technology");
 			var assembly = ResearchManager.GetNode("P03");
