@@ -8,8 +8,12 @@ internal sealed partial class BlueprintLibraryWindow : Control
 {
 	private const int Columns = 4;
 	private readonly Action<BoxBlueprint> _open;
-	private readonly Action<string, string, string> _renamed;
-	private readonly Action<BlueprintDeletion> _delete;
+	private readonly Action<string, string, string>? _renamed;
+	private readonly Action<BlueprintDeletion>? _delete;
+	private readonly Func<BoxBlueprint, bool>? _filter;
+	private readonly bool _showPrice;
+	private PlacedBuilding? _shell;
+	private bool CanManage => _filter == null && !_showAll;
 	private ScrollContainer _scroll = null!;
 	private GridContainer _grid = null!;
 	private Label _location = null!, _count = null!, _empty = null!, _detailsHint = null!, _metadata = null!;
@@ -32,6 +36,15 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		_renamed = renamed;
 		_delete = delete;
 		Name = "BlueprintLibraryWindow";
+		Hide();
+	}
+
+	internal BlueprintLibraryWindow(Action<BoxBlueprint> choose, Func<BoxBlueprint, bool> filter, bool showPrice)
+	{
+		_open = choose;
+		_filter = filter;
+		_showPrice = showPrice;
+		Name = "BoxBlueprintBrowser";
 		Hide();
 	}
 
@@ -155,11 +168,14 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		_deleteDialog.VisibilityChanged += UpdateModalFocus;
 	}
 
-	internal void Open()
+	internal void Open(PlacedBuilding? shell = null)
 	{
+		_shell = shell;
 		Show();
 		_showAll = false;
-		Navigate(null);
+		var selected = BlueprintManager.Instance.Get(shell?.BlueprintId);
+		Navigate(selected?.FolderId);
+		if (selected != null && (_filter?.Invoke(selected) ?? true)) Select(selected.Id, null);
 	}
 
 	internal void Close()
@@ -167,6 +183,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		_folderDialog.Hide();
 		CancelDelete();
 		Hide();
+		_shell = null;
 	}
 
 	public override void _Input(InputEvent @event)
@@ -181,7 +198,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 			else Close();
 			return;
 		}
-		if (_folderDialog.Visible || _deleteDialog.Visible || _showAll || GetViewport().GuiIsDragging() || GetViewport().GuiGetFocusOwner() is LineEdit) return;
+		if (!CanManage || _folderDialog.Visible || _deleteDialog.Visible || GetViewport().GuiIsDragging() || GetViewport().GuiGetFocusOwner() is LineEdit) return;
 		if (key.Keycode == Key.Delete || (key.MetaPressed && key.Keycode == Key.Backspace))
 		{
 			GetViewport().SetInputAsHandled();
@@ -227,7 +244,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 			clip.Ids.RemoveWhere(id => manager.Get(id) == null);
 			if (clip.Ids.Count == 0) _clipboard = null;
 		}
-		if (_selected.RemoveWhere(id => manager.Get(id) is not { } selected || (!_showAll && selected.FolderId != _folderId)) != 0)
+		if (_selected.RemoveWhere(id => manager.Get(id) is not { } selected || (!_showAll && selected.FolderId != _folderId) || _filter?.Invoke(selected) == false) != 0)
 			RefreshDetails();
 		if (_selectionAnchor != null && (manager.Get(_selectionAnchor) is not { } anchor || anchor.FolderId != _folderId)) _selectionAnchor = null;
 		RefreshGrid();
@@ -259,17 +276,20 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		}
 		foreach (var blueprint in manager.GetAll())
 		{
-			if (!_showAll && blueprint.FolderId != _folderId) continue;
-			var card = new BlueprintLibraryCard(blueprint, browserCard: true);
+			if ((!_showAll && blueprint.FolderId != _folderId) || _filter?.Invoke(blueprint) == false) continue;
+			bool installed = IsInstalled(blueprint);
+			var parts = _showPrice && !installed ? InstallParts(blueprint) : default;
+			var card = new BlueprintLibraryCard(blueprint, _showPrice, installed, parts);
 			card.Pressed += () => Select(blueprint.Id, null);
-			if (!_showAll) card.ModifiedClick += range => SelectModified(blueprint.Id, range);
+			if (CanManage) card.ModifiedClick += range => SelectModified(blueprint.Id, range);
 			card.Opened += () =>
 			{
-				if (manager.Get(blueprint.Id) is not { } bp) return;
+				if (manager.Get(blueprint.Id) is not { } bp || _filter?.Invoke(bp) == false || (_showPrice && ResearchManager.Instance.IsBlueprintLocked(bp))) return;
+				bool alreadyInstalled = IsInstalled(bp);
 				Close();
-				_open(bp);
+				if (!alreadyInstalled) _open(bp);
 			};
-			if (!_showAll) card.SetDragForwarding(Callable.From<Vector2, Variant>(_ => StartDrag(card, blueprint)), default, default);
+			if (CanManage) card.SetDragForwarding(Callable.From<Vector2, Variant>(_ => StartDrag(card, blueprint)), default, default);
 			_grid.AddChild(card);
 			blueprints++;
 		}
@@ -278,11 +298,11 @@ internal sealed partial class BlueprintLibraryWindow : Control
 			_grid.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
 		_empty.Visible = count == 0;
 		_count.Text = _showAll ? $"{blueprints} 张蓝图" : $"{folders} 个文件夹  ·  {blueprints} 张蓝图";
-		_heading.Text = _showAll ? "全部蓝图预览" : "蓝图库";
+		_heading.Text = _filter != null ? "选择蓝图" : _showAll ? "全部蓝图预览" : "蓝图库";
 		_preview.LabelText = _showAll ? "返回目录" : "全部预览";
 		_location.Text = _showAll ? "全部蓝图" : FolderPath(_folderId, "根目录");
-		_root.Visible = _up.Visible = _fileTools.Visible = !_showAll;
-		_detailsActions.Visible = _nameInput.Editable = !_showAll;
+		_root.Visible = _up.Visible = !_showAll;
+		_fileTools.Visible = _detailsActions.Visible = _nameInput.Editable = CanManage;
 		_location.TooltipText = _location.Text;
 		UpdateCardStates();
 		UpdateActions();
@@ -300,6 +320,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 
 	private void EnableDrop(Control target, Func<string?> destination, Func<bool>? enabled = null)
 	{
+		if (_filter != null) return;
 		target.SetDragForwarding(default,
 			Callable.From<Vector2, Variant, bool>((_, data) =>
 				(enabled?.Invoke() ?? true) && destination() != _folderId && DragIds(data).VariantType == Variant.Type.PackedStringArray),
@@ -400,6 +421,11 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		}
 	}
 
+	private bool IsInstalled(BoxBlueprint bp) => _shell?.BlueprintId == bp.Id && _shell.Box?.Definition.Revision == bp.Compiled.Revision;
+
+	private InstallationParts InstallParts(BoxBlueprint bp) => _shell == null ? bp.Compiled.InstallationParts :
+		FactoryWorld.BlueprintRebindParts(_shell.Box?.Definition, bp.Compiled);
+
 	private void RefreshDetails()
 	{
 		var bp = SelectedBlueprint();
@@ -413,7 +439,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 			_metadata.Text = $"Lv.{bp.Level}  ·  {FolderPath(bp.FolderId, "根目录")}\n\n" +
 				$"建筑 {bp.Buildings.Count}  ·  加工核心 {bp.Compiled.Cores.Count}\n" +
 				$"入口 {bp.Compiled.ActiveInputPorts.Count}  ·  出口 {bp.Compiled.ActiveOutputPorts.Count}\n" +
-				$"安装费用 {WorkshopHud.PlacementCostText(bp.Compiled.InstallationCost, bp.Compiled.InstallationParts)}";
+				(IsInstalled(bp) ? "当前蓝图已安装" : $"安装费用 {WorkshopHud.PlacementCostText(bp.Compiled.InstallationCost, InstallParts(bp))}");
 			_mosaicPreview.QueueRedraw();
 		}
 		UpdateActions();
@@ -440,10 +466,10 @@ internal sealed partial class BlueprintLibraryWindow : Control
 
 	private void Rename()
 	{
-		if (SelectedBlueprint() is not { } bp) return;
+		if (!CanManage || SelectedBlueprint() is not { } bp) return;
 		string oldName = bp.Name;
 		if (!BlueprintManager.Instance.RenameBlueprint(bp.Id, _nameInput.Text)) return;
-		_renamed(bp.Id, oldName, bp.Name);
+		_renamed?.Invoke(bp.Id, oldName, bp.Name);
 		_nameInput.ReleaseFocus();
 		RefreshDetails();
 	}
@@ -490,7 +516,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		if (_pendingDelete is not { } deletion) return;
 		CancelDelete();
 		Select(null, null);
-		_delete(deletion);
+		_delete?.Invoke(deletion);
 	}
 
 	private void BuildDeleteDialog()

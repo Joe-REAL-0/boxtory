@@ -1202,11 +1202,19 @@ public partial class ResearchSystem : Node
 			// Hit-test after the inspector's entrance animation and container layout finish.
 			await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout);
 			string optionName = "Bp_" + blueprint!.Id;
-			var option = hud.FindChild(optionName, true, false) as Button
-				?? throw new InvalidOperationException("The inspector did not offer the saved blueprint");
+			async System.Threading.Tasks.Task<Button> OpenBoxBrowser()
+			{
+				Click(viewport, (Control)hud.FindChild("ChooseBoxBlueprint", true, false));
+				await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+				await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+				return hud.FindChild(optionName, true, false) is Button option && option.IsVisibleInTree() ? option :
+					throw new InvalidOperationException("The blueprint browser did not offer the saved blueprint");
+			}
+			var option = await OpenBoxBrowser();
 			Require(option.Disabled && box.Box == null, "The factory offered a blueprint with locked buildings");
-			Click(viewport, option);
-			Require(box.Box == null, "Clicking a locked blueprint started the box");
+			Click(viewport, option, doubleClick: true);
+			Require(box.Box == null && hud.IsPickerOpen, "Double-clicking a locked blueprint started the box or closed the browser");
+			viewport.PushInput(new InputEventKey { Keycode = Key.Escape, Pressed = true }, inLocalCoords: true);
 			var workbench = workshop.GetNode<WorkshopHud>("BlueprintWorkbench/UI/WorkshopHud");
 			CheckCategory(workbench, 0, BuildingKind.IronSource, BuildingKind.CopperSource, BuildingKind.SingularityOreSource,
 				BuildingKind.CarbonSource, BuildingKind.GoldSource, BuildingKind.SiliconSource, BuildingKind.Market, BuildingKind.Buyer);
@@ -1217,11 +1225,13 @@ public partial class ResearchSystem : Node
 			Require(research.TryPurchase("P02"), "Could not buy processor technology");
 			workshop.ResumeFromResearch();
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			option = hud.FindChild(optionName, true, false) as Button
-				?? throw new InvalidOperationException("The inspector lost the saved blueprint after research");
+			option = await OpenBoxBrowser();
 			Require(!option.Disabled,
 				"Unlocking the technology did not offer the blueprint");
 			Click(viewport, option);
+			Require(box.Box == null && hud.IsPickerOpen && ((LineEdit)hud.FindChild("LibraryBlueprintName", true, false)).Text == blueprint.Name,
+				"Single-clicking an unlocked blueprint must preview it without installing");
+			Click(viewport, option, doubleClick: true);
 			Require(box.Box != null, "Selecting an unlocked blueprint did not start the box");
 
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -1487,10 +1497,10 @@ public partial class ResearchSystem : Node
 			viewport.PushInput(new InputEventMouseMotion { Position = processor.GetGlobalRect().GetCenter() }, inLocalCoords: true);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			var body = tip.GetNode<Label>("Body");
+			var body = tip.GetNode<RichTextLabel>("Body");
 			Require(tip.Visible && tip.GetNode<Control>("Divider").IsVisibleInTree(),
 				"Building hover did not show in info_canvas");
-			Require(body.Size.Y <= body.GetMinimumSize().Y + 1 && body.GetRect().End.Y <= tip.Size.Y,
+			Require(body.Size.Y >= body.GetContentHeight() && body.Size.Y <= body.GetContentHeight() + 1 && body.GetRect().End.Y <= tip.Size.Y,
 				"Hover kept the height for a previous width or clipped the wrapped body");
 			Click(viewport, enqueue);
 			Credits afterP02 = 8000 - FundsCost("P02");

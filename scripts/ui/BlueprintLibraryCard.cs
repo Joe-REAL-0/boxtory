@@ -3,11 +3,10 @@ using Godot;
 
 internal sealed partial class BlueprintLibraryCard : Button
 {
-	internal const int Height = 94;
 	private readonly BoxBlueprint? _blueprint;
 	private readonly BlueprintFolder? _folder;
 	private readonly bool _showPrice;
-	private readonly bool _browserCard;
+	private readonly bool _installed;
 	private readonly InstallationParts _parts;
 	private bool _active;
 	internal string EntryId => _blueprint?.Id ?? _folder!.Id;
@@ -15,19 +14,18 @@ internal sealed partial class BlueprintLibraryCard : Button
 	internal event System.Action? Opened;
 	internal event System.Action<bool>? ModifiedClick;
 
-	internal BlueprintLibraryCard(BoxBlueprint blueprint, bool showPrice = false, bool browserCard = false, InstallationParts parts = default)
+	internal BlueprintLibraryCard(BoxBlueprint blueprint, bool showPrice, bool installed, InstallationParts parts)
 	{
 		_blueprint = blueprint;
 		_showPrice = showPrice;
+		_installed = installed;
 		_parts = parts;
-		_browserCard = browserCard;
 		Configure("Bp_" + blueprint.Id);
 	}
 
 	internal BlueprintLibraryCard(BlueprintFolder folder)
 	{
 		_folder = folder;
-		_browserCard = true;
 		Configure("Folder_" + folder.Id);
 	}
 
@@ -36,7 +34,7 @@ internal sealed partial class BlueprintLibraryCard : Button
 		Name = name;
 		Flat = true;
 		FocusMode = FocusModeEnum.None;
-		CustomMinimumSize = _browserCard ? new Vector2(100, 102) : new Vector2(46, Height);
+		CustomMinimumSize = new Vector2(100, _showPrice && !_parts.IsEmpty ? 112 : 102);
 		SizeFlagsHorizontal = SizeFlags.ExpandFill;
 	}
 
@@ -49,7 +47,7 @@ internal sealed partial class BlueprintLibraryCard : Button
 		if (_blueprint is { } blueprint)
 		{
 			string description = Disabled ? $"包含未解锁科技的建筑，需先解锁：{missing}" : _showPrice
-				? _active ? "当前蓝图已安装" : "本次安装：" + WorkshopHud.PlacementCostText(blueprint.Compiled.InstallationCost, _parts)
+				? _installed ? "当前蓝图已安装" : "本次安装：" + WorkshopHud.PlacementCostText(blueprint.Compiled.InstallationCost, _parts)
 				: blueprint.Compiled.Summary;
 			InfoManager.Instance.Register(this, $"{blueprint.Name} (Lv.{blueprint.Level})", description);
 		}
@@ -59,10 +57,10 @@ internal sealed partial class BlueprintLibraryCard : Button
 		ButtonDown += QueueRedraw;
 		ButtonUp += QueueRedraw;
 
-		int top = _browserCard ? 65 : 47;
+		const int top = 65;
 		AddCaption(_blueprint?.Name ?? _folder!.Name, top, 17, style.SizeBodyMeta, Disabled ? style.InkMuted : style.InkPrimary);
 		string caption = _folder != null ? "文件夹" : !_showPrice ? $"Lv.{_blueprint!.Level}" :
-			_active ? "已安装" : $"¥{_blueprint!.Compiled.InstallationCost}";
+			_installed ? "已安装" : $"¥{_blueprint!.Compiled.InstallationCost}";
 		AddCaption(caption, top + 16, 13, style.SizeMicroTag, Disabled ? style.InkMuted : _showPrice ? style.SignalAmber : style.InkSecondary);
 		if (_showPrice && !_parts.IsEmpty)
 			AddCaption(WorkshopHud.PartsCostText(_parts), top + 29, 13, 10, Disabled ? style.InkMuted : style.SignalAmber);
@@ -70,8 +68,8 @@ internal sealed partial class BlueprintLibraryCard : Button
 
 	public override void _GuiInput(InputEvent @event)
 	{
-		if (!_browserCard || @event is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } click) return;
-		if (!IsFolder && (click.ShiftPressed || click.CtrlPressed || click.MetaPressed))
+		if (Disabled || @event is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } click) return;
+		if (ModifiedClick != null && (click.ShiftPressed || click.CtrlPressed || click.MetaPressed))
 		{
 			AcceptEvent();
 			ModifiedClick?.Invoke(click.ShiftPressed);
@@ -98,7 +96,7 @@ internal sealed partial class BlueprintLibraryCard : Button
 		var border = _active ? style.SignalCyan : hover ? style.BevelLight : style.BorderStruct;
 		style.DrawKeycap(this, new Rect2(Vector2.Zero, Size), fill, border, style.BevelLight, style.BevelDark,
 			topRightCut: 4, pressed: pressed);
-		int side = _browserCard ? 48 : 32;
+		const int side = 48;
 		var bounds = new Rect2(Mathf.Floor((Size.X - side) * .5f), (pressed ? 2 : 0) + 14, side, side);
 		if (_blueprint is { } blueprint) MosaicArt.Draw(this, bounds, blueprint.Mosaic);
 		else DrawFolder(bounds, style);

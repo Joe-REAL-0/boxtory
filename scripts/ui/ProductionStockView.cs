@@ -90,7 +90,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		_runtime = new VBoxContainer { Name = "CoreRuntime" };
 		_runtime.AddThemeConstantOverride("separation", 8);
 		AddChild(_runtime);
-		if (!building.Definition.IsBox && building.Kind != BuildingKind.Uploader) AddRecipeCatalog(this, cores);
+		if (!building.Definition.IsBox && building.Kind != BuildingKind.Uploader) AddRecipeCatalog(cores);
 		if (_boxRates != null) AddChild(_boxRates);
 		SelectCore(0, cores[0]);
 	}
@@ -313,7 +313,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		return item;
 	}
 
-	private void AddRecipeCatalog(VBoxContainer content, ReadOnlySpan<ProcessingCore> cores)
+	private void AddRecipeCatalog(ReadOnlySpan<ProcessingCore> cores)
 	{
 		var list = new VBoxContainer { Name = "ProductionRecipes" };
 		list.AddThemeConstantOverride("separation", 4);
@@ -331,7 +331,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 					entry.Options.Add(option);
 				}
 		if (recipes.Count == 0) return;
-		content.AddChild(list);
+		AddChild(list);
 		AddSectionHeading(list, "可执行配方");
 		// Two columns only for compact single-input, single-output flows.
 		bool compact = recipes.Values.All(entry => entry.Options[0].Recipe is { Inputs.Count: 1, Outputs.Count: 1 } recipe &&

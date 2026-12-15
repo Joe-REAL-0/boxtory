@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using Godot;
 
 // The graph uses compiled boundary routes and core links, never proximity or current cargo.
@@ -331,7 +332,7 @@ internal sealed partial class BoxRouteGraph : Control
 			button.Pressed += () => _selectCore(core.Id, index);
 			foreach (string stage in core.StageIds)
 				stageLabels.Add(stage, $"{building.DeviceLocation(stage)} · {building.Box!.Devices[stage].Definition.Name}");
-			InfoManager.Instance.Register(button, $"核心 {i + 1}", CoreDevices(core));
+			InfoManager.Instance.RegisterRich(button, $"核心 {i + 1}", CoreHoverText(building, building.ProcessingCores[i], stageLabels));
 			_cores.Add(core.Id, button);
 		}
 		var outputNodes = AddPorts(outputs, false);
@@ -351,7 +352,7 @@ internal sealed partial class BoxRouteGraph : Control
 				{
 					target = AddNode($"GraphCoreRef{to - 1}", "回到核心", to.ToString(), terminalLevel, StyleManager.Instance.InkSecondary);
 					target.Pressed += () => _selectCore(id, to - 1);
-					InfoManager.Instance.Register(target, $"核心 {to} · 循环供料", CoreDevices(data.Cores[to - 1]));
+					InfoManager.Instance.RegisterRich(target, $"核心 {to} · 循环供料", CoreHoverText(building, building.ProcessingCores[to - 1], stageLabels));
 					_references.Add(id, target);
 				}
 			}
@@ -374,8 +375,6 @@ internal sealed partial class BoxRouteGraph : Control
 				_nodeSide = Math.Max(_nodeSide, Math.Max(node.Inputs.Count, node.Outputs.Count) * 12 + 12);
 		FitGraph();
 		return ids.Count;
-
-		string CoreDevices(CompiledCore core) => string.Join("\n", core.StageIds.Select(id => stageLabels[id]));
 
 		Dictionary<int, Control> AddPorts(List<int> ports, bool input)
 		{
@@ -409,6 +408,69 @@ internal sealed partial class BoxRouteGraph : Control
 				{ Name = $"Route{(input ? "Input" : "Output")}{group.Key.PortIndex}Core{number}" };
 				AddEdge(edge, title, body);
 			}
+		}
+	}
+
+	private static string CoreHoverText(PlacedBuilding building, ProcessingCore core, Dictionary<string, string> stageLabels)
+	{
+		var text = new StringBuilder("输入：");
+		AppendItems(core.EntryRoutes, input: true);
+		if (core.HasInternalSupply) text.Append("（盒内供料）");
+		text.Append("\n生产：");
+		AppendItems(core.ExitRoutes, input: false);
+		foreach (var (id, stage) in core.Stages)
+		{
+			text.Append('\n').Append(stageLabels[id].Replace("[", "[lb]"));
+			if (stage.Definition.RequiresRecipeSelection)
+			{
+				var recipe = stage.Recipes[0].Recipe;
+				text.Append("  ");
+				AppendAmounts(recipe.Inputs);
+				text.Append(" → ");
+				AppendAmounts(recipe.Outputs);
+			}
+			else if (stage.Definition.Kind is BuildingKind.Market or BuildingKind.ResearchLab)
+			{
+				text.Append(" → ");
+				AppendIcon(stage.Definition.Kind == BuildingKind.Market ? RecipeManager.FundsId : RecipeManager.ResearchDataId);
+			}
+		}
+		return text.ToString();
+
+		void AppendItems(IReadOnlyList<CoreBoundaryRoute> routes, bool input)
+		{
+			int start = text.Length;
+			var seen = new HashSet<string>(StringComparer.Ordinal);
+			foreach (var route in routes)
+			{
+				if (!(input ? building.IsInputPortActive(route.PortIndex) : building.IsOutputPortActive(route.PortIndex)) || !seen.Add(route.ResourceId)) continue;
+				if (text.Length > start) text.Append(' ');
+				AppendIcon(route.ResourceId);
+			}
+			if (text.Length == start) text.Append('无');
+		}
+
+		void AppendAmounts(IReadOnlyList<ResourceAmount> amounts)
+		{
+			for (int i = 0; i < amounts.Count; i++)
+			{
+				if (i > 0) text.Append(" + ");
+				var amount = amounts[i];
+				if (string.IsNullOrEmpty(amount.ResourceId)) text.Append(RecipeInfo.WildcardName(amount));
+				else AppendIcon(amount.ResourceId);
+				if (amount.Amount != 1) text.Append(" ×").Append(amount.Amount);
+			}
+		}
+
+		void AppendIcon(string id)
+		{
+			string path = id switch
+			{
+				RecipeManager.FundsId => "res://assets/funds.svg",
+				RecipeManager.ResearchDataId => "res://assets/research_data.svg",
+				_ => ItemManager.Instance.GetIcon(id).ResourcePath
+			};
+			text.Append("[img=24x24]").Append(path).Append("[/img]");
 		}
 	}
 
