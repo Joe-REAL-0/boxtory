@@ -68,7 +68,7 @@ public partial class WorkshopHud : Control
 	private Label _placementTitleLabel = null!;
 	private KeycapActionChip _variantChip = null!;
 	private Label _placementCostLabel = null!;
-	private (int Cost, bool Affordable, EngineStock Engines, bool HasEngines) _displayedPrice = (-1, false, default, false);
+	private (Credits Cost, bool Affordable, EngineStock Engines, bool HasEngines) _displayedPrice = (-1, false, default, false);
 
 	// Module D: Contextual Inspector
 	private HBoxContainer _inspectorAnchor = null!;
@@ -109,7 +109,7 @@ public partial class WorkshopHud : Control
 	private BuildingKind? _selectedKind;
 	private int _rotationSteps;
 	private int _category;
-	private int _money = -1;
+	private Credits _money = -1;
 	private PlacedBuilding? _inspected;
 	private string? _inspectedRecipeId;
 	private BoxBlueprint? _inspectedBlueprint;
@@ -259,7 +259,7 @@ public partial class WorkshopHud : Control
 			SelectCard(_cards[zeroBasedIndex]);
 	}
 
-	internal void SetPlacementCost(int cost, EngineStock engines = default)
+	internal void SetPlacementCost(Credits cost, EngineStock engines = default)
 	{
 		bool affordable = FactoryWorld.CanAffordPlacement(_money, cost);
 		bool hasEngines = engines.Total == 0 || StockWorld?.UploadedEngines.Covers(engines) == true;
@@ -279,7 +279,7 @@ public partial class WorkshopHud : Control
 		_ => $"引擎 I ×{engines.Level1} / II ×{engines.Level2}",
 	};
 
-	internal static string PlacementCostText(int cost, EngineStock engines) =>
+	internal static string PlacementCostText(Credits cost, EngineStock engines) =>
 		engines.Total == 0 ? $"¥{cost}" : $"¥{cost} + {EngineCostText(engines)}";
 
 	private bool CanAffordCard(BuildCard card) => _freeBuildMode ||
@@ -317,7 +317,7 @@ public partial class WorkshopHud : Control
 
 	internal void HidePlacementCost() => _placementCostLabel.Visible = false;
 
-	internal void SetEconomy(int money)
+	internal void SetEconomy(Credits money)
 	{
 		_money = money;
 		if (!_freeBuildMode && _catalogUnlockCount != ResearchManager.Instance.UnlockCount) RebuildCategoryCards();
@@ -423,12 +423,13 @@ public partial class WorkshopHud : Control
 			AnimateAnchorIn(_inspectorAnchor, ref _inspectorTween, -280f, GlobalSessionUI.HeaderHeight + 4f, -16f, GlobalSessionUI.HeaderHeight + 4f, new Vector2(8f, 0f));
 	}
 
-	internal void ShowBlueprintInlet(string portLabel, Control settings)
+	internal void ShowInspectionPanel(string title, string badge, Control settings)
 	{
 		SetInspection(null, 0);
 		ClearInspectorContent();
-		_inspectTitle.Text = "蓝图输入口";
-		_inspectDetailBadge.Text = portLabel;
+		_inspectTitle.Text = title;
+		_inspectTitle.TooltipText = "";
+		_inspectDetailBadge.Text = badge;
 		_inspectStatusDot.Hide();
 		_inspectorBody.AddChild(settings);
 		_inspectorDynamic.Add(settings);
@@ -1316,7 +1317,7 @@ public partial class WorkshopHud : Control
 		{
 			if (id == null) return "选择采购配方";
 			var product = ItemManager.Instance.GetInfo(id);
-			return $"¥{product.Value} >>> {product.Name}";
+			return $"¥{(Credits)product.Value} >>> {product.Name}";
 		}
 		var choices = new Dictionary<string, Button>(StringComparer.Ordinal);
 		var anchor = new BlueprintActionButton(Caption(building.GetInputSlotFilter(0)), shortcutTag: "▾") { Name = "BuyerPurchaseRecipe" };

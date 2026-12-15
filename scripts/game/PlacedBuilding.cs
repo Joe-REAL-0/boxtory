@@ -93,7 +93,7 @@ public sealed class PlacedBuilding
 
 	internal bool BlueprintLocked { get; private set; }
 	public bool PendingPurchase => PendingPurchasePrice.HasValue;
-	internal int? PendingPurchasePrice { get; set; }
+	internal Credits? PendingPurchasePrice { get; set; }
 
 	internal BoxRuntime? PrepareBlueprint(BoxBlueprint? blueprint, bool researchLocked)
 	{
@@ -294,11 +294,11 @@ public sealed class PlacedBuilding
 	private static bool Packed(BufferSlot slot) => slot.Item is { PackingLevel: > 0 } &&
 		(slot.Count > 0 || slot.Reserved > 0 || slot.Occupied > 0);
 
-	internal int StoredItemValue
+	internal Credits StoredItemValue
 	{
 		get
 		{
-			int value = 0;
+			Credits value = 0;
 			if (_box is { } box)
 			{
 				foreach (var device in box.Devices.Values) value += device.StoredItemValue;
@@ -327,7 +327,7 @@ public sealed class PlacedBuilding
 		}
 	}
 
-	private static int SlotValue(BufferSlot slot) => slot.Count * (slot.Item?.Value ?? 0);
+	private static Credits SlotValue(BufferSlot slot) => (Credits)(slot.Item?.Value ?? 0) * slot.Count;
 
 	internal IReadOnlyList<BufferSlot> InputSlots { get; }
 	public string? GetInputSlotFilter(int index) =>
@@ -1010,7 +1010,7 @@ public sealed class PlacedBuilding
 		{
 			string? id = data.SelectedRecipeId ?? InferLegacyRecipe(data, definition);
 			if (id != null && !building.RestoreRecipeSelection(id)) throw new ArgumentException($"Unknown saved recipe '{id}' for {definition.Kind}.");
-			if (id == null && (data.Processing is { PendingFunds: not 0 } || data.Machine is { PendingFunds: not 0 } || data.IsProducing))
+			if (id == null && (data.Processing is { } processing && processing.PendingFunds != 0 || data.Machine is { PendingFunds: not 0 } || data.IsProducing))
 				throw new ArgumentException("Saved manufacturing activity has no identifiable recipe.");
 		}
 		building.RestoreInputSlotFilters(data.InputSlotFilters, data.PurchaseItemId);

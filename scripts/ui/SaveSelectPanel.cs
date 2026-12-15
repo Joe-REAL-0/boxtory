@@ -260,7 +260,7 @@ public sealed partial class SaveSelectPanel : Control
 			}
 			else
 			{
-				card.FundsValueLabel.Text = summary.IsCorrupted ? "—" : $"¥{gm.StartingFunds}";
+				card.FundsValueLabel.Text = summary.IsCorrupted ? "—" : $"¥{(Credits)gm.StartingFunds}";
 				card.EarnedValueLabel.Text = "—";
 				card.PlayTimeValueLabel.Text = summary.IsCorrupted ? "—" : GameManager.FormatPlayTime(0);
 				card.BuildingsValueLabel.Text = summary.IsCorrupted ? "—" : "0 座";

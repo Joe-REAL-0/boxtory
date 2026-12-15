@@ -23,6 +23,7 @@ public partial class Workshop : Node2D
 	private bool _editingBlueprint;
 	private WorkshopHud ActiveHud => _editingBlueprint ? _blueprints.Hud : _hud;
 	private EscapeMenu _escapeMenu = null!;
+	private int _offeredPlot = -1;
 	private Control? _focusBeforeMenu;
 	private BuildingKind? _selected;
 	private Vector2I _hover = Outside;
@@ -36,8 +37,8 @@ public partial class Workshop : Node2D
 	private bool _phaseOneComplete;
 	private MapEditor _editor = null!;
 
-	public int GetMoney() => _world.Money;
-	public int GetEarned() => _world.Earned;
+	public string GetMoney() => _world.Money.ToString();
+	public string GetEarned() => _world.Earned.ToString();
 	public int GetBuildingCount() => _world.Buildings.Count;
 	public float GetZoom() => _camera.Zoom.X;
 	public Vector2 GetCameraPosition() => _camera.Position;
@@ -262,7 +263,9 @@ public partial class Workshop : Node2D
 	private Vector2I CellAt(Vector2 pointer)
 	{
 		var cell = _floor.LocalToMap(_floor.GetGlobalTransformWithCanvas().AffineInverse() * pointer);
-		return (uint)cell.X < _world.Width && (uint)cell.Y < _world.Height ? cell : Outside;
+		if ((uint)cell.X >= _world.Width || (uint)cell.Y >= _world.Height) return Outside;
+		int plot = _world.OuterPlotAt(cell);
+		return plot < 0 || _world.OwnsPlot(plot) || _world.CanPurchasePlot(plot) ? cell : Outside;
 	}
 
 	private void HandleCancelAction()
@@ -349,7 +352,11 @@ public partial class Workshop : Node2D
 			}
 			if (button.ButtonIndex != MouseButton.Left) return;
 			if (_mode == Mode.Inspect)
-				Inspect(_world.At(cell) is { PendingPurchase: false } building ? building : null);
+			{
+				int plot = _world.OuterPlotAt(cell);
+				if (plot >= 0 && !_world.OwnsPlot(plot)) OfferLandPurchase(plot);
+				else Inspect(_world.At(cell) is { PendingPurchase: false } building ? building : null);
+			}
 			else if (cell != Outside && _mode == Mode.Demolish)
 			{
 				if (_world.At(cell) is { } target)
@@ -389,7 +396,7 @@ public partial class Workshop : Node2D
 				SetMode(_mode == Mode.Demolish ? Mode.Inspect : Mode.Demolish);
 				break;
 			case Key.Escape:
-				if (_mode != Mode.Inspect || _inspected != null)
+				if (_mode != Mode.Inspect || _inspected != null || _offeredPlot >= 0)
 					SetMode(Mode.Inspect);
 				else
 					OpenEscapeMenu();
@@ -433,7 +440,7 @@ public partial class Workshop : Node2D
 		if (_selected is BuildingKind kind)
 		{
 			var definition = MachineManager.Instance.GetInfo(kind, _board.PlacementVariant);
-			int cost = _world.PlacementCost(definition, _hover, out _);
+			Credits cost = _world.PlacementCost(definition, _hover, out _);
 			bool existing = _world.MatchingBuilding(definition, _hover) != null;
 			var blueprint = _board.PlacementBlueprint;
 			if (!existing && blueprint != null) cost += blueprint.Compiled.InstallationCost;
@@ -465,8 +472,52 @@ public partial class Workshop : Node2D
 		});
 	}
 
+	private void OfferLandPurchase(int plot)
+	{
+		Inspect(null);
+		if (!_world.CanPurchasePlot(plot))
+		{
+			_hud.ShowNotice("购买名额已用完，请研究下一项厂区扩建科技");
+			return;
+		}
+		var price = _world.NextPlotPrice;
+		if (_world.Money < price)
+		{
+			_sessionUi.PulseInsufficientFunds();
+			_hud.ShowNotice($"地价 ¥{price}，还差 ¥{price - _world.Money}");
+			return;
+		}
+		_offeredPlot = plot;
+		var style = StyleManager.Instance;
+		var quote = new VBoxContainer { Name = "LandQuote" };
+		quote.AddChild(style.ApplyLabelStyle(new Label { Name = "Price", Text = $"地价　¥{price}" },
+			style.UiBoldFont, style.SizeLabelControl, style.SignalAmber));
+		quote.AddChild(style.ApplyLabelStyle(new Label { Text = $"剩余购买名额　{_world.AvailablePlotPurchases}" },
+			style.UiFont, style.SizeBodyMeta, style.InkSecondary));
+		var actions = new HBoxContainer();
+		quote.AddChild(actions);
+		var buy = new BlueprintActionButton("确认购买", BlueprintActionButton.AccentKind.Amber) { Name = "Buy" };
+		var cancel = new BlueprintActionButton("取消") { Name = "Cancel" };
+		actions.AddChild(buy);
+		actions.AddChild(cancel);
+		buy.Pressed += ConfirmLandPurchase;
+		cancel.Pressed += () => Inspect(null);
+		_hud.ShowInspectionPanel($"{FactoryWorld.PlotNames[plot]}侧地块", "5×5", quote);
+	}
+
+	private void ConfirmLandPurchase()
+	{
+		if (_world.TryPurchasePlot(_offeredPlot))
+			_hud.ShowNotice($"已购入{FactoryWorld.PlotNames[_offeredPlot]}侧地块 · 可用地块 {_world.PurchasedPlotCount + 1}/9");
+		else
+			_hud.ShowNotice("未成交，请重新查看地块和余额");
+		Inspect(null);
+		RefreshWorld();
+	}
+
 	private void Inspect(PlacedBuilding? building)
 	{
+		_offeredPlot = -1;
 		_inspected = _board.Inspected = building;
 		_hud.SetInspection(building, _world.WarehouseInputMask(building));
 	}

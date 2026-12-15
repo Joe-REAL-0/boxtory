@@ -9,6 +9,7 @@ public partial class ResearchSystem : Node
 		try
 		{
 			TestCatalog();
+			TestLandExpansionResearch();
 			TestBulkResourceCrates();
 			TestFoldingEngineProduction();
 			TestSingularityRefining();
@@ -18,6 +19,7 @@ public partial class ResearchSystem : Node
 			TestRequiredResearchSamples();
 			TestBlueprintTechnologyGate();
 			await TestBlueprintGateUi();
+			await TestPlotPurchaseUi();
 			await TestWorkbenchUiIntegration();
 			await TestResearchSaveRoundTrip();
 			GD.Print("Phase I Demo: catalog, factory startup, paid technologies, station studies, FIFO, blueprints, research UI and saves passed.");
@@ -95,15 +97,82 @@ public partial class ResearchSystem : Node
 		Require(research.GetResearchValue(SampleId) == SampleYield, "Reset did not restore the sample yield");
 		var nodes = ResearchManager.Nodes;
 		string[] initial = ["K00", "M01", "P01", "L01", "L03"];
-		string[] data = ["P04", "K04", "P06", "K05", "P05", "K06", "K07", "M18", "M19", "M20", "M22", "M26", "M28", "L04", "L05", "L08"];
-		Require(nodes.Count == 34 && nodes.Select(node => node.Id).ToHashSet().SetEquals([.. initial, .. StationTechnologies, .. data]) &&
+		string[] data = ["P04", "K04", "P06", "K05", "P05", "K06", "K07", "M18", "M19", "M20", "M22", "M26", "M28", "L04", "L05", "L08", "T01", "T02", "T03", "T04"];
+		Require(nodes.Count == 38 && nodes.Select(node => node.Id).ToHashSet().SetEquals([.. initial, .. StationTechnologies, .. data]) &&
 			nodes.All(node => initial.Contains(node.Id) ? node.RequiredFunds == 0 && node.RequiredData == 0 :
 				data.Contains(node.Id) ? node.RequiredData > 0 && node.RequiredFunds == 0 : node.RequiredFunds >= 100 && node.RequiredData == 0) &&
 			nodes.Where(node => research.IsUnlocked(node)).Select(node => node.Id).ToHashSet().SetEquals(initial) &&
-			nodes.Sum(node => node.RequiredFunds) == 7700 && nodes.Sum(node => node.RequiredData) == 24750,
+			nodes.Sum(node => node.RequiredFunds) == 7700 && nodes.Sum(node => node.RequiredData) == 36000,
 			"Wrong Phase I technology catalog, prices or initial unlocks");
 		Require(!MachineManager.Instance.IsUnlocked(BuildingKind.Belt, 1) && !MachineManager.Instance.IsUnlocked(BuildingKind.Splitter, 1),
 			"Starting logistics admitted high-level variants");
+	}
+
+	private static void TestLandExpansionResearch()
+	{
+		var research = ResearchManager.Instance;
+		var manager = GameManager.Instance;
+		research.Reset();
+		research.ImportUnlocks(StationTechnologies);
+		var initial = FactoryWorld.CreateForSession(manager).Serialize();
+		initial.Money = 13_421_772_045L; // Eight plots plus the station.
+		var world = FactoryWorld.Deserialize(initial);
+		manager.AttachSession(1, "land research", 0, world);
+		try
+		{
+			Place(world, BuildingKind.ResearchLab, new(5, 5));
+			string[] ids = ["T01", "T02", "T03", "T04"];
+			long price = 5_600;
+			int[] order = [7, 4, 0, 6, 3, 1, 5, 2];
+			Require(!world.TryPurchasePlot(0) && !world.TryPlace(BuildingKind.Belt, new(5, 4), 0), "Unresearched land was available");
+			BlueprintBuildingData[] stamp = [new() { Kind = BuildingKind.Belt }, new() { Kind = BuildingKind.Belt, X = 1 }];
+			Require(!world.EditPlaceGroup(stamp, new(9, 6)) && world.At(new(9, 6)) == null, "A stamp crossed into an unowned plot");
+			for (int i = 0; i < ids.Length; i++)
+			{
+				var node = ResearchManager.GetNode(ids[i]);
+				Require(research.UnlockedLandPairs == i && research.TryEnqueue(node.Id), $"Could not start expansion {node.Id}");
+				research.ApplyData(node.RequiredData - 1);
+				Require(research.UnlockedLandPairs == i && (i + 1 == ids.Length || !research.TryEnqueue(ids[i + 1])),
+					$"Unfinished expansion {node.Id} unlocked land or dependent research");
+				research.ApplyData(1);
+				if (i == 0)
+				{
+					Require(world.AvailablePlotPurchases == 2 && Enumerable.Range(0, 8).All(world.CanPurchasePlot),
+						"The first research did not offer every plot");
+					var poorData = world.Serialize();
+					poorData.Money = 5_599;
+					var poor = FactoryWorld.Deserialize(poorData);
+					Require(!poor.TryPurchasePlot(7) && poor.AvailablePlotPurchases == 2 && poor.Money == 5_599,
+						"An unaffordable plot consumed a purchase opportunity");
+				}
+				if (i == 1) Require(world.AvailablePlotPurchases == 4, "Unused opportunities did not accumulate");
+				int start = i == 1 ? 0 : i * 2;
+				int end = i == 0 ? 0 : i * 2 + 2;
+				for (int purchase = start; purchase < end; purchase++)
+				{
+					int plot = order[purchase];
+					var cell = FactoryWorld.PlotOrigin(plot);
+					var before = world.Money;
+					int remaining = world.AvailablePlotPurchases;
+					Require(world.NextPlotPrice == price && !world.CanPlace(BuildingKind.Belt, cell, 0) && world.TryPurchasePlot(plot) &&
+						!world.TryPurchasePlot(plot) && world.Money == before - price && world.AvailablePlotPurchases == remaining - 1 &&
+						world.CanPlace(BuildingKind.Belt, cell, 0), $"Incorrect cost, ownership or opportunity buying plot {plot}");
+					price *= 8;
+					if (purchase == 0)
+					{
+						var restored = FactoryWorld.Deserialize(world.Serialize());
+						Require(restored.OwnsPlot(7) && restored.AvailablePlotPurchases == 3 && restored.CanPurchasePlot(4) &&
+							restored.NextPlotPrice == price, "Reload lost ownership, opportunities or the next price");
+					}
+				}
+				if (i > 0) Require(world.AvailablePlotPurchases == 0 && Enumerable.Range(0, 8).All(plot => !world.CanPurchasePlot(plot)),
+					"Exhausted opportunities still allowed a purchase");
+			}
+			Require(research.UnlockedLandPairs == 4 && world.PurchasedPlotCount == 8 && world.Money == 0 &&
+				world.CanPlace(BuildingKind.Belt, new(14, 14), 0) && !world.CanPlace(BuildingKind.Belt, new(15, 14), 0),
+				"Full expansion did not stop at 15×15");
+		}
+		finally { manager.EndSession(); research.Reset(); }
 	}
 
 	private static void TestBulkResourceCrates()
@@ -125,7 +194,7 @@ public partial class ResearchSystem : Node
 			{
 				int count = variant == 1 ? 100 : 1000;
 				var cell = new Vector2I(i % 3, i / 3 * 2 + variant - 1);
-				int funds = world.Money;
+				Credits funds = world.Money;
 				Require(world.TryPlace(kind, cell, rotation: 1, variant: variant) && world.Money == funds - count * value &&
 					world.At(cell) is { PendingPurchase: false } crate && crate.RemainingStock == count &&
 					crate.GetInputSlot(0).Item?.Id == ore,
@@ -530,7 +599,7 @@ public partial class ResearchSystem : Node
 				"A factory box ran a blueprint with locked buildings");
 			world.AdvanceTicks(100);
 			Require(box.Box == null && !world.HasMovingItems && world.Earned == 0, "A locked blueprint processed items");
-			int cash = world.Money;
+			Credits cash = world.Money;
 			Require(research.TryPurchase("P02") && world.Money == cash - 110 - wire.Compiled.InstallationCost,
 				"Buying processor technology did not charge the node and pending blueprint installation");
 			Require(box.Box != null && !box.BlueprintLocked,
@@ -673,7 +742,7 @@ public partial class ResearchSystem : Node
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			var discard = (Button)hud.FindChild("DiscardEngine1", true, false);
 			Require(discard.IsVisibleInTree() && !discard.Disabled && discard.Text.Contains("1"), "Uploaded stock is not shown in the workshop");
-			int funds = world.Money;
+			Credits funds = world.Money;
 			Click(viewport, discard);
 			Require(world.UploadedEngines.Total == 0 && world.Money == funds && discard.Disabled,
 				"The inventory button did not discard exactly one engine without a refund");
@@ -707,6 +776,68 @@ public partial class ResearchSystem : Node
 	}
 
 
+	private async System.Threading.Tasks.Task TestPlotPurchaseUi()
+	{
+		var manager = GameManager.Instance;
+		var research = ResearchManager.Instance;
+		var data = FactoryWorld.CreateForSession(manager).Serialize();
+		data.Money = 50_400;
+		var world = FactoryWorld.Deserialize(data);
+		research.ImportUnlocks(StationTechnologies);
+		manager.AttachSession(1, "land purchase UI", 0, world);
+		var main = GD.Load<PackedScene>("res://scene/main.tscn").Instantiate<MainScene>();
+		main.InitialScene = GD.Load<PackedScene>("res://scene/workbench.tscn");
+		AddChild(main);
+		try
+		{
+			var workshop = (Workshop)main.GetNode("SceneContent").GetChild(0);
+			var board = workshop.GetNode<FactoryBoard>("World/FactoryBoard");
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			var floor = board.GetNode<TileMapLayer>("Floor");
+			Require(floor.GetUsedCells().Count == 25 && world.AvailablePlotPurchases == 0,
+				"Unresearched outer plots appeared on the floor");
+			Vector2 hiddenPoint = board.GetGlobalTransformWithCanvas() * (new Vector2(12.5f, 12.5f) * FactoryBoard.CellSize);
+			Click(GetViewport(), hiddenPoint);
+			Require(workshop.FindChild("LandQuote", true, false) == null, "An undisplayed plot could be selected");
+			research.ImportUnlocks([.. StationTechnologies, "T01"]);
+			workshop.ResumeFromResearch();
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Vector2 point = hiddenPoint;
+			Click(GetViewport(), point);
+			Control Quote() => (Control)workshop.FindChild("LandQuote", true, false);
+			var quote = Quote();
+			Require(quote.IsVisibleInTree() && quote.GetNode<Label>("Price").Text.Contains("5.600k"), "Missing SE plot quote");
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Click(GetViewport(), (Button)quote.FindChild("Cancel", true, false));
+			Require(!quote.IsVisibleInTree() && world.Money == 50_400 && !world.OwnsPlot(3) && world.AvailablePlotPurchases == 2,
+				"Cancel changed the wallet or used an opportunity");
+			Click(GetViewport(), point);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Click(GetViewport(), (Button)Quote().FindChild("Buy", true, false));
+			Require(world.Money == 44_800 && world.CanPlace(BuildingKind.Belt, new(12, 12), 0) && world.OwnsPlot(3) &&
+				!world.OwnsPlot(0) && world.AvailablePlotPurchases == 1 && floor.GetUsedCells().Count == 50,
+				"Confirmation did not purchase only the selected buildable plot");
+			Vector2 secondPoint = board.GetGlobalTransformWithCanvas() * (new Vector2(2.5f, 2.5f) * FactoryBoard.CellSize);
+			Click(GetViewport(), secondPoint);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Click(GetViewport(), (Button)Quote().FindChild("Buy", true, false));
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Require(world.Money == 0 && world.OwnsPlot(7) && world.AvailablePlotPurchases == 0 &&
+				floor.GetUsedCells().Count == 75 && world.TryPlace(BuildingKind.Belt, new(12, 12), 0),
+				"Exhausting opportunities did not retain both purchased plots");
+			Vector2 exhaustedPoint = board.GetGlobalTransformWithCanvas() * (new Vector2(2.5f, 12.5f) * FactoryBoard.CellSize);
+			Click(GetViewport(), exhaustedPoint);
+			Require(!Quote().IsVisibleInTree(), "An unpurchased plot remained selectable without opportunities");
+		}
+		finally
+		{
+			main.QueueFree();
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			manager.EndSession();
+			research.Reset();
+		}
+	}
+
 	private async System.Threading.Tasks.Task TestWorkbenchUiIntegration()
 	{
 		var manager = GameManager.Instance;
@@ -735,7 +866,7 @@ public partial class ResearchSystem : Node
 			var funds = (Label)resources.GetNode("Funds").FindChild("Value", true, false);
 			var data = (Label)resources.GetNode("ResearchData").FindChild("Value", true, false);
 			var mode = overlay.GetNode<Label>("WorkspaceTabs/ModeStatus");
-			Require(mode.Text == "查看模式" && resources.IsVisibleInTree() && funds.Text == "8000" && data.Text == "0",
+			Require(mode.Text == "查看模式" && resources.IsVisibleInTree() && funds.Text == ((Credits)8000).ToString() && data.Text == "0",
 				"The world did not open with the session resources and inspection status");
 			workshop.SetMode(1);
 			Require(mode.Text == "建筑模式", "The global status did not switch to build mode");
@@ -754,7 +885,7 @@ public partial class ResearchSystem : Node
 			{
 				viewport.PushInput(new InputEventKey { Keycode = Key.Tab, Pressed = true }, inLocalCoords: true);
 				int count = variant == 1 ? 100 : 1000;
-				int price = count * ItemManager.Instance.GetInfo(ItemManager.IronOreId).Value;
+				Credits price = (Credits)ItemManager.Instance.GetInfo(ItemManager.IronOreId).Value * count;
 				Require(hud.FindChildren("*", "Label", true, false).OfType<Label>().Any(label =>
 					label.IsVisibleInTree() && label.Text.Contains($"（{count} 件）") && label.Text.Contains($"¥{price}")),
 					"Tab did not show the bulk crate quantity and purchase price");
@@ -768,7 +899,7 @@ public partial class ResearchSystem : Node
 				"The research tree tab did not switch to a standalone research scene");
 			Require(researchTab.Active && !factoryTab.Active && !blueprintTab.Active,
 				"Opening the research tree must highlight its workspace tab");
-			Require(mode.Text == "查看模式" && resources.IsVisibleInTree() && funds.Text == "8000",
+			Require(mode.Text == "查看模式" && resources.IsVisibleInTree() && funds.Text == ((Credits)8000).ToString(),
 				"Research did not retain the global resource controls or show inspection mode");
 			var tree = (ResearchTree)host.GetChild(0);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -791,6 +922,10 @@ public partial class ResearchSystem : Node
 				lanes.Select(label => label.Text).SequenceEqual(new[] { "主线", "工业", "资源", "物流", "贸易" }) &&
 				laneIds.Zip(laneIds.Skip(1), (a, b) => Card(a).GlobalPosition.Y < Card(b).GlobalPosition.Y).All(ordered => ordered),
 				"Technology cards overlapped or did not preserve progression and category order");
+			float tradeY = Card("L03").GlobalPosition.Y;
+			foreach (string id in new[] { "T01", "T02", "T03", "T04" })
+				Require(ResearchManager.GetNode(id).Category == ResearchCategory.Trade && Card(id).GlobalPosition.Y >= tradeY,
+					$"{id} did not appear in the trade band");
 			foreach (var node in ResearchManager.Nodes)
 			{
 				float y = Card(node.Id).GlobalPosition.Y;
@@ -844,7 +979,7 @@ public partial class ResearchSystem : Node
 			Click(viewport, enqueue);
 			Require(Unlocked("P02") && !Unlocked("P03") && enqueue.Disabled && world.Money == 7890 && research.Queue.Count == 0,
 				"P02 did not unlock immediately and debit its funding without touching the queue");
-			Require(funds.Text == "7890", "Research spending did not update the shared funds balance");
+			Require(funds.Text == ((Credits)7890).ToString(), "Research spending did not update the shared funds balance");
 			Click(viewport, enqueue);
 			Require(world.Money == 7890, "Repeated click charged an already-owned technology");
 			var assembly = ResearchManager.GetNode("P03");
@@ -1027,13 +1162,13 @@ public partial class ResearchSystem : Node
 			saveManager.SaveDirectoryPath = directory;
 			Require(saveManager.TryStartNewSavedSession(1, "research round trip"), "Could not start a new saved session");
 			var world = manager.ActiveWorld!;
-			Require(world.Width == 5 && world.Height == 5 && world.Money == 100 && world.Buildings.Count == 0,
+			Require(world.Width == 15 && world.Height == 15 && world.PurchasedPlotCount == 0 && world.Money == 100 && world.Buildings.Count == 0,
 				"Fresh session did not start on an empty 5×5 floor with 100 credits");
 			Require(Unlocked("K00") && !research.TryPurchase("K00") && !research.TryPurchase("K01") && !research.TryPurchase("K03") && world.Money == 100,
 				"Purchasing a starting, unaffordable or out-of-order technology changed the balance");
-			var supply = Place(world, BuildingKind.CopperSource, Vector2I.Zero);
-			Place(world, BuildingKind.Furnace, Vector2I.Right);
-			Place(world, BuildingKind.Market, new Vector2I(2, 0));
+			var supply = Place(world, BuildingKind.CopperSource, new(5, 5));
+			Place(world, BuildingKind.Furnace, new(6, 5));
+			Place(world, BuildingKind.Market, new Vector2I(7, 5));
 			Require(supply.RemainingStock == 10 && world.Money == 35 && manager.Funds == 35,
 				"The first production line did not consume 65 credits and start with ten ore");
 			world.AdvanceTicks(1200);
@@ -1041,14 +1176,14 @@ public partial class ResearchSystem : Node
 				"The first shipment did not exhaust its crate and credit 40");
 			for (int batch = 0; batch < 4; batch++)
 			{
-				Place(world, BuildingKind.CopperSource, Vector2I.Zero);
+				Place(world, BuildingKind.CopperSource, new(5, 5));
 				world.AdvanceTicks(1200);
 			}
 			var processing = ResearchManager.GetNode("P02");
 			Require(world.Money == 155 && research.GetPurchaseShortfall(processing) == 20 && !research.TryPurchase("P02") &&
 				world.Money == 155 && !MachineManager.Instance.IsUnlocked(BuildingKind.Processor) && !Unlocked("P02"),
 				"A purchase priced within the balance bypassed the 65-credit floor or granted a machine on failure");
-			Place(world, BuildingKind.CopperSource, Vector2I.Zero);
+			Place(world, BuildingKind.CopperSource, new(5, 5));
 			world.AdvanceTicks(1200);
 			Require(world.Money == 175 && research.GetPurchaseShortfall(processing) == 0 && research.TryPurchase("P02") &&
 				world.Money == 65 && !research.TryPurchase("P02") && !research.TryPurchase("P03") && research.Queue.Count == 0,
@@ -1064,7 +1199,7 @@ public partial class ResearchSystem : Node
 				MachineManager.Instance.IsUnlocked(BuildingKind.Assembler) && MachineManager.Instance.IsUnlocked(BuildingKind.ResearchLab) &&
 				ItemManager.Instance.IsUnlocked(SampleId) && RecipeManager.Instance.IsUnlocked(RecipeManager.StudyId(SampleId)),
 				"Paid research did not grant its equipment and sample study at the expected price");
-			var lab = Place(world, BuildingKind.ResearchLab, new Vector2I(2, 2));
+			var lab = Place(world, BuildingKind.ResearchLab, new Vector2I(7, 7));
 			Require(world.Money == 365 && research.TryEnqueue("M18"), "Could not build the funded research station and begin M18");
 			research.ApplyData(5300);
 			Require(research.TryEnqueue("P04") && research.TryEnqueue("K04") && research.TryEnqueue("M19") && research.TryEnqueue("P06"),
@@ -1118,7 +1253,7 @@ public partial class ResearchSystem : Node
 
 			string path = saveManager.GetSlotFilePath(1);
 			var legacy = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(path))!.AsObject();
-			Require(legacy["version"]!.GetValue<int>() == SaveManager.CurrentSaveVersion, "New saves must identify the current catalog");
+			Require(legacy["version"]!.GetValue<int>() == SaveManager.CurrentSaveVersion, "New saves must identify the current catalog version");
 			legacy["version"] = 10;
 			string oldDocument = legacy.ToJsonString();
 			System.IO.File.WriteAllText(path, oldDocument);

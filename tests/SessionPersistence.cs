@@ -31,6 +31,7 @@ public partial class SessionPersistence : Node
                 "Physics and simulation must use the same fixed rate");
             Require(MachineManager.Instance.GetInfo(BuildingKind.Belt).HalfTransferTicks == 10 && RecipeManager.Instance.GetInfo(RecipeManager.SourceId(ItemManager.CopperOreId)).DurationTicks == 13, "Applying player preferences changed the simulation timing");
             ResearchManager.Instance.ImportUnlocks(["K01"]);
+            CheckExactCredits();
             CheckResourceBoxPersistence();
 
             gm.StartingFunds = 8000;
@@ -42,8 +43,8 @@ public partial class SessionPersistence : Node
             var research = ResearchManager.Instance;
             Require(ResearchSystem.StationTechnologies.All(research.TryPurchase),
                 "Could not unlock the research station");
-            Require(world.TryPlace(BuildingKind.ResearchLab, new(3, 1), 0) &&
-                world.At(new(3, 1)) is { PendingPurchase: false }, "Could not build a paid research station");
+            Require(world.TryPlace(BuildingKind.ResearchLab, new(8, 6), 0) &&
+                world.At(new(8, 6)) is { PendingPurchase: false }, "Could not build a paid research station");
             Require(research.TryEnqueue("M18"), "Could not queue housing research");
             research.ApplyData(3750);
             Require(research.TryEnqueue("P04") && research.TryEnqueue("K04"), "Could not spend overflow on engine and core research");
@@ -55,7 +56,7 @@ public partial class SessionPersistence : Node
             Require(research.TryEnqueue("L04") && research.TryEnqueue("K05"), "Could not queue rollback fixture");
             research.ApplyData(123);
             research.SetResearchValue("gravity_wave_transceiver", 91);
-            Require(world.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place buyer");
+            Require(world.TryPlace(BuildingKind.Buyer, new(5, 5), 0), "Could not place buyer");
             gm.AdvancePlayTime(350);
             gm.IsPaused = true;
             gm.AdvancePlayTime(1);
@@ -92,7 +93,7 @@ public partial class SessionPersistence : Node
             Require(restored.Money == world.Money, "Loading a selected purchase charged the buyer before the first tick");
             restored.AdvanceTicks(1);
             Require(restored.Money == world.Money - ItemManager.Instance.GetInfo(ItemManager.IronOreId).Value &&
-                restored.At(Vector2I.Zero)!.DisplayOutput()?.Id == ItemManager.IronOreId, "Valid purchase was not restored");
+                restored.At(new(5, 5))!.DisplayOutput()?.Id == ItemManager.IronOreId, "Valid purchase was not restored");
             var activeWorld = new FactoryWorld(3, 3, freeBuild: true);
             Require(activeWorld.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place active buyer");
             var activeBuyer = activeWorld.At(Vector2I.Zero)!;
@@ -158,6 +159,39 @@ public partial class SessionPersistence : Node
         }
     }
 
+    private static void CheckExactCredits()
+    {
+        Credits n = 999;
+        Require(default(Credits).ToString() == "0" && ((Credits)100).ToString() == "100" && n.ToString() == "999" &&
+            (n + 1).ToString() == "1.000k" && ((Credits)1234).ToString() == "1.234k", "Credit unit formatting changed");
+        Credits power = 1;
+        string[] suffixes = ["k", "M", "B", "T", "Q", "aa", "ab", "ac"];
+        foreach (var suffix in suffixes)
+        {
+            power *= 1000;
+            Require(power.ToString() == "1.000" + suffix && power - 1 < power && power - 1 + 1 == power,
+                "Credit suffix or base-1000 carry/borrow failed at " + suffix);
+        }
+        Credits original = power;
+        Credits remainder = power - 999;
+        Require(original == power && remainder + 999 == original && -remainder + original == 999 &&
+            (remainder - power).ToString() == "-999" && -original < -remainder && power * -3 / 3 == -original,
+            "An operation mutated another balance or lost its sign");
+        Require((Credits)long.MinValue + long.MaxValue == -1 && (Credits)long.MaxValue + 1 == -(Credits)long.MinValue,
+            "A long boundary overflowed before becoming credits");
+        for (int i = 8; i < 31; i++) power *= 1000;
+        Require(power.ToString() == "1.000az" && (power * 1000).ToString() == "1.000ba", "Letter suffix rollover failed");
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = power + 7, Earned = power - 1 });
+        Require(!world.TrySpend(power + 8) && !world.TrySpend(-1) && world.Money == power + 7,
+            "Rejected spending changed the wallet or accepted a visually identical larger price");
+        var saved = JsonSerializer.Serialize(world.Serialize(), SaveManager.JsonOptions);
+        var restored = FactoryWorld.Deserialize(JsonSerializer.Deserialize<FactoryWorldSaveData>(saved, SaveManager.JsonOptions)!);
+        Require(restored.Money == power + 7 && restored.Earned == power - 1 && restored.TrySpend(power) && restored.Money == 7,
+            "Saving a balance lost its low-order digits or prevented exact spending");
+        var legacy = JsonSerializer.Deserialize<FactoryWorldSaveData>("{\"money\":2147483647,\"earned\":90}", SaveManager.JsonOptions)!;
+        Require(legacy.Money == int.MaxValue && legacy.Earned == 90, "Legacy JSON integer credits were not restored");
+    }
+
     private static void CheckResourceBoxPersistence()
     {
         foreach (var kind in new[] { BuildingKind.CopperSource, BuildingKind.IronSource, BuildingKind.SingularityOreSource })
@@ -192,7 +226,7 @@ public partial class SessionPersistence : Node
                     $"{kind} lost ownership before delivery");
                 source.CompleteOutputDelivery(0, item);
                 receiver.AcceptDelivery(0, item, tick: 1);
-                int balance = 0;
+                Credits balance = 0;
                 var market = receiver.Machine!;
                 market.Start(ref balance);
                 Require(source.RemainingStock == remaining - 1 && market.DrainFunds() == unitValue,

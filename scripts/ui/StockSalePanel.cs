@@ -94,7 +94,7 @@ internal sealed partial class StockSalePanel : PopupPanel
 		var item = ItemManager.Instance.GetInfo(itemId);
 		_unitValue = item.Value;
 		_title.Text = $"出售 {item.Name}";
-		_unitPrice.Text = $"¥{_unitValue}/件";
+		_unitPrice.Text = $"¥{(Credits)_unitValue}/件";
 		_slider.SetValueNoSignal(1);
 		SetAvailability(count);
 		ResetSize();
@@ -146,7 +146,7 @@ internal sealed partial class StockSalePanel : PopupPanel
 	{
 		int quantity = (int)_slider.Value;
 		_quantity.Text = $"数量 {quantity} / {(int)_slider.MaxValue}";
-		_total.Text = $"¥{(long)quantity * _unitValue}";
+		_total.Text = $"¥{(Credits)_unitValue * quantity}";
 	}
 
 	private void Confirm()

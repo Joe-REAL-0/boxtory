@@ -232,7 +232,7 @@ public static class BlueprintCompiler
 		if (world.Buildings.Count == 0) return Fail("蓝图为空，请先放置建筑。");
 
 		var graph = new LayoutGraph();
-		int installationCost = 0;
+		Credits installationCost = 0;
 		var childEngines = default(EngineStock);
 		var checkedReferences = new HashSet<string>(StringComparer.Ordinal);
 		// Preserve placement order for same-tick arbitration, while IDs depend only on positions.

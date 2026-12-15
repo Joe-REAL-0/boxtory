@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "T02"
+DisplayName = "厂区扩建 II"
+Description = "再获得两次地块购买机会，可在初始厂区周围任选未购买的地块。"
+Category = 3
+Column = 14
+RequiredData = 1500
+Prerequisites = PackedStringArray("T01")

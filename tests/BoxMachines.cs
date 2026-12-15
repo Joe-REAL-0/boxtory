@@ -477,7 +477,7 @@ public partial class BoxMachines : Node
         Require(!world.HasMovingItems && saw.InputCount == 10 && saw.OutputCount == 1 && sorter.OutputCount == 1,
             "Fully blocked branches did not retain their cargo and propagate backpressure");
         int cursor = sorter.NextSplitterOutputPort;
-        int balance = world.Money;
+        Credits balance = world.Money;
         world.AdvanceTicks(40);
         Require(sorter.NextSplitterOutputPort == cursor && world.Money == balance, "A blocked splitter consumed its turn or pulled more supply");
 
@@ -698,8 +698,8 @@ public partial class BoxMachines : Node
         var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 40, UploadedEnginesLv1 = 1 });
         var box = Place(world, BuildingKind.BoxLv1, 1, 1);
         var market = Place(world, BuildingKind.Market, 2, 1);
-        int proceeds = 0;
-        int marketProceeds = 0;
+        Credits proceeds = 0;
+        Credits marketProceeds = 0;
         world.FundsGained += (owner, value) =>
         {
             if (owner == box) proceeds += value;
@@ -739,7 +739,7 @@ public partial class BoxMachines : Node
         Place(layout, BuildingKind.Furnace, 0, 0);
         Place(layout, BuildingKind.CopperSource, 2, 0);
         var child = Compile(layout, "priced-child");
-        int childCost = 3 * MachineManager.Instance.Create(BuildingKind.Belt).PlacementPrice +
+        Credits childCost = MachineManager.Instance.Create(BuildingKind.Belt).PlacementPrice * 3 +
             MachineManager.Instance.Create(BuildingKind.Furnace).PlacementPrice + MachineManager.Instance.Create(BuildingKind.CopperSource).PlacementPrice;
         Require(child.Compiled.ConnectedBuildingCount < child.Compiled.TotalBuildingCount && child.Compiled.InstallationCost == childCost,
             "The scanner omitted disconnected buildings or charged source stock twice");
@@ -757,8 +757,7 @@ public partial class BoxMachines : Node
         Require(!missingChild.EditPlace(stamp, Vector2I.Zero) && missingChild.At(Vector2I.Zero) == null &&
             missingChild.UploadedEngines == new EngineStock(0, 1) && missingChild.Money == 300,
             "Nested deployment mutated the world without a child engine");
-        int parentCost = childCost +
-            4 * MachineManager.Instance.Create(BuildingKind.Belt).PlacementPrice;
+        Credits parentCost = childCost + MachineManager.Instance.Create(BuildingKind.Belt).PlacementPrice * 4;
         Require(parent.Compiled.InstallationCost == parentCost, "Nested installation did not charge exactly the child devices");
 
         var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = parentCost - 1, UploadedEnginesLv1 = 1, UploadedEnginesLv2 = 1 });
@@ -874,7 +873,7 @@ public partial class BoxMachines : Node
         var saved = JsonSerializer.Deserialize<FactoryWorldSaveData>(JsonSerializer.Serialize(world.Serialize()))!;
         var restored = FactoryWorld.Deserialize(saved, blueprintResolver: id => id == buyer.Id ? buyer : seller);
         Require(restored.Money == 98 && restored.Earned == 0, "Purchase did not debit its recipe before completion, or double-charged at load");
-        int receipt = 0;
+        Credits receipt = 0;
         restored.FundsGained += (owner, value) =>
         {
             Require(owner == restored.At(new Vector2I(2, 2)), "Internal sale receipt was not attributed to its factory box");
@@ -1377,7 +1376,7 @@ public partial class BoxMachines : Node
         var device = runtime.Devices["2,1"];
         Require(device.SelectedRecipeId == RecipeManager.CopperSmeltingId && !device.Machine!.Accept(ItemManager.Instance.Create(ItemManager.IronOreId)) &&
             device.Machine.Accept(ItemManager.Instance.Create(ItemManager.CopperOreId)), "Box instance did not retain its own recipe");
-        int funds = 0;
+        Credits funds = 0;
         device.Machine!.Start(ref funds);
         device.Machine.AdvanceTicks(5);
         var restored = new BoxRuntime(copper.Compiled, runtime.Serialize()).Devices["2,1"];
