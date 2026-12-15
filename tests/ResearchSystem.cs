@@ -92,12 +92,12 @@ public partial class ResearchSystem : Node
 		Require(research.GetResearchValue(SampleId) == SampleYield, "Reset did not restore the sample yield");
 		var nodes = ResearchManager.Nodes;
 		string[] initial = ["K00", "M01", "P01", "L01", "L03"];
-		string[] data = ["K04", "K05", "K06", "K07", "M18", "M19", "M20", "M22", "M28", "L04", "L05", "L08"];
-		Require(nodes.Count == 30 && nodes.Select(node => node.Id).ToHashSet().SetEquals([.. initial, .. StationTechnologies, .. data]) &&
+		string[] data = ["K04", "K05", "K06", "K07", "M18", "M19", "M20", "M22", "M28", "L04", "L05", "L08", "L09", "L10"];
+		Require(nodes.Count == 33 && nodes.Select(node => node.Id).ToHashSet().SetEquals([.. initial, .. StationTechnologies, "L02", .. data]) &&
 			nodes.All(node => initial.Contains(node.Id) ? node.RequiredFunds == 0 && node.RequiredData == 0 :
 				data.Contains(node.Id) ? node.RequiredData > 0 && node.RequiredFunds == 0 : node.RequiredFunds >= 100 && node.RequiredData == 0) &&
 			nodes.Where(node => research.IsUnlocked(node)).Select(node => node.Id).ToHashSet().SetEquals(initial) &&
-			nodes.Sum(node => node.RequiredFunds) == 7700 && nodes.Sum(node => node.RequiredData) == 24000,
+			nodes.Sum(node => node.RequiredFunds) == 7850 && nodes.Sum(node => node.RequiredData) == 26250,
 			"Wrong Phase I technology catalog, prices or initial unlocks");
 		Require(!MachineManager.Instance.IsUnlocked(BuildingKind.Belt, 1) && !MachineManager.Instance.IsUnlocked(BuildingKind.Splitter, 1),
 			"Starting logistics admitted high-level variants");
@@ -595,6 +595,10 @@ public partial class ResearchSystem : Node
 				Require(enqueue.IsVisibleInTree(), $"Clicking {id} did not open research details");
 			}
 
+			await Pick("L02");
+			var backpackTech = ResearchManager.GetNode("L02");
+			Require(backpackTech.Category == ResearchCategory.Logistics && backpackTech.Prerequisites.SequenceEqual(["L01"]) &&
+				backpackTech.RequiredFunds == 150 && !enqueue.Disabled, "Backpack was not offered after basic logistics for 150 credits");
 			await Pick("P02");
 			Require(!enqueue.Disabled && world.Money == 8000 && !Unlocked("P02"), "Selecting a fundable technology purchased it");
 			ClickMap(Card("P02"), doubleClick: true);

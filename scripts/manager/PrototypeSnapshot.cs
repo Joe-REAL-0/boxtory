@@ -225,7 +225,7 @@ public static class PrototypeCatalog
 		bool DependsOn(string node, string prerequisite) =>
 			node == prerequisite || byId[node].Prerequisites.Any(id => DependsOn(id, prerequisite));
 		foreach (var r in nodes)
-			if (r.RequiredFunds > 0 && !DependsOn(ResearchManager.ResearchStationTechnology, r.Id) ||
+			if (r.RequiredFunds > 0 && r.Id != ResearchManager.ResearchStationTechnology && DependsOn(r.Id, ResearchManager.ResearchStationTechnology) ||
 				r.RequiredData > 0 && (r.Id == ResearchManager.ResearchStationTechnology || !DependsOn(r.Id, ResearchManager.ResearchStationTechnology)))
 				throw new ArgumentException($"Research '{r.Id}' is on the wrong side of the research station milestone.");
 	}
