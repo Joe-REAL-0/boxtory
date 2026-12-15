@@ -604,10 +604,10 @@ public partial class ResearchSystem : Node
 			viewport.PushInput(new InputEventMouseMotion { Position = processor.GetGlobalRect().GetCenter() }, inLocalCoords: true);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			var body = tip.GetNode<Label>("Body");
+			var body = tip.GetNode<RichTextLabel>("Body");
 			Require(tip.Visible && tip.GetNode<Control>("Divider").IsVisibleInTree(),
 				"Building hover did not show in info_canvas");
-			Require(body.Size.Y <= body.GetMinimumSize().Y + 1 && body.GetRect().End.Y <= tip.Size.Y,
+			Require(body.Size.Y >= body.GetContentHeight() && body.Size.Y <= body.GetContentHeight() + 1 && body.GetRect().End.Y <= tip.Size.Y,
 				"Hover kept the height for a previous width or clipped the wrapped body");
 			Click(viewport, enqueue);
 			Require(Unlocked("P02") && !Unlocked("P03") && enqueue.Disabled && world.Money == 7890 && research.Queue.Count == 0,

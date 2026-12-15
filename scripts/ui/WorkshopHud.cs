@@ -80,12 +80,13 @@ public partial class WorkshopHud : Control
 	private Label _inspectStatusText = null!;
 	private StatusDotControl _inspectStatusDot = null!;
 	private SearchDropdown? _openPicker;
+	private BlueprintLibraryWindow? _boxBrowser;
 	private StockSalePanel _stockSale = null!;
 	private Label _notice = null!;
 	private Tween? _noticeTimer;
 	internal FactoryWorld? StockWorld { get; set; }
 	internal event Action? StockSold;
-	public bool IsPickerOpen => _openPicker != null || _splitterView?.MenuVisible == true || (_stockSale?.Visible ?? false);
+	public bool IsPickerOpen => _openPicker != null || _boxBrowser?.Visible == true || _splitterView?.MenuVisible == true || (_stockSale?.Visible ?? false);
 	private InspectorStockView? _stockView;
 	private Label? _stockHeading;
 	private ProductionStockView? _productionView;
@@ -170,6 +171,9 @@ public partial class WorkshopHud : Control
 		BuildPlacementStrip();
 		BuildContextualInspector();
 		BuildKeybindLegend();
+		_bottomRightAnchor.ItemRectChanged += FitInspector;
+		_inspector.MinimumSizeChanged += FitInspector;
+		_inspectorBody.MinimumSizeChanged += FitInspector;
 		_stockSale = new StockSalePanel { Name = "StockSale" };
 		AddChild(_stockSale);
 		var style = StyleManager.Instance;
@@ -366,6 +370,7 @@ public partial class WorkshopHud : Control
 		}
 
 		_openPicker?.Close(restoreFocus: false);
+		_boxBrowser?.Close();
 		_stockSale.Hide();
 		_splitterView?.CloseMenu();
 		bool wasVisible = _inspectorAnchor.Visible;
@@ -627,13 +632,13 @@ public partial class WorkshopHud : Control
 		_inspectorBody = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
 		_inspectorBody.AddThemeConstantOverride("separation", 8);
 		_inspectorScroll.AddChild(_inspectorBody);
-		_inspectorBody.MinimumSizeChanged += FitInspector;
-		Resized += FitInspector;
 	}
 
 	private void FitInspector()
 	{
-		float available = Mathf.Max(0, Size.Y - 204);
+		const float panelGap = 8f;
+		float fixedHeight = _inspector.GetCombinedMinimumSize().Y - _inspectorScroll.GetCombinedMinimumSize().Y;
+		float available = Mathf.Max(0, _bottomRightAnchor.Position.Y - panelGap - _inspectorAnchor.Position.Y - fixedHeight);
 		var size = _inspectorBody.GetCombinedMinimumSize();
 		// Reserve a gutter when the body overflows so the scrollbar cannot cover slots.
 		float gutter = size.Y > available ? _inspectorScroll.GetVScrollBar().GetCombinedMinimumSize().X + 4 : 0;
@@ -696,7 +701,6 @@ public partial class WorkshopHud : Control
 			_inspectorDynamic.Add(_boxPortInspector);
 			_boxPortInspector.SizeFlagsHorizontal = SizeFlags.ExpandFill;
 			BuildBoxBlueprintSelector(building);
-			if (building.ProcessingCores.Length != 0) _productionView.AddBoxRecipeCatalog(_boxPortInspector);
 			return;
 		}
 
@@ -777,20 +781,17 @@ public partial class WorkshopHud : Control
 
 	private void BuildBoxBlueprintSelector(PlacedBuilding building)
 	{
-		int level = building.Definition.BoxLevel;
-
 		var div = MakeHorizontalDivider();
 		_inspectorBody.AddChild(div);
 		_inspectorDynamic.Add(div);
-
-		var selectHeading = MakeLabel($"选择 Lv.{level} 蓝图", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
-		_inspectorBody.AddChild(selectHeading);
-		_inspectorDynamic.Add(selectHeading);
 
 		var selector = new VBoxContainer { Name = "BoxBlueprintSelector", SizeFlagsHorizontal = SizeFlags.ExpandFill };
 		selector.AddThemeConstantOverride("separation", 4);
 		_inspectorBody.AddChild(selector);
 		_inspectorDynamic.Add(selector);
+		var choose = new BlueprintActionButton("选择蓝图", BlueprintActionButton.AccentKind.Primary, new Vector2(236, 32)) { Name = "ChooseBoxBlueprint" };
+		choose.Pressed += OpenBoxBlueprintBrowser;
+		selector.AddChild(choose);
 
 		if (building.Blueprint != null)
 		{
@@ -799,16 +800,31 @@ public partial class WorkshopHud : Control
 			selector.AddChild(clearBtn);
 		}
 
-		selector.AddChild(new BlueprintLibrary(candidate => BoxBlueprintSelected?.Invoke(building, candidate),
-			building.BlueprintId, candidate => candidate.Level == level && (BlueprintFilter?.Invoke(candidate) ?? true),
-			showPrice: !_freeBuildMode, emptyText: $"此文件夹没有 Lv.{level} 蓝图") { Name = "BoxBlueprintLibrary" });
-
 		if (!_freeBuildMode)
 		{
 			var openWb = new TactileTabButton { LabelText = "打开蓝图工作台 [G]", Active = false, CustomMinimumSize = new Vector2(236, 28) };
 			openWb.Pressed += () => WorkbenchRequested?.Invoke();
 			selector.AddChild(openWb);
 		}
+	}
+
+	private void OpenBoxBlueprintBrowser()
+	{
+		if (_inspected is not { Definition.IsBox: true } box) return;
+		if (_boxBrowser == null)
+		{
+			_boxBrowser = new BlueprintLibraryWindow(candidate =>
+			{
+				if (_inspected is { } target && target.BlueprintId != candidate.Id)
+					BoxBlueprintSelected?.Invoke(target, candidate);
+			}, candidate => _inspected is { } target && target.Definition.BoxLevel == candidate.Level &&
+				(BlueprintFilter?.Invoke(candidate) ?? true), showPrice: !_freeBuildMode);
+			var layer = new CanvasLayer { Layer = 20 };
+			AddChild(layer);
+			layer.AddChild(_boxBrowser);
+			VisibilityChanged += () => { if (!IsVisibleInTree()) _boxBrowser.Close(); };
+		}
+		_boxBrowser.Open(box.BlueprintId);
 	}
 
 	internal void ShowLoadWarnings(IReadOnlyList<string> warnings)

@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using Godot;
 
 // The graph uses compiled boundary routes, never proximity or the current cargo contents.
@@ -227,7 +228,7 @@ internal sealed partial class BoxRouteGraph : Control
 			int index = i;
 			var button = AddNode($"GraphCore{i}", "核心", (i + 1).ToString(), 1, row++, ids.Count);
 			button.Pressed += () => _selectCore(core.Id, index);
-			InfoManager.Instance.Register(button, $"核心 {i + 1}", string.Join("\n", core.StageIds));
+			InfoManager.Instance.RegisterRich(button, $"核心 {i + 1}", CoreHoverText(building, building.ProcessingCores[i]));
 			_cores.Add(core.Id, button);
 		}
 		AddEdges(data.TransportGraph.EntryRoutes, inputNodes, true);
@@ -279,6 +280,68 @@ internal sealed partial class BoxRouteGraph : Control
 				InfoManager.Instance.Register(edge, title, body);
 				_edges.Add(edge);
 			}
+		}
+	}
+
+	private static string CoreHoverText(PlacedBuilding building, ProcessingCore core)
+	{
+		var text = new StringBuilder("输入：");
+		AppendItems(core.EntryRoutes, input: true);
+		if (core.HasInternalSupply) text.Append("（盒内供料）");
+		text.Append("\n生产：");
+		AppendItems(core.ExitRoutes, input: false);
+		foreach (var (id, stage) in core.Stages)
+		{
+			text.Append('\n').Append(stage.Definition.Name.Replace("[", "[lb]")).Append("（").Append(id.Replace("[", "[lb]")).Append('）');
+			if (stage.Definition.RequiresRecipeSelection)
+			{
+				var recipe = stage.Recipes[0].Recipe;
+				text.Append("  ");
+				AppendAmounts(recipe.Inputs);
+				text.Append(" → ");
+				AppendAmounts(recipe.Outputs);
+			}
+			else if (stage.Definition.Kind is BuildingKind.Market or BuildingKind.ResearchLab)
+			{
+				text.Append(" → ");
+				AppendIcon(stage.Definition.Kind == BuildingKind.Market ? RecipeManager.FundsId : RecipeManager.ResearchDataId);
+			}
+		}
+		return text.ToString();
+
+		void AppendItems(IReadOnlyList<CoreBoundaryRoute> routes, bool input)
+		{
+			int start = text.Length;
+			var seen = new HashSet<string>(StringComparer.Ordinal);
+			foreach (var route in routes)
+			{
+				if (!(input ? building.IsInputPortActive(route.PortIndex) : building.IsOutputPortActive(route.PortIndex)) || !seen.Add(route.ResourceId)) continue;
+				if (text.Length > start) text.Append(' ');
+				AppendIcon(route.ResourceId);
+			}
+			if (text.Length == start) text.Append('无');
+		}
+
+		void AppendAmounts(IReadOnlyList<ResourceAmount> amounts)
+		{
+			for (int i = 0; i < amounts.Count; i++)
+			{
+				if (i > 0) text.Append(" + ");
+				var amount = amounts[i];
+				AppendIcon(amount.ResourceId);
+				if (amount.Amount != 1) text.Append(" ×").Append(amount.Amount);
+			}
+		}
+
+		void AppendIcon(string id)
+		{
+			string path = id switch
+			{
+				RecipeManager.FundsId => "res://assets/funds.svg",
+				RecipeManager.ResearchDataId => "res://assets/research_data.svg",
+				_ => ItemManager.Instance.GetIcon(id).ResourcePath
+			};
+			text.Append("[img=24x24]").Append(path).Append("[/img]");
 		}
 	}
 

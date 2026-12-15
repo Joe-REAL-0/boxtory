@@ -7,6 +7,7 @@ public partial class InfoManager : Node
 	public static InfoManager Instance { get; private set; } = null!;
 	private static readonly StringName TitleKey = new("_boxtory_hover_title");
 	private static readonly StringName BodyKey = new("_boxtory_hover_body");
+	private static readonly StringName RichBodyKey = new("_boxtory_hover_rich_body");
 	private const int PaddingX = 10;
 	private const int PaddingY = 6;
 	private const int DividerGap = 5;
@@ -14,7 +15,7 @@ public partial class InfoManager : Node
 	private Control? _canvas;
 	private Control _tip = null!;
 	private Label _title = null!;
-	private Label _body = null!;
+	private RichTextLabel _body = null!;
 	private ColorRect _divider = null!;
 	private ulong _hoveredId;
 	private bool _refreshText;
@@ -27,6 +28,7 @@ public partial class InfoManager : Node
 	public void Register(Control target, string title, string body = "")
 	{
 		// Keep registrations on the control so they survive reparenting and work before AddChild.
+		if (target.HasMeta(RichBodyKey)) target.RemoveMeta(RichBodyKey);
 		if (title.Length == 0)
 		{
 			if (!target.HasMeta(TitleKey)) return;
@@ -41,16 +43,24 @@ public partial class InfoManager : Node
 		_refreshText = true;
 	}
 
+	internal void RegisterRich(Control target, string title, string bbcode)
+	{
+		Register(target, title, bbcode);
+		target.SetMeta(RichBodyKey, true);
+	}
+
 	internal void AttachCanvas(Control canvas)
 	{
 		_canvas = canvas;
 		_tip = canvas.GetNode<Control>("HoverInfo");
 		_title = _tip.GetNode<Label>("Title");
-		_body = _tip.GetNode<Label>("Body");
+		_body = _tip.GetNode<RichTextLabel>("Body");
 		_divider = _tip.GetNode<ColorRect>("Divider");
 		var style = StyleManager.Instance;
 		style.ApplyLabelStyle(_title, style.UiBoldFont, style.SizeLabelControl, style.InkPrimary);
-		style.ApplyLabelStyle(_body, style.UiFont, style.SizeBodyMeta, style.InkSecondary);
+		_body.AddThemeFontOverride("normal_font", style.UiFont);
+		_body.AddThemeFontSizeOverride("normal_font_size", style.SizeBodyMeta);
+		_body.AddThemeColorOverride("default_color", style.InkSecondary);
 		_divider.Color = style.BorderStruct;
 		_tip.Draw += DrawPanel;
 		canvas.Resized += FitText;
@@ -81,16 +91,19 @@ public partial class InfoManager : Node
 			_hoveredId = id;
 			_refreshText = false;
 			string title = "", body = "";
+			bool rich = false;
 			for (var target = hovered; target != null; target = target.GetParent() as Control)
 			{
 				if (!target.HasMeta(TitleKey)) continue;
 				title = target.GetMeta(TitleKey).AsString();
 				body = target.GetMeta(BodyKey).AsString();
+				rich = target.HasMeta(RichBodyKey);
 				break;
 			}
-			if (title != _title.Text || body != _body.Text)
+			if (title != _title.Text || body != _body.Text || rich != _body.BbcodeEnabled)
 			{
 				_title.Text = title;
+				_body.BbcodeEnabled = rich;
 				_body.Text = body;
 				_tip.Visible = title.Length != 0;
 				FitText();
@@ -113,7 +126,8 @@ public partial class InfoManager : Node
 		var bounds = _canvas!.Size;
 		var style = StyleManager.Instance;
 		float titleWidth = style.UiBoldFont.GetMultilineStringSize(_title.Text, fontSize: style.SizeLabelControl).X;
-		float bodyWidth = style.UiFont.GetMultilineStringSize(_body.Text, fontSize: style.SizeBodyMeta).X;
+		_body.Size = new Vector2(Mathf.Max(1, Mathf.Min(MaxWidth, bounds.X) - 2 * PaddingX), _body.Size.Y);
+		float bodyWidth = _body.GetContentWidth();
 		float width = Mathf.Min(Mathf.Ceil(Mathf.Max(titleWidth, bodyWidth)) + 2 * PaddingX, Mathf.Min(MaxWidth, bounds.X));
 		float contentWidth = Mathf.Max(1, width - 2 * PaddingX);
 		float titleEnd = PlaceLabel(_title, contentWidth, PaddingY);
@@ -123,7 +137,10 @@ public partial class InfoManager : Node
 		{
 			_divider.Position = new Vector2(PaddingX, titleEnd + DividerGap);
 			_divider.Size = new Vector2(contentWidth, 1);
-			end = PlaceLabel(_body, contentWidth, titleEnd + 2 * DividerGap + 1);
+			_body.Position = new Vector2(PaddingX, titleEnd + 2 * DividerGap + 1);
+			_body.Size = new Vector2(contentWidth, _body.Size.Y);
+			_body.Size = new Vector2(contentWidth, _body.GetContentHeight());
+			end = _body.GetRect().End.Y;
 		}
 		_tip.Size = new Vector2(width, Mathf.Min(end + PaddingY, bounds.Y));
 		_tip.QueueRedraw();
