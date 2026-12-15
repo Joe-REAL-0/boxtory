@@ -34,7 +34,8 @@ public partial class BoxMachines : Node
             WarehouseRoundTrip();
             TradesAndRoundTrip();
             ExposedProcessingEnds();
-            InternalPipelineCooldown();
+            InternalPipelineCooldown(ItemManager.CopperIngotId, "copper_wire", 2);
+            InternalPipelineCooldown(ItemManager.IronIngotId, "iron_plate", 1);
             ForwardAndReverseComponents();
             SplitInletCoreBinding();
             await MixedAssemblyFeeds();
@@ -1186,16 +1187,17 @@ public partial class BoxMachines : Node
         finally { hud.Free(); }
 
         var waferSupplier = Place(world, BuildingKind.Processor, 0, 1);
-        Require(waferSupplier.TrySelectRecipe(wafer) && waferSupplier.Machine!.Accept(ItemManager.Instance.Create("refined_singularity_crystal")),
-            "Could not supply the external wafers");
+        Require(waferSupplier.TrySelectRecipe(wafer), "Could not configure the external wafer supplier");
+        for (int i = 0; i < 2; i++)
+            Require(waferSupplier.Machine!.Accept(ItemManager.Instance.Create("refined_singularity_crystal")),
+                "Could not supply the four external wafers");
         Place(world, BuildingKind.CarbonSource, 1, 0, rotation: 1);
         var copperSupplier = Place(world, BuildingKind.Furnace, 1, 2, rotation: 3);
         Require(copperSupplier.Machine!.Accept(ItemManager.Instance.Create(ItemManager.CopperOreId)), "Could not supply one copper ingot");
         var warehouse = Place(world, BuildingKind.Warehouse, 2, 1);
         world.AdvanceTicks(800);
-        int waferYield = RecipeManager.Instance.GetInfo(wafer).Outputs.Single().Amount;
-        Require(warehouse.InputCount == waferYield && warehouse.GetInputSlot(0).Item?.Id == battery,
-            $"The boxed assembly line did not deliver {waferYield} batteries from one wafer batch");
+        Require(warehouse.InputCount == 4 && warehouse.GetInputSlot(0).Item?.Id == battery,
+            "The boxed assembly line did not deliver four batteries from one copper ingot");
     }
 
     private static void CheckRouteGeometry(BoxRouteGraph graph, string layoutName)
@@ -1256,9 +1258,8 @@ public partial class BoxMachines : Node
         Require(world.Earned == 40, "A compiled finite source produced the wrong total of planks");
     }
 
-    private static void InternalPipelineCooldown()
+    private static void InternalPipelineCooldown(string ingot, string product, int batchSize)
     {
-        const string ingot = ItemManager.CopperIngotId, wire = "copper_wire";
         const string sourceId = "1,1/1,0", destinationId = "4,1";
         const int travel = 7 * 10, interval = 20, firstDispatch = 41; // Three belts: four handoffs and three center-to-outlet moves.
         const int firstArrival = firstDispatch + travel, saveTick = firstDispatch + interval;
@@ -1273,8 +1274,8 @@ public partial class BoxMachines : Node
         Require(layout.AssignBoxBlueprint(Place(layout, BuildingKind.BoxLv1, 1, 1), child), "Could not nest the unpacker");
         Place(layout, BuildingKind.Belt, 2, 1);
         Place(layout, BuildingKind.Belt, 3, 1);
-        Require(Place(layout, BuildingKind.Processor, 4, 1).TrySelectRecipe(wire), "Could not configure the wire processor");
-        var blueprint = Compile(layout, "pipeline-wire", level: 2);
+        Require(Place(layout, BuildingKind.Processor, 4, 1).TrySelectRecipe(product), "Could not configure the processor");
+        var blueprint = Compile(layout, $"pipeline-{product}", level: 2);
         var world = new FactoryWorld(5, 5, freeBuild: true);
         var box = Place(world, BuildingKind.BoxLv2, 1, 1);
         Require(world.AssignBoxBlueprint(box, blueprint), "Could not install the pipeline");
@@ -1306,18 +1307,17 @@ public partial class BoxMachines : Node
         var resumedDestination = resumedBox.Devices[destinationId];
         CheckResume(saveTick);
 
-        // Without an exterior receiver the processor finishes one job, then fills its inlet.
-        int shipmentLimit = 1 + destination.Definition.InputStackLimit;
+        // Without an exterior receiver completed batches fill the output, then ingots fill the inlet.
+        int batchLimit = 4 / batchSize;
+        int shipmentLimit = batchLimit + destination.Definition.InputStackLimit;
         int lastArrival = firstArrival + (shipmentLimit - 1) * interval;
-        int duration = RecipeManager.Instance.GetInfo(wire).DurationTicks;
-        int wireYield = RecipeManager.Instance.GetInfo(wire).Outputs.Single().Amount;
         for (int tick = saveTick + 1; tick <= lastArrival + travel + interval; tick++)
         {
             world.AdvanceTicks(1);
             resumed.AdvanceTicks(1);
             int dispatched = Math.Min(shipmentLimit, 1 + (tick - firstDispatch) / interval);
             int arrived = tick < firstArrival ? 0 : Math.Min(shipmentLimit, 1 + (tick - firstArrival) / interval);
-            bool finished = tick >= firstArrival + duration;
+            int finished = tick < firstArrival ? 0 : Math.Min(batchLimit, (tick - firstArrival) / 20);
             var deliveries = world.Serialize().InFlightDeliveries;
             Require(deliveries.Count == dispatched - arrived && source.OutputCount == 100 - dispatched &&
                 destination.GetInputSlot(0).Reserved == dispatched - arrived,
@@ -1327,8 +1327,8 @@ public partial class BoxMachines : Node
                 CheckShipment(deliveries[i], firstArrival + (arrived + i) * interval - tick);
                 Require(deliveries[i].Sequence == first.Sequence + arrived + i, $"Shipment order changed at tick {tick}");
             }
-            Require(destination.InputCount == arrived - (finished ? 1 : 0) &&
-                destination.OutputCount == (finished ? wireYield : 0) && destination.IsProducing == (arrived > 0 && !finished),
+            Require(destination.InputCount == arrived - finished && destination.OutputCount == finished * batchSize &&
+                (finished == 0 || destination.DisplayOutput()?.Id == product) && destination.IsProducing == (arrived > finished && finished < batchLimit),
                 $"Processor received or consumed stock at the wrong tick ({tick})");
             CheckResume(tick);
         }

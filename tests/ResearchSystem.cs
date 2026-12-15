@@ -340,14 +340,14 @@ public partial class ResearchSystem : Node
 			var icon = FactoryBoard.GetItemTexture(crystal);
 			Require(icon.GetSize() == new Vector2(16, 16) && icon.ResourcePath != FactoryBoard.GetItemTexture(ItemManager.SingularityOreId).ResourcePath,
 				"Refined crystal must have its own 16×16 sprite");
-			world.AdvanceTicks(220);
-			Require(source.RemainingStock < 10 && processor.GetOutputSlot(0) is { Count: 2, Item.Id: wafer },
-				"Ore crate, furnace, belt and processor did not produce a wafer");
+			world.AdvanceTicks(400);
+			Require(source.RemainingStock < 10 && processor.GetOutputSlot(0) is { Count: 4, Item.Id: wafer },
+				"Ore crate, furnace, belt and processor did not fill the four-unit wafer output slot");
 			world = FactoryWorld.Deserialize(world.Serialize());
 			var market = Place(world, BuildingKind.Market, new(4, 0));
 			world.AdvanceTicks(600);
 			Require(world.Earned == 10 * ItemManager.Instance.GetInfo(wafer).Value && market.InputCount == 0,
-				"Ten ores did not produce ten saleable wafers across a save with a filled two-unit output slot");
+				"Ten ores did not produce ten saleable wafers across a save with a filled four-unit output slot");
 		}
 		finally { research.Reset(); }
 	}
@@ -616,7 +616,7 @@ public partial class ResearchSystem : Node
 			Place(world, BuildingKind.Furnace, new Vector2I(1, 2));
 			Place(world, BuildingKind.Market, new Vector2I(3, 2), 0);
 			world.AdvanceTicks(1200);
-			Require(world.Earned == 120, $"The unlocked box did not sell both wires per ingot: {world.Earned}");
+			Require(world.Earned == 120, $"The unlocked box did not sell two copper wires per ingot: {world.Earned}");
 
 			var purchasing = new FactoryWorld(3, 3, freeBuild: true);
 			var buyerBuilding = Place(purchasing, BuildingKind.Buyer, new Vector2I(2, 1), 0);
