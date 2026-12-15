@@ -61,7 +61,7 @@ public partial class WarehouseInputs : Node
     }
 
     private static int SourceDrainTicks => 2 +
-        (MachineManager.Instance.GetInfo(BuildingKind.CopperSource).InitialItems.Sum(item => item.Amount) - 1) * 20;
+        MachineManager.Instance.GetInfo(BuildingKind.CopperSource).InitialItems.Sum(item => item.Amount);
 
     private static void LargeStockTransactions()
     {
@@ -235,7 +235,7 @@ public partial class WarehouseInputs : Node
             for (int port = 0; port < 3; port++)
                 if (world.TryGetDelivery(warehouse, port, out _, out _) != (port == shipment % 3))
                     throw new Exception($"Scarce shipment {shipment} did not use port {shipment % 3}");
-            world.AdvanceTicks(20);
+            world.AdvanceTicks(1);
         }
         if (world.Earned != 20 || warehouse.InputCount + warehouse.OutputCount != 0) throw new Exception("Scarce wood was lost or duplicated");
         GD.Print("Ten single wood arrivals served three markets in order 0,1,2,0,1,2,0,1,2,0.");

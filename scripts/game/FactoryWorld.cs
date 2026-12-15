@@ -240,12 +240,12 @@ public sealed partial class FactoryWorld
 	}
 
 	public bool CanPlace(BuildingKind kind, Vector2I cell, int rotation, int variant = 0) =>
-		CanPlace(MachineManager.Instance.GetInfo(kind, variant), cell, rotation);
+		CanEditPlace(MachineManager.Instance.GetInfo(kind, variant), cell, rotation, null);
 
-	internal Credits PlacementCost(BuildingDefinition definition, Vector2I cell, int rotation, out PlacedBuilding? replaced)
+	internal Credits PlacementCost(BuildingDefinition definition, Vector2I cell, out PlacedBuilding? replaced)
 	{
 		replaced = ReplaceableBelt(definition, cell);
-		if (FreeBuild || MatchingBuilding(definition, cell, rotation) != null) return 0;
+		if (FreeBuild || MatchingBuilding(definition, cell) != null) return 0;
 		if (replaced == null || replaced.PendingPurchase) return definition.PlacementPrice;
 		// A crossing exchanges the belt body at full price; its cargo is still sold.
 		int exchangeCredit = definition.Kind == BuildingKind.Crossing ? replaced.Definition.Price : replaced.Definition.Price / 2;
@@ -307,9 +307,9 @@ public sealed partial class FactoryWorld
 		return funds >= cost;
 	}
 
-	private PlacedBuilding? MatchingBuilding(BuildingDefinition definition, Vector2I cell, int rotation) =>
+	internal PlacedBuilding? MatchingBuilding(BuildingDefinition definition, Vector2I cell) =>
 		At(cell) is { } building && building.Cell == cell && building.Kind == definition.Kind &&
-		building.Definition.Variant == definition.Variant && building.Size == definition.RotatedSize(rotation) ? building : null;
+		building.Definition.Variant == definition.Variant ? building : null;
 
 	private PlacedBuilding? ReplaceableBelt(BuildingDefinition definition, Vector2I cell) =>
 		definition.Size == Vector2I.One && definition.Kind is BuildingKind.Crossing or BuildingKind.Splitter &&
@@ -330,17 +330,19 @@ public sealed partial class FactoryWorld
 		if (ReplaceableBelt(definition, cell) is { } belt && HasPackedCargo(belt)) return false;
 		var size = definition.RotatedSize(rotation);
 		if (!OwnsFootprint(cell, size)) return false;
-		if (MatchingBuilding(definition, cell, rotation) != null || ReplaceableBelt(definition, cell) != null) return true;
+		var matching = MatchingBuilding(definition, cell);
+		if (ReplaceableBelt(definition, cell) != null) return true;
 		for (int x = cell.X; x < cell.X + size.X; x++)
-			for (int y = cell.Y; y < cell.Y + size.Y; y++) if (_cells[x, y] != null) return false;
+			for (int y = cell.Y; y < cell.Y + size.Y; y++)
+				if (_cells[x, y] is { } occupant && occupant != matching) return false;
 		return true;
 	}
 
 	public bool TryPlace(BuildingKind kind, Vector2I cell, int rotation, int variant = 0, bool mirrored = false)
 	{
 		var definition = MachineManager.Instance.Create(kind, variant);
-		if (!CanPlace(definition, cell, rotation)) return false;
-		if (MatchingBuilding(definition, cell, rotation) is { } existing)
+		if (!CanEditPlace(definition, cell, rotation, null)) return false;
+		if (MatchingBuilding(definition, cell) is { } existing)
 			return OrientBuilding(existing, rotation, mirrored, recordEdit: false);
 		ApplyPlacement(new PlacedBuilding(definition, cell, rotation, mirrored), edit: null);
 		SettlePendingPurchases();
@@ -414,10 +416,14 @@ public sealed partial class FactoryWorld
 			box.SetBlueprint(blueprint, locked, next);
 			return true;
 		}
+		if (box.Box is { } installed && box.BlueprintId == blueprint?.Id && next?.Definition.PackerEngines > 0)
+			installed.PreserveInstalledDefinition = true;
 		if (HasPackedCargo(box)) return false;
 		Credits sale = FreeBuild ? 0 : InventorySaleValue(box);
 		Credits installationCost = FreeBuild ? 0 : next?.Definition.InstallationCost ?? 0;
-		if (!CanAffordPlacement(Money, installationCost - sale)) return false;
+		var engines = BlueprintRebindEngines(box.Box?.Definition, next?.Definition);
+		if ((!FreeBuild && !UploadedEngines.Covers(engines)) || !CanAffordPlacement(Money, installationCost - sale)) return false;
+		ConsumeEngines(engines);
 		CancelDeliveriesFor(box);
 		box.SetBlueprint(blueprint, locked, next);
 		_topologyDirty = true;
@@ -588,7 +594,7 @@ public sealed partial class FactoryWorld
 			foreach (var (_, stage) in core.Stages)
 			{
 				bool wasProducing = stage.IsProducing;
-				changed |= stage.AdvanceTicks(1, researchWasQueued);
+				changed |= stage.AdvanceTicks(1, researchWasQueued, this);
 				changed |= wasProducing != stage.IsProducing;
 				income += stage.DrainFunds();
 			}
@@ -604,11 +610,7 @@ public sealed partial class FactoryWorld
 		Credits balance = Money;
 		foreach (var (core, _) in _processingCores)
 			foreach (var (_, stage) in core.Stages)
-			{
-				bool wasProducing = stage.IsProducing;
-				stage.Start(ref balance);
-				changed |= wasProducing != stage.IsProducing;
-			}
+				changed |= stage.Start(ref balance, this);
 		Money = balance;
 		// Zero-tick market recipes may settle as soon as they start.
 		foreach (var (core, owner) in _processingCores)
@@ -860,6 +862,8 @@ public sealed partial class FactoryWorld
 			PurchasedPlots = _purchasedPlots,
 			Money = _money,
 			Earned = _earned,
+			UploadedEnginesLv1 = UploadedEngines.Level1,
+			UploadedEnginesLv2 = UploadedEngines.Level2,
 			WorldTick = CurrentTick,
 			Buildings = _buildings.ConvertAll(b => b.Serialize()),
 			InFlightDeliveries = new List<InFlightDeliverySaveData>(_inFlight.Count)
@@ -919,6 +923,7 @@ public sealed partial class FactoryWorld
 			_purchasedPlots = data.PurchasedPlots,
 			Earned = data.Earned,
 		};
+		world.RestoreUploadedEngines(data);
 		world._buildingManager.CurrentTick = Math.Max(0L, data.WorldTick ?? checked((long)Math.Floor(data.WorldTime * BuildingManager.TicksPerSecond)));
 
 		var migratedMachines = new Dictionary<PlacedBuilding, bool>();
@@ -928,6 +933,12 @@ public sealed partial class FactoryWorld
 		{
 			foreach (var savedBuilding in data.Buildings)
 			{
+				// Old packer plans reserved land but never bought the machine or its engine.
+				if (savedBuilding.Kind == BuildingKind.Packer && savedBuilding.PendingPurchase)
+				{
+					world._loadWarnings.Add($"打包机 ({savedBuilding.CellX + 1}, {savedBuilding.CellY + 1}) 的旧待购计划已取消，未扣费。");
+					continue;
+				}
 				var building = PlacedBuilding.Deserialize(savedBuilding, blueprintResolver);
 				if (!world.OwnsFootprint(building.Cell, building.Size))
 					throw new ArgumentException("Saved building extends outside the owned factory floor.");
@@ -943,13 +954,24 @@ public sealed partial class FactoryWorld
 						{
 							if (savedBuilding.Box is { } snapshot)
 							{
-								building.RestoreBox(new BoxRuntime(box.Definition, snapshot));
+								var definition = box.Definition;
+								if (snapshot.Definition is { } installed && installed.Revision == snapshot.Revision &&
+									snapshot.Revision != definition.Revision && !BlueprintCompiler.MatchesPreviousRevision(definition, snapshot.Revision))
+								{
+									if (ResearchManager.Instance.IsBlueprintLocked(new BoxBlueprint { Compiled = installed }))
+										throw new ArgumentException("The installed blueprint contains locked machines.");
+									definition = installed;
+								}
+								building.RestoreBox(new BoxRuntime(definition, snapshot)
+								{
+									PreserveInstalledDefinition = definition != box.Definition,
+								});
 								foreach (var (id, savedDevice) in snapshot.Devices)
 									if (building.Box!.Devices[id].Machine != null && savedDevice.Processing == null && savedDevice.Machine == null)
 										migratedMachines.Add(building.Box.Devices[id], savedDevice.OutputSlots != null);
 								restored = true;
 							}
-							else if (BoxRuntime.MigrateLegacy(box.Definition, savedBuilding) is { } migrated)
+							else if (box.Definition.PackerEngines == 0 && BoxRuntime.MigrateLegacy(box.Definition, savedBuilding) is { } migrated)
 							{
 								building.RestoreBox(migrated);
 								legacyBoxes.Add(building);
@@ -960,10 +982,14 @@ public sealed partial class FactoryWorld
 					}
 					if (!restored)
 					{
+						if (building.Box?.Definition.PackerEngines > 0)
+							building.SetBlueprint(building.Blueprint, building.BlueprintLocked, null);
 						resetBoxes.Add(building);
 						world._loadWarnings.Add(building.BlueprintLocked
 							? $"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图包含未解锁科技的建筑，解锁后自动运行。"
-							: $"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图版本或槽位不匹配，运行状态已重置。");
+							: building.Box == null && building.CompiledBox?.PackerEngines > 0
+								? $"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图已更新，需重新选择蓝图并支付安装费用。"
+								: $"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图版本或槽位不匹配，运行状态已重置。");
 					}
 				}
 			}
@@ -1009,7 +1035,7 @@ public sealed partial class FactoryWorld
 		foreach (var device in world._devices) device.FinishRestoring();
 		// Slot saves can hold a waiting ingredient without an active job. Rebuild
 		// output reservations before deciding whether processing can start.
-		foreach (var machine in migratedMachines.Keys) machine.Machine!.Start(ref world._money);
+		foreach (var machine in migratedMachines.Keys) machine.Machine!.Start(ref world._money, world);
 
 		if (data.WaitingDocks != null)
 			foreach (var saved in data.WaitingDocks)

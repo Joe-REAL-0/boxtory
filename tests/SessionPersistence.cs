@@ -23,7 +23,7 @@ public partial class SessionPersistence : Node
             foreach (var kind in Enum.GetValues<BuildingKind>())
             {
                 var building = new PlacedBuilding(MachineManager.Instance.Create(kind), Vector2I.Zero, 0, false);
-                bool production = kind is BuildingKind.Processor or BuildingKind.Furnace or BuildingKind.Assembler or BuildingKind.ResearchLab or BuildingKind.Market or BuildingKind.Buyer or BuildingKind.Packer or BuildingKind.Unpacker;
+                bool production = kind is BuildingKind.Processor or BuildingKind.Furnace or BuildingKind.Assembler or BuildingKind.ResearchLab or BuildingKind.Market or BuildingKind.Buyer or BuildingKind.Packer or BuildingKind.Unpacker or BuildingKind.Uploader;
                 Require(defaults.ShowsProductionLight(building) == production && !preferences.ShowsProductionLight(building),
                     $"Incorrect light eligibility for {kind} without a blueprint");
             }
@@ -45,10 +45,14 @@ public partial class SessionPersistence : Node
                 "Could not unlock the research station");
             Require(world.TryPlace(BuildingKind.ResearchLab, new(8, 6), 0) &&
                 world.At(new(8, 6)) is { PendingPurchase: false }, "Could not build a paid research station");
-            Require(research.TryEnqueue("K04"), "Could not queue core research");
-            research.ApplyData(3000);
+            Require(research.TryEnqueue("M18"), "Could not queue housing research");
+            research.ApplyData(3750);
+            Require(research.TryEnqueue("P04") && research.TryEnqueue("K04"), "Could not spend overflow on engine and core research");
             Require(research.TryEnqueue("L05"), "Could not queue buyer research");
             research.ApplyData(1750);
+            Require(research.TryEnqueue("M19"), "Could not begin the packer prerequisites");
+            research.ApplyData(1250);
+            Require(research.TryEnqueue("P06"), "Could not spend overflow on iris assembly");
             Require(research.TryEnqueue("L04") && research.TryEnqueue("K05"), "Could not queue rollback fixture");
             research.ApplyData(123);
             research.SetResearchValue("gravity_wave_transceiver", 91);
@@ -88,27 +92,29 @@ public partial class SessionPersistence : Node
             var restored = FactoryWorld.Deserialize(committed.World);
             Require(restored.Money == world.Money, "Loading a selected purchase charged the buyer before the first tick");
             restored.AdvanceTicks(1);
-            Require(restored.At(new(5, 5))!.IsProducing && restored.At(new(5, 5))!.DisplayOutput() == null,
-                "Selected purchase did not start on the first tick");
-            restored.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.IronOreId)).DurationTicks);
             Require(restored.Money == world.Money - ItemManager.Instance.GetInfo(ItemManager.IronOreId).Value &&
                 restored.At(new(5, 5))!.DisplayOutput()?.Id == ItemManager.IronOreId, "Valid purchase was not restored");
             var activeWorld = new FactoryWorld(3, 3, freeBuild: true);
             Require(activeWorld.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place active buyer");
             var activeBuyer = activeWorld.At(Vector2I.Zero)!;
             activeBuyer.SetInputSlotFilter(0, ItemManager.CopperOreId);
-            activeWorld.AdvanceTicks(1);
+            // Restore an order paid under the old 13-tick rule; the new filter must not redirect it.
+            var oldOrder = activeWorld.Serialize();
+            var oldBuyer = oldOrder.Buildings.Single();
+            oldBuyer.Processing!.Jobs.Add(new() { RecipeId = RecipeManager.PurchaseId(ItemManager.CopperOreId), DurationTicks = 13, ElapsedTicks = 4 });
+            oldBuyer.Processing.Outputs.Add(new() { SlotIndex = 0, LogisticsReadyTick = 1000 });
+            activeWorld = FactoryWorld.Deserialize(oldOrder);
+            activeBuyer = activeWorld.At(Vector2I.Zero)!;
             activeBuyer.SetInputSlotFilter(0, ItemManager.IronOreId);
-            Require(activeBuyer.IsProducing, "Changing buyer selection cancelled its paid purchase");
             var activeRestore = FactoryWorld.Deserialize(activeWorld.Serialize());
-            activeRestore.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.CopperOreId)).DurationTicks);
+            activeRestore.AdvanceTicks(1);
             var restoredActiveBuyer = activeRestore.At(Vector2I.Zero)!;
             Require(activeRestore.Money == activeWorld.Money && restoredActiveBuyer.GetInputSlotFilter(0) == ItemManager.IronOreId &&
                 restoredActiveBuyer.DisplayOutput()?.Id == ItemManager.CopperOreId,
                 "Selection change lost the active purchase or restored the wrong recipe");
             restoredActiveBuyer.SetInputSlotFilter(0, null);
             var bufferedRestore = FactoryWorld.Deserialize(activeRestore.Serialize());
-            bufferedRestore.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.CopperOreId)).DurationTicks);
+            bufferedRestore.AdvanceTicks(10);
             Require(bufferedRestore.Money == activeRestore.Money &&
                 bufferedRestore.At(Vector2I.Zero)!.DisplayOutput()?.Id == ItemManager.CopperOreId,
                 "Clearing buyer selection lost or charged again for its restored buffered purchase");
@@ -129,7 +135,7 @@ public partial class SessionPersistence : Node
             Require(inFlightWorld.TryPlace(BuildingKind.Belt, Vector2I.Right, 0), "Could not place purchase receiver");
             var inFlightBuyer = inFlightWorld.At(Vector2I.Zero)!;
             inFlightBuyer.SetInputSlotFilter(0, ItemManager.CopperOreId);
-            inFlightWorld.AdvanceTicks(1 + RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.CopperOreId)).DurationTicks);
+            inFlightWorld.AdvanceTicks(1);
             inFlightBuyer.SetInputSlotFilter(0, ItemManager.IronOreId);
             var inFlightRestore = FactoryWorld.Deserialize(inFlightWorld.Serialize());
             Require(inFlightRestore.HasMovingItems, "Buyer selection change cancelled an in-flight shipment");
@@ -228,30 +234,29 @@ public partial class SessionPersistence : Node
             }
             Require(PlacedBuilding.Deserialize(source.Serialize()).RemainingStock == 0,
                 $"Loading an exhausted {kind} replenished its stock");
-            CheckResourceBoxDispatchCooldown(kind);
+            CheckResourceBoxDispatchEveryTick(kind);
         }
     }
 
-    private static void CheckResourceBoxDispatchCooldown(BuildingKind kind)
+    private static void CheckResourceBoxDispatchEveryTick(BuildingKind kind)
     {
         var world = new FactoryWorld(2, 1, freeBuild: true);
         Require(world.TryPlace(kind, Vector2I.Zero, 0) && world.TryPlace(BuildingKind.Warehouse, Vector2I.Right, 0),
-            $"Could not build the {kind} cooldown fixture");
+            $"Could not build the {kind} dispatch fixture");
         var source = world.At(Vector2I.Zero)!;
         world.AdvanceTicks(1);
         Require(world.TryGetDelivery(source, 0, out _, out _), $"{kind} delayed its first shipment");
-        world.AdvanceTicks(1);
-        Require(source.OutputCount == 1 && world.At(Vector2I.Right)!.InputCount == 1 && !world.TryGetDelivery(source, 0, out _, out _),
-            $"{kind} did not refill its output slot immediately on arrival, or dispatched during cooldown");
-
-        var json = JsonSerializer.Serialize(world.Serialize(), SaveManager.JsonOptions);
+        var json = JsonSerializer.SerializeToNode(world.Serialize(), SaveManager.JsonOptions)!;
+        json["buildings"]![0]!["sourceOutputReadyTick"] = 21;
         world = FactoryWorld.Deserialize(JsonSerializer.Deserialize<FactoryWorldSaveData>(json, SaveManager.JsonOptions)!);
         source = world.At(Vector2I.Zero)!;
-        world.AdvanceTicks(18);
-        Require(source.OutputCount == 1 && !world.TryGetDelivery(source, 0, out _, out _) && world.At(Vector2I.Right)!.InputCount == 1,
-            $"{kind} did not stage stock during cooldown, or bypassed cooldown after reload");
-        world.AdvanceTicks(1);
-        Require(world.TryGetDelivery(source, 0, out _, out _), $"{kind} did not dispatch exactly 20 ticks after its first shipment");
+        var warehouse = world.At(Vector2I.Right)!;
+        for (int received = 1; received <= 3; received++)
+        {
+            world.AdvanceTicks(1);
+            Require(warehouse.InputCount == received && source.OutputCount == 1 && world.TryGetDelivery(source, 0, out _, out _),
+                $"{kind} did not deliver and dispatch on consecutive ticks after loading a legacy cooldown");
+        }
     }
 
     private static void Require(bool condition, string message)

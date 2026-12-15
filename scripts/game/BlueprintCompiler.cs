@@ -233,6 +233,7 @@ public static class BlueprintCompiler
 
 		var graph = new LayoutGraph();
 		Credits installationCost = 0;
+		var childEngines = default(EngineStock);
 		var checkedReferences = new HashSet<string>(StringComparer.Ordinal);
 		// Preserve placement order for same-tick arbitration, while IDs depend only on positions.
 		foreach (var building in world.Buildings)
@@ -265,6 +266,7 @@ public static class BlueprintCompiler
 			}
 			graph.AddChild(id, building, child.Compiled, devices);
 			installationCost += child.Compiled.InstallationCost;
+			childEngines += EngineStock.OfLevel(building.Definition.BoxLevel) + child.Compiled.ChildEngines;
 		}
 		graph.ConnectPorts();
 
@@ -381,8 +383,12 @@ public static class BlueprintCompiler
 			ConnectedBuildingCount = connected,
 			TotalBuildingCount = total,
 			InstallationCost = installationCost,
+			ChildLevel1Engines = childEngines.Level1,
+			ChildLevel2Engines = childEngines.Level2,
 			Summary = $"连通 {connected}/{total} 建筑 · {inputs.Count} 入口 / {outputs.Count} 出口 · {cores.Count} 加工核心 · 安装 ¥{installationCost}",
 		};
+		if (compiled.InstallationEngines is { Total: > 0 } engines)
+			compiled.Summary += " · " + WorkshopHud.EngineCostText(engines);
 		compiled.Revision = ComputeRevision(compiled);
 		return compiled;
 
@@ -915,7 +921,8 @@ public static class BlueprintCompiler
 	}
 
 	// Exit routes are a derived readout: adding them must not invalidate running box instances.
-	private static string ComputeRevision(CompiledBoxData data, bool previousSlotLists = false, bool legacyPurchaseSelection = false)
+	private static string ComputeRevision(CompiledBoxData data, bool previousSlotLists = false, bool legacyPurchaseSelection = false,
+		bool preEngineCatalog = false, bool preIrisCatalog = false)
 	{
 		var payload = JsonSerializer.SerializeToNode(new
 		{
@@ -951,10 +958,43 @@ public static class BlueprintCompiler
 				else if (filters is { Count: > 0 } && layout["Kind"]!.GetValue<int>() == (int)BuildingKind.Buyer)
 					layout["PurchaseItemId"] = filters[0]?.DeepClone();
 			}
+		if (preEngineCatalog || preIrisCatalog) RemoveNewResources(payload, preEngineCatalog);
+
 		return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(payload)));
 	}
 
+	// Widening a transport lane to accept new resources does not change the saved legacy cargo.
+	private static void RemoveNewResources(System.Text.Json.Nodes.JsonNode payload, bool preEngineCatalog)
+	{
+		foreach (var name in new[] { "Inputs", "Outputs" })
+			foreach (var port in payload[name]!.AsArray()) RemoveIds(port!["ResourceIds"]);
+		foreach (var edge in payload["Edges"]!.AsArray()) RemoveIds(edge!["ResourceIds"]);
+		var routes = payload["EntryRoutes"]!.AsArray();
+		for (int i = routes.Count - 1; i >= 0; i--)
+		{
+			var route = routes[i]!;
+			if (IsNewResource(route["ResourceId"])) routes.RemoveAt(i);
+			else foreach (var edge in route["Edges"]!.AsArray()) RemoveIds(edge!["ResourceIds"]);
+		}
+
+		void RemoveIds(System.Text.Json.Nodes.JsonNode? ids)
+		{
+			if (ids == null) return;
+			var list = ids.AsArray();
+			for (int i = list.Count - 1; i >= 0; i--)
+				if (IsNewResource(list[i])) list.RemoveAt(i);
+		}
+
+		bool IsNewResource(System.Text.Json.Nodes.JsonNode? id) => id?.GetValue<string>() == "folding_iris" ||
+			preEngineCatalog && (id?.GetValue<string>() is FoldingEngines.Level1Id or FoldingEngines.Level2Id or "industrial_diamond" or "array_tuner");
+	}
+
 	internal static bool MatchesPreviousRevision(CompiledBoxData data, string revision) =>
-		!string.IsNullOrEmpty(revision) && (ComputeRevision(data, previousSlotLists: true) == revision ||
-		ComputeRevision(data, legacyPurchaseSelection: true) == revision);
+		!string.IsNullOrEmpty(revision) && (ComputeRevision(data, preIrisCatalog: true) == revision ||
+		ComputeRevision(data, preEngineCatalog: true) == revision ||
+		ComputeRevision(data, previousSlotLists: true) == revision || ComputeRevision(data, legacyPurchaseSelection: true) == revision ||
+		ComputeRevision(data, previousSlotLists: true, preIrisCatalog: true) == revision ||
+		ComputeRevision(data, legacyPurchaseSelection: true, preIrisCatalog: true) == revision ||
+		ComputeRevision(data, previousSlotLists: true, preEngineCatalog: true) == revision ||
+		ComputeRevision(data, legacyPurchaseSelection: true, preEngineCatalog: true) == revision);
 }

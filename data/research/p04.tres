@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "P04"
+DisplayName = "资源调度"
+Description = "上传器是一种用于工厂物资管理的设备，被上传后的重要物品可以被传送到组装大型机密仪器的现场，由于技术尚不成熟，只有部分关键物品适合使用这种传输途径"
+Category = 4
+Column = 12
+RequiredData = 1500
+Buildings = Array[int]([22])
+Prerequisites = PackedStringArray("M18")
+Items = PackedStringArray("folding_engine")
+Recipes = PackedStringArray("folding_engine", "upload:folding_engine")

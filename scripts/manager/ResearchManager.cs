@@ -281,7 +281,10 @@ public partial class ResearchManager : Node
 		StoredData = Math.Max(0, storedData);
 		if (ids == null || ids.Count == 0) return;
 		// The active world is attached after the saved queue has been restored.
-		foreach (var id in ids) Enqueue(id, hasStation: true);
+		foreach (var id in ids)
+			if (NodesById.TryGetValue(id, out var node) && node.RequiredData > 0 && !_unlocked.Contains(id) && !_queue.Contains(id) &&
+				node.Prerequisites.All(prerequisite => _unlocked.Contains(prerequisite) || _queue.Contains(prerequisite)))
+				_queue.Add(id);
 		// Never transfer a missing or invalid saved head's progress to a different project.
 		if (CurrentProject is { } head && head.Id == ids[0])
 			CurrentData = Math.Clamp(data, 0, head.RequiredData - 1);

@@ -8,6 +8,6 @@ Id = "T01"
 DisplayName = "厂区扩建 I"
 Description = "获得两次地块购买机会，可在初始厂区周围任选未购买的地块。"
 Category = 3
-Column = 12
+Column = 13
 RequiredData = 750
 Prerequisites = PackedStringArray("K03")

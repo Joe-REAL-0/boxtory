@@ -38,8 +38,6 @@ public sealed class BuildingSaveData
 
 	public int RemainingStock { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-	public long SourceOutputReadyTick { get; set; }
-	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double ProcessingElapsedSeconds { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double ProcessingDurationSeconds { get; set; }
@@ -105,6 +103,8 @@ public sealed class BoxInstanceSaveData
 {
 	public int Version { get; set; }
 	public string Revision { get; set; } = "";
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public CompiledBoxData? Definition { get; set; }
 	public Dictionary<string, BuildingSaveData> Devices { get; set; } = new(StringComparer.Ordinal);
 }
 
@@ -156,6 +156,8 @@ public sealed class FactoryWorldSaveData
 	public byte? PurchasedPlots { get; set; }
 	public Credits Money { get; set; } = FactoryWorld.StartingMoney;
 	public Credits Earned { get; set; }
+	public int UploadedEnginesLv1 { get; set; }
+	public int UploadedEnginesLv2 { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public long? WorldTick { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -209,9 +211,12 @@ public partial class SaveManager : Node
 {
 	public const int MaxSlots = 3;
 	internal const int LegacyResearchSaveVersion = 11;
-	private const int PreExpansionSaveVersion = 12;
-	public const int CurrentSaveVersion = 13;
-	private static bool SupportsVersion(int version) => version is LegacyResearchSaveVersion or PreExpansionSaveVersion or CurrentSaveVersion;
+	internal const int PreEngineSaveVersion = 12;
+	internal const int PreCrateVariantsSaveVersion = 13;
+	internal const int PreIrisSaveVersion = 14;
+	internal const int PrePlotSaveVersion = 15;
+	public const int CurrentSaveVersion = 16;
+	private static bool SupportsVersion(int version) => version is >= LegacyResearchSaveVersion and <= CurrentSaveVersion;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
 	{
@@ -417,15 +422,11 @@ public partial class SaveManager : Node
 			var research = ResearchManager.Instance;
 			previous = ResearchState.Capture(research);
 			previousPrototypes = PrototypeCatalog.Capture();
-			if (doc.Version == LegacyResearchSaveVersion)
+			if (doc.Version < CurrentSaveVersion)
 			{
 				PrototypeCatalog.ResetToResources();
 				ResearchSaveMigration.Apply(doc, PrototypeCatalog.Capture());
 			}
-			else if (doc.Version == PreExpansionSaveVersion)
-				ResearchSaveMigration.AddLandExpansion(doc.Prototypes);
-			else
-				ResearchSaveMigration.MoveLandExpansionToTrade(doc.Prototypes);
 			PrototypeCatalog.Restore(doc.Prototypes);
 			research.ImportQueue(doc.ResearchQueue, doc.CurrentResearchData, doc.StoredResearchData);
 			if (doc.Version < CurrentSaveVersion && !doc.World.PurchasedPlots.HasValue)
