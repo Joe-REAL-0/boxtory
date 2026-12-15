@@ -66,16 +66,18 @@ internal static class ResearchSaveMigration
 	{
 		var saved = doc.Prototypes!;
 		bool hadExcessStoredData = doc.StoredResearchData > ResearchManager.BaseStoredDataCapacity;
-		if (doc.Version < 19) UpgradeStudy(doc, baseline);
-		if (doc.Version < 18)
+		// The target-slot uploader branch shipped the pre-wildcard research catalog as v17 and v20.
+		bool targetSlotUpload = saved.Recipes.Exists(recipe => recipe.Id == "upload");
+		if (doc.Version < 19 || targetSlotUpload) UpgradeStudy(doc, baseline);
+		if (doc.Version < 18 || targetSlotUpload)
 		{
 			var oldUploader = saved.Machines.Find(machine => machine.Kind == BuildingKind.Uploader);
 			bool legacyUpload = !saved.Research.Exists(node => node.Id == UploaderTechnology) || saved.Recipes.Exists(recipe => IsUploadRecipe(recipe.Id));
 			bool ownedUploader = oldUploader?.Unlocked == true;
 			UpgradeResearch(doc, baseline);
-			UpgradeBackpackUpload(doc, baseline, legacyUpload, ownedUploader);
+			UpgradeBackpackUpload(doc, baseline, legacyUpload, ownedUploader, targetSlotUpload);
 		}
-		if (doc.Version < 20)
+		if (doc.Version < 20 || targetSlotUpload)
 		{
 			UpgradeDataStorage(doc, baseline, hadExcessStoredData);
 			// Until v20 these effects were implicit in the research IDs.
@@ -330,9 +332,9 @@ internal static class ResearchSaveMigration
 		}
 	}
 
-	private static bool IsUploadRecipe(string id) => id is "upload:folding_engine" or "upload:folding_engine_mk2";
+	private static bool IsUploadRecipe(string id) => id is "upload" or "upload:folding_engine" or "upload:folding_engine_mk2";
 
-	private static void UpgradeBackpackUpload(GameSaveDocument doc, PrototypeSnapshot baseline, bool legacyUpload, bool ownedUploader)
+	private static void UpgradeBackpackUpload(GameSaveDocument doc, PrototypeSnapshot baseline, bool legacyUpload, bool ownedUploader, bool targetSlotUpload)
 	{
 		var saved = doc.Prototypes!;
 		var uploader = saved.Machines.Single(machine => machine.Kind == BuildingKind.Uploader);
@@ -353,7 +355,7 @@ internal static class ResearchSaveMigration
 			{
 				if (!owners.TryGetValue((shipment.ReceiverX, shipment.ReceiverY), out var destination)) return false;
 				if (shipment.ReceiverDevice is { } id) destination = destination.Box?.Devices.GetValueOrDefault(id);
-				if (legacyUpload && destination?.Kind == BuildingKind.Uploader && FoldingEngines.LevelOf(shipment.Item.Id) is > 0 and var level)
+				if (legacyUpload && !targetSlotUpload && destination?.Kind == BuildingKind.Uploader && FoldingEngines.LevelOf(shipment.Item.Id) is > 0 and var level)
 					shipment.UploaderDestinationSlot ??= level - 1;
 				if (!oldIngredients || !shipment.ProcessTransfer || destination?.SelectedRecipeId != Transceiver ||
 					shipment.Item.Id is not ("box_core" or "etched_singularity_circuit")) return false;
@@ -396,7 +398,8 @@ internal static class ResearchSaveMigration
 		uploader.RecipeIds = model.RecipeIds;
 		uploader.InputBufferSlots = model.InputBufferSlots;
 		uploader.AcceptedItemIds = model.AcceptedItemIds;
-		if (uploader.Description == "接收已解锁的一级或二级折叠引擎散件，按等级计入全局库存。") uploader.Description = model.Description;
+		if (uploader.Description is "接收已解锁的一级或二级折叠引擎散件，按等级计入全局库存。" or "将散件或打包货物原样送到选中的背包格。未选格、格子已满或货物不匹配时，货物留在上传器中。")
+			uploader.Description = model.Description;
 		doc.UnlockedResearch = saved.Research.Where(node => node.Unlocked).Select(node => node.Id).ToList();
 
 		void UpgradeDevice(BuildingSaveData building)
@@ -404,7 +407,12 @@ internal static class ResearchSaveMigration
 			if (building.Kind == BuildingKind.Uploader && legacyUpload)
 			{
 				ownedUploader |= !building.PendingPurchase;
-				UpgradeUploaderInputs(building, uploader);
+				if (targetSlotUpload)
+				{
+					// Both cargo slots already include any claimed input; keep their filters and packing levels.
+					building.Processing?.Jobs.RemoveAll(job => job.RecipeId == "upload");
+				}
+				else UpgradeUploaderInputs(building, uploader);
 			}
 			if (building.Kind == BuildingKind.Assembler && oldIngredients && IsTransceiverAssembler(building, saved))
 				UpgradeTransceiverInputs(building);
