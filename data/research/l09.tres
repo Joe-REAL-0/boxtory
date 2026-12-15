@@ -10,4 +10,5 @@ Description = "增加四个背包格，背包共可存放八组物品。"
 Category = 2
 Column = 12
 RequiredData = 750
-Prerequisites = PackedStringArray("K03", "L02")
+Prerequisites = PackedStringArray("K04", "L02")
+Features = Array[int]([3])

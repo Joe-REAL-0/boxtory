@@ -110,6 +110,7 @@ public sealed class ResearchPrototypeSnapshot
 	public List<string> Prerequisites { get; set; } = new();
 	public List<string> Items { get; set; } = new();
 	public List<string> Recipes { get; set; } = new();
+	public List<ResearchFeature> Features { get; set; } = new();
 	public bool Unlocked { get; set; }
 }
 public static class PrototypeCatalog
@@ -201,6 +202,8 @@ public static class PrototypeCatalog
 		foreach (var r in nodes)
 		{
 			References(r.Items, items); References(r.Recipes, recipes); References(r.Prerequisites, research); References(r.Buildings, kinds);
+			foreach (var feature in Unique(r.Features))
+				if (!Enum.IsDefined(feature)) throw new ArgumentException($"Unknown research feature '{feature}' in '{r.Id}'.");
 			if (!Enum.IsDefined(r.Category) || r.Column < 0 || string.IsNullOrWhiteSpace(r.Description) ||
 				r.RequiredData < 0 || r.RequiredFunds < 0 || r.RequiredData > 0 && r.RequiredFunds > 0 ||
 				r.RequiredFunds is > 0 and < ResearchManager.MinimumTechPrice ||

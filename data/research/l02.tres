@@ -5,9 +5,10 @@
 [resource]
 script = ExtResource("1")
 Id = "L02"
-DisplayName = "玩家背包"
-Description = "携带四格物资，每格可存放十件同类物品。"
+DisplayName = "全局仓储"
+Description = "借助im.OS，将物质上传到云端。接入这套系统后，你就可以手动搬运与管理物品了"
 Category = 2
 Column = 1
 RequiredFunds = 150
 Prerequisites = PackedStringArray("L01")
+Features = Array[int]([2])

@@ -6,7 +6,7 @@ using Godot;
 
 public sealed record ResearchNode(string Id, string Name, string Description, ResearchCategory Category, int Column, int RequiredData, int RequiredFunds,
 	IReadOnlyList<BuildingKind> Buildings, IReadOnlyList<string> Prerequisites,
-	IReadOnlyList<string> Items, IReadOnlyList<string> Recipes)
+	IReadOnlyList<string> Items, IReadOnlyList<string> Recipes, IReadOnlyList<ResearchFeature> Features)
 {
 	public bool IsStartingTechnology => RequiredData == 0 && RequiredFunds == 0;
 
@@ -17,7 +17,7 @@ public sealed record ResearchNode(string Id, string Name, string Description, Re
 		var prerequisites = new string[Prerequisites.Count];
 		for (int i = 0; i < prerequisites.Length; i++) prerequisites[i] = Prerequisites[i];
 		return new(Id, Name, Description, Category, Column, RequiredData, RequiredFunds, Array.AsReadOnly(buildings), Array.AsReadOnly(prerequisites),
-			Array.AsReadOnly(System.Linq.Enumerable.ToArray(Items)), Array.AsReadOnly(System.Linq.Enumerable.ToArray(Recipes)));
+			Array.AsReadOnly(Items.ToArray()), Array.AsReadOnly(Recipes.ToArray()), Array.AsReadOnly(Features.ToArray()));
 	}
 }
 
@@ -26,28 +26,26 @@ public partial class ResearchManager : Node
 {
 	internal const int RequiredWorkingFunds = 65;
 	internal const int MinimumTechPrice = 100;
+	internal const string DataStorageTechnology = "M29";
+	internal const int BaseStoredDataCapacity = 1000;
+	internal const int ExpandedStoredDataCapacity = 5000;
+	internal int StoredDataCapacity => HasFeature(ResearchFeature.DataStorage) ? ExpandedStoredDataCapacity : BaseStoredDataCapacity;
+	internal bool IsDataStorageFull => StoredData >= StoredDataCapacity;
+	internal const int InitialResearchValuePerStep = 50;
+	internal const int ResearchValueStep = 10;
 	internal const string ResearchStationTechnology = "K03";
 	internal const string DemoFinaleTechnology = "K07";
 	internal const string BackpackTechnology = "L02";
 	internal const string BackpackSlotsTechnology = "L09";
 	internal const string BackpackStackTechnology = "L10";
-	internal int BackpackSlotCount => !_unlocked.Contains(BackpackTechnology) ? 0 : _unlocked.Contains(BackpackSlotsTechnology) ? 8 : 4;
-	internal int BackpackStackCapacity => _unlocked.Contains(BackpackStackTechnology) ? 20 : 10;
+	internal const int PlotPurchasesPerGrant = 2;
+	internal const int InitialBackpackSlots = 4, ExpandedBackpackSlots = 8;
+	internal const int InitialBackpackStack = 10, ExpandedBackpackStack = 20;
+	internal int BackpackSlotCount => !HasFeature(ResearchFeature.Backpack) ? 0 : HasFeature(ResearchFeature.BackpackSlots) ? ExpandedBackpackSlots : InitialBackpackSlots;
+	internal int BackpackStackCapacity => HasFeature(ResearchFeature.BackpackStack) ? ExpandedBackpackStack : InitialBackpackStack;
 	private static readonly string[] LandExpansionIds = ["T01", "T02", "T03", "T04"];
 	internal static ReadOnlySpan<string> LandExpansionTechnologies => LandExpansionIds;
-	public int UnlockedLandPairs
-	{
-		get
-		{
-			int count = 0;
-			foreach (string id in LandExpansionTechnologies)
-			{
-				if (!_unlocked.Contains(id)) break;
-				count++;
-			}
-			return count;
-		}
-	}
+	public int UnlockedLandPairs => _featureGrants[(int)ResearchFeature.PlotPurchases];
 	internal bool PhaseOneComplete => _unlocked.Contains(DemoFinaleTechnology);
 	internal bool HasResearchStation
 	{
@@ -96,6 +94,22 @@ public partial class ResearchManager : Node
 
 	public static ResearchManager Instance { get; private set; } = null!;
 	private readonly HashSet<string> _unlocked = new(StringComparer.Ordinal);
+	// Derived from completed nodes. Counts allow each expansion node to grant the same land feature.
+	private readonly int[] _featureGrants = new int[Enum.GetValues<ResearchFeature>().Max(feature => (int)feature) + 1];
+	private bool HasFeature(ResearchFeature feature) => _featureGrants[(int)feature] != 0;
+
+	private bool Unlock(ResearchNode node)
+	{
+		if (!_unlocked.Add(node.Id)) return false;
+		for (int i = 0; i < node.Features.Count; i++) _featureGrants[(int)node.Features[i]]++;
+		return true;
+	}
+
+	private void ClearUnlocked()
+	{
+		_unlocked.Clear();
+		Array.Clear(_featureGrants);
+	}
 	private readonly List<string> _queue = new();
 	public IReadOnlyList<string> Queue { get; }
 	private ResearchNode? _currentProject;
@@ -141,7 +155,7 @@ public partial class ResearchManager : Node
 		{
 			var node = new ResearchNode(resource.Id, resource.DisplayName, resource.Description, resource.Category, resource.Column, resource.RequiredData, resource.RequiredFunds,
 				Array.AsReadOnly(System.Linq.Enumerable.ToArray(resource.Buildings)), Array.AsReadOnly((string[])resource.Prerequisites.Clone()),
-				Array.AsReadOnly((string[])resource.Items.Clone()), Array.AsReadOnly((string[])resource.Recipes.Clone()));
+				Array.AsReadOnly((string[])resource.Items.Clone()), Array.AsReadOnly((string[])resource.Recipes.Clone()), Array.AsReadOnly(resource.Features.ToArray()));
 			_nodes.Add(node); NodesById.Add(node.Id, node);
 			foreach (var building in node.Buildings) NodeByBuilding.Add(building, node);
 			if (resource.Unlocked) _resourceUnlocks.Add(node.Id);
@@ -166,20 +180,21 @@ public partial class ResearchManager : Node
 		var result = new List<ResearchPrototypeSnapshot>();
 		foreach (var node in _nodes) result.Add(new() { Id = node.Id, Name = node.Name, Description = node.Description, Category = node.Category, Column = node.Column,
 			RequiredData = node.RequiredData, RequiredFunds = node.RequiredFunds,
-			Buildings = new(node.Buildings), Prerequisites = new(node.Prerequisites), Items = new(node.Items), Recipes = new(node.Recipes), Unlocked = IsUnlocked(node) });
+			Buildings = new(node.Buildings), Prerequisites = new(node.Prerequisites), Items = new(node.Items), Recipes = new(node.Recipes),
+			Features = new(node.Features), Unlocked = IsUnlocked(node) });
 		return result;
 	}
 	public void ImportPrototypeSnapshot(IReadOnlyList<ResearchPrototypeSnapshot> snapshot)
 	{
-		_nodes.Clear(); NodesById.Clear(); NodeByBuilding.Clear(); _unlocked.Clear();
+		_nodes.Clear(); NodesById.Clear(); NodeByBuilding.Clear(); ClearUnlocked();
 		_queue.Clear(); _currentProject = null; CurrentData = StoredData = 0;
 		foreach (var saved in snapshot)
 		{
 			var node = new ResearchNode(saved.Id, saved.Name, saved.Description, saved.Category, saved.Column, saved.RequiredData, saved.RequiredFunds,
-				saved.Buildings.AsReadOnly(), saved.Prerequisites.AsReadOnly(), saved.Items.AsReadOnly(), saved.Recipes.AsReadOnly()).Copy();
+				saved.Buildings.AsReadOnly(), saved.Prerequisites.AsReadOnly(), saved.Items.AsReadOnly(), saved.Recipes.AsReadOnly(), saved.Features.AsReadOnly()).Copy();
 			_nodes.Add(node); NodesById.Add(node.Id, node);
 			foreach (var building in node.Buildings) NodeByBuilding.Add(building, node);
-			if (saved.Unlocked) _unlocked.Add(node.Id);
+			if (saved.Unlocked) Unlock(node);
 		}
 		PrototypeCatalog.NotifyChanged();
 	}
@@ -231,7 +246,7 @@ public partial class ResearchManager : Node
 		if (!NodesById.TryGetValue(id, out var node) || node.RequiredFunds < MinimumTechPrice ||
 			IsUnlocked(node) || !HasPrerequisites(node) || GetPurchaseShortfall(node) > 0 ||
 			GameManager.Instance.ActiveWorld is not { } world || !world.TrySpend(node.RequiredFunds)) return false;
-		_unlocked.Add(id);
+		Unlock(node);
 		Grant(node);
 		world.RefreshLockedBoxes();
 		return true;
@@ -271,7 +286,7 @@ public partial class ResearchManager : Node
 			if (CurrentData < project.RequiredData) break;
 			_queue.RemoveAt(0);
 			CurrentData = 0;
-			_unlocked.Add(project.Id);
+			Unlock(project);
 			Grant(project);
 			unlocked = true;
 		}
@@ -299,19 +314,19 @@ public partial class ResearchManager : Node
 
 	internal void ImportUnlocks(IReadOnlyList<string>? ids, bool applyGrants = true)
 	{
-		_unlocked.Clear();
+		ClearUnlocked();
 		if (!applyGrants)
 		{
 			if (ids != null) foreach (string id in ids)
 			{
-				if (!NodesById.ContainsKey(id)) throw new ArgumentException($"Unknown research '{id}'.");
-				_unlocked.Add(id);
+				if (!NodesById.TryGetValue(id, out var node)) throw new ArgumentException($"Unknown research '{id}'.");
+				Unlock(node);
 			}
 			PrototypeCatalog.NotifyChanged();
 			return;
 		}
 		var saved = ids == null ? new HashSet<string>(_resourceUnlocks, StringComparer.Ordinal) : new HashSet<string>(ids, StringComparer.Ordinal);
-		foreach (var node in _nodes) if (node.IsStartingTechnology) _unlocked.Add(node.Id);
+		foreach (var node in _nodes) if (node.IsStartingTechnology) Unlock(node);
 #if BOXTORY_DEBUG
 		if (DebugMode.Enabled) foreach (var node in _nodes) saved.Add(node.Id);
 #endif
@@ -320,7 +335,7 @@ public partial class ResearchManager : Node
 		{
 			changed = false;
 			foreach (var node in _nodes)
-				if (saved.Contains(node.Id) && HasPrerequisites(node) && _unlocked.Add(node.Id)) changed = true;
+				if (saved.Contains(node.Id) && HasPrerequisites(node) && Unlock(node)) changed = true;
 		} while (changed);
 		if (applyGrants) foreach (var node in _nodes) if (IsUnlocked(node)) Grant(node);
 		PrototypeCatalog.NotifyChanged();
