@@ -40,4 +40,4 @@ InputBufferSlots = Array[ExtResource("Slot")]([SubResource("InputSlot_0")])
 OutputBufferSlots = Array[ExtResource("Slot")]([SubResource("OutputSlot_0")])
 InitialItems = Array[ExtResource("Amount")]([])
 InputStackLimit = 10
-OutputStackLimit = 2
+OutputStackLimit = 4

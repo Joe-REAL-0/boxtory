@@ -84,6 +84,7 @@ public partial class Workshop : Node2D
 		_floor = _board.GetNode<TileMapLayer>("Floor");
 		_editor = new MapEditor(_board, p => IsWorldPointer(p) ? CellAt(p) : Outside,
 			() => SetMode(Mode.Inspect), RefreshWorld);
+		_editor.GroupRotationChanged += steps => { _hud.SetGroupRotation(steps); RefreshPlacementCost(); };
 		_hud.RebuildCategoryCards();
 		_hud.StockWorld = _world;
 		_hud.StockChanged += RefreshWorld;
@@ -184,7 +185,7 @@ public partial class Workshop : Node2D
 		{
 			_prototypeUiDirty = false;
 			_hud.RebuildCategoryCards();
-			_hud.RefreshEngineInventory();
+			_hud.RefreshEngineUsage();
 			_blueprints.Hud.RebuildCategoryCards();
 			_board.Refresh();
 		}
@@ -229,8 +230,9 @@ public partial class Workshop : Node2D
 		var pointer = GetViewport().GetMousePosition();
 		bool overWorld = IsWorldPointer(pointer);
 		UpdateHover(overWorld ? CellAt(pointer) : Outside);
-		if (_selected.HasValue && overWorld && _world.Inventory.Hand.Item == null) _hud.ShowPlacementCostAt(pointer);
-		else _hud.HidePlacementCost();
+		if ((_selected.HasValue || _board.PlacementGroup != null) && _hover != Outside && _world.Inventory.Hand.Item == null)
+			_hud.ShowPlacementCursorAt(pointer);
+		else _hud.HidePlacementCursor();
 	}
 
 	private static float FollowAxis(float camera, float start, float end, float velocity, double delta, double decay)
@@ -296,7 +298,7 @@ public partial class Workshop : Node2D
 			(bagKey.Keycode == Key.E || bagKey.Keycode == Key.Escape && _backpack.IsOpen) &&
 			GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit))
 		{
-			if (_world.Inventory.SlotCount == 0) _hud.ShowNotice("背包未解锁：请在物流科技中购买「玩家背包」");
+			if (_world.Inventory.SlotCount == 0) _hud.ShowNotice("背包未解锁：请先购买物流科技 L02");
 			else _backpack.Toggle();
 			GetViewport().SetInputAsHandled();
 			return;
@@ -367,7 +369,7 @@ public partial class Workshop : Node2D
 				{
 					if (target == null) _world.Inventory.Sell(_world);
 					else if (_world.Inventory.Feed(_world, target)) RefreshWorld();
-					else _hud.ShowNotice("当前机器无法接收手持物品");
+					else _hud.ShowNotice(target.PendingPurchase ? "此虚影不需要手中的物品" : "当前机器无法接收手持物品");
 				}
 				GetViewport().SetInputAsHandled();
 				return;
@@ -391,6 +393,7 @@ public partial class Workshop : Node2D
 				{
 					if (_world.EditRemove([target])) RefreshWorld();
 					else if (_world.HasPackedCargo(target)) _hud.ShowNotice("先运走或解包打包货");
+					else if (target.PendingPurchase && !target.DeliveredParts.IsEmpty) _hud.ShowNotice("背包空间不足，无法退回已交付的材料");
 				}
 			}
 			else if (cell != Outside && _selected is BuildingKind kind)
@@ -459,21 +462,15 @@ public partial class Workshop : Node2D
 
 	private void RefreshPlacement()
 	{
-		_hud.SetSelection(_selected, _rotation, _board.PlacementVariant, _board.PlacementMirrored, _board.PlacementBlueprint);
+		_hud.SetSelection(_board.PlacementDefinition, _rotation, _board.PlacementMirrored);
 		RefreshPlacementCost();
 	}
 
 	private void RefreshPlacementCost()
 	{
-		if (_selected is BuildingKind kind)
-		{
-			var definition = MachineManager.Instance.GetInfo(kind, _board.PlacementVariant);
-			Credits cost = _world.PlacementCost(definition, _hover, out _);
-			bool existing = _world.MatchingBuilding(definition, _hover) != null;
-			var blueprint = _board.PlacementBlueprint;
-			if (!existing && blueprint != null) cost += blueprint.Compiled.InstallationCost;
-			_hud.SetPlacementCost(cost, existing ? default : FactoryWorld.PlacementParts(definition, blueprint));
-		}
+		if (!_selected.HasValue && _board.PlacementGroup == null) return;
+		var quote = _board.PlacementQuote();
+		_hud.SetPlacementCost(quote.Cost, quote.Materials);
 	}
 
 	private void ClearBuildSelection()
@@ -481,7 +478,6 @@ public partial class Workshop : Node2D
 		_board.PlacementBlueprintId = null;
 		_selected = _board.Selected = null;
 		_hud.SetSelection(null);
-		_hud.HidePlacementCost();
 	}
 
 	private void SetMode(Mode mode)
@@ -581,7 +577,7 @@ public partial class Workshop : Node2D
 	private void RefreshWorld()
 	{
 		_hud.SetEconomy(_world.Money);
-		_hud.RefreshEngineInventory();
+		_hud.RefreshEngineUsage();
 		if (!_phaseOneComplete && ResearchManager.Instance.PhaseOneComplete)
 		{
 			_phaseOneComplete = true;
@@ -600,6 +596,8 @@ public partial class Workshop : Node2D
 
 	private void RefreshWorkspaceStatus() => _sessionUi.SetActiveWorkspace(
 		_editingBlueprint ? WorkspaceKind.Blueprints : WorkspaceKind.Factory, ActiveHud.Mode);
+
+	private void OnInventoryChanged() => _worldChanged = true;
 
 	public override void _EnterTree()
 	{
@@ -637,7 +635,6 @@ public partial class Workshop : Node2D
 	}
 
 	private void RefreshPrototypeUi() => _prototypeUiDirty = true;
-	private void OnInventoryChanged() => _worldChanged = true;
 
 	private void AttachEscapeMenuHandlers()
 	{
@@ -700,7 +697,7 @@ public partial class Workshop : Node2D
 		if (_editingBlueprint) _blueprints.SetInteractive(false);
 		ActiveHud.FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Disabled;
 		_escapeMenu.OpenMenu();
-		_hud.HidePlacementCost();
+		ActiveHud.HidePlacementCursor();
 		GameManager.Instance.IsPaused = true;
 	}
 

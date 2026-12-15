@@ -173,7 +173,10 @@ public partial class PrototypePersistence : Node
             Require(saves.TryLoadGame(1, out _) && ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value == 23,
                 "Switching save slots lost prototype isolation");
             RejectLegacyPrototypeSnapshots(saves);
+            MigrateCopperWire(saves, 18);
+            MigrateCopperWire(saves, 19);
             RoundTripTransportSnapshot(saves);
+            MigrateEngineUploader(saves);
             IgnoreLegacyResearchFeatures(saves, baseline);
             RoundTripHistoricalProgression(saves, baseline);
             MigrateCargoDrive(saves);
@@ -182,6 +185,8 @@ public partial class PrototypePersistence : Node
             MigrateBoxedStudy(saves);
             MigrateBackpackUploader(saves);
             MigrateTargetSlotUploader(saves);
+            MigrateMainV22(saves);
+            MigratePlanBranch(saves);
             MigratePreBackpackSave(saves);
             MigrateExistingBackpack(saves);
             MigratePreExpansionResearch(saves);
@@ -648,6 +653,7 @@ public partial class PrototypePersistence : Node
         var uploader = saved.Machines.Single(machine => machine.Kind == BuildingKind.Uploader);
         uploader.Unlocked = true;
         uploader.InputBufferSlots = [first, second];
+        saved.Recipes.RemoveAll(recipe => recipe.Id == "upload");
         uploader.RecipeIds = ["upload:" + first, "upload:" + second];
         var p04 = saved.Research.Single(node => node.Id == "P04");
         p04.Buildings.Add(BuildingKind.Uploader);
@@ -671,6 +677,12 @@ public partial class PrototypePersistence : Node
         Require(saves.TryLoadGame(2, out var world) && world!.Money == old.World.Money && Unlocked("L02") && Unlocked("L06") &&
             world.At(new(8, 8)) is { IsProducing: true, ProcessingElapsedTicks: 47 }, "Legacy upload rights or transceiver work were lost");
         world!.AdvanceTicks(40);
+        var migratedUploader = world.At(new(5, 5))!;
+        Require(migratedUploader.InputCount == 3 && world.Inventory.BagEngines.Total == 0, "A targetless uploader drained migrated cargo");
+        migratedUploader.Machine!.UploadTargetSlot = 0;
+        world.AdvanceTicks(4);
+        migratedUploader.Machine.UploadTargetSlot = 1;
+        world.AdvanceTicks(4);
         Require(world.Inventory.BagEngines == new EngineStock(2, 1) && world.At(new(5, 5))!.InputCount == 0 &&
             world.At(new(8, 8))!.GetOutputSlot(0) is { Count: 1, Item.Id: sample } &&
             RecipeManager.Instance.GetInfo(sample).Inputs.Select(i => i.ResourceId).SequenceEqual(new[] { "electric_motor", "refined_singularity_crystal" }),
@@ -688,7 +700,7 @@ public partial class PrototypePersistence : Node
         saved.Research.RemoveAll(node => node.Id is "L06" or "M29" or "M30" or "P07");
         string[] newParts = ["opposed_crystal_core", InstallationParts.SmallEngineId];
         RemoveContent(old, newParts, newParts);
-        saved.Recipes.Add(new() { Id = upload, Inputs = [new() { Amount = 1, WildcardIds = [RecipeManager.AnyItemWildcard] }] });
+        saved.Recipes.Single(recipe => recipe.Id == upload).Unlocked = true;
         var model = saved.Machines.Single(machine => machine.Kind == BuildingKind.Uploader);
         model.RecipeIds = [upload];
         model.Unlocked = true;
@@ -708,7 +720,7 @@ public partial class PrototypePersistence : Node
             Require(saves.TryLoadGame(2, out var world) && world!.Money == old.World.Money &&
                 File.ReadAllBytes(path).AsSpan().SequenceEqual(original) && Unlocked("L06") &&
                 ResearchManager.Instance.StoredData == 1700 && ResearchManager.Instance.GetResearchValue(Transceiver) == ResearchSystem.SampleYield - 2 * ResearchManager.ResearchValueStep &&
-                !RecipeManager.Instance.TryGetInfo(upload, out _) && RecipeManager.Instance.TryGetInfo(RecipeManager.StudyRecipeId, out _),
+                RecipeManager.Instance.IsUnlocked(upload) && RecipeManager.Instance.TryGetInfo(RecipeManager.StudyRecipeId, out _),
                 $"Target-slot v{version} failed to migrate research, funds or upload rights without rewriting the slot");
             Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out world) && world!.At(new(5, 5)) is { } uploader &&
                 uploader.GetInputSlotFilter(1) == cargo && uploader.GetInputSlot(1) is { Count: 2, Item.PackingLevel: 1, Item.Id: cargo },
@@ -879,7 +891,7 @@ public partial class PrototypePersistence : Node
         File.WriteAllBytes(saves.GetSlotFilePath(2), LegacyBytes(old));
         var research = ResearchManager.Instance;
         Require(saves.TryLoadGame(2, out var world) && world!.At(new(6, 6))?.Kind == BuildingKind.Furnace &&
-            world.PurchasedPlotCount == 0 && world.UploadedEngines.Level2 == 2 && research.UnlockedLandPairs == 0 &&
+            world.PurchasedPlotCount == 0 && world.UploadedEngines.Level2 == 2 && world.Inventory.BagEngines.Total == 0 && research.UnlockedLandPairs == 0 &&
             ResearchManager.GetNode("L05").Column == 12 && ResearchManager.GetNode("T01").Column == 13 &&
             research.CurrentProject is { Id: "L05", RequiredData: 800 } && research.CurrentData == 799 && research.StoredData == 456,
             "A mainline v15 slot lost its floor, engines or clamped research progress, or overrode the current layout");
@@ -936,6 +948,8 @@ public partial class PrototypePersistence : Node
             research.CurrentProject?.Id == "K05" && research.CurrentData == 623 && research.StoredData == 18 &&
             RecipeManager.Instance.GetInfo("box_housing").Inputs.Single().Amount == 2 && !MachineManager.Instance.IsUnlocked(BuildingKind.CopperSource, 2),
             "Main v15 lost its existing upload capability or replayed an already applied engine/iris/crate migration");
+        Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out world) && world!.UploadedEngines == new EngineStock(3, 0) &&
+            world.Inventory.BagEngines.Total == 0, "Resaving duplicated pre-backpack engines into available slots");
     }
 
     private static void MigrateOverlappingV16(SaveManager saves)
@@ -983,11 +997,52 @@ public partial class PrototypePersistence : Node
         File.WriteAllText(path, json.ToJsonString());
         Require(saves.TryLoadGame(2, out world) && world!.HasLandPlots && world.PurchasedPlotCount == 0 &&
             world.At(new(6, 6))?.Kind == BuildingKind.Furnace && world.Money == 1250 && world.Earned == 827 &&
-            world.UploadedEngines.Level1 == 2 && world.Inventory.SlotCount == 4 && world.Inventory.Slot(0) is { Count: 5, Item.Id: ItemManager.IronOreId } &&
+            world.UploadedEngines.Level1 == 2 && world.Inventory.BagEngines.Total == 0 && world.Inventory.SlotCount == 4 && world.Inventory.Slot(0) is { Count: 5, Item.Id: ItemManager.IronOreId } &&
             research.UnlockedLandPairs == 0 && research.CurrentProject?.Id == "L09" && research.CurrentData == 271 && research.StoredData == 33 &&
             saves.SaveCurrentGame() && saves.ReadSaveDocument(2)!.Version == SaveManager.CurrentSaveVersion && saves.TryLoadGame(2, out world) &&
-            world!.At(new(6, 6))?.Kind == BuildingKind.Furnace && world.Inventory.Slot(0).Count == 5 && research.TryEnqueue("T01"),
+            world!.At(new(6, 6))?.Kind == BuildingKind.Furnace && world.Inventory.Slot(0).Count == 5 &&
+            world.UploadedEngines == new EngineStock(2, 0) && world.Inventory.BagEngines.Total == 0 && research.TryEnqueue("T01"),
             "Backpack v16 lost inventory, engines, numeric credits or queue; or its floor was recentered twice");
+    }
+
+    private static void MigrateCopperWire(SaveManager saves, int version)
+    {
+        var document = ReadLegacyBase(saves, 3);
+        document.Version = version;
+        var saved = document.Prototypes!;
+        SetCompleted(saved, ["L02", "P02"]);
+        document.UnlockedResearch = saved.Research.Where(node => node.Unlocked).Select(node => node.Id).ToList();
+        saved.Recipes.Single(recipe => recipe.Id == "copper_wire").DurationTicks = 20; // Shipped in v18 and v19; keep the saved timing.
+        if (version == 18)
+        {
+            foreach (string id in new[] { "iron_plate", "copper_foil" })
+                saved.Recipes.Single(recipe => recipe.Id == id).Outputs.Single().Amount = 2;
+            saved.Recipes.Single(recipe => recipe.Id == "copper_foil").DurationTicks = 30;
+            saved.Machines.Single(machine => machine.Kind == BuildingKind.Processor).OutputStackLimit = 2;
+        }
+        else
+        {
+            saved.Items.Single(item => item.Id == "copper_wire").Name = "铜板";
+            saved.Recipes.Single(recipe => recipe.Id == "copper_wire").Outputs.Single().Amount = 1;
+        }
+        document.World.Inventory = new() { Slots = [new() { ItemId = "copper_wire", Count = 7 }] };
+        document.World.Buildings.Add(new() { Kind = BuildingKind.Processor, CellX = 8, CellY = 6, SelectedRecipeId = "copper_wire" });
+        string legacy = JsonSerializer.Serialize(document, SaveManager.JsonOptions);
+        if (version == 19) legacy = legacy.Replace("copper_wire", "copper_plate", StringComparison.Ordinal);
+        File.WriteAllText(saves.GetSlotFilePath(2), legacy);
+
+        Require(saves.TryLoadGame(2, out var world) && world!.Inventory.Slot(0) is { Count: 7, Item.Id: "copper_wire" } &&
+            world.At(new(8, 6))?.SelectedRecipeId == "copper_wire", $"Loading v{version} lost inventory or the selected processor recipe");
+        foreach (var (id, ingot, amount, ticks) in new[] { ("iron_plate", "iron_ingot", 1, 20), ("copper_wire", "copper_ingot", 2, 20), ("copper_foil", "copper_ingot", 4, 120) })
+        {
+            var recipe = RecipeManager.Instance.GetInfo(id);
+            Require(recipe.Inputs.Single().ResourceId == ingot && recipe.Inputs.Single().Amount == 1 &&
+                recipe.Outputs.Single().ResourceId == id && recipe.Outputs.Single().Amount == amount && recipe.DurationTicks == ticks,
+                $"Loading v{version} did not restore the standard {id} batch");
+        }
+        Require(world!.At(new(8, 6))!.Definition.OutputStackLimit == 4 && ItemManager.Instance.GetInfo("copper_wire") is { Name: "铜线", Value: 6 } &&
+            saves.SaveCurrentGame() && saves.ReadSaveDocument(2)!.Version == SaveManager.CurrentSaveVersion && !File.ReadAllText(saves.GetSlotFilePath(2)).Contains("copper_plate", StringComparison.Ordinal),
+            "Migrated save kept the wrong processor capacity, wire name, sale price, version or plate IDs");
     }
 
     private static void MigrateLegacyResearch(SaveManager saves)
@@ -1037,7 +1092,7 @@ public partial class PrototypePersistence : Node
         File.WriteAllBytes(saves.GetSlotFilePath(2), LegacyBytes(old));
 
         Require(saves.TryLoadGame(2, out var world) && world!.At(new(5, 5))?.Kind == BuildingKind.BoxLv2 &&
-            world.Money == 200 && world.UploadedEngines.Total == 0 && world.RemovalRefund(world.At(new(5, 5))!) == 0,
+            world.Money == 200 && world.Inventory.BagEngines.Total == 0 && world.RemovalRefund(world.At(new(5, 5))!) == 0,
             "Loading a pre-engine world charged or refunded its existing box shell");
         var research = ResearchManager.Instance;
         Require(research.IsUnlocked(ResearchManager.GetNode("P04")) && research.IsUnlocked(ResearchManager.GetNode("P05")) &&
@@ -1127,10 +1182,10 @@ public partial class PrototypePersistence : Node
                 MachineManager.Instance.IsUnlocked(BuildingKind.GoldSource, 2), "Early gold access lost its unlocks or bypassed the P05 gate");
             Require(File.ReadAllBytes(path).AsSpan().SequenceEqual(source), "Loading the cutover rewrote the source save");
             Require(saves.SaveCurrentGame() && saves.ReadSaveDocument(2)!.Version == SaveManager.CurrentSaveVersion && saves.TryLoadGame(2, out world) &&
-                research.Queue.SequenceEqual(new[] { "K05", "L05" }) && research.CurrentData == 123 && world!.UploadedEngines.Level1 == 1,
+                research.Queue.SequenceEqual(new[] { "K05", "L05" }) && research.CurrentData == 123 && world!.EngineUsage == 1 && world.Inventory.BagEngines.Total == 0,
                 "Resaving repeated the iris split or retrocharged the installed packer");
             world!.AdvanceTicks(31);
-            Require(world.At(new(5, 5))!.DisplayOutput()?.PackingLevel == 1 && world.UploadedEngines.Level1 == 1 && world.Money == 211,
+            Require(world.At(new(5, 5))!.DisplayOutput()?.PackingLevel == 1 && world.EngineUsage == 1 && world.Inventory.BagEngines.Total == 0 && world.Money == 211,
                 "Restored legacy packer lost its in-flight work or consumed an engine at runtime");
         }
 
@@ -1240,6 +1295,126 @@ public partial class PrototypePersistence : Node
             "Legacy packing queue did not split in order or applied duplicate progress");
     }
 
+    private static void MigrateEngineUploader(SaveManager saves)
+    {
+        var old = ReadLegacyBase(saves);
+        old.Version = 17;
+        var catalog = old.Prototypes!;
+        var machine = catalog.Machines.Single(m => m.Kind == BuildingKind.Uploader);
+        string[] engines = [FoldingEngines.Level1Id, FoldingEngines.Level2Id];
+        string[] recipes = engines.Select(id => "upload:" + id).ToArray();
+        catalog.Recipes.RemoveAll(recipe => recipe.Id == "upload");
+        foreach (var node in catalog.Research) node.Recipes.Remove("upload");
+        for (int i = 0; i < engines.Length; i++)
+        {
+            catalog.Recipes.Add(new() { Id = recipes[i], Inputs = [new() { ResourceId = engines[i], Amount = 1 }] });
+            catalog.Research.Single(node => node.Id == (i == 0 ? "P04" : "P05")).Recipes.Add(recipes[i]);
+        }
+        machine.InputBufferSlots = [.. engines];
+        machine.RecipeIds = [.. recipes];
+        machine.Price = 73;
+        SetCompleted(catalog, [.. ResearchSystem.AllMachineTechnologies, "L02"]);
+        old.ResearchQueue = [];
+        old.CurrentResearchData = 0;
+        old.World = new() { Money = 123, Buildings = [new() { Kind = BuildingKind.Uploader, Processing = new()
+        {
+            Inputs = [new() { ItemId = engines[0], SlotIndex = 0, Count = 2 }, new() { ItemId = engines[1], SlotIndex = 1, Count = 1 }],
+            Jobs = [new() { RecipeId = recipes[1], ItemId = engines[1], DurationTicks = 0 }],
+        } }] };
+        string path = saves.GetSlotFilePath(2);
+        File.WriteAllBytes(path, LegacyBytes(old));
+        Require(saves.TryLoadGame(2, out var world), "Could not migrate a v17 uploader with a blocked job");
+        var uploader = world!.At(Vector2I.Zero)!;
+        world.AdvanceTicks(4);
+        Require(uploader.Machine!.UploadTargetSlot == null && uploader.InputCount == 3 && world.EngineUsage == 3 &&
+            world.Inventory.BagEngines.Total == 0 && MachineManager.Instance.Create(BuildingKind.Uploader).Price == 73 &&
+            RecipeManager.Instance.IsUnlocked("upload") && recipes.All(id => !RecipeManager.Instance.TryGetInfo(id, out _)),
+            "Migrating an engine-only uploader lost cargo, chose a target or reset unrelated pricing");
+        uploader.Machine.UploadTargetSlot = 1;
+        world.AdvanceTicks(5);
+        Require(world.Inventory.Slot(1).Count + uploader.InputCount == 3 && world.Inventory.Slot(1).Count > 0,
+            "Migrated uploader could not settle its retained inputs");
+        uploader.Machine.UploadTargetSlot = 2;
+        world.AdvanceTicks(5);
+        Require(uploader.InputCount == 0 && world.Inventory.BagEngines == new EngineStock(2, 1) && world.EngineUsage == 3 && world.Money == 123,
+            "Retargeting the migrated uploader changed the retained engine levels or counts");
+    }
+
+    private static void MigrateMainV22(SaveManager saves)
+    {
+        string path = saves.GetSlotFilePath(2);
+        foreach (bool unlocked in new[] { false, true })
+        {
+            var doc = saves.ReadSaveDocument(3)!; // No research definitions in v22.
+            doc.Version = 22;
+            if (unlocked) doc.UnlockedResearch!.AddRange(["L02", "L06"]);
+            var factory = doc.Prototypes!;
+            factory.Recipes.RemoveAll(r => r.Id == "upload");
+            var uploader = factory.Machines.Single(m => m.Kind == BuildingKind.Uploader);
+            uploader.RecipeIds.Clear(); uploader.Unlocked = unlocked;
+            factory.Recipes.Single(r => r.Id == "iron_plate").Outputs.Single().Amount = 2;
+            var foil = factory.Recipes.Single(r => r.Id == "copper_foil");
+            foil.Outputs.Single().Amount = 2; foil.DurationTicks = 30;
+            factory.Machines.Single(m => m.Kind == BuildingKind.Processor).OutputStackLimit = 2;
+            doc.World.UploadedEnginesLv1 = 2;
+            if (unlocked) doc.World.Buildings.Add(new() { Kind = BuildingKind.Uploader, CellX = 6, CellY = 6,
+                Processing = new() { Inputs = [new() { SlotIndex = 0, ItemId = ItemManager.IronOreId, PackingLevel = 1, Count = 2 }] } });
+            File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(doc, SaveManager.JsonOptions));
+            Require(saves.TryLoadGame(2, out var world) && Unlocked("L06") == unlocked && RecipeManager.Instance.IsUnlocked("upload") == unlocked &&
+                MachineManager.Instance.IsUnlocked(BuildingKind.Uploader) == unlocked && world!.UploadedEngines == new EngineStock(2, 0) &&
+                world.Inventory.BagEngines.Total == 0 && RecipeManager.Instance.GetInfo("iron_plate").Outputs.Single().Amount == 1 &&
+                RecipeManager.Instance.GetInfo("copper_foil") is { DurationTicks: 120 } updated && updated.Outputs.Single().Amount == 4 &&
+                MachineManager.Instance.Create(BuildingKind.Processor).OutputStackLimit == 4,
+                "A mainline v22 save lost legacy stock, upload rights or the metal rebalance");
+            if (!unlocked) continue;
+            var device = world!.At(new(6, 6))!;
+            world.AdvanceTicks(4);
+            Require(device.InputCount == 2 && device.Machine!.UploadTargetSlot == null, "A migrated v22 uploader chose a target on its own");
+            device.Machine!.UploadTargetSlot = 1;
+            world.AdvanceTicks(4);
+            Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out world) && world!.At(new(6, 6))?.Machine?.UploadTargetSlot == 1 &&
+                world.Inventory.Slot(1) is { Count: 2, Item.PackingLevel: 1 } && world.UploadedEngines == new EngineStock(2, 0),
+                "Resaving a v22 factory lost its target, packed cargo or legacy stock");
+        }
+    }
+
+    private static void MigratePlanBranch(SaveManager saves)
+    {
+        var doc = HistoricalProgressionDocument(saves);
+        doc.Version = 20;
+        var saved = doc.Prototypes!;
+        saved.Research.RemoveAll(node => node.Id is "L06" or "M29" or "M30" or "P07");
+        RemoveContent(doc, ["opposed_crystal_core", InstallationParts.SmallEngineId], ["opposed_crystal_core", InstallationParts.SmallEngineId]);
+        var funding = saved.Research.Single(node => node.Id == "P04");
+        funding.Buildings.Add(BuildingKind.Uploader); funding.Recipes.Add("upload");
+        SetLegacyStudy(saved, 2099);
+        SetCompleted(saved, [.. HistoricalStationTechnologies, "M18", "P04", "K04", "K05", "P06", "L02"]);
+        doc.World.Money = 0;
+        doc.World.Buildings.Clear();
+        doc.World.Buildings.Add(new() { Kind = BuildingKind.Packer, CellX = 5, CellY = 5, PendingPurchase = true,
+            PendingPurchasePrice = 47, DeliveredEnginesLv1 = 1 });
+        doc.World.Buildings.Add(new() { Kind = BuildingKind.Uploader, CellX = 7, CellY = 5, UploadTargetSlot = 2,
+            Processing = new() { Inputs = [new() { SlotIndex = 1, ItemId = ItemManager.CopperOreId, PackingLevel = 1, Count = 2 }],
+                Jobs = [new() { RecipeId = "upload", ItemId = ItemManager.CopperOreId, PackingLevel = 1, DurationTicks = 0 }] } });
+        File.WriteAllBytes(saves.GetSlotFilePath(2), LegacyBytes(doc));
+        Require(saves.TryLoadGame(2, out var world) && Unlocked("L06") && Unlocked("P07") && ItemManager.Instance.IsUnlocked(InstallationParts.SmallEngineId) &&
+            ResearchManager.Instance.GetResearchValue(Transceiver) == ResearchSystem.SampleYield - ResearchManager.ResearchValueStep && world!.Money == 0 &&
+            world.UploadedEngines == new EngineStock(1, 0) && world.At(new(5, 5)) is { PendingPurchase: true } plan && plan.PendingPurchasePrice == 47 &&
+            plan.DeliveredParts.IsEmpty && plan.PendingPartsDemand == new InstallationParts(default, 1) && world.At(new(7, 5))!.Machine!.UploadTargetSlot == 2,
+            "A plan-branch v20 slot lost its paid unlocks, engine deposit, quoted price, uploader target or research decay");
+        world!.AdvanceTicks(5);
+        Require(world.Inventory.Slot(2) is { Count: 2, Item.PackingLevel: 1 } && saves.SaveCurrentGame() && saves.TryLoadGame(2, out world) &&
+            world!.UploadedEngines == new EngineStock(1, 0) && world.At(new(5, 5))!.PendingPartsDemand.SmallEngines == 1,
+            "Resaving a migrated plan repeated the old deposit refund or lost its pending demand");
+
+        // A compiled box plan records its whole installation: only engines exceeding its shell demand are returned.
+        doc.World.Buildings = [new() { Kind = BuildingKind.BoxLv1, PendingPurchase = true, DeliveredEnginesLv1 = 3,
+            Box = new() { Definition = new() { ChildLevel1Engines = 1, Devices = [new("packer", new() { Kind = BuildingKind.Packer })] } } }];
+        ApplyMigration(doc);
+        Require(doc.World.UploadedEnginesLv1 == 1 && doc.World.Buildings.Single().DeliveredEnginesLv1 == 2,
+            "Migrating a nested packer refunded a shell deposit or destroyed the surplus level-one engine");
+    }
+
     private static void RemoveBackpack(GameSaveDocument document)
     {
         var nodes = document.Prototypes!.Research;
@@ -1271,7 +1446,7 @@ public partial class PrototypePersistence : Node
         var saved = document.Prototypes!;
         string[] items = ["folding_engine", "folding_engine_mk2", "industrial_diamond", "array_tuner"];
         saved.Machines.RemoveAll(machine => machine.Kind == BuildingKind.Uploader);
-        RemoveContent(document, items, [.. items, "upload:folding_engine", "upload:folding_engine_mk2"]);
+        RemoveContent(document, items, [.. items, "upload"]);
         saved.Recipes.Single(recipe => recipe.Id == "box_housing").Inputs = [new() { ResourceId = "iron_plate", Amount = 2 }];
         saved.Machines.Single(machine => machine.Kind == BuildingKind.BoxLv1).Price = 60;
         saved.Machines.Single(machine => machine.Kind == BuildingKind.BoxLv2).Price = 140;

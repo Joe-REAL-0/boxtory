@@ -11,4 +11,5 @@ Category = 2
 Column = 2
 RequiredData = 200
 Buildings = Array[int]([22])
+Recipes = PackedStringArray("upload")
 Prerequisites = PackedStringArray("L02","K03")

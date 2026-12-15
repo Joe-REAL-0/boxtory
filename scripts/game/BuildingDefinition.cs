@@ -64,9 +64,7 @@ public sealed class BuildingDefinition
     internal IReadOnlyList<ResourceAmount> InitialItems { get; }
     internal Credits PlacementPrice { get; }
     public bool Locked => !MachineManager.Instance.IsUnlocked(Kind, Variant);
-    internal string HoverDescription => IsTransport
-        ? $"Lv.{TransportLevel} · {TransportRate} · {Size.X}×{Size.Y} · ¥{PlacementPrice}\n{Description}"
-        : $"{Size.X}×{Size.Y} · {WorkshopHud.PlacementCostText(PlacementPrice, FactoryWorld.PlacementParts(this, null))}\n{Description}";
+    internal string HoverDescription => Description;
 
     internal string Description { get; }
     public Vector2I Size { get; }

@@ -157,6 +157,7 @@ public static class PrototypeCatalog
 	internal static void RestoreFactory(PrototypeSnapshot snapshot, CatalogResource baseline)
 	{
 		Validate(snapshot, snapshot.Machines, baseline);
+		ResearchSaveMigration.RefreshMachineDescriptions(snapshot.Machines, baseline);
 		ItemManager.Instance.ImportPrototypeSnapshot(snapshot.Items);
 		RecipeManager.Instance.ImportPrototypeSnapshot(snapshot.Recipes);
 		MachineManager.Instance.ImportPrototypeSnapshot(snapshot.Machines);

@@ -1,10 +1,13 @@
 #nullable enable
 using System;
+using System.Text.Json.Serialization;
 
 public sealed class PlayerInventorySaveData
 {
 	public BufferSlotSaveData? Hand { get; set; }
 	public BufferSlotSaveData?[]? Slots { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public BufferSlotSaveData?[]? DeferredEngines { get; set; }
 }
 
 internal readonly record struct PlayerStack(ItemDefinition? Item, int Count)
@@ -26,6 +29,9 @@ internal sealed class PlayerInventory
 	internal int SlotCount => ResearchManager.Instance.BackpackSlotCount;
 	internal int StackCapacity => ResearchManager.Instance.BackpackStackCapacity;
 	private PlayerStack[] _slots = [];
+	// Legacy cargo waiting for real backpack space. Never available for construction here.
+	private PlayerStack[] _deferredEngines = [];
+	internal bool HasDeferredEngines => _deferredEngines.Length != 0;
 	internal PlayerStack Hand { get; private set; }
 	internal event Action? Changed;
 	internal PlayerStack Slot(int index) => (uint)index < _slots.Length ? _slots[index] : default;
@@ -36,15 +42,23 @@ internal sealed class PlayerInventory
 	{
 		get
 		{
-			int first = 0, second = 0;
-			foreach (var slot in _slots)
-				switch (slot.Item?.Id)
-				{
-					case FoldingEngines.Level1Id: first += slot.Count; break;
-					case FoldingEngines.Level2Id: second += slot.Count; break;
-				}
+			int first = 0, second = 0, slots = Math.Min(_slots.Length, SlotCount);
+			for (int i = 0; i < slots; i++)
+			{
+				var slot = _slots[i];
+				if (slot.Item?.Id == FoldingEngines.Level1Id) first += slot.Count;
+				else if (slot.Item?.Id == FoldingEngines.Level2Id) second += slot.Count;
+			}
 			return new(first, second);
 		}
+	}
+
+	internal int CountFoldingEngines()
+	{
+		int total = Hand.Count * FoldingEngines.Count(Hand.Item);
+		foreach (var slot in _slots) total += slot.Count * FoldingEngines.Count(slot.Item);
+		foreach (var stack in _deferredEngines) total += stack.Count;
+		return total;
 	}
 
 	internal int LooseSmallEngines
@@ -52,56 +66,126 @@ internal sealed class PlayerInventory
 		get
 		{
 			int count = 0;
-			foreach (var slot in _slots)
-				if (slot.Item is { Id: InstallationParts.SmallEngineId, PackingLevel: 0 }) count += slot.Count;
+			for (int i = 0, n = Math.Min(_slots.Length, SlotCount); i < n; i++)
+				if (_slots[i].Item is { Id: InstallationParts.SmallEngineId, PackingLevel: 0 }) count += _slots[i].Count;
 			return count;
 		}
 	}
 
-	// The world checks the complete installation bill before consuming any backpack parts.
-	internal void ConsumeBagParts(InstallationParts cost)
+	// Undo can debit one part and refund another into the same vacated slot. Preflight the
+	// entire transfer without mutating stacks; the caller notifies after the world edit commits.
+	internal bool TryChangeBagParts(InstallationParts delta)
 	{
-		int first = cost.Engines.Level1, second = cost.Engines.Level2, small = cost.SmallEngines;
-		for (int i = 0; i < _slots.Length && (first != 0 || second != 0 || small != 0); i++)
+		if (delta.IsEmpty) return true;
+		int first = delta.Engines.Level1, second = delta.Engines.Level2, small = delta.SmallEngines;
+		int slots = SlotCount;
+		Span<int> debit = stackalloc int[slots];
+		debit.Clear();
+		bool refund = first > 0 || second > 0 || small > 0;
+		if (!PlanDebit(FoldingEngines.Level1Id, -first, debit, refund) ||
+			!PlanDebit(FoldingEngines.Level2Id, -second, debit, refund) ||
+			!PlanDebit(InstallationParts.SmallEngineId, -small, debit, refund)) return false;
+		if (refund)
 		{
-			var slot = _slots[i];
-			int used;
-			switch (slot.Item?.Id)
+			int empty = 0, capacity = StackCapacity;
+			for (int i = 0; i < slots; i++)
 			{
-				case FoldingEngines.Level1Id: used = Math.Min(first, slot.Count); first -= used; break;
-				case FoldingEngines.Level2Id: used = Math.Min(second, slot.Count); second -= used; break;
-				case InstallationParts.SmallEngineId when slot.Item!.PackingLevel == 0: used = Math.Min(small, slot.Count); small -= used; break;
-				default: continue;
+				var slot = Slot(i);
+				int count = slot.Count - debit[i];
+				if (count == 0) { empty++; continue; }
+				if (slot.Item!.PackingLevel != 0) continue;
+				int room = capacity - count;
+				switch (slot.Item.Id)
+				{
+					case FoldingEngines.Level1Id: first -= room; break;
+					case FoldingEngines.Level2Id: second -= room; break;
+					case InstallationParts.SmallEngineId: small -= room; break;
+				}
 			}
-			_slots[i] = slot.Remove(used);
+			int SlotsFor(int count) => (Math.Max(0, count) + capacity - 1) / capacity;
+			if (SlotsFor(first) + SlotsFor(second) + SlotsFor(small) > empty) return false;
 		}
-		Changed?.Invoke();
+		for (int i = 0; i < slots; i++)
+			if (debit[i] != 0) _slots[i] = _slots[i].Remove(debit[i]);
+		if (delta.Engines.Level1 > 0) StoreEngines(FoldingEngines.Level1Id, delta.Engines.Level1);
+		if (delta.Engines.Level2 > 0) StoreEngines(FoldingEngines.Level2Id, delta.Engines.Level2);
+		if (delta.SmallEngines > 0) StoreEngines(InstallationParts.SmallEngineId, delta.SmallEngines);
+		return true;
 	}
 
-	// Automatic uploads never use the hand or the manual sale fallback.
-	internal bool TryUploadFrom(ProcessingStage source, int inputSlot, ItemDefinition item)
+	private bool PlanDebit(string id, int needed, Span<int> debit, bool freeSlotsForRefund)
 	{
-		int slots = SlotCount, capacity = StackCapacity, destination = -1;
-		for (int i = 0; i < slots; i++)
+		// In a mixed transfer, consume the smallest stacks first to maximize empty slots.
+		while (needed > 0)
 		{
-			var stack = Slot(i);
-			if (stack.Item == null)
+			int next = -1;
+			for (int i = 0; i < debit.Length; i++)
 			{
-				if (destination < 0) destination = i;
+				var slot = Slot(i);
+				if (debit[i] != 0 || slot.Item is not { PackingLevel: 0 } item || item.Id != id) continue;
+				if (!freeSlotsForRefund)
+				{
+					debit[i] = Math.Min(needed, slot.Count);
+					if ((needed -= debit[i]) == 0) return true;
+				}
+				else if (next < 0 || slot.Count < Slot(next).Count) next = i;
 			}
-			else if (stack.Count < capacity && PlacedBuilding.SameItem(stack.Item, item))
-			{
-				destination = i;
-				break;
-			}
+			if (next < 0) return false;
+			debit[next] = Math.Min(needed, Slot(next).Count);
+			needed -= debit[next];
 		}
-		if (destination < 0) return false;
-		if (destination >= _slots.Length) Array.Resize(ref _slots, slots);
-		var existing = _slots[destination];
-		source.TakeStock(input: true, inputSlot, 1);
-		_slots[destination] = new(existing.Item ?? item, existing.Count + 1);
+		return true;
+	}
+
+	private int StoreEngines(string id, int count, ItemDefinition? item = null)
+	{
+		int remaining = count, slots = SlotCount, capacity = StackCapacity;
+		for (int i = 0; i < slots && remaining > 0; i++)
+		{
+			var slot = Slot(i);
+			if (slot.Item is not { PackingLevel: 0 } stored || stored.Id != id) continue;
+			int add = Math.Min(remaining, capacity - slot.Count);
+			if (add > 0) AddToSlot(i, stored, add);
+			remaining -= add;
+		}
+		for (int i = 0; i < slots && remaining > 0; i++)
+		{
+			if (Slot(i).Item != null) continue;
+			int add = Math.Min(remaining, capacity);
+			AddToSlot(i, item ??= ItemManager.Instance.Create(id, 0), add);
+			remaining -= add;
+		}
+		return count - remaining;
+	}
+
+	private bool DeliverDeferredEngines()
+	{
+		if (!HasDeferredEngines) return false;
+		bool changed = false, waiting = false;
+		for (int i = 0; i < _deferredEngines.Length; i++)
+		{
+			var stack = _deferredEngines[i];
+			if (stack.Item == null) continue;
+			int moved = StoreEngines(stack.Item.Id, stack.Count, stack.Item);
+			_deferredEngines[i] = stack.Remove(moved);
+			changed |= moved != 0;
+			waiting |= moved < stack.Count;
+		}
+		if (!waiting) _deferredEngines = [];
+		return changed;
+	}
+
+	internal bool RetryDeferredEngines()
+	{
+		if (!DeliverDeferredEngines()) return false;
 		Changed?.Invoke();
 		return true;
+	}
+
+	internal void BagChanged()
+	{
+		DeliverDeferredEngines();
+		Changed?.Invoke();
 	}
 
 	private int PickupLimit(string id, int level, bool bulk)
@@ -140,19 +224,36 @@ internal sealed class PlayerInventory
 		if (count == 0) return false;
 		_slots[index] = slot.Remove(count);
 		Hand = new(item, Hand.Count + count);
-		Changed?.Invoke();
+		BagChanged();
 		return true;
+	}
+
+	internal int SpaceInSlot(int index, ItemDefinition item)
+	{
+		if ((uint)index >= SlotCount) return 0;
+		var slot = Slot(index);
+		return slot.Item == null || PlacedBuilding.SameItem(slot.Item, item) ? StackCapacity - slot.Count : 0;
+	}
+
+	private void AddToSlot(int index, ItemDefinition item, int count)
+	{
+		if (index >= _slots.Length) Array.Resize(ref _slots, SlotCount);
+		_slots[index] = new(item, _slots[index].Count + count);
+	}
+
+	// The processing stage checks space before settlement and releases its input before notifying observers.
+	internal void ReceiveUpload(int index, ItemDefinition item, int count)
+	{
+		AddToSlot(index, item, count);
+		Changed?.Invoke();
 	}
 
 	internal bool StoreOrSell(FactoryWorld world, int index)
 	{
 		if ((uint)index >= SlotCount || Hand.Item == null || world.FreeBuild) return false;
-		var slot = Slot(index);
-		if (slot.Item != null && !PlacedBuilding.SameItem(slot.Item, Hand.Item)) return Sell(world);
-		int moved = Math.Min(Hand.Count, StackCapacity - slot.Count);
+		int moved = Math.Min(Hand.Count, SpaceInSlot(index, Hand.Item));
 		if (moved <= 0) return Sell(world);
-		if (index >= _slots.Length) Array.Resize(ref _slots, SlotCount);
-		_slots[index] = new(Hand.Item, slot.Count + moved);
+		AddToSlot(index, Hand.Item, moved);
 		return Release(moved);
 	}
 
@@ -175,17 +276,35 @@ internal sealed class PlayerInventory
 
 	internal PlayerInventorySaveData? Serialize()
 	{
-		if (Hand.Item == null && Array.TrueForAll(_slots, static slot => slot.Item == null)) return null;
-		return new() { Hand = Hand.Serialize(), Slots = Array.ConvertAll(_slots, static slot => slot.Serialize()) };
+		if (!HasDeferredEngines && Hand.Item == null && Array.TrueForAll(_slots, static slot => slot.Item == null)) return null;
+		return new()
+		{
+			Hand = Hand.Serialize(), Slots = Array.ConvertAll(_slots, static slot => slot.Serialize()),
+			DeferredEngines = HasDeferredEngines ? Array.ConvertAll(_deferredEngines, static slot => slot.Serialize()) : null,
+		};
 	}
 
 	internal void Restore(PlayerInventorySaveData? saved)
 	{
-		if (saved == null) return;
-		Hand = PlayerStack.Restore(saved.Hand, HandCapacity);
-		if (saved.Slots is not { Length: > 0 } slots) return;
-		if (slots.Length > SlotCount) throw new ArgumentException("Too many backpack slots for current research.");
-		_slots = new PlayerStack[slots.Length];
-		for (int i = 0; i < slots.Length; i++) _slots[i] = PlayerStack.Restore(slots[i], StackCapacity);
+		Hand = PlayerStack.Restore(saved?.Hand, HandCapacity);
+		if (saved?.Slots is { Length: > 0 } slots)
+		{
+			if (slots.Length > SlotCount) throw new ArgumentException("Too many backpack slots for current research.");
+			_slots = new PlayerStack[slots.Length];
+			for (int i = 0; i < slots.Length; i++) _slots[i] = PlayerStack.Restore(slots[i], StackCapacity);
+		}
+		if (saved?.DeferredEngines is { Length: > 0 } deferred)
+		{
+			if (deferred.Length > 2) throw new ArgumentException("Invalid deferred folding engines.");
+			_deferredEngines = Array.ConvertAll(deferred, static stack => PlayerStack.Restore(stack, FoldingEngines.Capacity));
+			int total = 0;
+			foreach (var stack in _deferredEngines)
+			{
+				total += stack.Count;
+				if (stack.Item != null && FoldingEngines.Count(stack.Item) == 0 || total > FoldingEngines.Capacity)
+					throw new ArgumentException("Invalid deferred folding engines.");
+			}
+		}
+		DeliverDeferredEngines();
 	}
 }

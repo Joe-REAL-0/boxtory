@@ -8,15 +8,20 @@ internal readonly record struct EngineStock(int Level1, int Level2)
 	internal static EngineStock OfLevel(int level) => level switch { 1 => new(1, 0), 2 => new(0, 1), _ => default };
 	public static EngineStock operator +(EngineStock a, EngineStock b) => new(a.Level1 + b.Level1, a.Level2 + b.Level2);
 	public static EngineStock operator -(EngineStock a, EngineStock b) => new(a.Level1 - b.Level1, a.Level2 - b.Level2);
+	public static EngineStock operator -(EngineStock stock) => new(-stock.Level1, -stock.Level2);
 }
 
 // Small folding engines are loose installation parts, never deployable factory-box engines.
 internal readonly record struct InstallationParts(EngineStock Engines, int SmallEngines)
 {
 	internal const string SmallEngineId = "small_folding_engine";
-	internal bool IsEmpty => Engines.Total == 0 && SmallEngines == 0;
+	internal bool IsEmpty => this == default;
+	internal bool Covers(InstallationParts cost) => Engines.Covers(cost.Engines) && SmallEngines >= cost.SmallEngines;
 	public static InstallationParts operator +(InstallationParts a, InstallationParts b) =>
 		new(a.Engines + b.Engines, a.SmallEngines + b.SmallEngines);
+	public static InstallationParts operator -(InstallationParts a, InstallationParts b) =>
+		new(a.Engines - b.Engines, a.SmallEngines - b.SmallEngines);
+	public static InstallationParts operator -(InstallationParts parts) => new(-parts.Engines, -parts.SmallEngines);
 }
 
 internal static class FoldingEngines
@@ -33,11 +38,12 @@ public sealed partial class FactoryWorld
 	// Pre-backpack uploads remain spendable even when a legacy save has no free bag slots.
 	internal EngineStock UploadedEngines { get; private set; }
 	internal EngineStock AvailableEngines => UploadedEngines + Inventory.BagEngines;
+	internal InstallationParts AvailableParts => new(AvailableEngines, Inventory.LooseSmallEngines);
 	internal int EngineUsage
 	{
 		get
 		{
-			int total = AvailableEngines.Total + Inventory.Hand.Count * FoldingEngines.Count(Inventory.Hand.Item);
+			int total = UploadedEngines.Total + Inventory.CountFoldingEngines();
 			foreach (var building in _buildings) total += building.CountFoldingEngines();
 			foreach (var (outlet, shipment) in _inFlight)
 				if (ShipmentOwnsItem(outlet.Sender)) total += FoldingEngines.Count(shipment.Item);
@@ -51,8 +57,8 @@ public sealed partial class FactoryWorld
 	internal bool TryDiscardEngine(int level)
 	{
 		var cost = EngineStock.OfLevel(level);
-		if (FreeBuild || cost.Total == 0 || !AvailableEngines.Covers(cost)) return false;
-		ConsumeParts(new(cost, 0));
+		if (FreeBuild || cost == default || !TryPayParts(new(cost, 0), out _)) return false;
+		Inventory.BagChanged();
 		return true;
 	}
 
@@ -60,19 +66,23 @@ public sealed partial class FactoryWorld
 		(parts.Engines.Total == 0 || AvailableEngines.Covers(parts.Engines)) &&
 		(parts.SmallEngines == 0 || Inventory.LooseSmallEngines >= parts.SmallEngines);
 
-	private void ConsumeParts(InstallationParts parts)
+	private bool TryPayParts(InstallationParts parts, out EngineStock legacy)
 	{
-		if (FreeBuild || parts.IsEmpty) return;
+		legacy = default;
+		if (FreeBuild || parts.IsEmpty) return true;
 		var cost = parts.Engines;
-		var legacy = new EngineStock(Math.Min(cost.Level1, UploadedEngines.Level1), Math.Min(cost.Level2, UploadedEngines.Level2));
+		legacy = new(Math.Min(cost.Level1, UploadedEngines.Level1), Math.Min(cost.Level2, UploadedEngines.Level2));
+		if (!Inventory.TryChangeBagParts(-new InstallationParts(cost - legacy, parts.SmallEngines))) return false;
 		UploadedEngines -= legacy;
-		var bag = new InstallationParts(cost - legacy, parts.SmallEngines);
-		if (!bag.IsEmpty) Inventory.ConsumeBagParts(bag);
+		return true;
 	}
 
 	internal static InstallationParts PlacementParts(BuildingDefinition definition, BoxBlueprint? blueprint) =>
+		ConstructionParts(definition, blueprint?.Compiled);
+
+	internal static InstallationParts ConstructionParts(BuildingDefinition definition, CompiledBoxData? compiled) =>
 		new InstallationParts(EngineStock.OfLevel(definition.BoxLevel), definition.Kind == BuildingKind.Packer ? 1 : 0) +
-		(blueprint?.Compiled.InstallationParts ?? default);
+		(compiled?.InstallationParts ?? default);
 
 	internal static InstallationParts BlueprintRebindParts(CompiledBoxData? current, CompiledBoxData? next) => new(new(
 		Math.Max(0, (next?.ChildLevel1Engines ?? 0) - (current?.ChildLevel1Engines ?? 0)),

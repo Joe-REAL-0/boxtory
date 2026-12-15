@@ -83,6 +83,8 @@ public sealed class BuildingSaveData
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public string[]?[]? OutputAllowlists { get; set; }
 	public string? SelectedRecipeId { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public int? UploadTargetSlot { get; set; }
 	public string?[]? InputSlotFilters { get; set; }
 	public string? PurchaseItemId { get; set; }
 	public string? BlueprintId { get; set; }
@@ -95,6 +97,12 @@ public sealed class BuildingSaveData
 	public bool PendingPurchase { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public Credits? PendingPurchasePrice { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int DeliveredEnginesLv1 { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int DeliveredEnginesLv2 { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int DeliveredSmallEngines { get; set; }
 }
 
 public sealed record JunctionMotionSaveData(ItemSaveData Item, long ReadyTick);
@@ -160,7 +168,10 @@ public sealed class FactoryWorldSaveData
 	public byte? PurchasedPlots { get; set; }
 	public Credits Money { get; set; } = FactoryWorld.StartingMoney;
 	public Credits Earned { get; set; }
+	// Pre-backpack construction stock remains spendable without taking inventory slots.
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public int UploadedEnginesLv1 { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public int UploadedEnginesLv2 { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public PlayerInventorySaveData? Inventory { get; set; }
@@ -220,7 +231,7 @@ public partial class SaveManager : Node
 	internal const int PreCrateVariantsSaveVersion = 13;
 	internal const int PreIrisSaveVersion = 14;
 	internal const int PrePlotSaveVersion = 15;
-	public const int CurrentSaveVersion = 22;
+	public const int CurrentSaveVersion = 23;
 	private static bool SupportsVersion(int version) => version is >= LegacyResearchSaveVersion and <= CurrentSaveVersion;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
@@ -426,9 +437,9 @@ public partial class SaveManager : Node
 			PrototypeCatalog.BeginChange();
 			try
 			{
-				if (doc.Version < 21)
+				if (doc.Version < CurrentSaveVersion)
 				{
-					// v11–20 migrations also repair physical factory state and remap retired research IDs.
+					// Only pre-plot worlds need their original five-by-five floor moved to the center.
 					if (doc.Version < 19 && !doc.World.PurchasedPlots.HasValue && !doc.Prototypes.Research.Exists(node => ResearchManager.LandExpansionTechnologies.Contains(node.Id)))
 						CenterLegacyFloor(doc.World);
 					PrototypeCatalog.ResetToResources();

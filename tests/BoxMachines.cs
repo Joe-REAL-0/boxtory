@@ -28,6 +28,7 @@ public partial class BoxMachines : Node
             LegacyBoxMigration();
             RevisionRebind();
             PreEngineTransportRevision();
+            CopperPlateTransportRevision();
             PackerCatalogRevision(beforeIris: true);
             PackerCatalogRevision(beforeIris: false);
             InventorySettlement();
@@ -35,7 +36,8 @@ public partial class BoxMachines : Node
             WarehouseRoundTrip();
             TradesAndRoundTrip();
             ExposedProcessingEnds();
-            InternalPipelineCooldown();
+            InternalPipelineCooldown(ItemManager.CopperIngotId, "copper_wire", 2);
+            InternalPipelineCooldown(ItemManager.IronIngotId, "iron_plate", 1);
             ForwardAndReverseComponents();
             SplitInletCoreBinding();
             await MixedAssemblyFeeds();
@@ -97,7 +99,7 @@ public partial class BoxMachines : Node
         world.AdvanceTicks(200);
         Require(world.Earned > 0, "Graph-backed boundary output failed to deliver production");
 
-        var live = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 100, UploadedEnginesLv1 = 1 });
+        var live = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 100, Inventory = ResearchSystem.EngineBag(1) });
         var liveBox = Place(live, BuildingKind.BoxLv1, 1, 1);
         Require(live.AssignBoxBlueprint(liveBox, blueprint), "Could not install transfer fixture");
         var ore = ItemManager.Instance.Create(ItemManager.CopperOreId);
@@ -654,10 +656,11 @@ public partial class BoxMachines : Node
         foreach (var port in old.Inputs.Concat(old.Outputs))
             port.ResourceIds.RemoveAll(id => id is "folding_engine" or "folding_engine_mk2" or "industrial_diamond" or "array_tuner" or
                 "folding_iris" or "opposed_crystal_core" or InstallationParts.SmallEngineId);
-        old.Revision = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        string legacyPayload = JsonSerializer.Serialize(new
         {
             old.Version, old.Devices, old.Edges, old.Inputs, old.Outputs, old.Cores, old.EntryRoutes,
-        })));
+        });
+        old.Revision = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(legacyPayload)));
         Require(old.Revision != current.Compiled.Revision, "The legacy line needs a different admission catalog");
         var world = new FactoryWorld(5, 3, freeBuild: true);
         Place(world, BuildingKind.CopperSource, 0, 1);
@@ -672,6 +675,30 @@ public partial class BoxMachines : Node
         loaded.AdvanceTicks(400);
         Require(world.Earned == 20 && loaded.Earned == world.Earned && loaded.At(market.Cell) != null,
             "Old cargo was lost or duplicated after loading the expanded admission catalog");
+    }
+
+    private static void CopperPlateTransportRevision()
+    {
+        var layout = new FactoryWorld(3, 3, freeBuild: true);
+        Place(layout, BuildingKind.Belt, 0, 1);
+        Place(layout, BuildingKind.Belt, 2, 1);
+        Require(Place(layout, BuildingKind.Processor, 1, 1).TrySelectRecipe("copper_wire"), "Could not configure the wire processor");
+        var blueprint = Compile(layout, "plate-revision");
+        var world = new FactoryWorld(3, 3, freeBuild: true);
+        var box = Place(world, BuildingKind.BoxLv1, 1, 1);
+        Require(world.AssignBoxBlueprint(box, blueprint) && box.Box!.Devices["1,1"].Machine!.Accept(ItemManager.Instance.Create(ItemManager.CopperIngotId)),
+            "Could not seed the bound processor");
+        var saved = world.Serialize();
+        var binding = saved.Buildings.Single().Box!;
+        binding.Definition = null;
+        var data = blueprint.Compiled;
+        string payload = JsonSerializer.Serialize(new { data.Version, data.Devices, data.Edges, data.Inputs, data.Outputs, data.Cores, data.EntryRoutes });
+        string platePayload = payload.Replace("copper_wire", "copper_plate", StringComparison.Ordinal);
+        Require(platePayload != payload, "The v19 binding must include the copper plate recipe");
+        binding.Revision = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(platePayload)));
+        var loaded = FactoryWorld.Deserialize(saved, blueprintResolver: _ => blueprint);
+        Require(loaded.LoadWarnings.Count == 0 && loaded.At(box.Cell)!.Box!.Devices["1,1"].InputCount == 1,
+            "Loading a v19 copper plate binding discarded the processor's ingot");
     }
 
     private static void PackerCatalogRevision(bool beforeIris)
@@ -715,7 +742,7 @@ public partial class BoxMachines : Node
         Place(layout, BuildingKind.CopperSource, 2, 1);
         var original = Compile(layout, "wood");
         var copy = Compile(layout, "wood-copy");
-        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 40, UploadedEnginesLv1 = 1 });
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 40, Inventory = ResearchSystem.EngineBag(1) });
         var box = Place(world, BuildingKind.BoxLv1, 1, 1);
         var market = Place(world, BuildingKind.Market, 2, 1);
         Credits proceeds = 0;
@@ -745,7 +772,7 @@ public partial class BoxMachines : Node
             "The delivered wood must pay the market immediately and leave only its body refund");
         Require(world.AssignBoxBlueprint(box, null) && proceeds == 38 && world.Money == 25,
             "Clearing a blueprint did not immediately sell remaining contents");
-        Require(world.TryRemove(box.Cell) && world.Money == 25 && world.UploadedEngines.Total == 0, "Removing an empty box refunded its shell");
+        Require(world.TryRemove(box.Cell) && world.Money == 25 && world.Inventory.BagEngines.Total == 0, "Removing an empty box refunded its shell");
         Require(world.TryRemove(market.Cell) && world.Money == 32 && marketProceeds == 9,
             "Market demolition must refund the building without paying again for sold cargo");
     }
@@ -773,22 +800,22 @@ public partial class BoxMachines : Node
         var previewBox = Place(preview, BuildingKind.BoxLv2, 0, 0);
         Require(preview.AssignBoxBlueprint(previewBox, parent), "Could not preview nested deployment");
         var stamp = BlueprintBuildingData.Snapshot(previewBox);
-        var missingChild = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 300, UploadedEnginesLv2 = 1 });
-        Require(!missingChild.EditPlace(stamp, Vector2I.Zero) && missingChild.At(Vector2I.Zero) == null &&
-            missingChild.UploadedEngines == new EngineStock(0, 1) && missingChild.Money == 300,
-            "Nested deployment mutated the world without a child engine");
+        var missingChild = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 300, Inventory = ResearchSystem.EngineBag(0, 1) });
+        Require(missingChild.EditPlace(stamp, Vector2I.Zero) && missingChild.At(Vector2I.Zero) is { PendingPurchase: true } &&
+            missingChild.Inventory.BagEngines == new EngineStock(0, 1) && missingChild.Money == 300,
+            "Nested deployment consumed partial payment without a child engine");
         Credits parentCost = childCost + MachineManager.Instance.Create(BuildingKind.Belt).PlacementPrice * 4;
         Require(parent.Compiled.InstallationCost == parentCost, "Nested installation did not charge exactly the child devices");
 
-        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = parentCost - 1, UploadedEnginesLv1 = 1, UploadedEnginesLv2 = 1 });
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = parentCost - 1, Inventory = ResearchSystem.EngineBag(1, 1) });
         var box = Place(world, BuildingKind.BoxLv2, 1, 1);
         Require(!world.AssignBoxBlueprint(box, parent) && box.Blueprint == null && box.Box == null && world.Money == parentCost - 1,
             "An unaffordable installation changed the empty box or its balance");
-        world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = parentCost, UploadedEnginesLv1 = 1, UploadedEnginesLv2 = 1 });
+        world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = parentCost, Inventory = ResearchSystem.EngineBag(1, 1) });
         box = Place(world, BuildingKind.BoxLv2, 1, 1);
         Require(world.AssignBoxBlueprint(box, parent) && box.Box != null && world.Money == 0,
             "Exact-balance installation did not charge the scanned price");
-        Require(world.UploadedEngines.Total == 0 && world.TryPlace(BuildingKind.BoxLv2, box.Cell, 1),
+        Require(world.Inventory.BagEngines.Total == 0 && world.TryPlace(BuildingKind.BoxLv2, box.Cell, 1),
             "Nested deployment did not consume both engines or charged again for rotation");
         var runtime = box.Box;
         Require(world.AssignBoxBlueprint(box, parent) && box.Box == runtime && world.Money == 0,
@@ -1192,16 +1219,17 @@ public partial class BoxMachines : Node
         finally { hud.Free(); }
 
         var waferSupplier = Place(world, BuildingKind.Processor, 0, 1);
-        Require(waferSupplier.TrySelectRecipe(wafer) && waferSupplier.Machine!.Accept(ItemManager.Instance.Create("refined_singularity_crystal")),
-            "Could not supply the external wafers");
+        Require(waferSupplier.TrySelectRecipe(wafer), "Could not configure the external wafer supplier");
+        for (int i = 0; i < 2; i++)
+            Require(waferSupplier.Machine!.Accept(ItemManager.Instance.Create("refined_singularity_crystal")),
+                "Could not supply the four external wafers");
         Place(world, BuildingKind.CarbonSource, 1, 0, rotation: 1);
         var copperSupplier = Place(world, BuildingKind.Furnace, 1, 2, rotation: 3);
         Require(copperSupplier.Machine!.Accept(ItemManager.Instance.Create(ItemManager.CopperOreId)), "Could not supply one copper ingot");
         var warehouse = Place(world, BuildingKind.Warehouse, 2, 1);
         world.AdvanceTicks(800);
-        int waferYield = RecipeManager.Instance.GetInfo(wafer).Outputs.Single().Amount;
-        Require(warehouse.InputCount == waferYield && warehouse.GetInputSlot(0).Item?.Id == battery,
-            $"The boxed assembly line did not deliver {waferYield} batteries from one wafer batch");
+        Require(warehouse.InputCount == 4 && warehouse.GetInputSlot(0).Item?.Id == battery,
+            "The boxed assembly line did not deliver four batteries from one copper ingot");
     }
 
     private static void CheckRouteGeometry(BoxRouteGraph graph, string layoutName)
@@ -1262,9 +1290,8 @@ public partial class BoxMachines : Node
         Require(world.Earned == 40, "A compiled finite source produced the wrong total of planks");
     }
 
-    private static void InternalPipelineCooldown()
+    private static void InternalPipelineCooldown(string ingot, string product, int batchSize)
     {
-        const string ingot = ItemManager.CopperIngotId, wire = "copper_wire";
         const string sourceId = "1,1/1,0", destinationId = "4,1";
         const int travel = 7 * 10, interval = 20, firstDispatch = 41; // Three belts: four handoffs and three center-to-outlet moves.
         const int firstArrival = firstDispatch + travel, saveTick = firstDispatch + interval;
@@ -1279,8 +1306,8 @@ public partial class BoxMachines : Node
         Require(layout.AssignBoxBlueprint(Place(layout, BuildingKind.BoxLv1, 1, 1), child), "Could not nest the unpacker");
         Place(layout, BuildingKind.Belt, 2, 1);
         Place(layout, BuildingKind.Belt, 3, 1);
-        Require(Place(layout, BuildingKind.Processor, 4, 1).TrySelectRecipe(wire), "Could not configure the wire processor");
-        var blueprint = Compile(layout, "pipeline-wire", level: 2);
+        Require(Place(layout, BuildingKind.Processor, 4, 1).TrySelectRecipe(product), "Could not configure the processor");
+        var blueprint = Compile(layout, $"pipeline-{product}", level: 2);
         var world = new FactoryWorld(5, 5, freeBuild: true);
         var box = Place(world, BuildingKind.BoxLv2, 1, 1);
         Require(world.AssignBoxBlueprint(box, blueprint), "Could not install the pipeline");
@@ -1312,18 +1339,17 @@ public partial class BoxMachines : Node
         var resumedDestination = resumedBox.Devices[destinationId];
         CheckResume(saveTick);
 
-        // Without an exterior receiver the processor finishes one job, then fills its inlet.
-        int shipmentLimit = 1 + destination.Definition.InputStackLimit;
+        // Without an exterior receiver completed batches fill the output, then ingots fill the inlet.
+        int batchLimit = 4 / batchSize;
+        int shipmentLimit = batchLimit + destination.Definition.InputStackLimit;
         int lastArrival = firstArrival + (shipmentLimit - 1) * interval;
-        int duration = RecipeManager.Instance.GetInfo(wire).DurationTicks;
-        int wireYield = RecipeManager.Instance.GetInfo(wire).Outputs.Single().Amount;
         for (int tick = saveTick + 1; tick <= lastArrival + travel + interval; tick++)
         {
             world.AdvanceTicks(1);
             resumed.AdvanceTicks(1);
             int dispatched = Math.Min(shipmentLimit, 1 + (tick - firstDispatch) / interval);
             int arrived = tick < firstArrival ? 0 : Math.Min(shipmentLimit, 1 + (tick - firstArrival) / interval);
-            bool finished = tick >= firstArrival + duration;
+            int finished = tick < firstArrival ? 0 : Math.Min(batchLimit, (tick - firstArrival) / 20);
             var deliveries = world.Serialize().InFlightDeliveries;
             Require(deliveries.Count == dispatched - arrived && source.OutputCount == 100 - dispatched &&
                 destination.GetInputSlot(0).Reserved == dispatched - arrived,
@@ -1333,8 +1359,8 @@ public partial class BoxMachines : Node
                 CheckShipment(deliveries[i], firstArrival + (arrived + i) * interval - tick);
                 Require(deliveries[i].Sequence == first.Sequence + arrived + i, $"Shipment order changed at tick {tick}");
             }
-            Require(destination.InputCount == arrived - (finished ? 1 : 0) &&
-                destination.OutputCount == (finished ? wireYield : 0) && destination.IsProducing == (arrived > 0 && !finished),
+            Require(destination.InputCount == arrived - finished && destination.OutputCount == finished * batchSize &&
+                (finished == 0 || destination.DisplayOutput()?.Id == product) && destination.IsProducing == (arrived > finished && finished < batchLimit),
                 $"Processor received or consumed stock at the wrong tick ({tick})");
             CheckResume(tick);
         }

@@ -151,7 +151,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			AddBuffer(row, stageLabel, stage, device, input: true);
 			if (stage.Definition.RequiresRecipeSelection && !stage.Recipes[0].IsStudy)
 				AddMachineProgress(row, stage.Recipes[0]);
-			else
+			else if (stage.Definition.Kind != BuildingKind.Uploader)
 				AddServiceProcesses(row, stageLabel, stage);
 			if (_outputColumns != 0) AddBuffer(row, stageLabel, stage, device, input: false);
 			if (!HasStudyRecipe(stage)) continue;
@@ -245,7 +245,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		};
 		column.AddThemeConstantOverride("separation", 6);
 		row.AddChild(column);
-		AddSectionHeading(column, stage.Definition.Kind == BuildingKind.Uploader ? "上传到背包" : "加工进程");
+		AddSectionHeading(column, "加工进程");
 		var empty = Caption("等待原料", StyleManager.Instance.InkSecondary);
 		empty.HorizontalAlignment = HorizontalAlignment.Left;
 		column.AddChild(empty);
@@ -260,7 +260,8 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			entry.AddChild(top);
 			var target = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ExpandFill };
 			target.AddChild(Caption(option.IsStudy ? "研究样品:" : stage.Definition.Kind == BuildingKind.Buyer ? "正在采购:" : "生产:"));
-			var targetIcon = option.IsStudy ? CreateItemIcon() : CreateTargetIcon(option.Recipe.Outputs[0]);
+			var resources = option.Recipe.Outputs.Count != 0 ? option.Recipe.Outputs : option.Recipe.Inputs;
+			var targetIcon = option.IsStudy ? CreateItemIcon() : CreateTargetIcon(resources[0]);
 			if (option.IsStudy) ((ItemInfo)targetIcon).SetStudyRecipe(option.Recipe);
 			target.AddChild(targetIcon);
 			top.AddChild(target);
@@ -533,10 +534,8 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		foreach (var (stage, empty) in _serviceStatus)
 		{
 			empty.Visible = stage.FirstActive == null;
-			if (stage.Definition.Kind == BuildingKind.Uploader)
-				empty.Text = stage.IsOutputBlocked ? "等待背包空位" : "等待物品";
-			else if (empty.Visible && HasStudyRecipe(stage))
-				empty.Text = ResearchWaitingStatus(stage);
+			if (empty.Visible) empty.Text = HasStudyRecipe(stage) ? ResearchWaitingStatus(stage)
+				: stage.IsOutputBlocked ? "等待输出空间" : "等待原料";
 		}
 		foreach (var research in _research) research.Refresh();
 	}

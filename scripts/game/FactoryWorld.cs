@@ -366,11 +366,12 @@ public sealed partial class FactoryWorld
 	public bool TryRemove(Vector2I cell)
 	{
 		var building = At(cell);
-		if (building == null || HasPackedCargo(building))
+		if (building == null || HasPackedCargo(building) || !Inventory.TryChangeBagParts(building.DeliveredParts))
 			return false;
 		SettleBeltIntakesForDemolition(building);
 		Credits sale = FreeBuild || building.PendingPurchase ? 0 : InventorySaleValue(building);
 		Remove(building);
+		if (!building.DeliveredParts.IsEmpty) Inventory.BagChanged();
 		CreditFunds(building, sale, FreeBuild || building.PendingPurchase ? 0 : building.Definition.Price / 2);
 		return true;
 	}
@@ -398,7 +399,22 @@ public sealed partial class FactoryWorld
 
 	internal int FeedMachine(PlacedBuilding building, ItemDefinition item, int count)
 	{
-		if (FreeBuild || count <= 0 || building.PendingPurchase || At(building.Cell) != building) return 0;
+		if (FreeBuild || count <= 0 || At(building.Cell) != building) return 0;
+		if (building.PendingPurchase)
+		{
+			if (item.PackingLevel != 0) return 0;
+			var demand = building.PendingPartsDemand;
+			int accepted = Math.Min(count, item.Id switch {
+				FoldingEngines.Level1Id => demand.Engines.Level1,
+				FoldingEngines.Level2Id => demand.Engines.Level2,
+				InstallationParts.SmallEngineId => demand.SmallEngines,
+				_ => 0,
+			});
+			building.DeliveredParts += new InstallationParts(new EngineStock(
+				item.Id == FoldingEngines.Level1Id ? accepted : 0, item.Id == FoldingEngines.Level2Id ? accepted : 0),
+				item.Id == InstallationParts.SmallEngineId ? accepted : 0);
+			return accepted;
+		}
 		int moved = 0;
 		for (int port = 0; port < building.InputPorts.Count && moved < count; port++)
 		{
@@ -426,6 +442,7 @@ public sealed partial class FactoryWorld
 		SettleRemovedProcessCargo(building);
 		FillFootprint(building, null);
 		_buildings.Remove(building);
+		if (building.PendingPurchase) _pendingPurchaseCount--;
 		building.RecipeSelectionChanged -= InvalidateRecipeTopology;
 		_topologyDirty = true;
 	}
@@ -446,21 +463,27 @@ public sealed partial class FactoryWorld
 		Credits sale = FreeBuild ? 0 : InventorySaleValue(box);
 		Credits installationCost = FreeBuild ? 0 : next?.Definition.InstallationCost ?? 0;
 		var parts = BlueprintRebindParts(box.Box?.Definition, next?.Definition);
-		if (!HasParts(parts) || !CanAffordPlacement(Money, installationCost - sale)) return false;
-		ConsumeParts(parts);
+		if (!CanAffordPlacement(Money, installationCost - sale) || !TryPayParts(parts, out _)) return false;
 		CancelDeliveriesFor(box);
 		SettleRemovedProcessCargo(box);
 		box.SetBlueprint(blueprint, locked, next);
 		_topologyDirty = true;
 		Money -= installationCost;
 		CreditFunds(box, sale);
+		if (!FreeBuild && !parts.IsEmpty) Inventory.BagChanged();
 		return true;
 	}
 
 	internal void RefreshLockedBoxes()
 	{
+		Inventory.RetryDeferredEngines();
 		foreach (var building in _buildings)
-			if (building.BlueprintLocked) AssignBoxBlueprint(building, building.Blueprint);
+		{
+			if (!building.BlueprintLocked || building.Blueprint is not { } blueprint) continue;
+			if (!building.PendingPurchase) AssignBoxBlueprint(building, blueprint);
+			else if (!ResearchManager.Instance.IsBlueprintLocked(blueprint))
+				building.SetBlueprint(blueprint, false, building.PrepareBlueprint(blueprint, false));
+		}
 	}
 
 	private void CancelDeliveriesFor(PlacedBuilding building)
@@ -732,6 +755,8 @@ public sealed partial class FactoryWorld
 	internal bool SettleArrivals()
 	{
 		_arrivals.Clear();
+		bool recovered = Inventory.RetryDeferredEngines();
+		bool purchased = SettlePendingPurchases();
 		foreach (var (outlet, delivery) in _inFlight)
 			if (delivery.ArrivalTick <= CurrentTick) _arrivals.Add(outlet);
 		if (_arrivals.Count > 1) _arrivals.Sort(CompareArrivals);
@@ -760,7 +785,7 @@ public sealed partial class FactoryWorld
 		foreach (var (box, route) in _drainingRoutes)
 			if (!HasPhysicalCargo(box, route)) { _topologyDirty = true; break; }
 		RefreshTopology();
-		return processArrived || _arrivals.Count != 0;
+		return recovered || purchased || processArrived || _arrivals.Count != 0;
 	}
 
 	private int CompareArrivals(Outlet a, Outlet b) => _inFlight[a].Sequence.CompareTo(_inFlight[b].Sequence);
@@ -984,9 +1009,9 @@ public sealed partial class FactoryWorld
 			PurchasedPlots = _purchasedPlots,
 			Money = _money,
 			Earned = _earned,
-			Inventory = Inventory.Serialize(),
 			UploadedEnginesLv1 = UploadedEngines.Level1,
 			UploadedEnginesLv2 = UploadedEngines.Level2,
+			Inventory = Inventory.Serialize(),
 			WorldTick = CurrentTick,
 			Buildings = _buildings.ConvertAll(b => b.Serialize()),
 			InFlightDeliveries = new List<InFlightDeliverySaveData>(_inFlight.Count + _processCargo.Count)
@@ -1053,8 +1078,10 @@ public sealed partial class FactoryWorld
 			_purchasedPlots = data.PurchasedPlots,
 			Earned = data.Earned,
 		};
-		world.Inventory.Restore(data.Inventory);
 		world.RestoreUploadedEngines(data);
+		world.Inventory.Restore(data.Inventory);
+		if (world.Inventory.HasDeferredEngines)
+			world._loadWarnings.Add("旧存档中的折叠引擎暂未全部放入背包。解锁背包或腾出格子后，剩余引擎会自动放入。");
 		world._buildingManager.CurrentTick = Math.Max(0L, data.WorldTick ?? checked((long)Math.Floor(data.WorldTime * BuildingManager.TicksPerSecond)));
 
 		var migratedMachines = new Dictionary<PlacedBuilding, bool>();
@@ -1064,17 +1091,11 @@ public sealed partial class FactoryWorld
 		{
 			foreach (var savedBuilding in data.Buildings)
 			{
-				// Old packer plans reserved land but never bought the machine or its engine.
-				if (savedBuilding.Kind == BuildingKind.Packer && savedBuilding.PendingPurchase)
-				{
-					world._loadWarnings.Add($"打包机 {world.MapCoordinate(new(savedBuilding.CellX, savedBuilding.CellY))} 的旧待购计划已取消，未扣费。");
-					continue;
-				}
 				var building = PlacedBuilding.Deserialize(savedBuilding, blueprintResolver);
 				if (!world.OwnsFootprint(building.Cell, building.Size))
 					throw new ArgumentException("Saved building extends outside the owned factory floor.");
 				world.AddBuilding(building);
-				if (building.Machine != null && savedBuilding.Processing == null && savedBuilding.Machine == null)
+				if (!building.PendingPurchase && building.Machine != null && savedBuilding.Processing == null && savedBuilding.Machine == null)
 					migratedMachines.Add(building, savedBuilding.OutputSlots != null);
 				if (!string.IsNullOrEmpty(savedBuilding.BlueprintId) && building.Definition.IsBox)
 				{
@@ -1095,10 +1116,10 @@ public sealed partial class FactoryWorld
 								}
 								building.RestoreBox(new BoxRuntime(definition, snapshot)
 								{
-									PreserveInstalledDefinition = definition != box.Definition,
+									PreserveInstalledDefinition = snapshot.Definition != null,
 								});
 								foreach (var (id, savedDevice) in snapshot.Devices)
-									if (building.Box!.Devices[id].Machine != null && savedDevice.Processing == null && savedDevice.Machine == null)
+									if (!building.PendingPurchase && building.Box!.Devices[id].Machine != null && savedDevice.Processing == null && savedDevice.Machine == null)
 										migratedMachines.Add(building.Box.Devices[id], savedDevice.OutputSlots != null);
 								restored = true;
 							}

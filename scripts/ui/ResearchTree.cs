@@ -498,8 +498,9 @@ public sealed partial class ResearchTree : Control
 	{
 		if (id == RecipeManager.PackId) return "货物打包";
 		if (id == RecipeManager.UnpackId) return "货物解包";
+		if (id == "upload") return "货物上传到背包";
 		int separator = id.IndexOf(':');
-		if (separator >= 0 && id[..separator] is "source" or "purchase" or "sale" or "upload")
+		if (separator >= 0 && id[..separator] is "source" or "purchase" or "sale")
 		{
 			string item = ItemName(id[(separator + 1)..]);
 			return id[..separator] switch
@@ -507,7 +508,6 @@ public sealed partial class ResearchTree : Control
 				"source" => $"箱装供货 · {item}",
 				"purchase" => $"按件供货资格 · {item}",
 				"sale" => $"出售 · {item}",
-				"upload" => $"上传 · {item}",
 				_ => id
 			};
 		}
