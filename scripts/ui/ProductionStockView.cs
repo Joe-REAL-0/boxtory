@@ -93,7 +93,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		_runtime = new VBoxContainer { Name = "CoreRuntime" };
 		_runtime.AddThemeConstantOverride("separation", 8);
 		AddChild(_runtime);
-		if (!building.Definition.IsBox) AddRecipeCatalog(this, cores);
+		if (!building.Definition.IsBox && building.Kind != BuildingKind.Uploader) AddRecipeCatalog(this, cores);
 		if (_boxRates != null) AddChild(_boxRates);
 		SelectCore(0, cores[0]);
 	}
@@ -153,7 +153,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			AddBuffer(row, id, stage, device, input: true);
 			if (stage.Definition.RequiresRecipeSelection)
 				AddMachineProgress(row, stage.Recipes[0]);
-			else
+			else if (stage.Definition.Kind != BuildingKind.Uploader)
 				AddServiceProcesses(row, id, stage);
 			if (_outputColumns != 0) AddBuffer(row, id, stage, device, input: false);
 			if (stage.Definition.Kind != BuildingKind.ResearchLab) continue;
@@ -267,8 +267,10 @@ internal sealed partial class ProductionStockView : VBoxContainer
 				BuildingKind.Buyer => "正在采购:",
 				_ => "生产:"
 			}));
-			var targetIcon = CreateTargetIcon(option.Recipe.Outputs[0]);
-			target.AddChild(targetIcon);
+			// A transfer recipe has no material output; its input is the cargo being moved.
+			var resources = option.Recipe.Outputs.Count > 0 ? option.Recipe.Outputs : option.Recipe.Inputs;
+			var targetIcon = resources.Count == 0 ? null : CreateTargetIcon(resources[0]);
+			if (targetIcon != null) target.AddChild(targetIcon);
 			top.AddChild(target);
 			var status = Caption("", style.SignalCyan);
 			status.HorizontalAlignment = HorizontalAlignment.Right;
@@ -543,7 +545,11 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		RefreshBoxRates();
 		foreach (var progress in _machineProgress) progress.Refresh();
 		foreach (var process in _processes) process.Refresh();
-		foreach (var (stage, empty) in _serviceStatus) empty.Visible = stage.FirstActive == null;
+		foreach (var (stage, empty) in _serviceStatus)
+		{
+			empty.Visible = stage.FirstActive == null;
+			if (empty.Visible) empty.Text = stage.IsOutputBlocked ? "等待输出空间" : "等待原料";
+		}
 		foreach (var research in _research) research.Refresh();
 	}
 

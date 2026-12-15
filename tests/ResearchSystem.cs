@@ -69,7 +69,8 @@ public partial class ResearchSystem : Node
 		Require(items.ItemIds.Contains(ItemManager.SingularityOreId) && !items.ItemIds.Contains("singularity_ore") &&
 			!items.TryGetInfo(RecipeManager.ResearchDataId, out _), "Retired ore ID or non-inventory research data leaked into the item catalog");
 		var definitions = recipes.ExportPrototypeSnapshot();
-		var manufacturing = definitions.Where(recipe => !recipe.Id.Contains(':') && recipe.PackingLevelDelta == 0).ToArray();
+		var manufacturing = new[] { BuildingKind.Furnace, BuildingKind.Processor, BuildingKind.Assembler }
+			.SelectMany(kind => MachineManager.Instance.GetInfo(kind).Recipes).ToArray();
 		var packing = definitions.Where(recipe => recipe.PackingLevelDelta != 0).ToArray();
 		Require(manufacturing.Length == 29 && manufacturing.All(recipe => recipe.Outputs.Count == 1 &&
 			items.TryGetInfo(recipe.Outputs[0].ResourceId, out _)) && manufacturing.Select(recipe => recipe.Outputs[0].ResourceId).Distinct().Count() == 28 &&
@@ -224,8 +225,9 @@ public partial class ResearchSystem : Node
 		var b = Place(world, BuildingKind.Assembler, new Vector2I(0, 2));
 		var belt = Place(world, BuildingKind.Belt, Vector2I.Right);
 		var uploader = Place(world, BuildingKind.Uploader, new Vector2I(2, 0));
+		uploader.Machine!.UploadTargetSlot = 0;
 		Require(!world.CanPlace(BuildingKind.BoxLv1, new Vector2I(3, 0), 0) &&
-			!uploader.CanAcceptAt(0, ItemManager.Instance.Create(second)), "P04 granted the box or accepted a locked Mk.II");
+			uploader.CanAcceptAt(0, ItemManager.Instance.Create(second)), "P04 granted the box or the uploader rejected a physical Mk.II");
 		foreach (var machine in new[] { a, b })
 		{
 			Require(machine.TrySelectRecipe(first), "P04 did not grant the level-one recipe");
@@ -260,9 +262,10 @@ public partial class ResearchSystem : Node
 		var preassembly = Place(world, BuildingKind.Assembler, Vector2I.Zero);
 		var finalAssembly = Place(world, BuildingKind.Assembler, Vector2I.Right);
 		uploader = Place(world, BuildingKind.Uploader, new Vector2I(2, 0));
+		uploader.Machine!.UploadTargetSlot = 0;
 		Require(preassembly.TrySelectRecipe("folding_iris") && finalAssembly.TrySelectRecipe("folding_engine_iris"), "Missing P06 assembly route");
-		Require(!uploader.CanAcceptAt(0, ItemManager.Instance.Create("folding_iris")) &&
-			!finalAssembly.CanAcceptAt(0, ItemManager.Instance.Create("copper_heat_sink")), "An unfinished iris was accepted as an engine or assembly input");
+		Require(uploader.CanAcceptAt(0, ItemManager.Instance.Create("folding_iris")) &&
+			!finalAssembly.CanAcceptAt(0, ItemManager.Instance.Create("copper_heat_sink")), "Uploader rejected the iris or the final assembler admitted an unrelated input");
 		Stock(preassembly, "copper_heat_sink", 1);
 		Stock(preassembly, "singularity_wafer", 2);
 		Stock(finalAssembly, "box_core", 1);
@@ -283,6 +286,7 @@ public partial class ResearchSystem : Node
 		var tuner = Place(world, BuildingKind.Assembler, Vector2I.Right);
 		var mk2 = Place(world, BuildingKind.Assembler, new Vector2I(2, 0));
 		uploader = Place(world, BuildingKind.Uploader, new Vector2I(3, 0));
+		uploader.Machine!.UploadTargetSlot = 1;
 		Require(press.TrySelectRecipe("industrial_diamond") && tuner.TrySelectRecipe("array_tuner") && mk2.TrySelectRecipe(second),
 			"P05 did not grant its recipes");
 		Require(!world.CanPlace(BuildingKind.BoxLv2, new Vector2I(0, 2), 0) &&
@@ -310,6 +314,59 @@ public partial class ResearchSystem : Node
 		world.AdvanceTicks(150);
 		Require(world.UploadedEngines == new EngineStock(8, 1) && world.EngineUsage == 9,
 			"The resumed Mk.II job did not settle at the same uploader without K06");
+
+		// A backpack destination may accept one level and block the other. Reloading or freeing
+		// the selected slot must resume exactly those uploads, never overflow to another destination.
+		world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400 });
+		uploader = Place(world, BuildingKind.Uploader, Vector2I.Zero);
+		var other = Place(world, BuildingKind.Uploader, new Vector2I(2, 0));
+		uploader.Machine!.UploadTargetSlot = 2;
+		other.Machine!.UploadTargetSlot = 0;
+		Stock(uploader, first, 2);
+		Stock(other, second, 1);
+		world.AdvanceTicks(1);
+		Stock(uploader, second, 1);
+		world.AdvanceTicks(2);
+		world = FactoryWorld.Deserialize(world.Serialize());
+		uploader = world.At(Vector2I.Zero)!;
+		world.AdvanceTicks(1);
+		Require(world.Inventory.Slot(2) is { Count: 2, Item.Id: first } && world.Inventory.Slot(0) is { Count: 1, Item.Id: second } &&
+			uploader.InputCount == 1 && uploader.Machine!.IsOutputBlocked && world.Inventory.BagEngines.Total == 3 && world.EngineUsage == 4,
+			"A targeted upload overwrote, spilled, or lost stock on reload");
+		Require(world.Inventory.TakeFromBag(2, bulk: true), "Could not clear the targeted slot");
+		world.AdvanceTicks(2);
+		Require(world.Inventory.Slot(2) is { Count: 1, Item.Id: second } && world.Inventory.Hand is { Count: 2, Item.Id: first } &&
+			uploader.InputCount == 0 && world.EngineUsage == 4, "Clearing the target did not resume the blocked upload exactly once");
+
+		world = FactoryWorld.Deserialize(new FactoryWorldSaveData
+		{
+			Money = 400, Inventory = new() { Slots = [new() { ItemId = ItemManager.CopperOreId, PackingLevel = 1, Count = 9 }] },
+		});
+		uploader = Place(world, BuildingKind.Uploader, Vector2I.Zero);
+		var packed = ItemManager.Instance.Create(ItemManager.CopperOreId, 1);
+		Require(uploader.Machine!.Accept(packed, 2), "Uploader rejected packed copper ore");
+		world.AdvanceTicks(4);
+		world = FactoryWorld.Deserialize(world.Serialize());
+		uploader = world.At(Vector2I.Zero)!;
+		world.AdvanceTicks(4);
+		Require(uploader.Machine!.UploadTargetSlot == null && uploader.InputCount == 2 && world.Inventory.Slot(0).Count == 9 &&
+			world.Inventory.Slot(1).Count == 0, "Untargeted cargo was consumed or assigned a destination on reload");
+		uploader.Machine.UploadTargetSlot = 0;
+		world.AdvanceTicks(4);
+		Require(world.Inventory.Slot(0) is { Count: 10, Item.Id: ItemManager.CopperOreId, Item.PackingLevel: 1 } &&
+			uploader.InputCount == 1 && world.Inventory.Slot(1).Count == 0, "Packed upload overflowed its destination or lost its grade");
+		uploader.Machine.UploadTargetSlot = 1;
+		world.AdvanceTicks(2);
+		Require(world.Inventory.Slot(1) is { Count: 1, Item.Id: ItemManager.CopperOreId, Item.PackingLevel: 1 } &&
+			uploader.InputCount == 0, "Retargeting lost or duplicated the waiting package");
+		Stock(uploader, "folding_iris", 1);
+		uploader.Machine.UploadTargetSlot = 7;
+		world.AdvanceTicks(2);
+		Require(uploader.InputCount == 1 && world.Inventory.Slot(7).Count == 0, "Locked backpack slot consumed an iris");
+		uploader.Machine.UploadTargetSlot = 3;
+		world.AdvanceTicks(2);
+		Require(world.Inventory.Slot(3) is { Count: 1, Item.Id: "folding_iris", Item.PackingLevel: 0 } && uploader.InputCount == 0,
+			"Uploader did not preserve the iris as an ordinary physical item");
 		research.Reset();
 
 		static void Stock(PlacedBuilding building, string id, int amount) =>

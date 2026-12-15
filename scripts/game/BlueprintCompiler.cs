@@ -145,6 +145,17 @@ public static class BlueprintCompiler
 				{
 					foreach (var option in machine.Recipes)
 					{
+						if (building.Kind == BuildingKind.Uploader)
+						{
+							// These are alternatives for a single wildcard ingredient, not a recipe requiring every item.
+							foreach (string item in itemIds)
+							{
+								if (machine.InputSlotFor(item) < 0) continue;
+								var arrival = AddStep(id, [item], []);
+								for (int port = 0; port < building.InputPorts.Count; port++) Bind(Inputs, arrival, port, arrival.Inputs);
+							}
+							continue;
+						}
 						if (!option.Enabled) continue;
 						var step = AddStep(id, ItemResources(option.Inputs), ItemResources(option.Outputs));
 						for (int input = 0; input < building.InputPorts.Count; input++) Bind(Inputs, step, input, step.Inputs);
@@ -552,6 +563,7 @@ public static class BlueprintCompiler
 				(uint)device.Layout.Variant >= MachineManager.Instance.VariantCount(device.Layout.Kind) ||
 				device.Layout.Kind == BuildingKind.Splitter && device.Layout.PriorityOutputPort is int priority &&
 					(uint)priority >= MachineManager.Instance.GetInfo(BuildingKind.Splitter).OutputPorts.Count ||
+				!PlacedBuilding.IsValidUploadTarget(device.Layout.Kind, device.Layout.UploadTargetSlot) ||
 				!ValidTransportSettings(device.Layout) ||
 				!devices.TryAdd(device.Id, device.Layout.Instantiate())) return false;
 		}

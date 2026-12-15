@@ -5,12 +5,12 @@
 
 [sub_resource type="Resource" id="Amount_0"]
 script = ExtResource("2")
-ResourceId = "folding_engine_mk2"
+WildcardIds = PackedStringArray("any_item")
 Amount = 1
 
 [resource]
 script = ExtResource("1")
-Id = "upload:folding_engine_mk2"
+Id = "upload"
 Inputs = Array[ExtResource("2")]([SubResource("Amount_0")])
 Outputs = Array[ExtResource("2")]([])
 DurationTicks = 0

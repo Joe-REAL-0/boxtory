@@ -32,6 +32,21 @@ internal sealed class PlayerInventory
 	internal Credits? SaleValue => Hand.Item is { PackingLevel: 0 } item && FoldingEngines.LevelOf(item.Id) == 0
 		? (Credits)ItemManager.Instance.GetInfo(item.Id).Value * Hand.Count : null;
 
+	internal EngineStock BagEngines
+	{
+		get
+		{
+			int first = 0, second = 0, slots = Math.Min(_slots.Length, SlotCount);
+			for (int i = 0; i < slots; i++)
+			{
+				var slot = _slots[i];
+				if (slot.Item?.Id == FoldingEngines.Level1Id) first += slot.Count;
+				else if (slot.Item?.Id == FoldingEngines.Level2Id) second += slot.Count;
+			}
+			return new(first, second);
+		}
+	}
+
 	internal int CountFoldingEngines()
 	{
 		int total = Hand.Count * FoldingEngines.Count(Hand.Item);
@@ -79,15 +94,32 @@ internal sealed class PlayerInventory
 		return true;
 	}
 
+	internal int SpaceInSlot(int index, ItemDefinition item)
+	{
+		if ((uint)index >= SlotCount) return 0;
+		var slot = Slot(index);
+		return slot.Item == null || PlacedBuilding.SameItem(slot.Item, item) ? StackCapacity - slot.Count : 0;
+	}
+
+	private void AddToSlot(int index, ItemDefinition item, int count)
+	{
+		if (index >= _slots.Length) Array.Resize(ref _slots, SlotCount);
+		_slots[index] = new(item, _slots[index].Count + count);
+	}
+
+	// The processing stage checks space before settlement and releases its input before notifying observers.
+	internal void ReceiveUpload(int index, ItemDefinition item, int count)
+	{
+		AddToSlot(index, item, count);
+		Changed?.Invoke();
+	}
+
 	internal bool StoreOrSell(FactoryWorld world, int index)
 	{
 		if ((uint)index >= SlotCount || Hand.Item == null || world.FreeBuild) return false;
-		var slot = Slot(index);
-		if (slot.Item != null && !PlacedBuilding.SameItem(slot.Item, Hand.Item)) return Sell(world);
-		int moved = Math.Min(Hand.Count, StackCapacity - slot.Count);
+		int moved = Math.Min(Hand.Count, SpaceInSlot(index, Hand.Item));
 		if (moved <= 0) return Sell(world);
-		if (index >= _slots.Length) Array.Resize(ref _slots, SlotCount);
-		_slots[index] = new(Hand.Item, slot.Count + moved);
+		AddToSlot(index, Hand.Item, moved);
 		return Release(moved);
 	}
 

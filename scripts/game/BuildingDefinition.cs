@@ -171,8 +171,7 @@ public sealed class BuildingDefinition
     public bool Accepts(ItemDefinition item)
     {
         if (Kind == BuildingKind.Market && (item.PackingLevel != 0 || FoldingEngines.LevelOf(item.Id) != 0)) return false;
-        if (Kind == BuildingKind.Uploader)
-            return item.PackingLevel == 0 && FoldingEngines.LevelOf(item.Id) != 0 && ItemManager.Instance.IsUnlocked(item.Id);
+        if (Kind == BuildingKind.Uploader) return AcceptsSlot(item.Id);
         if (Kind == BuildingKind.ResearchLab && (item.PackingLevel != 0 || FoldingEngines.LevelOf(item.Id) != 0 ||
             ItemManager.Instance.GetResearchValue(item.Id) <= 0)) return false;
         if (Kind == BuildingKind.Packer) return item.PackingLevel < item.MaxPackingLevel && AcceptsSlot(item.Id);

@@ -346,6 +346,16 @@ public sealed class PlacedBuilding
 		}
 	}
 
+	internal static bool IsValidUploadTarget(BuildingKind kind, int? slot) =>
+		slot == null || kind == BuildingKind.Uploader && slot >= 0;
+
+	internal void RestoreUploadTargetSlot(int? slot)
+	{
+		// A blueprint can target a slot that this world's research has not unlocked yet.
+		if (!IsValidUploadTarget(Kind, slot)) throw new ArgumentException("Invalid uploader target slot.");
+		if (Kind == BuildingKind.Uploader) _machine!.UploadTargetSlot = slot;
+	}
+
 	internal string?[]? SerializeInputSlotFilters()
 	{
 		if (_machine == null) return null;
@@ -1023,6 +1033,7 @@ public sealed class PlacedBuilding
 			OutputFilters = (string?[])_outputFilters.Clone(),
 			OutputAllowlists = Kind == BuildingKind.Splitter ? _outputAllowlists.Select(ids => ids?.ToArray()).ToArray() : null,
 			SelectedRecipeId = SelectedRecipeId,
+			UploadTargetSlot = _machine?.UploadTargetSlot,
 			InputSlotFilters = SerializeInputSlotFilters(),
 			BlueprintId = _blueprint?.Id,
 			PendingPurchase = PendingPurchase,
@@ -1058,6 +1069,7 @@ public sealed class PlacedBuilding
 				throw new ArgumentException("Saved manufacturing activity has no identifiable recipe.");
 		}
 		building.RestoreInputSlotFilters(data.InputSlotFilters, data.PurchaseItemId);
+		building.RestoreUploadTargetSlot(data.UploadTargetSlot);
 
 		if (building._machine is { } machine)
 		{

@@ -92,6 +92,7 @@ public partial class WorkshopHud : Control
 	private BoxPortInspector? _boxPortInspector;
 	private WarehouseView? _warehouseView;
 	private SplitterView? _splitterView;
+	private UploaderTargetPicker? _uploaderTargetPicker;
 	private int _warehouseInputMask;
 
 	// Module E: Bottom-Right Telemetry & Keybind Legend
@@ -312,7 +313,11 @@ public partial class WorkshopHud : Control
 		_placementCostLabel.Visible = true;
 	}
 
-	internal void HidePlacementCost() => _placementCostLabel.Visible = false;
+	internal void HidePlacementCursor()
+	{
+		_placementCostPanel.Hide();
+		_placementFacing.Hide();
+	}
 
 	internal void SetEconomy(Credits money)
 	{
@@ -594,14 +599,6 @@ public partial class WorkshopHud : Control
 		row.AddThemeConstantOverride("separation", 10);
 		margin.AddChild(row);
 
-		_placementIcon = new MachineThumbControl();
-		row.AddChild(_placementIcon);
-
-		_placementTitleLabel = MakeLabel("切割机 (1×1) · 朝右 →", StyleManager.Instance.UiBoldFont, StyleManager.Instance.SizeLabelControl, StyleManager.Instance.InkPrimary);
-		row.AddChild(_placementTitleLabel);
-
-		row.AddChild(MakeVerticalDivider());
-
 		row.AddChild(new KeycapActionChip("LMB", "放置", clickable: false));
 		row.AddChild(new KeycapActionChip("R", "旋转", clickable: false));
 		row.AddChild(new KeycapActionChip("F", "镜像", clickable: false));
@@ -733,6 +730,7 @@ public partial class WorkshopHud : Control
 		_boxPortInspector = null;
 		_warehouseView = null;
 		_splitterView = null;
+		_uploaderTargetPicker = null;
 	}
 
 	private void RebuildInspectorContent(PlacedBuilding building)
@@ -761,6 +759,15 @@ public partial class WorkshopHud : Control
 			var selector = CreatePurchaseSelector(building);
 			_inspectorBody.AddChild(selector);
 			_inspectorDynamic.Add(selector);
+		}
+
+		if (building.Kind == BuildingKind.Uploader)
+		{
+			// A blueprint configures destinations in the player's real backpack, not in the preview world.
+			var inventory = (_freeBuildMode ? GameManager.Instance.ActiveWorld : StockWorld)?.Inventory;
+			_uploaderTargetPicker = new UploaderTargetPicker(building.Machine!, inventory, () => ConfigurationChanged?.Invoke());
+			_inspectorBody.AddChild(_uploaderTargetPicker);
+			_inspectorDynamic.Add(_uploaderTargetPicker);
 		}
 
 		if (building.Definition.IsBox && building.Blueprint != null)
@@ -913,6 +920,7 @@ public partial class WorkshopHud : Control
 		_stockView?.Refresh(building);
 		_warehouseView?.Refresh(building, _warehouseInputMask);
 		_splitterView?.Refresh();
+		_uploaderTargetPicker?.RefreshTarget();
 	}
 
 	private static string StockHeading(PlacedBuilding building)

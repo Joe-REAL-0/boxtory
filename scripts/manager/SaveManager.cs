@@ -83,6 +83,8 @@ public sealed class BuildingSaveData
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public string[]?[]? OutputAllowlists { get; set; }
 	public string? SelectedRecipeId { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public int? UploadTargetSlot { get; set; }
 	public string?[]? InputSlotFilters { get; set; }
 	public string? PurchaseItemId { get; set; }
 	public string? BlueprintId { get; set; }
