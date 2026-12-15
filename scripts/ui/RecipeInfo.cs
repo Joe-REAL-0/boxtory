@@ -11,7 +11,8 @@ public partial class RecipeInfo : PanelContainer
 	private Recipe? _recipe;
 	private HBoxContainer _inputs = null!;
 	private HBoxContainer _outputs = null!;
-	private Label? _arrow;
+	private VBoxContainer? _timing;
+	private Label _duration = null!;
 	private Label? _studyOutput;
 	private long? _studyAmount;
 	private int _studyPackingLevel = -1;
@@ -53,28 +54,29 @@ public partial class RecipeInfo : PanelContainer
 	{
 		if (ReferenceEquals(_recipe, recipe)) return;
 		_recipe = recipe;
-		if (_arrow != null) Display(recipe);
+		if (_timing != null) Display(recipe);
 	}
 
 	public override void _Ready()
 	{
 		_inputs = GetNode<HBoxContainer>("Flow/Inputs");
 		_outputs = GetNode<HBoxContainer>("Flow/Outputs");
-		_arrow = GetNode<Label>("Flow/Arrow");
+		_timing = GetNode<VBoxContainer>("Flow/Timing");
+		_duration = _timing.GetNode<Label>("Duration");
 		var style = StyleManager.Instance;
 		AddThemeStyleboxOverride("panel", _stripStyle ??= style.MakeFlatBox(style.SurfaceKeycap, style.BorderStruct, 1, 5, 3));
 		GetNode<HBoxContainer>("Flow").AddThemeConstantOverride("separation", 5);
 		_inputs.AddThemeConstantOverride("separation", 2);
 		_outputs.AddThemeConstantOverride("separation", 2);
-		_arrow.Text = "»»";
-		style.ApplyLabelStyle(_arrow, style.MonoBoldFont, style.SizeLabelControl, style.SignalCyan);
+		style.ApplyLabelStyle(_timing.GetNode<Label>("Arrow"), style.MonoBoldFont, style.SizeLabelControl, style.SignalCyan);
+		style.ApplyLabelStyle(_duration, style.MonoFont, style.SizeMicroTag, style.InkSecondary);
 		if (_recipe != null) Display(_recipe);
 	}
 
 	private void Display(Recipe recipe)
 	{
-		_arrow!.Show();
-		_arrow.MouseFilter = MouseFilterEnum.Pass;
+		_timing!.Show();
+		SetDuration(recipe, 0);
 		string duration = GameManager.FormatDuration(recipe.DurationTicks);
 		string detail = recipe.PackingLevelDelta switch
 		{
@@ -87,7 +89,7 @@ public partial class RecipeInfo : PanelContainer
 			_ when recipe.Inputs.Count > 1 => $"原料的打包等级须相同。散件耗时 {duration}。",
 			_ => $"基础耗时 {duration}。"
 		};
-		InfoManager.Instance.Register(_arrow, ProductName(recipe), detail);
+		InfoManager.Instance.Register(_timing, ProductName(recipe), detail);
 		ShowResources(_inputs, recipe.Inputs);
 		_studyOutput = null;
 		_studyAmount = null;
@@ -101,16 +103,13 @@ public partial class RecipeInfo : PanelContainer
 		int level = sample?.PackingLevel ?? -1;
 		long? amount = sample == null ? null : ResearchManager.Instance.GetSampleYield(sample.Id, level, _recipe.ResearchOutputMultiplier);
 		if (_studyPackingLevel == level && _studyAmount == amount) return;
+		if (_studyPackingLevel != level) SetDuration(_recipe, sample?.PackingLevel ?? 0);
 		(_studyPackingLevel, _studyAmount) = (level, amount);
-		_studyOutput.Text = StudyOutputText(_recipe, level, amount);
+		_studyOutput.Text = sample == null ? "研究数据" : amount == null ? "样品包过大，请先解包" : $"预计 {amount} 数据";
 	}
 
-	private static string StudyOutputText(Recipe recipe, int level, long? amount)
-	{
-		if (level < 0) return $"研究数据 · 散件 {GameManager.FormatDuration(recipe.DurationTicks)}";
-		if (amount == null) return "样品包过大，请先解包";
-		return $"预计 {amount} 数据 · {StudyDurationText(recipe, level)}";
-	}
+	private void SetDuration(Recipe recipe, int packingLevel) =>
+		_duration.Text = recipe.TryGetDurationTicks(packingLevel, out int ticks) ? $"{ticks}t" : "耗时过长";
 
 	internal static string StudyDurationText(Recipe recipe, int packingLevel) =>
 		recipe.TryGetDurationTicks(packingLevel, out int ticks) ? GameManager.FormatDuration(ticks) : "耗时过长";
@@ -141,8 +140,8 @@ public partial class RecipeInfo : PanelContainer
 			if (id == RecipeManager.ResearchDataId)
 			{
 				ResearchIcon(side);
-				if (side == _outputs && _recipe is { ResearchOutputMultiplier: > 0 } study)
-					_studyOutput = AddDataLabel(side, StudyOutputText(study, -1, null), style.SignalCyan);
+				if (side == _outputs && _recipe is { ResearchOutputMultiplier: > 0 })
+					_studyOutput = AddDataLabel(side, "研究数据", style.SignalCyan);
 				else AddDataLabel(side, $"{amount} 数据", style.SignalCyan);
 				continue;
 			}
