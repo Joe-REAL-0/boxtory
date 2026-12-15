@@ -14,5 +14,4 @@ Id = "source:silicon_ore"
 Inputs = Array[ExtResource("2")]([])
 Outputs = Array[ExtResource("2")]([SubResource("Amount_0")])
 DurationTicks = 13
-StudyItemId = ""
 PackingLevelDelta = 0

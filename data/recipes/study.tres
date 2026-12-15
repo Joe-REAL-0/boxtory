@@ -5,20 +5,18 @@
 
 [sub_resource type="Resource" id="Amount_0"]
 script = ExtResource("2")
-ResourceId = "gravity_wave_transceiver"
 Amount = 1
-WildcardIds = PackedStringArray("packing_level_0", "research_value_nonzero")
+WildcardIds = PackedStringArray("any_item")
 
 [sub_resource type="Resource" id="Amount_1"]
 script = ExtResource("2")
 ResourceId = "research_data"
-Amount = 2100
+Amount = 1
 
 [resource]
 script = ExtResource("1")
-Id = "study:gravity_wave_transceiver"
+Id = "study"
 Inputs = Array[ExtResource("2")]([SubResource("Amount_0")])
 Outputs = Array[ExtResource("2")]([SubResource("Amount_1")])
 DurationTicks = 80
-StudyItemId = "gravity_wave_transceiver"
 PackingLevelDelta = 0

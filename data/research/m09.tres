@@ -5,12 +5,12 @@
 [resource]
 script = ExtResource("1")
 Id = "M09"
-DisplayName = "碳矿与石墨"
-Description = "碳矿入炉以后，留下的是柔软的石墨。早年的实验记录有些就是拿这东西写的，现在轮到它进电池了。"
+DisplayName = "碳矿加工"
+Description = "坚硬的碳矿入炉以后，留下的是柔软的石墨。早年的实验记录有些就是拿这东西写的，现在轮到它进电池了。"
 Category = 1
 Column = 2
-RequiredFunds = 210
+RequiredData = 400
 Buildings = Array[int]([19])
-Prerequisites = PackedStringArray("P01", "K01")
+Prerequisites = PackedStringArray("K03","M01")
 Items = PackedStringArray("carbon_ore", "graphite")
 Recipes = PackedStringArray("source:carbon_ore", "purchase:carbon_ore", "sale:carbon_ore", "graphite", "sale:graphite")

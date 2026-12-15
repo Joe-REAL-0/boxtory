@@ -8,7 +8,7 @@ using Godot;
 /// - Top micro tags: footprint size (e.g. 1x1) and numeric shortcut key
 /// - Recessed blueprint preview well with a center crosshair and undimmed machine art
 /// - Centered building title, reduced to fit the card width when needed
-/// - Bottom semantic price slot: funds and required uploaded engines with affordability feedback
+/// - Bottom price slot: funds and required installation parts with affordability feedback
 /// </summary>
 public partial class BuildCard : Button
 {
@@ -19,8 +19,8 @@ public partial class BuildCard : Button
 	public BuildingKind Kind { get; init; }
 	internal BoxBlueprint? Blueprint { get; init; }
 	internal Credits PlacementPrice => Definition.PlacementPrice + (Blueprint?.Compiled.InstallationCost ?? 0);
-	internal EngineStock RequiredEngines => FactoryWorld.PlacementEngines(Definition, Blueprint);
-	internal string PlacementCostText => WorkshopHud.PlacementCostText(PlacementPrice, RequiredEngines);
+	internal InstallationParts RequiredParts => FactoryWorld.PlacementParts(Definition, Blueprint);
+	internal string PlacementCostText => WorkshopHud.PlacementCostText(PlacementPrice, RequiredParts);
 	public int SlotNumber { get; init; }
 
 	private bool _affordable = true;
@@ -74,8 +74,8 @@ public partial class BuildCard : Button
 	public override void _Draw()
 	{
 		var def = Definition;
-		var engines = RequiredEngines;
-		bool showEngines = !Disabled && engines.Total > 0;
+		var parts = RequiredParts;
+		bool showParts = !Disabled && !parts.IsEmpty;
 		bool hovered = IsHovered();
 		bool pressed = IsPressed();
 
@@ -125,7 +125,7 @@ public partial class BuildCard : Button
 		}
 
 		// Recessed blueprint preview well.
-		var wellRect = new Rect2((CardWidth - 56) * 0.5f, topY + 16, 56, showEngines ? 41 : 54);
+		var wellRect = new Rect2((CardWidth - 56) * 0.5f, topY + 16, 56, showParts ? 41 : 54);
 		StyleManager.Instance.DrawRecessedWell(this, wellRect);
 
 		// Subtle center blueprint crosshair inside preview well
@@ -145,15 +145,15 @@ public partial class BuildCard : Button
 		// Use the catalog name so resource variants remain distinguishable.
 		DrawString(
 			StyleManager.Instance.UiBoldFont,
-			new Vector2(4, topY + (showEngines ? 71 : 84)),
+			new Vector2(4, topY + (showParts ? 71 : 84)),
 			Title,
 			HorizontalAlignment.Center,
 			TitleWidth,
 			_titleFontSize,
 			StyleManager.Instance.InkPrimary);
 
-		// Engine costs need a second line below the funds price.
-		float priceHeight = showEngines ? 30f : 18f;
+		// Installation parts need a second line below the funds price.
+		float priceHeight = showParts ? 30f : 18f;
 		float priceBottomMargin = pressed ? 2f : 4f;
 		var priceRect = new Rect2(
 			4f,
@@ -169,14 +169,14 @@ public partial class BuildCard : Button
 		DrawString(style.MonoBoldFont, new Vector2(priceRect.Position.X, priceRect.Position.Y + 13f),
 			Disabled ? "不可放置" : $"¥{PlacementPrice}", HorizontalAlignment.Center, priceRect.Size.X,
 			style.SizeMicroTag, Disabled ? style.InkMuted : _affordable ? style.SignalAmber : style.SignalCoral);
-		if (showEngines)
+		if (showParts)
 		{
-			string engineText = WorkshopHud.EngineCostText(engines);
-			int engineFontSize = style.SizeMicroTag;
-			while (engineFontSize > 1 && style.UiBoldFont.GetStringSize(engineText, fontSize: engineFontSize).X > priceRect.Size.X)
-				engineFontSize--;
+			string partsText = WorkshopHud.PartsCostText(parts);
+			int fontSize = style.SizeMicroTag;
+			while (fontSize > 1 && style.UiBoldFont.GetStringSize(partsText, fontSize: fontSize).X > priceRect.Size.X)
+				fontSize--;
 			DrawString(style.UiBoldFont, new Vector2(priceRect.Position.X, priceRect.Position.Y + 25f),
-				engineText, HorizontalAlignment.Center, priceRect.Size.X, engineFontSize,
+				partsText, HorizontalAlignment.Center, priceRect.Size.X, fontSize,
 				_affordable ? style.SignalAmber : style.SignalCoral);
 		}
 	}

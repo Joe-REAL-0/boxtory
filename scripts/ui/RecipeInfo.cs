@@ -13,12 +13,27 @@ public partial class RecipeInfo : PanelContainer
 	private HBoxContainer _outputs = null!;
 	private Label? _arrow;
 	private Label? _studyOutput;
-	private int _studyAmount = -1;
-	private int _studyDuration = -1;
+	private long? _studyAmount;
+	private int _studyPackingLevel = -1;
 
 	internal static string ProductName(Recipe recipe)
 	{
-		if (recipe.DefinedOutputs.Count == 0 || !ItemManager.Instance.TryGetInfo(recipe.DefinedOutputs[0].ResourceId, out var product)) return recipe.Id;
+		if (recipe.ResearchOutputMultiplier > 0)
+		{
+			var input = recipe.Inputs[0];
+			if (input.ResourceId.Length != 0) return $"研究{ItemManager.Instance.GetInfo(input.ResourceId).Name}";
+			string sample = WildcardName(input);
+			return sample == "不限物品" ? "研究任意物品" : $"样品研究（{sample}）";
+		}
+		if (recipe.PackingLevelDelta > 0) return "打包货物";
+		if (recipe.PackingLevelDelta < 0) return "解包货物";
+		if (recipe.Outputs.Count == 0)
+			return recipe.Inputs.Count > 0 && ItemManager.Instance.TryGetInfo(recipe.Inputs[0].ResourceId, out var inputItem)
+				? $"处理{inputItem!.Name}" : "处理货物";
+		if (recipe.Outputs[0].ResourceId == RecipeManager.FundsId)
+			return recipe.Inputs.Count > 0 && ItemManager.Instance.TryGetInfo(recipe.Inputs[0].ResourceId, out var saleItem)
+				? $"出售{saleItem!.Name}" : "出售货物";
+		if (!ItemManager.Instance.TryGetInfo(recipe.Outputs[0].ResourceId, out var product)) return "加工货物";
 		return recipe.Id switch
 		{
 			FoldingEngines.Level1Id => $"{product!.Name}（盒壳总装）",
@@ -60,32 +75,45 @@ public partial class RecipeInfo : PanelContainer
 	{
 		_arrow!.Show();
 		_arrow.MouseFilter = MouseFilterEnum.Pass;
-		InfoManager.Instance.Register(_arrow, "加工规则", recipe.PackingLevelDelta switch
+		string duration = GameManager.FormatDuration(recipe.DurationTicks);
+		string detail = recipe.PackingLevelDelta switch
 		{
-			1 => "100 件同种同等级物品 → 1 件；打包等级与加工等级各加 1，耗时 40 刻。",
-			-1 => "1 件已打包物品 → 100 件；打包等级与加工等级各减 1，耗时 40 刻。",
-			_ when recipe.DefinedOutputs.Count == 1 && FoldingEngines.LevelOf(recipe.DefinedOutputs[0].ResourceId) != 0 =>
-				$"只接受散件；工时 {recipe.DurationTicks} 刻。两级引擎共享 10 个名额。",
-			_ => "原料须为相同打包等级，产物继承此等级；每级使总耗时乘以 80。"
-		});
+			1 => $"使用同种、同打包等级的货物。耗时 {duration}。",
+			-1 => $"拆开一层包装。耗时 {duration}。",
+			_ when recipe.ResearchOutputMultiplier > 0 => $"每次研究一件样品。散件耗时 {duration}。",
+			_ when recipe.Outputs.Count == 1 && FoldingEngines.LevelOf(recipe.Outputs[0].ResourceId) != 0 =>
+				$"只收散件，耗时 {duration}。两级引擎合计上限 {FoldingEngines.Capacity} 台。",
+			_ when recipe.DurationTicks == 0 => "立即完成。",
+			_ when recipe.Inputs.Count > 1 => $"原料的打包等级须相同。散件耗时 {duration}。",
+			_ => $"基础耗时 {duration}。"
+		};
+		InfoManager.Instance.Register(_arrow, ProductName(recipe), detail);
 		ShowResources(_inputs, recipe.Inputs);
 		_studyOutput = null;
-		_studyAmount = -1;
-		_studyDuration = -1;
+		_studyAmount = null;
+		_studyPackingLevel = -1;
 		ShowResources(_outputs, recipe.Outputs);
-		RefreshStudy();
 	}
 
-	internal void RefreshStudy(int? duration = null)
+	internal void RefreshStudy(ItemDefinition? sample)
 	{
-		if (_studyOutput == null || _recipe?.StudyItemId == null) return;
-		int amount = _recipe.Outputs[0].Amount;
-		int ticks = duration ?? _recipe.DurationTicks;
-		if (_studyAmount == amount && _studyDuration == ticks) return;
-		_studyAmount = amount;
-		_studyDuration = ticks;
-		_studyOutput.Text = $"{amount} 数据 · {ticks} 刻";
+		if (_studyOutput == null || _recipe == null) return;
+		int level = sample?.PackingLevel ?? -1;
+		long? amount = sample == null ? null : ResearchManager.Instance.GetSampleYield(sample.Id, level, _recipe.ResearchOutputMultiplier);
+		if (_studyPackingLevel == level && _studyAmount == amount) return;
+		(_studyPackingLevel, _studyAmount) = (level, amount);
+		_studyOutput.Text = StudyOutputText(_recipe, level, amount);
 	}
+
+	private static string StudyOutputText(Recipe recipe, int level, long? amount)
+	{
+		if (level < 0) return $"研究数据 · 散件 {GameManager.FormatDuration(recipe.DurationTicks)}";
+		if (amount == null) return "样品包过大，请先解包";
+		return $"预计 {amount} 数据 · {StudyDurationText(recipe, level)}";
+	}
+
+	internal static string StudyDurationText(Recipe recipe, int packingLevel) =>
+		recipe.TryGetDurationTicks(packingLevel, out int ticks) ? GameManager.FormatDuration(ticks) : "耗时过长";
 
 	private void ShowResources(HBoxContainer side, IReadOnlyList<ResourceAmount> resources)
 	{
@@ -107,22 +135,26 @@ public partial class RecipeInfo : PanelContainer
 			var (id, amount) = resources[i];
 			if (id == RecipeManager.FundsId)
 			{
-				var funds = AddDataLabel(side, $"¥{(Credits)amount}", style.SignalAmber);
-				funds.MouseFilter = MouseFilterEnum.Pass;
-				InfoManager.Instance.Register(funds, "资金", $"全局资源 · ¥{(Credits)amount}，不占用物品缓存槽。");
+				AddDataLabel(side, $"¥{(Credits)amount}", style.SignalAmber);
 				continue;
 			}
 			if (id == RecipeManager.ResearchDataId)
 			{
 				ResearchIcon(side);
-				_studyOutput = AddDataLabel(side, "", style.SignalCyan);
+				if (side == _outputs && _recipe is { ResearchOutputMultiplier: > 0 } study)
+					_studyOutput = AddDataLabel(side, StudyOutputText(study, -1, null), style.SignalCyan);
+				else AddDataLabel(side, $"{amount} 数据", style.SignalCyan);
 				continue;
 			}
 			if (string.IsNullOrEmpty(id))
 			{
-				var wildcard = AddDataLabel(side, $"{WildcardName(resources[i])} ×{amount}", style.InkPrimary);
-				wildcard.MouseFilter = MouseFilterEnum.Pass;
-				InfoManager.Instance.Register(wildcard, "配方通配符", "多个通配符与物品 ID 条件同时满足时才匹配。");
+				string name = side == _outputs && resources[i].InputIndex >= 0 ? _recipe?.PackingLevelDelta switch
+				{
+					1 => "打包后的货物",
+					-1 => "包内货物",
+					_ => "同种货物"
+				} : WildcardName(resources[i]);
+				AddDataLabel(side, $"{name} ×{amount}", style.InkPrimary);
 				continue;
 			}
 			var item = ItemInfo.Create();
@@ -130,6 +162,9 @@ public partial class RecipeInfo : PanelContainer
 			item.Disabled = true;
 			item.MouseFilter = MouseFilterEnum.Pass;
 			item.CustomMinimumSize = new Vector2(32, 32);
+			if (side == _inputs && _recipe is { ResearchOutputMultiplier: > 0 }) item.SetStudyRecipe(_recipe);
+			if (side == _inputs && resources[i].WildcardIds.Count > 0)
+				item.SetSlotDetails($"原料要求：{WildcardName(resources[i])}");
 			int packingLevel = _recipe?.PackingLevelDelta switch
 			{
 				1 when side == _outputs => 1,
@@ -141,20 +176,25 @@ public partial class RecipeInfo : PanelContainer
 		}
 	}
 
-	private static string WildcardName(ResourceAmount amount)
+	internal static string WildcardName(ResourceAmount amount)
 	{
-		var parts = new List<string>();
+		if (amount.InputIndex >= 0 && amount.ResourceId.Length == 0) return "同种货物";
+		string? name = null;
 		foreach (string wildcard in amount.WildcardIds)
-			parts.Add(wildcard switch
+		{
+			string? condition = wildcard switch
 			{
-				RecipeManager.PackingLevelZeroWildcard => "打包等级 0",
-				RecipeManager.PackingLevelOneWildcard => "打包等级 1",
-				RecipeManager.ResearchValueNonzeroWildcard => "科研价值非 0",
-				RecipeManager.CanPackWildcard => "可打包物品",
-				RecipeManager.CanUnpackWildcard => "可解包物品",
-				_ => "任意物品"
-			});
-		return parts.Count == 0 ? "任意物品" : string.Join(" 且 ", parts);
+				RecipeManager.PackingLevelZeroWildcard => "散件",
+				RecipeManager.PackingLevelOneWildcard => "一级包",
+				RecipeManager.ResearchValueNonzeroWildcard => "可研究的物品",
+				RecipeManager.CanPackWildcard => "可打包的物品",
+				RecipeManager.CanUnpackWildcard => "已打包的物品",
+				RecipeManager.AnyItemWildcard => null,
+				_ => "指定物品"
+			};
+			if (condition != null) name = name == null ? condition : $"{name} · {condition}";
+		}
+		return name ?? "不限物品";
 	}
 
 	private static void ResearchIcon(HBoxContainer side)
@@ -164,10 +204,9 @@ public partial class RecipeInfo : PanelContainer
 			Texture = _researchTexture ??= GD.Load<Texture2D>("res://assets/research_data.svg"),
 			CustomMinimumSize = new Vector2(14, 14), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
 			StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, SizeFlagsVertical = SizeFlags.ShrinkCenter,
-			MouseFilter = MouseFilterEnum.Pass
+			MouseFilter = MouseFilterEnum.Ignore
 		};
 		side.AddChild(icon);
-		InfoManager.Instance.Register(icon, "研究数据", "全局资源，不占用物品缓存槽。");
 	}
 
 	private static Label AddDataLabel(HBoxContainer side, string text, Color color)

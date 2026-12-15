@@ -68,7 +68,7 @@ public partial class WorkshopHud : Control
 	private Label _placementTitleLabel = null!;
 	private KeycapActionChip _variantChip = null!;
 	private Label _placementCostLabel = null!;
-	private (Credits Cost, bool Affordable, EngineStock Engines, bool HasEngines) _displayedPrice = (-1, false, default, false);
+	private (Credits Cost, bool Affordable, InstallationParts Parts, bool HasParts) _displayedPrice = (-1, false, default, false);
 
 	// Module D: Contextual Inspector
 	private HBoxContainer _inspectorAnchor = null!;
@@ -89,6 +89,7 @@ public partial class WorkshopHud : Control
 	private InspectorStockView? _stockView;
 	private Label? _stockHeading;
 	private ProductionStockView? _productionView;
+	private int _inspectionData = -1, _inspectionCapacity = -1;
 	private BoxPortInspector? _boxPortInspector;
 	private WarehouseView? _warehouseView;
 	private SplitterView? _splitterView;
@@ -256,31 +257,38 @@ public partial class WorkshopHud : Control
 			SelectCard(_cards[zeroBasedIndex]);
 	}
 
-	internal void SetPlacementCost(Credits cost, EngineStock engines = default)
+	internal void SetPlacementCost(Credits cost, InstallationParts parts = default)
 	{
 		bool affordable = FactoryWorld.CanAffordPlacement(_money, cost);
-		bool hasEngines = engines.Total == 0 || StockWorld?.UploadedEngines.Covers(engines) == true;
-		if (_displayedPrice == (cost, affordable, engines, hasEngines)) return;
-		_displayedPrice = (cost, affordable, engines, hasEngines);
-		_placementCostLabel.Text = engines.Total == 0
+		bool hasParts = parts.IsEmpty || StockWorld?.HasParts(parts) == true;
+		if (_displayedPrice == (cost, affordable, parts, hasParts)) return;
+		_displayedPrice = (cost, affordable, parts, hasParts);
+		_placementCostLabel.Text = parts.IsEmpty
 			? affordable ? $"¥{cost}" : $"¥{cost} · 放置待购虚影"
-			: $"¥{cost} · {EngineCostText(engines)}" + (!hasEngines ? " · 引擎不足" : !affordable ? " · 信用点不足" : "");
-		_placementCostLabel.AddThemeColorOverride("font_color", affordable && hasEngines ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan);
+			: PlacementCostText(cost, parts) + (!hasParts ? " · 安装部件不足" : !affordable ? " · 信用点不足" : "");
+		_placementCostLabel.AddThemeColorOverride("font_color", affordable && hasParts ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan);
 		_placementCostLabel.ResetSize();
 	}
 
-	internal static string EngineCostText(EngineStock engines) => engines switch
+	private static string EngineCostText(EngineStock engines) => engines switch
 	{
 		{ Level1: 0 } => $"引擎 II ×{engines.Level2}",
 		{ Level2: 0 } => $"引擎 I ×{engines.Level1}",
 		_ => $"引擎 I ×{engines.Level1} / II ×{engines.Level2}",
 	};
 
-	internal static string PlacementCostText(Credits cost, EngineStock engines) =>
-		engines.Total == 0 ? $"¥{cost}" : $"¥{cost} + {EngineCostText(engines)}";
+	internal static string PartsCostText(InstallationParts parts)
+	{
+		if (parts.SmallEngines == 0) return parts.Engines.Total == 0 ? "" : EngineCostText(parts.Engines);
+		string small = $"小型折叠引擎 ×{parts.SmallEngines}";
+		return parts.Engines.Total == 0 ? small : $"{EngineCostText(parts.Engines)} + {small}";
+	}
+
+	internal static string PlacementCostText(Credits cost, InstallationParts parts) =>
+		parts.IsEmpty ? $"¥{cost}" : $"¥{cost} + {PartsCostText(parts)}";
 
 	private bool CanAffordCard(BuildCard card) => _freeBuildMode ||
-		FactoryWorld.CanAffordPlacement(_money, card.PlacementPrice) && (StockWorld?.UploadedEngines ?? default).Covers(card.RequiredEngines);
+		FactoryWorld.CanAffordPlacement(_money, card.PlacementPrice) && (card.RequiredParts.IsEmpty || StockWorld?.HasParts(card.RequiredParts) == true);
 
 	private void RefreshCardAffordability()
 	{
@@ -289,9 +297,10 @@ public partial class WorkshopHud : Control
 
 	internal void RefreshEngineInventory()
 	{
-		_engineRow.Visible = StockWorld is { FreeBuild: false } && MachineManager.Instance.IsUnlocked(BuildingKind.Uploader);
+		_engineRow.Visible = StockWorld is { FreeBuild: false } stockWorld &&
+			(ItemManager.Instance.IsUnlocked(FoldingEngines.Level1Id) || stockWorld.UploadedEngines.Total != 0);
 		if (!_engineRow.Visible || StockWorld is not { } world) return;
-		var stock = world.UploadedEngines;
+		var stock = world.AvailableEngines;
 		_engineUsage.Text = $"折叠引擎 {world.EngineUsage}/{FoldingEngines.Capacity}";
 		for (int i = 0; i < _discardEngine.Length; i++)
 		{
@@ -457,7 +466,7 @@ public partial class WorkshopHud : Control
 		{
 			int level = i + 1;
 			var discard = new Button { Name = $"DiscardEngine{level}", FocusMode = FocusModeEnum.None,
-				TooltipText = "永久废弃一个已上传引擎，不返还物料或信用点。" };
+				TooltipText = "永久废弃一个可用于建造的引擎，不返还物料或信用点。" };
 			discard.Pressed += () =>
 			{
 				if (StockWorld?.TryDiscardEngine(level) == true) ConfigurationChanged?.Invoke();
@@ -925,18 +934,29 @@ public partial class WorkshopHud : Control
 			var item = ItemManager.Instance.GetInfo(id);
 			return $"{item.Name}储量 ({building.RemainingStock}/{building.InputCapacity}) · 难度 {item.ProcessingDifficulty}";
 		}
-		if (building.Kind == BuildingKind.ResearchLab)
-			return $"输入缓存 ({building.InputCount}/{building.InputCapacity})";
+		if (building.Kind is BuildingKind.ResearchLab or BuildingKind.Uploader)
+			return $"进料 ({building.InputCount}/{building.InputCapacity})";
 		if (building.Definition.ProcessingLevel is int level)
 			return $"加工等级 {level} · 输入 {building.InputCount}/{building.InputCapacity} · 输出 {building.OutputCount}/{building.OutputCapacity}";
 		return building.Kind switch
 		{
-			BuildingKind.Warehouse => $"仓库缓存 ({building.InputCount}/{building.InputCapacity})",
+			BuildingKind.Warehouse => $"库存 ({building.InputCount}/{building.InputCapacity})",
 			BuildingKind.Market => "交易状态",
-			BuildingKind.Crossing => $"线路 {building.Definition.Variant % 3 + 1}/3 · {building.Definition.TransportRate} · 独立缓存",
+			BuildingKind.Crossing => $"线路 {building.Definition.Variant % 3 + 1}/3 · {building.Definition.TransportRate}",
 			BuildingKind.Belt => $"运力 {building.Definition.ItemsPerMinute} 物品/min",
-			_ => "运行缓存槽"
+			_ => "货物"
 		};
+	}
+
+	public override void _Process(double delta)
+	{
+		if (_inspected == null || _productionView == null || !IsVisibleInTree()) return;
+		var research = ResearchManager.Instance;
+		int stored = research.StoredData, capacity = research.StoredDataCapacity;
+		if (_inspectionData == stored && _inspectionCapacity == capacity) return;
+		(_inspectionData, _inspectionCapacity) = (stored, capacity);
+		RefreshProductionLight();
+		_productionView.RefreshProgress();
 	}
 
 	public void RefreshProcessingProgress()
@@ -952,16 +972,23 @@ public partial class WorkshopHud : Control
 		_inspectStatusDot.Visible = !cores.IsEmpty && GameManager.Instance.Settings.ShowsProductionLight(building);
 		if (cores.IsEmpty) return;
 		bool running = building.IsProducing;
-		_inspectStatusText.Text = running ? "运行中" : HasBlockedOutput(cores) ? "输出堵塞" : "等待原料";
+		_inspectStatusText.Text = building.Kind == BuildingKind.Uploader
+			? building.Machine!.IsOutputBlocked ? "等待背包空位" : _freeBuildMode ? "仅在工厂中上传" : "等待物品"
+			: running ? "运行中" : building.Machine is { } machine && ProductionStockView.HasStudyRecipe(machine) ? ProductionStockView.ResearchWaitingStatus(machine)
+			: IdleCoreStatus(cores);
 		_inspectStatusDot.StatusColor = StyleManager.Instance.ProductionLightColor(running);
 	}
 
-	private static bool HasBlockedOutput(ReadOnlySpan<ProcessingCore> cores)
+	private static string IdleCoreStatus(ReadOnlySpan<ProcessingCore> cores)
 	{
+		bool blocked = false;
 		foreach (var core in cores)
 			foreach (var (_, stage) in core.Stages)
-				if (stage.IsOutputBlocked) return true;
-		return false;
+			{
+				if (stage.StudyPausedForStorage) return ProductionStockView.StudyStoragePause;
+				blocked |= stage.IsOutputBlocked;
+			}
+		return blocked ? "输出堵塞" : "等待原料";
 	}
 
 	// -------------------------------------------------------------------------
@@ -1261,8 +1288,13 @@ public partial class WorkshopHud : Control
 		{
 			var content = new HBoxContainer();
 			section.AddChild(content);
-			content.AddChild(MakeLabel("正在生产：", StyleManager.Instance.UiBoldFont, StyleManager.Instance.SizeLabelControl, StyleManager.Instance.InkPrimary));
-			foreach (var product in current.Outputs) content.AddChild(ProductTile(product));
+			if (current.ResearchOutputMultiplier > 0)
+				content.AddChild(MakeLabel($"研究配方：{RecipeInfo.ProductName(current)}", StyleManager.Instance.UiBoldFont, StyleManager.Instance.SizeLabelControl, StyleManager.Instance.InkPrimary));
+			else
+			{
+				content.AddChild(MakeLabel("正在生产：", StyleManager.Instance.UiBoldFont, StyleManager.Instance.SizeLabelControl, StyleManager.Instance.InkPrimary));
+				foreach (var product in current.Outputs) content.AddChild(ProductTile(product));
+			}
 		}
 		section.AddChild(anchor);
 		void Select(string? id)
@@ -1270,7 +1302,7 @@ public partial class WorkshopHud : Control
 			if (_inspected != building || id == building.SelectedRecipeId) return;
 			if (!building.TrySelectRecipe(id))
 			{
-				var dialog = new AcceptDialog { Title = "无法更换加工配方", DialogText = "配方必须可执行；请先等待当前加工结束并清空缓存与在途物品。" };
+				var dialog = new AcceptDialog { Title = "无法更换加工配方", DialogText = "请等当前批次完成、在途货物到达，再清空设备。" };
 				dialog.Confirmed += dialog.QueueFree;
 				dialog.Canceled += dialog.QueueFree;
 				AddChild(dialog);
@@ -1290,7 +1322,7 @@ public partial class WorkshopHud : Control
 					{ Name = recipe.Id, SizeFlagsHorizontal = SizeFlags.ExpandFill };
 				var strip = RecipeInfo.Create(recipe);
 				strip.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
-				row.TooltipText = $"{RecipeInfo.ProductName(recipe)} · {recipe.DurationTicks} 刻";
+				row.TooltipText = $"{RecipeInfo.ProductName(recipe)} · 基础用时 {GameManager.FormatDuration(recipe.DurationTicks)}";
 				row.AddChild(strip);
 				strip.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 				strip.OffsetLeft = strip.OffsetTop = 2;
@@ -1298,13 +1330,13 @@ public partial class WorkshopHud : Control
 				string names = "";
 				foreach (var product in recipe.Outputs)
 				{
-					string name = ItemManager.Instance.GetInfo(product.ResourceId).Name;
+					string name = product.ResourceId == RecipeManager.ResearchDataId ? "研究数据" : ItemManager.Instance.GetInfo(product.ResourceId).Name;
 					names = names.Length == 0 ? name : $"{names} {name}";
 				}
 				menu.AddOption(row, () => Select(recipe.Id), names, recipe.Id);
 				row.CustomMinimumSize = row.CustomMinimumSize.Max(strip.GetCombinedMinimumSize() + new Vector2(4, 4));
 			}
-		}, 1, "搜索产物名称或配方 ID", refreshOnCatalogChange: true, heading: "选择配方");
+		}, 1, "搜索产物名称", refreshOnCatalogChange: true, heading: "选择配方");
 		TrackPicker(picker);
 		anchor.AddChild(picker);
 		return section;
@@ -1353,7 +1385,7 @@ public partial class WorkshopHud : Control
 				flow.AddChild(MakeLabel(product.Name, StyleManager.Instance.UiFont, StyleManager.Instance.SizeLabelControl, StyleManager.Instance.InkPrimary));
 				menu.AddOption(row, () => Select(recipe), product.Name, recipe.Id);
 			}
-		}, 1, "搜索品名、物品或配方 ID", refreshOnCatalogChange: true);
+		}, 1, "搜索采购品名称", refreshOnCatalogChange: true);
 		TrackPicker(picker);
 		anchor.AddChild(picker);
 		return anchor;

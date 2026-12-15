@@ -16,7 +16,7 @@ public sealed partial class FactoryWorld
 	internal bool HasLandPlots => _purchasedPlots.HasValue;
 	internal int PurchasedPlotCount => BitOperations.PopCount((uint)_purchasedPlots.GetValueOrDefault());
 	internal int AvailablePlotPurchases => HasLandPlots
-		? Math.Max(0, ResearchManager.Instance.UnlockedLandPairs * 2 - PurchasedPlotCount) : 0;
+		? Math.Max(0, ResearchManager.Instance.UnlockedLandPairs * ResearchManager.PlotPurchasesPerGrant - PurchasedPlotCount) : 0;
 	internal Credits NextPlotPrice => PurchasedPlotCount < Ring.Length ? PlotPrices[PurchasedPlotCount] : 0;
 	internal static Vector2I PlotOrigin(int plot) => Ring[plot] * PlotSize;
 	internal int OuterPlotAt(Vector2I cell) => HasLandPlots && (uint)cell.X < MapSize && (uint)cell.Y < MapSize

@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="MachineResource" load_steps=7 format=3]
+[gd_resource type="Resource" script_class="MachineResource" load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/resources/MachineResource.cs" id="Machine"]
 [ext_resource type="Script" path="res://scripts/resources/PortResource.cs" id="Port"]
@@ -8,21 +8,15 @@
 script = ExtResource("Port")
 Facing = Vector2i(-1, 0)
 
-[sub_resource type="Resource" id="Level1"]
+[sub_resource type="Resource" id="Buffer"]
 script = ExtResource("Slot")
-FilterItemId = "folding_engine"
-
-[sub_resource type="Resource" id="Level2"]
-script = ExtResource("Slot")
-FilterItemId = "folding_engine_mk2"
 
 [resource]
 script = ExtResource("Machine")
 Kind = 22
 DisplayName = "上传器"
-Description = "接收已解锁的一级或二级折叠引擎散件，按等级计入全局库存。"
+Description = "自动将来料逐件存入玩家背包，保留物品的打包等级。背包未解锁或没有可用空间时，物品留在输入缓存中。"
 Price = 30
 InputPorts = Array[ExtResource("Port")]([SubResource("Input")])
 ProcessingLevel = 1
-InputBufferSlots = Array[ExtResource("Slot")]([SubResource("Level1"), SubResource("Level2")])
-RecipeIds = PackedStringArray("upload:folding_engine", "upload:folding_engine_mk2")
+InputBufferSlots = Array[ExtResource("Slot")]([SubResource("Buffer"), SubResource("Buffer")])

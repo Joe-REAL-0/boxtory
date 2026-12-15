@@ -621,21 +621,37 @@ public partial class LogisticsJunctions : Node
         buyer.SetInputSlotFilter(0, ItemManager.IronOreId);
         Place(world, BuildingKind.Market, new(2, 0), 0);
         var preview = new BlueprintPreview(world, 1);
-        // The lab should complete work even with an empty queue, without contributing session data.
+        // Preview handles exhausted samples and a full live bank, without crediting or decaying session research.
         var research = ResearchManager.Instance;
-        int researchValue = research.GetResearchValue("gravity_wave_transceiver");
+        const string sample = ItemManager.CopperOreId;
+        int previousValue = research.GetResearchValue(sample);
+        research.SetResearchValue(sample, 0);
+        research.ApplyData(research.StoredDataCapacity);
+        Require(research.IsDataStorageFull, "Could not fill the live bank for the blueprint preview");
+        int stored = research.StoredData;
         int researchData = research.CurrentData;
         Credits money = world.Money, earned = world.Earned;
         int credits = 0;
         world.FundsGained += (_, _) => credits++;
-        Require(preview.TrySetInput(0, "gravity_wave_transceiver"), "Could not start lab preview");
+        Require(preview.TrySetInput(0, sample), "Could not start lab preview");
         preview.AdvanceTicks(1 + MachineManager.Instance.GetInfo(BuildingKind.Belt).HalfTransferTicks);
-        Require(lab.IsProducing, "Preview lab did not start");
+        Require(lab.IsProducing && !lab.Machine!.StudyPausedForStorage, "Full live storage paused the preview lab");
         preview.AdvanceTicks(12 * BuildingManager.TicksPerSecond);
         Require(money == world.Money && earned == world.Earned && credits == 0 &&
-                researchData == research.CurrentData && researchValue == research.GetResearchValue("gravity_wave_transceiver"),
+                researchData == research.CurrentData && stored == research.StoredData && research.GetResearchValue(sample) == 0,
             "Preview changed economy or research");
         preview.Stop();
+        research.SetResearchValue(sample, 50);
+        var packed = ItemManager.Instance.Create(sample, 2);
+        Require(preview.TrySetInput(0, sample) && lab.Machine!.Accept(packed), "Could not stage a packed preview sample");
+        preview.AdvanceTicks(1);
+        Require(lab.IsProducing && lab.ProcessingDurationTicks == 80 * 80 * 80, "Packed preview did not simulate the recipe's actual work");
+        lab.Machine!.AdvanceTicks(lab.ProcessingDurationTicks);
+        Require(lab.InputCount == 0 && lab.OutputCount == 0 && research.CurrentData == researchData &&
+                research.StoredData == stored && research.GetResearchValue(sample) == 50,
+            "Completing a packed preview modified the live session's research");
+        preview.Stop();
+        research.SetResearchValue(sample, previousValue);
     }
 
     private static void ReverseChain()

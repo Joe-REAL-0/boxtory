@@ -413,7 +413,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 			_metadata.Text = $"Lv.{bp.Level}  ·  {FolderPath(bp.FolderId, "根目录")}\n\n" +
 				$"建筑 {bp.Buildings.Count}  ·  加工核心 {bp.Compiled.Cores.Count}\n" +
 				$"入口 {bp.Compiled.ActiveInputPorts.Count}  ·  出口 {bp.Compiled.ActiveOutputPorts.Count}\n" +
-				$"安装费用 {WorkshopHud.PlacementCostText(bp.Compiled.InstallationCost, bp.Compiled.InstallationEngines)}";
+				$"安装费用 {WorkshopHud.PlacementCostText(bp.Compiled.InstallationCost, bp.Compiled.InstallationParts)}";
 			_mosaicPreview.QueueRedraw();
 		}
 		UpdateActions();

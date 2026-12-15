@@ -24,5 +24,4 @@ Id = "box_core"
 Inputs = Array[ExtResource("2")]([SubResource("Amount_0"), SubResource("Amount_1")])
 Outputs = Array[ExtResource("2")]([SubResource("Amount_2")])
 DurationTicks = 80
-StudyItemId = ""
 PackingLevelDelta = 0

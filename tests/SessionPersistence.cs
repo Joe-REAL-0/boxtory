@@ -47,15 +47,17 @@ public partial class SessionPersistence : Node
                 "Could not unlock the research station");
             Require(world.TryPlace(BuildingKind.ResearchLab, new(8, 6), 0) &&
                 world.At(new(8, 6)) is { PendingPurchase: false }, "Could not build a paid research station");
-            Require(research.TryEnqueue("M18"), "Could not queue housing research");
-            research.ApplyData(3750);
-            Require(research.TryEnqueue("P04") && research.TryEnqueue("K04"), "Could not spend overflow on engine and core research");
+            Require(!research.IsUnlocked(ResearchManager.GetNode(ResearchManager.DataStorageTechnology)) && research.StoredDataCapacity == 1000 &&
+                research.TryEnqueue(ResearchManager.DataStorageTechnology), "New session inherited expanded storage or could not research it");
+            research.ApplyData(1000);
+            Require(research.StoredDataCapacity == 5000, "Completed storage research did not expand the session's bank");
+            Require(research.TryEnqueue("M08"), "Could not start the first box's research chain");
+            research.ApplyData(5250); // Pay for M08 and bank the rest of the first box's research budget.
+            foreach (string id in new[] { "M09", "M15", "M16", "M17", "M18", "P04", "K04" })
+                Require(research.TryEnqueue(id) && research.IsUnlocked(ResearchManager.GetNode(id)), $"Could not fund {id} from stored data");
             Require(research.TryEnqueue("L05"), "Could not queue buyer research");
             research.ApplyData(1750);
-            Require(research.TryEnqueue("M19"), "Could not begin the packer prerequisites");
-            research.ApplyData(1250);
-            Require(research.TryEnqueue("P06"), "Could not spend overflow on iris assembly");
-            Require(research.TryEnqueue("L04") && research.TryEnqueue("K05"), "Could not queue rollback fixture");
+            Require(research.TryEnqueue("L04") && research.TryEnqueue("M30"), "Could not queue rollback fixture");
             research.ApplyData(123);
             research.SetResearchValue("gravity_wave_transceiver", 91);
             Require(world.TryPlace(BuildingKind.Buyer, new(5, 5), 0), "Could not place buyer");
@@ -71,8 +73,9 @@ public partial class SessionPersistence : Node
             Require(!saves.TryStartNewSavedSession(2, "Failed restart"), "Failed write reported new session success");
             Require(gm.CurrentSaveSlot == 1 && gm.CurrentSaveName == "Original" && gm.ActiveWorld == world && gm.Funds == world.Money && gm.PlayTimeTicks == 350 && gm.IsPaused, "Write failure changed the active session");
             Require(!MachineManager.Instance.Create(BuildingKind.Buyer).Locked && research.CurrentProject?.Id == "L04" &&
-                research.Queue.Count == 2 && research.Queue[1] == "K05" && research.CurrentData == 123 &&
-                research.GetResearchValue("gravity_wave_transceiver") == 91, "Failed restart lost the active session's research state");
+                research.Queue.Count == 2 && research.Queue[1] == "M30" && research.CurrentData == 123 &&
+                research.StoredDataCapacity == 5000 && research.GetResearchValue("gravity_wave_transceiver") == 91,
+                "Failed restart lost the active session's research state");
             Require(File.ReadAllBytes(saves.GetSlotFilePath(1)).AsSpan().SequenceEqual(oldBytes), "Write failure changed the original slot");
             Directory.Delete(blockedTarget);
             Require(saves.TrySaveCurrentGameAs(2, "Renamed") && gm.IsPaused && gm.ActiveWorld == world, "Retry did not preserve paused world");

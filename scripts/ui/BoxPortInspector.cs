@@ -190,9 +190,9 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 			_graphScroll.ScrollHorizontal = 0;
 		}
 		else _sidePanel.ShowPage(_graphScroll, false);
-		_hint.Text = ids.Count == 0 ? $"{PortName(port)}：无连接的加工核心（物流直通或缓存端口）" :
-			$"{PortName(port)} · {(input && output ? "双向端口" : input ? "输入物品送往" : "输出物品来自")} · 直接连接 {ids.Count} 个核心" +
-			(networkCount > ids.Count ? $" · 供料网络共 {networkCount} 个核心" : "");
+		_hint.Text = ids.Count == 0 ? $"{PortName(port)}：物品直通或暂存，不直接连接加工核心" :
+			$"{PortName(port)} · {(input && output ? "双向端口" : input ? "入口" : "出口")} · 直接连接 {ids.Count} 个核心" +
+			(networkCount > ids.Count ? $" · 整条产线共 {networkCount} 个核心" : "");
 		Production.Hide();
 		_linkDetails.Hide();
 		_coreHeading.Hide();
@@ -321,6 +321,7 @@ internal sealed partial class BoxRouteGraph : Control
 		}
 
 		var inputNodes = AddPorts(inputs, true);
+		var stageLabels = new Dictionary<string, string>(StringComparer.Ordinal);
 		for (int i = 0; i < data.Cores.Count; i++)
 		{
 			var core = data.Cores[i];
@@ -328,7 +329,9 @@ internal sealed partial class BoxRouteGraph : Control
 			int index = i;
 			var button = AddNode($"GraphCore{i}", "核心", (i + 1).ToString(), ranks[core.Id], StyleManager.Instance.InkSecondary);
 			button.Pressed += () => _selectCore(core.Id, index);
-			InfoManager.Instance.Register(button, $"核心 {i + 1}", string.Join("\n", core.StageIds.Select(building.DeviceLocation)));
+			foreach (string stage in core.StageIds)
+				stageLabels.Add(stage, $"{building.DeviceLocation(stage)} · {building.Box!.Devices[stage].Definition.Name}");
+			InfoManager.Instance.Register(button, $"核心 {i + 1}", CoreDevices(core));
 			_cores.Add(core.Id, button);
 		}
 		var outputNodes = AddPorts(outputs, false);
@@ -346,9 +349,9 @@ internal sealed partial class BoxRouteGraph : Control
 				string id = group.Key.ToCoreId;
 				if (!_references.TryGetValue(id, out target))
 				{
-					target = AddNode($"GraphCoreRef{to - 1}", "核心引用", to.ToString(), terminalLevel, StyleManager.Instance.InkSecondary);
+					target = AddNode($"GraphCoreRef{to - 1}", "回到核心", to.ToString(), terminalLevel, StyleManager.Instance.InkSecondary);
 					target.Pressed += () => _selectCore(id, to - 1);
-					InfoManager.Instance.Register(target, $"核心 {to} · 循环供料", string.Join("\n", data.Cores[to - 1].StageIds.Select(building.DeviceLocation)));
+					InfoManager.Instance.Register(target, $"核心 {to} · 循环供料", CoreDevices(data.Cores[to - 1]));
 					_references.Add(id, target);
 				}
 			}
@@ -372,6 +375,8 @@ internal sealed partial class BoxRouteGraph : Control
 		FitGraph();
 		return ids.Count;
 
+		string CoreDevices(CompiledCore core) => string.Join("\n", core.StageIds.Select(id => stageLabels[id]));
+
 		Dictionary<int, Control> AddPorts(List<int> ports, bool input)
 		{
 			var result = new Dictionary<int, Control>();
@@ -394,12 +399,11 @@ internal sealed partial class BoxRouteGraph : Control
 				var core = _cores[group.Key.CoreId];
 				int number = coreIndices[group.Key.CoreId] + 1;
 				int min = group.Min(r => r.DelayTicks), max = group.Max(r => r.DelayTicks);
-				string delay = min == max ? $"{min} 刻" : $"{min}–{max} 刻";
-				string title = input ? $"入口 {portName(group.Key.PortIndex)} → 核心 {number} · 输入延迟" :
-					$"核心 {number} → 出口 {portName(group.Key.PortIndex)} · 输出延迟";
-				string body = $"运输时间：{delay}（每秒 {BuildingManager.TicksPerSecond} 刻）\n" +
-					string.Join("\n", group.Select(r => $"{ItemManager.Instance.GetInfo(r.ResourceId).Name}：{r.DelayTicks} 刻 · {building.DeviceLocation(r.StageId)} 槽 {r.SlotIndex + 1}").Distinct()) +
-					"\n仅计盒内运输，不含加工、排队和盒外运输。";
+				string title = input ? $"{portName(group.Key.PortIndex)}入口 → 核心 {number}" :
+					$"核心 {number} → {portName(group.Key.PortIndex)}出口";
+				string body = $"盒内运输：{GameManager.FormatDuration(min, max)}（不含加工和排队）\n" +
+					string.Join("\n", group.Select(r => $"{ItemManager.Instance.GetInfo(r.ResourceId).Name} · {stageLabels[r.StageId]} · " +
+						$"{(input ? "进料口" : "出料口")} {r.SlotIndex + 1} · {GameManager.FormatDuration(r.DelayTicks)}").Distinct());
 				var edge = new BoxRouteEdge(input ? port : core, input ? core : port,
 					input ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan)
 				{ Name = $"Route{(input ? "Input" : "Output")}{group.Key.PortIndex}Core{number}" };

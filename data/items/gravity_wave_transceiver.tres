@@ -10,5 +10,4 @@ DisplayName = "引力波收发器"
 Value = 8
 ProcessingDifficulty = 1
 PackingLevel = 0
-ResearchValue = 2100
 Icon = ExtResource("Icon")

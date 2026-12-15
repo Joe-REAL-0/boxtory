@@ -79,6 +79,7 @@ public partial class Workshop : Node2D
 			_world = FactoryWorld.CreateForSession(manager);
 			manager.AttachSession(manager.CurrentSaveSlot, manager.CurrentSaveName, 0, _world);
 		}
+		_world.Inventory.Changed += OnInventoryChanged;
 		_board.World = _world;
 		_floor = _board.GetNode<TileMapLayer>("Floor");
 		_editor = new MapEditor(_board, p => IsWorldPointer(p) ? CellAt(p) : Outside,
@@ -158,10 +159,10 @@ public partial class Workshop : Node2D
 	{
 		if (!_world.AssignBoxBlueprint(box, blueprint))
 		{
-			var engines = FactoryWorld.BlueprintRebindEngines(box.Box?.Definition, blueprint?.Compiled);
+			var parts = FactoryWorld.BlueprintRebindParts(box.Box?.Definition, blueprint?.Compiled);
 			if (_world.HasPackedCargo(box)) _hud.ShowNotice("先运走或解包盒内打包货");
-			else if (!_world.UploadedEngines.Covers(engines))
-				_hud.ShowNotice($"安装需要{WorkshopHud.EngineCostText(engines)}");
+			else if (!_world.HasParts(parts))
+				_hud.ShowNotice($"安装需要{WorkshopHud.PartsCostText(parts)}");
 			else _sessionUi.PulseInsufficientFunds();
 		}
 		RefreshWorld();
@@ -189,7 +190,7 @@ public partial class Workshop : Node2D
 		}
 		if (_escapeMenu.Visible) return;
 		if (!_editingBlueprint) UpdateFactoryView(delta);
-		if (_lastRenderedTick == _world.CurrentTick) return;
+		if (_lastRenderedTick == _world.CurrentTick && !_worldChanged) return;
 		_lastRenderedTick = _world.CurrentTick;
 		ActiveHud.SetPlayTime(GameManager.Instance.PlayTimeTicks);
 		bool changed = _worldChanged;
@@ -471,7 +472,7 @@ public partial class Workshop : Node2D
 			bool existing = _world.MatchingBuilding(definition, _hover) != null;
 			var blueprint = _board.PlacementBlueprint;
 			if (!existing && blueprint != null) cost += blueprint.Compiled.InstallationCost;
-			_hud.SetPlacementCost(cost, existing ? default : FactoryWorld.PlacementEngines(definition, blueprint));
+			_hud.SetPlacementCost(cost, existing ? default : FactoryWorld.PlacementParts(definition, blueprint));
 		}
 	}
 
@@ -606,6 +607,7 @@ public partial class Workshop : Node2D
 		GameManager.Instance.PauseChanged += OnGamePauseChanged;
 		BlueprintManager.Instance.BlueprintsChanged += OnBlueprintsChanged;
 		PrototypeCatalog.Changed += RefreshPrototypeUi;
+		if (_world != null) _world.Inventory.Changed += OnInventoryChanged;
 		if (_sessionUi != null)
 		{
 			_sessionUi.WorkspaceRequested += HandleWorkspaceRequested;
@@ -621,6 +623,7 @@ public partial class Workshop : Node2D
 		GameManager.Instance.PauseChanged -= OnGamePauseChanged;
 		BlueprintManager.Instance.BlueprintsChanged -= OnBlueprintsChanged;
 		PrototypeCatalog.Changed -= RefreshPrototypeUi;
+		if (_world != null) _world.Inventory.Changed -= OnInventoryChanged;
 	}
 
 	private void OnBlueprintsChanged()
@@ -634,6 +637,7 @@ public partial class Workshop : Node2D
 	}
 
 	private void RefreshPrototypeUi() => _prototypeUiDirty = true;
+	private void OnInventoryChanged() => _worldChanged = true;
 
 	private void AttachEscapeMenuHandlers()
 	{

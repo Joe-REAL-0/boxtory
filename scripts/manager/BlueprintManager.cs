@@ -14,7 +14,9 @@ internal sealed record BlueprintDeletion(string[] BlueprintIds, string[] FolderI
 /// </summary>
 public partial class BlueprintManager : Node
 {
-	private sealed record LibraryData(IReadOnlyList<BoxBlueprint> Blueprints, IReadOnlyCollection<BlueprintFolder> Folders);
+	private const int WildcardStudyLibraryVersion = 1;
+	private const int CargoDriveLibraryVersion = 2;
+	private sealed record LibraryData(IReadOnlyList<BoxBlueprint> Blueprints, IReadOnlyCollection<BlueprintFolder> Folders, int Version);
 
 	private static readonly JsonSerializerOptions JsonOptions = new()
 	{
@@ -258,7 +260,19 @@ public partial class BlueprintManager : Node
 		RefreshWorldBoxes(GameManager.Instance?.ActiveWorld, affected);
 	}
 
-	private void RecompileLayouts(IEnumerable<string> ids, string? alreadyCompiled = null)
+	// Shared libraries load before a slot's unlocks. Rebuild migrated graphs against those saved
+	// prototypes before restoring installed devices, including nested layouts with a locked recipe at startup.
+	internal void RefreshMigratedLayouts()
+	{
+		if (_blueprints.Values.Any(HasMigratedLayout))
+			RecompileLayouts(_order.Where(id => HasMigratedLayout(_blueprints[id])), loadingLibrary: true);
+
+		static bool HasMigratedLayout(BoxBlueprint bp) => bp.Compiled.PreBackpackUploadRevision != null ||
+			bp.Compiled.PreWildcardStudyRevision != null || bp.Compiled.PreCargoDriveRevision != null;
+	}
+
+	private void RecompileLayouts(IEnumerable<string> ids, string? alreadyCompiled = null, bool loadingLibrary = false,
+		bool preWildcardStudy = false, bool preCargoDrive = false)
 	{
 		var visiting = new HashSet<string>(StringComparer.Ordinal);
 		var compiled = new HashSet<string>(StringComparer.Ordinal);
@@ -270,9 +284,29 @@ public partial class BlueprintManager : Node
 			if (compiled.Contains(blueprint.Id) || !visiting.Add(blueprint.Id)) return;
 			foreach (var placement in blueprint.Buildings)
 				if (Get(placement.BlueprintId) is { } child) Recompile(child);
+			var previous = blueprint.Compiled;
+			bool legacyFilters = false;
+			if (loadingLibrary)
+			{
+				foreach (var layout in blueprint.Buildings) legacyFilters |= ResearchSaveMigration.UpgradeLayoutFilters(layout);
+				// A nested layout's compiled state is flattened, so its own placements need not mention the upgraded device.
+				foreach (var device in previous.Devices) legacyFilters |= ResearchSaveMigration.UpgradeLayoutFilters(device.Layout);
+				if (preCargoDrive)
+					foreach (var layout in blueprint.Buildings) ResearchSaveMigration.UpgradeIrisLayout(layout);
+			}
 			blueprint.Compiled = blueprint.Level is 1 or 2
 				? BlueprintCompiler.Compile(InstantiateBlueprintWorld(blueprint), blueprint.Level, Get, blueprint.Id, blueprint.AdmissionOverrides).Compiled
 				: new CompiledBoxData();
+			// Only a library reload may carry the old revision forward. Player edits (including edits to a child)
+			// must still invalidate installed state and follow the normal rebind/purchase path.
+			if (loadingLibrary)
+			{
+				blueprint.Compiled.PreBackpackUploadRevision = legacyFilters ? previous.Revision : previous.PreBackpackUploadRevision;
+				blueprint.Compiled.PreWildcardStudyRevision = preWildcardStudy && previous.Devices.Exists(d => d.Layout.Kind == BuildingKind.ResearchLab)
+					? previous.Revision : previous.PreWildcardStudyRevision;
+				blueprint.Compiled.PreCargoDriveRevision = preCargoDrive && previous.Devices.Exists(d => d.Layout.SelectedRecipeId == "folding_engine_iris")
+					? previous.Revision : previous.PreCargoDriveRevision;
+			}
 			visiting.Remove(blueprint.Id);
 			compiled.Add(blueprint.Id);
 		}
@@ -289,7 +323,7 @@ public partial class BlueprintManager : Node
 	public string SerializeToJson()
 	{
 		// Compiled graphs are derived from the layout, not trusted as save input.
-		return JsonSerializer.Serialize(new LibraryData(GetAll(), Folders), JsonOptions);
+		return JsonSerializer.Serialize(new LibraryData(GetAll(), Folders, CargoDriveLibraryVersion), JsonOptions);
 	}
 
 	public void DeserializeFromJson(string json)
@@ -300,6 +334,7 @@ public partial class BlueprintManager : Node
 		if (string.IsNullOrWhiteSpace(json)) return;
 		// Older libraries were a bare array and had no folders.
 		IReadOnlyList<BoxBlueprint>? list;
+		int version = 0;
 		if (json.AsSpan().TrimStart().StartsWith("[", StringComparison.Ordinal))
 			list = JsonSerializer.Deserialize<List<BoxBlueprint>>(json, JsonOptions);
 		else
@@ -309,6 +344,7 @@ public partial class BlueprintManager : Node
 			foreach (var folder in library.Folders)
 				_folders.TryAdd(folder.Id, folder);
 			list = library.Blueprints;
+			version = library.Version;
 		}
 		if (list == null) return;
 		foreach (var bp in list)
@@ -320,7 +356,7 @@ public partial class BlueprintManager : Node
 			if (_blueprints.TryAdd(bp.Id, bp)) _order.Add(bp.Id);
 		}
 
-		RecompileLayouts(_order);
+		RecompileLayouts(_order, loadingLibrary: true, preWildcardStudy: version < WildcardStudyLibraryVersion, preCargoDrive: version < CargoDriveLibraryVersion);
 	}
 
 	public void SaveToFile(string? path = null)

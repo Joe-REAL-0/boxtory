@@ -81,7 +81,7 @@ public static class BlueprintDiagnostics
 		{
 			foreach (var conflict in context.LogisticsConflicts)
 				yield return new(BlueprintDiagnosticSeverity.Warning,
-					$"{conflict.Lane} 的物流通道可能被{conflict.Origins}送来的{conflict.BlockedItems}堵住，影响 {conflict.CoreLocations} 的进料。") { Cells = conflict.Cells };
+					$"{conflict.Lane} 的通道可能被来自{conflict.Origins}的{conflict.BlockedItems}堵住。请将这些物品分流，以免 {conflict.CoreLocations} 缺料。") { Cells = conflict.Cells };
 		}
 	}
 }
