@@ -718,7 +718,7 @@ public partial class FactoryBoard : Control
 		if (definition.IsTransport)
 		{
 			var artScale = new Vector2(mirrored ? -scale : scale, scale);
-			canvas.DrawSetTransform(center, 0, artScale);
+			canvas.DrawSetTransform(center, 0, Vector2.One * scale);
 			DrawJunctionHousing(canvas);
 			canvas.DrawSetTransform(center, (rotation & 3) * Mathf.Pi / 2, artScale);
 			DrawJunction(canvas, definition, placed);
@@ -729,7 +729,7 @@ public partial class FactoryBoard : Control
 			DrawMetalBase(canvas, new Rect2(center - baseSize * 0.5f, baseSize));
 			var size = (Vector2)(definition.Size * CellSize);
 			float angle = size.X == size.Y ? 0 : (rotation & 3) * Mathf.Pi / 2;
-			canvas.DrawSetTransform(center, angle, new Vector2(mirrored ? -scale : scale, scale));
+			canvas.DrawSetTransform(center, angle, Vector2.One * scale);
 			var texture = MachineManager.Instance.MachineArt(definition.Kind);
 			// Frames are laid out idle first, then working, at the unrotated footprint size.
 			int x = producing && texture.GetWidth() > size.X ? (int)size.X : 0;
@@ -743,7 +743,7 @@ public partial class FactoryBoard : Control
 		float scale = Mathf.Min(rect.Size.X, rect.Size.Y) / CellSize;
 		// Leave the upright housing below cargo; the oriented tracks mask it as it passes under them.
 		float angle = cover ? (crossing.Rotation & 3) * Mathf.Pi / 2 : 0;
-		canvas.DrawSetTransform(rect.GetCenter(), angle, new Vector2(crossing.Mirrored ? -scale : scale, scale));
+		canvas.DrawSetTransform(rect.GetCenter(), angle, new Vector2(cover && crossing.Mirrored ? -scale : scale, scale));
 		if (cover) DrawJunction(canvas, crossing.Definition, crossing);
 		else DrawJunctionHousing(canvas);
 		canvas.DrawSetTransform(Vector2.Zero, 0, Vector2.One);

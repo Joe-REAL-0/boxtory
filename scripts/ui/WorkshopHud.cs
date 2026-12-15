@@ -235,9 +235,16 @@ public partial class WorkshopHud : Control
 			int variantCount = MachineManager.Instance.DemoVariantCount(k);
 			_placementIcon.Configure(def.Kind, _rotationSteps, def.Variant, mirrored);
 			_variantChip.Visible = variantCount > 1;
-			_variantChip.ActionText = k == BuildingKind.Crossing ? "换线" : "换规格";
+			_variantChip.ActionText = BuildingDefinition.HasCornerLayout(k) ? "换走向" : k == BuildingKind.Crossing ? "换线" : "换规格";
 			var size = def.RotatedSize(_rotationSteps);
-			string facing = FacingLabel(_rotationSteps, mirrored);
+			string facing;
+			if (BuildingDefinition.HasCornerLayout(k) && def.InputPorts.Count == 1 && def.OutputPorts.Count == 1)
+			{
+				var input = def.InputPorts[0].InWorld(Vector2I.Zero, def.Size, _rotationSteps, mirrored);
+				var output = def.OutputPorts[0].InWorld(Vector2I.Zero, def.Size, _rotationSteps, mirrored);
+				facing = $"{PortSide(input.Facing)}进{PortSide(output.Facing)}出";
+			}
+			else facing = FacingLabel(_rotationSteps, mirrored);
 			_placementTitleLabel.Text = blueprint != null ? $"{blueprint.Name} · Lv.{blueprint.Level} ({size.X}×{size.Y}) · {facing}" : k switch
 			{
 				_ when def.RequiresRecipeSelection => $"{def.Name} ({size.X}×{size.Y}) · {def.ProcessingLevel} 级 · ¥{def.PlacementPrice} · {facing}",
