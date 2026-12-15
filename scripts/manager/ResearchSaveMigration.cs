@@ -19,6 +19,45 @@ internal static class ResearchSaveMigration
 		["r_b1"] = ["L04"], ["r_b2"] = ["L05", "K05"], ["r_b3"] = ["L08"], ["r_b4"] = ["M28"]
 	};
 
+	// Machine prototypes are restored even from current-version saves. Replace only the
+	// descriptions shipped by earlier catalogs, not players' customized prototype text.
+	internal static void RefreshMachineDescriptions(List<MachinePrototypeSnapshot> saved, CatalogResource baseline)
+	{
+		Dictionary<(BuildingKind, int), MachineResource>? current = null;
+		foreach (var machine in saved)
+		{
+			if (!IsLegacyMachineDescription(machine.Description)) continue;
+			current ??= baseline.Machines.ToDictionary(resource => (resource.Kind, resource.Variant));
+			machine.Description = current[(machine.Kind, machine.Variant)].Description;
+		}
+	}
+
+	private static bool IsLegacyMachineDescription(ReadOnlySpan<char> text)
+	{
+		int suffix = text.IndexOf('（');
+		if (suffix >= 0 && text[..suffix] is "供应奇点原矿" or "供应硅矿石" or "供应碳矿石" or "供应金矿石" or "供应铁矿石" or "供应铜矿石")
+			return text[suffix..] is "（10 单位）" or "（100 件）" or "（1000 件）";
+		if (text.Length >= 9 && text[..9] is "线路 1/3 · " or "线路 2/3 · " or "线路 3/3 · ")
+			text = text[9..];
+		return text is "两条独立线路交错输送 · Tab 切换线路 · 可免费替换传送带"
+			or "两条独立线路交错输送 · Tab 依次切换线路，每三条循环到下一等级 · 可免费替换传送带"
+			or "从左、上、下三个入口供料，组装成品后从右侧输出。" or "从左侧三个入口供料，组装成品后从右侧中央输出。"
+			or "按所选配方切割或轧制。"
+			or "单向输入，向三个出口分流 · Tab 切换等级 · 各出口可开关、筛选物品并设置优先级 · 可直接替换传送带"
+			or "单向输入，向三个出口分流 · 各出口可开关、筛选物品并设置优先级 · 可直接替换传送带"
+			or "单格定向输送物品 · Tab 切换等级 · 可设为仅接收物流设备输入（默认关闭）"
+			or "单格定向输送物品 · 可设为仅接收物流设备输入（默认关闭）"
+			or "四向输入，可按出口筛选物品 · 10 个通用槽，每槽 100 件"
+			or "将 1 件已打包物品解包为 100 件低一级物品 · 耗时 40 tick · 不接受未打包物品"
+			or "将 100 件同种、同打包等级物品打包为 1 件高一级物品 · 耗时 40 tick"
+			or "建造消耗 30 信用点和 1 个已上传的一级折叠引擎。每 40 刻将 100 件同种、同打包等级物品打包为 1 件高一级物品。"
+			or "接收已解锁的一级或二级折叠引擎散件，按等级计入全局库存。"
+			or "接收散装折叠引擎，默认送入建造库存。在详情页可改送到指定的背包格。"
+			or "研究未打包的引力波收发器，将数据投入队首研究项目。" or "消耗物品生成科研数据，直接投入队首研究项目；队列为空时暂停"
+			or "部署 Lv.1 蓝图，按蓝图端口收发物品" or "部署 Lv.2 蓝图，按蓝图端口收发物品"
+			or "只收购未打包的散件。" or "按件采购已开放的原矿。";
+	}
+
 	private static void MigrateBackpack(GameSaveDocument doc, PrototypeSnapshot baseline)
 	{
 		var saved = doc.Prototypes!.Research;
@@ -188,8 +227,6 @@ internal static class ResearchSaveMigration
 				if (!itemIds.Contains(item) && !machine.AcceptedItemIds.Contains(item)) machine.AcceptedItemIds.Add(item);
 			foreach (string recipe in standard.RecipeIds)
 				if (!recipeIds.Contains(recipe) && !machine.RecipeIds.Contains(recipe)) machine.RecipeIds.Add(recipe);
-			if (machine.Kind == BuildingKind.Packer && machine.Description == "将 100 件同种、同打包等级物品打包为 1 件高一级物品 · 耗时 40 tick")
-				machine.Description = standard.Description;
 			if (preEngine && machine.Kind is BuildingKind.BoxLv1 or BuildingKind.BoxLv2) machine.Price = 0;
 			if (!preEngine) continue;
 			if (standard.AcceptedItemIds.Contains(RefinedCrystal) && !machine.AcceptedItemIds.Contains(RefinedCrystal)) machine.AcceptedItemIds.Add(RefinedCrystal);

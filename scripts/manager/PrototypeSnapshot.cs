@@ -130,6 +130,7 @@ public static class PrototypeCatalog
 		ArgumentNullException.ThrowIfNull(snapshot);
 		var baseline = CatalogLoader.Load();
 		Validate(snapshot, snapshot.Machines, baseline);
+		ResearchSaveMigration.RefreshMachineDescriptions(snapshot.Machines, baseline);
 		BeginChange();
 		try
 		{
