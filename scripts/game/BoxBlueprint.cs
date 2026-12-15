@@ -69,7 +69,10 @@ public sealed class BlueprintBuildingData : IJsonOnDeserialized
 	public bool Mirrored { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public string? SelectedRecipeId { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public int? UploadTargetSlot { get; set; }
 	public string?[]? InputSlotFilters { get; set; }
+	internal bool HasLegacyUploaderSlots => Kind == BuildingKind.Uploader && InputSlotFilters is [FoldingEngines.Level1Id, FoldingEngines.Level2Id];
 	public string? PurchaseItemId { get; set; }
 	// Legacy blueprints stored the buyer's purchase choice in its virtual input slot.
 	[JsonInclude, JsonPropertyName("InputSlotAcceptedItemIds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -104,6 +107,7 @@ public sealed class BlueprintBuildingData : IJsonOnDeserialized
 		Variant = building.Definition.Variant,
 		Mirrored = building.Mirrored,
 		SelectedRecipeId = building.SelectedRecipeId,
+		UploadTargetSlot = building.Machine?.UploadTargetSlot,
 		InputSlotFilters = building.SerializeInputSlotFilters(),
 		WarehouseFilters = building.Kind == BuildingKind.Warehouse
 			? Enumerable.Range(0, building.OutputPorts.Count).Select(building.GetOutputFilter).ToArray() : null,
@@ -132,7 +136,7 @@ public sealed class BlueprintBuildingData : IJsonOnDeserialized
 	{
 		if (building.Cell != cell || building.Kind != Kind || building.Definition.Variant != Variant ||
 			building.Rotation != Rotation || building.Mirrored != Mirrored || building.BlueprintId != BlueprintId ||
-			building.SelectedRecipeId != SelectedRecipeId)
+			building.SelectedRecipeId != SelectedRecipeId || building.Machine?.UploadTargetSlot != UploadTargetSlot)
 			return false;
 		if (Kind == BuildingKind.Splitter && building.PriorityOutputPort != PriorityOutputPort) return false;
 		if (Kind == BuildingKind.Belt && building.LogisticsInputOnly != LogisticsInputOnly) return false;
@@ -184,6 +188,7 @@ public sealed class BlueprintBuildingData : IJsonOnDeserialized
 	{
 		if (SelectedRecipeId != null) building.RestoreRecipeSelection(SelectedRecipeId);
 		building.RestoreInputSlotFilters(InputSlotFilters, Kind == BuildingKind.Buyer ? BuyerItem : null);
+		building.RestoreUploadTargetSlot(UploadTargetSlot);
 		if (Kind == BuildingKind.Warehouse && WarehouseFilters != null)
 			for (int port = 0; port < System.Math.Min(building.OutputPorts.Count, WarehouseFilters.Length); port++)
 				building.SetOutputFilter(WarehouseFiltersUseWorldDirections ? port :
@@ -242,9 +247,12 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 	internal BlueprintTransportGraph TransportGraph => _transportGraph ??= new(this);
 	public int Version { get; set; }
 	public string Revision { get; set; } = "";
+	internal string? LegacyUploaderRevision { get; set; }
 	// A catalog-only recompile may change routes without changing the saved equipment/layout.
 	[JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	internal string? PreBackpackUploadRevision { get; set; }
+	[JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	internal string? PreTargetedUploadRevision { get; set; }
 	[JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	internal string? PreWildcardStudyRevision { get; set; }
 	[JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -345,4 +353,7 @@ public sealed class BoxBlueprint
 	/// <summary>Explicit accepted resource IDs by interior input boundary index; absent indexes use inference.</summary>
 	public Dictionary<int, string[]> AdmissionOverrides { get; set; } = new();
 	public CompiledBoxData Compiled { get; set; } = new();
+	// Other save slots can still reference this engine-era revision after the shared library is resaved.
+	[JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	internal CompiledBoxData? LegacyUploaderDefinition { get; set; }
 }

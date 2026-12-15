@@ -23,6 +23,47 @@ internal static class ResearchSaveMigration
 		["r_b1"] = ["L04"], ["r_b2"] = ["L05", "K05"], ["r_b3"] = ["L08"], ["r_b4"] = ["M28"]
 	};
 
+	// Machine prototypes are restored even from current-version saves. Replace only the
+	// descriptions shipped by earlier catalogs, not players' customized prototype text.
+	internal static void RefreshMachineDescriptions(List<MachinePrototypeSnapshot> saved, CatalogResource baseline)
+	{
+		Dictionary<(BuildingKind, int), MachineResource>? current = null;
+		foreach (var machine in saved)
+		{
+			if (!IsLegacyMachineDescription(machine.Description)) continue;
+			current ??= baseline.Machines.ToDictionary(resource => (resource.Kind, resource.Variant));
+			machine.Description = current[(machine.Kind, machine.Variant)].Description;
+		}
+	}
+
+	private static bool IsLegacyMachineDescription(ReadOnlySpan<char> text)
+	{
+		int suffix = text.IndexOf('（');
+		if (suffix >= 0 && text[..suffix] is "供应奇点原矿" or "供应硅矿石" or "供应碳矿石" or "供应金矿石" or "供应铁矿石" or "供应铜矿石")
+			return text[suffix..] is "（10 单位）" or "（100 件）" or "（1000 件）";
+		if (text.Length >= 9 && text[..9] is "线路 1/3 · " or "线路 2/3 · " or "线路 3/3 · ")
+			text = text[9..];
+		return text is "两条独立线路交错输送 · Tab 切换线路 · 可免费替换传送带"
+			or "两条独立线路交错输送 · Tab 依次切换线路，每三条循环到下一等级 · 可免费替换传送带"
+			or "从左、上、下三个入口供料，组装成品后从右侧输出。" or "从左侧三个入口供料，组装成品后从右侧中央输出。"
+			or "按所选配方切割或轧制。"
+			or "单向输入，向三个出口分流 · Tab 切换等级 · 各出口可开关、筛选物品并设置优先级 · 可直接替换传送带"
+			or "单向输入，向三个出口分流 · 各出口可开关、筛选物品并设置优先级 · 可直接替换传送带"
+			or "单格定向输送物品 · Tab 切换等级 · 可设为仅接收物流设备输入（默认关闭）"
+			or "单格定向输送物品 · 可设为仅接收物流设备输入（默认关闭）"
+			or "四向输入，可按出口筛选物品 · 10 个通用槽，每槽 100 件"
+			or "将 1 件已打包物品解包为 100 件低一级物品 · 耗时 40 tick · 不接受未打包物品"
+			or "将 100 件同种、同打包等级物品打包为 1 件高一级物品 · 耗时 40 tick"
+			or "建造消耗 30 信用点和 1 个已上传的一级折叠引擎。每 40 刻将 100 件同种、同打包等级物品打包为 1 件高一级物品。"
+			or "接收已解锁的一级或二级折叠引擎散件，按等级计入全局库存。"
+			or "自动将来料逐件存入玩家背包，保留物品的打包等级。背包未解锁或没有可用空间时，物品留在输入缓存中。"
+			or "把同种、同包装规格的货物打成更大的包。" or "研究未打包的引力波收发器，为当前研究项目提供数据。"
+			or "接收散装折叠引擎，默认送入建造库存。在详情页可改送到指定的背包格。"
+			or "研究未打包的引力波收发器，将数据投入队首研究项目。" or "消耗物品生成科研数据，直接投入队首研究项目；队列为空时暂停"
+			or "部署 Lv.1 蓝图，按蓝图端口收发物品" or "部署 Lv.2 蓝图，按蓝图端口收发物品"
+			or "只收购未打包的散件。" or "按件采购已开放的原矿。";
+	}
+
 	private static void MigrateBackpack(GameSaveDocument doc, PrototypeSnapshot baseline)
 	{
 		var saved = doc.Prototypes!.Research;
@@ -65,17 +106,26 @@ internal static class ResearchSaveMigration
 	internal static void Apply(GameSaveDocument doc, PrototypeSnapshot baseline)
 	{
 		var saved = doc.Prototypes!;
+		MetalFormingMigration.Apply(doc);
+		if (doc.Version >= 21)
+		{
+			AddUploadRecipe(doc, baseline);
+			return;
+		}
+		if (!saved.Items.Exists(item => item.Id == InstallationParts.SmallEngineId)) RefundSupersededDeposits(doc.World);
 		bool hadExcessStoredData = doc.StoredResearchData > ResearchManager.BaseStoredDataCapacity;
-		if (doc.Version < 19) UpgradeStudy(doc, baseline);
-		if (doc.Version < 18)
+		// The plan-building branch reached v20 with the older study and research tree.
+		UpgradeStudy(doc, baseline);
+		if (doc.Version < 18 || !saved.Research.Exists(node => node.Id == UploaderTechnology))
 		{
 			var oldUploader = saved.Machines.Find(machine => machine.Kind == BuildingKind.Uploader);
 			bool legacyUpload = !saved.Research.Exists(node => node.Id == UploaderTechnology) || saved.Recipes.Exists(recipe => IsUploadRecipe(recipe.Id));
 			bool ownedUploader = oldUploader?.Unlocked == true;
+			bool engineSlots = oldUploader?.RecipeIds.Exists(IsUploadRecipe) == true;
 			UpgradeResearch(doc, baseline);
-			UpgradeBackpackUpload(doc, baseline, legacyUpload, ownedUploader);
+			UpgradeBackpackUpload(doc, baseline, legacyUpload, ownedUploader, engineSlots);
 		}
-		if (doc.Version < 20)
+		if (doc.Version < 20 || !saved.Research.Exists(node => node.Id == ResearchManager.DataStorageTechnology))
 		{
 			UpgradeDataStorage(doc, baseline, hadExcessStoredData);
 			// Until v20 these effects were implicit in the research IDs.
@@ -83,6 +133,38 @@ internal static class ResearchSaveMigration
 				if (standard.Features.Count != 0) saved.Research.Single(node => node.Id == standard.Id).Features = standard.Features;
 		}
 		UpgradeCargoDrive(doc, baseline);
+		AddUploadRecipe(doc, baseline);
+	}
+
+	// A plan from the folding-engine-only branch can retain level-one engines for its shells,
+	// but not for its packers. Return only the surplus; leave its price and other deposits intact.
+	private static void RefundSupersededDeposits(FactoryWorldSaveData world)
+	{
+		foreach (var plan in world.Buildings)
+		{
+			if (!plan.PendingPurchase || plan.DeliveredEnginesLv1 <= 0) continue;
+			var compiled = plan.Box?.Definition;
+			int packers = plan.Kind == BuildingKind.Packer ? 1 : compiled?.PackerCount ?? 0;
+			int shellDemand = (plan.Kind == BuildingKind.BoxLv1 ? 1 : 0) + (compiled?.ChildLevel1Engines ?? 0);
+			int excess = plan.DeliveredEnginesLv1 - shellDemand;
+			if (excess <= 0 || excess > packers) continue;
+			plan.DeliveredEnginesLv1 -= excess;
+			world.UploadedEnginesLv1 = checked(world.UploadedEnginesLv1 + excess);
+		}
+	}
+
+	private static void AddUploadRecipe(GameSaveDocument doc, PrototypeSnapshot baseline)
+	{
+		var saved = doc.Prototypes!;
+		var uploader = saved.Machines.Single(machine => machine.Kind == BuildingKind.Uploader);
+		if (!saved.Recipes.Exists(recipe => recipe.Id == "upload"))
+		{
+			var recipe = baseline.Recipes.Single(recipe => recipe.Id == "upload");
+			recipe.Unlocked = uploader.Unlocked || (doc.UnlockedResearch?.Contains(UploaderTechnology) ??
+				saved.Research.Exists(node => node.Id == UploaderTechnology && node.Unlocked));
+			saved.Recipes.Add(recipe);
+		}
+		if (!uploader.RecipeIds.Contains("upload")) uploader.RecipeIds.Add("upload");
 	}
 
 	private static void UpgradeCargoDrive(GameSaveDocument doc, PrototypeSnapshot baseline)
@@ -325,14 +407,15 @@ internal static class ResearchSaveMigration
 			}
 			if (building.Box is not { } box) return;
 			if (box.Definition != null)
-				foreach (var device in box.Definition.Devices) UpgradeLayoutFilters(device.Layout);
+				foreach (var device in box.Definition.Devices)
+					if (!device.Layout.HasLegacyUploaderSlots) UpgradeLayoutFilters(device.Layout);
 			foreach (var device in box.Devices.Values) UpgradeDevice(device);
 		}
 	}
 
 	private static bool IsUploadRecipe(string id) => id is "upload:folding_engine" or "upload:folding_engine_mk2";
 
-	private static void UpgradeBackpackUpload(GameSaveDocument doc, PrototypeSnapshot baseline, bool legacyUpload, bool ownedUploader)
+	private static void UpgradeBackpackUpload(GameSaveDocument doc, PrototypeSnapshot baseline, bool legacyUpload, bool ownedUploader, bool engineSlots)
 	{
 		var saved = doc.Prototypes!;
 		var uploader = saved.Machines.Single(machine => machine.Kind == BuildingKind.Uploader);
@@ -353,7 +436,7 @@ internal static class ResearchSaveMigration
 			{
 				if (!owners.TryGetValue((shipment.ReceiverX, shipment.ReceiverY), out var destination)) return false;
 				if (shipment.ReceiverDevice is { } id) destination = destination.Box?.Devices.GetValueOrDefault(id);
-				if (legacyUpload && destination?.Kind == BuildingKind.Uploader && FoldingEngines.LevelOf(shipment.Item.Id) is > 0 and var level)
+				if (engineSlots && destination?.Kind == BuildingKind.Uploader && FoldingEngines.LevelOf(shipment.Item.Id) is > 0 and var level)
 					shipment.UploaderDestinationSlot ??= level - 1;
 				if (!oldIngredients || !shipment.ProcessTransfer || destination?.SelectedRecipeId != Transceiver ||
 					shipment.Item.Id is not ("box_core" or "etched_singularity_circuit")) return false;
@@ -383,10 +466,11 @@ internal static class ResearchSaveMigration
 			saved.Research.Add(study);
 		}
 		if (ownedUploader) backpack.Unlocked = study.Unlocked = uploader.Unlocked = true;
+		if (!study.Recipes.Contains("upload")) study.Recipes.Add("upload");
 		saved.Recipes.RemoveAll(recipe => IsUploadRecipe(recipe.Id));
 		foreach (var node in saved.Research)
 		{
-			if (node.Id != UploaderTechnology) node.Buildings.Remove(BuildingKind.Uploader);
+			if (node.Id != UploaderTechnology) { node.Buildings.Remove(BuildingKind.Uploader); node.Recipes.Remove("upload"); }
 			node.Recipes.RemoveAll(IsUploadRecipe);
 			if (node.Id == "P04" && node.Description == "上传器是一种用于工厂物资管理的设备，被上传后的重要物品可以被传送到组装大型机密仪器的现场，由于技术尚不成熟，只有部分关键物品适合使用这种传输途径")
 				node.Description = baseline.Research.Single(standard => standard.Id == node.Id).Description;
@@ -404,14 +488,15 @@ internal static class ResearchSaveMigration
 			if (building.Kind == BuildingKind.Uploader && legacyUpload)
 			{
 				ownedUploader |= !building.PendingPurchase;
-				UpgradeUploaderInputs(building, uploader);
+				if (engineSlots) UpgradeUploaderInputs(building, uploader);
 			}
 			if (building.Kind == BuildingKind.Assembler && oldIngredients && IsTransceiverAssembler(building, saved))
 				UpgradeTransceiverInputs(building);
 			if (building.Box is { } box)
 			{
 				if (box.Definition != null)
-					foreach (var device in box.Definition.Devices) UpgradeLayoutFilters(device.Layout);
+					foreach (var device in box.Definition.Devices)
+						if (!device.Layout.HasLegacyUploaderSlots) UpgradeLayoutFilters(device.Layout);
 				foreach (var device in box.Devices.Values) UpgradeDevice(device);
 			}
 		}
@@ -628,7 +713,8 @@ internal static class ResearchSaveMigration
 		HashSet<string> recipeIds, bool preEngine)
 	{
 		saved.Items.AddRange(baseline.Items.Where(item => !itemIds.Contains(item.Id)));
-		saved.Recipes.AddRange(baseline.Recipes.Where(recipe => !recipeIds.Contains(recipe.Id)));
+		// AddUploadRecipe grants the new upload recipe only after legacy upload rights are known.
+		saved.Recipes.AddRange(baseline.Recipes.Where(recipe => recipe.Id != "upload" && !recipeIds.Contains(recipe.Id)));
 		if (preEngine)
 			foreach (var input in saved.Recipes.Single(recipe => recipe.Id == WaferRecipe).Inputs)
 				if (input.ResourceId == ItemManager.SingularityOreId) input.ResourceId = RefinedCrystal;
@@ -649,8 +735,6 @@ internal static class ResearchSaveMigration
 				if (!itemIds.Contains(item) && !machine.AcceptedItemIds.Contains(item)) machine.AcceptedItemIds.Add(item);
 			foreach (string recipe in standard.RecipeIds)
 				if (!recipeIds.Contains(recipe) && !machine.RecipeIds.Contains(recipe)) machine.RecipeIds.Add(recipe);
-			if (machine.Kind == BuildingKind.Packer && machine.Description == "将 100 件同种、同打包等级物品打包为 1 件高一级物品 · 耗时 40 tick")
-				machine.Description = standard.Description;
 			if (preEngine && machine.Kind is BuildingKind.BoxLv1 or BuildingKind.BoxLv2) machine.Price = 0;
 			if (!preEngine) continue;
 			if (standard.AcceptedItemIds.Contains(RefinedCrystal) && !machine.AcceptedItemIds.Contains(RefinedCrystal)) machine.AcceptedItemIds.Add(RefinedCrystal);

@@ -63,6 +63,11 @@ public partial class ResearchSystem : Node
 		}
 	}
 
+	internal static PlayerInventorySaveData EngineBag(int level1, int level2 = 0) => new()
+	{
+		Slots = [level1 == 0 ? null : new() { ItemId = FoldingEngines.Level1Id, Count = level1 },
+			level2 == 0 ? null : new() { ItemId = FoldingEngines.Level2Id, Count = level2 }],
+	};
 	private static void Require(bool condition, string message)
 	{
 		if (!condition) throw new InvalidOperationException(message);
@@ -129,7 +134,8 @@ public partial class ResearchSystem : Node
 		Require(items.ItemIds.Contains(ItemManager.SingularityOreId) && !items.ItemIds.Contains("singularity_ore") &&
 			!items.TryGetInfo(RecipeManager.ResearchDataId, out _), "Retired ore ID or non-inventory research data leaked into the item catalog");
 		var definitions = recipes.ExportPrototypeSnapshot();
-		var manufacturing = definitions.Where(recipe => !recipe.Id.Contains(':') && recipe.Id != RecipeManager.StudyRecipeId && recipe.PackingLevelDelta == 0).ToArray();
+		var manufacturing = new[] { BuildingKind.Furnace, BuildingKind.Processor, BuildingKind.Assembler }
+			.SelectMany(kind => MachineManager.Instance.GetInfo(kind).Recipes).ToArray();
 		var packing = definitions.Where(recipe => recipe.PackingLevelDelta != 0).ToArray();
 		Require(manufacturing.Length == 31 && manufacturing.All(recipe => recipe.Outputs.Count == 1 &&
 			items.TryGetInfo(recipe.Outputs[0].ResourceId, out _)) && manufacturing.Select(recipe => recipe.Outputs[0].ResourceId).Distinct().Count() == 30 &&
@@ -159,17 +165,17 @@ public partial class ResearchSystem : Node
 		var nodes = ResearchManager.Nodes;
 		string[] initial = ["K00", "M01", "P01", "L01", "L03"];
 		(string Id, int Price, string[] Parents)[] paid = [
-			("K01", 110, ["K00"]), ("P02", 110, ["P01"]), ("P03", 150, ["P02"]), ("M12", 280, ["P03"]),
-			("M25", 500, ["M12", "K01"]), ("K03", 500, ["K01", "M25"]), ("L02", 150, ["L01"]), ("L06", 200, ["L02"])];
+			("K01", 110, ["K00"]), ("P02", 110, ["P01"]), ("P03", 150, ["P01"]), ("M12", 280, ["P03"]),
+			("M25", 500, ["M12", "K01"]), ("K03", 500, ["K01", "M25"]), ("L02", 150, ["L01"])];
 		(string Id, int Price, string[] Parents)[] data = [
 			("M08", 600, ["K03"]), ("M09", 400, ["K03", "M01"]), ("M15", 450, ["M08"]), ("M16", 650, ["M08", "M09"]),
 			("M17", 750, ["M16"]), ("M18", 400, ["M15"]), ("P04", 1000, ["M17", "M18"]), ("K04", 1000, ["K03", "P04"]),
 			("M30", 400, ["K04"]), ("P07", 600, ["M30"]), ("M23", 600, ["K04"]), ("M24", 900, ["M23"]), ("K05", 1500, ["K04", "P07"]), ("M20", 900, ["K05"]),
 			("M22", 600, ["M20"]), ("M28", 1500, ["M22", "M24"]), ("M26", 1000, ["K05"]), ("P05", 2200, ["M26", "M28"]),
 			("K06", 1800, ["K05", "P05"]), ("M19", 750, ["K04"]), ("P06", 500, ["M19", "P07"]), ("K07", 500, ["K06"]),
-			("L05", 1750, ["K03", "L03"]), ("T01", 750, ["K03"]), ("M29", 1000, ["K03"]), ("L04", 1750, ["K04"]),
+			("L06", 200, ["L02", "K03"]), ("L05", 800, ["K03", "L03"]), ("T01", 750, ["K03"]), ("M29", 1000, ["K03"]), ("L04", 1750, ["K04"]),
 			("L08", 1500, ["K04"]), ("L09", 750, ["K04", "L02"]), ("T02", 1500, ["K04", "T01"]),
-			("L10", 1500, ["L09", "K05"]), ("T03", 3000, ["K05", "T02"]), ("T04", 6000, ["K06", "T03"])];
+			("L10", 1500, ["L09", "K05"]), ("T03", 3000, ["K05", "T02"]), ("T04", 5000, ["K06", "T03"])];
 		Require(nodes.Count == 45 && nodes.Select(node => node.Id).ToHashSet().SetEquals(
 			initial.Concat(paid.Select(entry => entry.Id)).Concat(data.Select(entry => entry.Id))) &&
 			nodes.Where(node => research.IsUnlocked(node)).Select(node => node.Id).ToHashSet().SetEquals(initial) &&
@@ -232,8 +238,8 @@ public partial class ResearchSystem : Node
 			Place(world, BuildingKind.Market, new(5, 7), 2);
 			var press = Place(world, BuildingKind.Processor, new(6, 7), 2);
 			Require(press.TrySelectRecipe("iron_plate") && world.Money == 55, "Could not afford the plate line");
-			SellIronCrates(19);
-			Require(world.Money == 1955 && research.TryPurchase("P03") && research.TryPurchase("M12") && !research.TryPurchase("M25") &&
+			SellIronCrates(48);
+			Require(world.Money == 1975 && research.TryPurchase("P03") && research.TryPurchase("M12") && !research.TryPurchase("M25") &&
 				research.TryPurchase("K01") && research.TryPurchase("M25"), "Iron plates did not fund both independent transceiver branches");
 
 			// Reuse the plate press for rotors and the original furnace for intact crystals.
@@ -260,12 +266,12 @@ public partial class ResearchSystem : Node
 			Require(assembly.GetOutputSlot(0) is { Count: 1, Item.Id: SampleId } && !Unlocked("K03") && !Unlocked("L02") &&
 				!Unlocked("M08") && !Unlocked("M09") && !Unlocked("M23") && research.StoredData == 0,
 				"Three ores must yield a sample without starting research or unlocking later technologies");
-			Require(research.TryPurchase("K03") && world.Money == 170 && !research.TryEnqueue("M08"),
+			Require(research.TryPurchase("K03") && world.Money == 190 && !research.TryEnqueue("M08"),
 				"Buying the sixth technology did not leave enough to build the station or enabled the queue early");
 			var lab = Place(world, BuildingKind.ResearchLab, new(8, 6));
 			AdvanceUntilStudying(world, lab);
 			world.AdvanceTicks(StudyTicks);
-			Require(world.Money == 125 && research.Queue.Count == 0 && research.StoredData == SampleYield && research.GetResearchValue(SampleId) == SampleYield - 10,
+			Require(world.Money == 145 && research.Queue.Count == 0 && research.StoredData == SampleYield && research.GetResearchValue(SampleId) == SampleYield - 10,
 				"The first assembled sample did not feed the empty station and bank its full yield");
 		}
 		finally { manager.EndSession(); research.Reset(); }
@@ -392,22 +398,29 @@ public partial class ResearchSystem : Node
 		manager.AttachSession(1, "backpack uploader", 0, world);
 		try
 		{
-			Require(!research.TryPurchase("L06") && research.TryPurchase("L02") &&
-				!MachineManager.Instance.IsUnlocked(BuildingKind.Uploader) && research.TryPurchase("L06") &&
-				MachineManager.Instance.IsUnlocked(BuildingKind.Uploader) && !Unlocked("P04"),
-				"The uploader must be a separate purchase after the backpack, independent of engines");
+			Require(research.TryPurchase("L02") && !research.TryEnqueue("L06") && !MachineManager.Instance.IsUnlocked(BuildingKind.Uploader),
+				"Buying the backpack bypassed the research station requirement for uploading");
+			research.ImportUnlocks([.. StationTechnologies, "L02"]);
+			Place(world, BuildingKind.ResearchLab, new(2, 3));
+			CompleteResearch("L06");
+			Require(MachineManager.Instance.IsUnlocked(BuildingKind.Uploader) && !Unlocked("P04"),
+				"The logistics research did not unlock uploads independently of folding engines");
 			var saved = world.Serialize();
 			const string copper = ItemManager.CopperOreId;
 			saved.Inventory = new() { Slots = [null, new() { ItemId = copper, PackingLevel = 1, Count = 9 },
 				new() { ItemId = copper, Count = 10 }, new() { ItemId = ItemManager.IronOreId, Count = 10 }] };
 			world = FactoryWorld.Deserialize(saved);
 			var uploader = Place(world, BuildingKind.Uploader, Vector2I.Right);
+			uploader.Machine!.UploadTargetSlot = 1;
 			var packed = ItemManager.Instance.Create(copper, 1);
 			Require(world.FeedMachine(uploader, packed, 2) == 2, "Uploader rejected packed ore");
 			world.AdvanceTicks(2);
-			Require(world.Inventory.Slot(1) is { Count: 10, Item.PackingLevel: 1 } &&
-				world.Inventory.Slot(0) is { Count: 1, Item.PackingLevel: 1 } && world.Inventory.Slot(2).Item?.PackingLevel == 0 &&
-				world.Inventory.Hand.Item == null, "Upload did not fill a matching stack before the earlier empty slot");
+			Require(world.Inventory.Slot(1) is { Count: 10, Item.PackingLevel: 1 } && uploader.InputCount == 1 &&
+				world.Inventory.Slot(0).Count == 0, "Upload spilled into an empty slot instead of waiting at its full target");
+			uploader.Machine!.UploadTargetSlot = 0;
+			world.AdvanceTicks(1);
+			Require(world.Inventory.Slot(0) is { Count: 1, Item.PackingLevel: 1 } && world.Inventory.Hand.Item == null,
+				"Retargeting did not deliver the waiting packed ore");
 			Require(world.FeedMachine(uploader, packed, 9) == 9, "Could not fill the remaining bag capacity");
 			world.AdvanceTicks(9);
 			research.ImportUnlocks([.. StationTechnologies, "L02", "L06"]);
@@ -429,6 +442,7 @@ public partial class ResearchSystem : Node
 			// A workbench may simulate a layout, but only its installed copy delivers to the player.
 			var layout = new FactoryWorld(3, 3, freeBuild: true);
 			var previewUploader = Place(layout, BuildingKind.Uploader, Vector2I.Down);
+			previewUploader.Machine!.UploadTargetSlot = 0;
 			var compiled = BlueprintCompiler.Compile(layout, 1, null);
 			Require(compiled.Ok && previewUploader.Machine!.Accept(packed), "Could not configure boxed uploader: " + compiled.Message);
 			layout.AdvanceTicks(20);
@@ -458,7 +472,9 @@ public partial class ResearchSystem : Node
 		var b = Place(world, BuildingKind.Assembler, new Vector2I(0, 2));
 		var belt = Place(world, BuildingKind.Belt, Vector2I.Right);
 		var uploader = Place(world, BuildingKind.Uploader, new Vector2I(2, 0));
-		Require(!world.CanPlace(BuildingKind.BoxLv1, new Vector2I(3, 0), 0), "P04 granted the box");
+		uploader.Machine!.UploadTargetSlot = 0;
+		Require(!world.CanPlace(BuildingKind.BoxLv1, new Vector2I(3, 0), 0) &&
+			uploader.CanAcceptAt(0, ItemManager.Instance.Create(second)), "P04 granted the box or the uploader rejected a physical Mk.II");
 		foreach (var machine in new[] { a, b })
 		{
 			Require(machine.TrySelectRecipe(first), "P04 did not grant the level-one recipe");
@@ -486,13 +502,14 @@ public partial class ResearchSystem : Node
 			world.EngineUsage == 10 && !world.At(b.Cell)!.IsProducing, "The shipped engine did not reach the backpack exactly once");
 		Require(world.TryDiscardEngine(1), "Could not discard from a full stock");
 		world.AdvanceTicks(1);
-		Require(world.At(b.Cell)!.IsProducing && world.EngineUsage == 10, "Discarding did not unblock the waiting assembler");
+		Require(world.At(b.Cell)!.IsProducing && world.EngineUsage == 10, "Using an engine did not unblock the waiting assembler");
 
 		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04", "M23", "M24", "M30", "P07", "M19", "P06", "L02", "L06"]);
 		world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 10 });
 		var preassembly = Place(world, BuildingKind.Assembler, Vector2I.Zero);
 		var finalAssembly = Place(world, BuildingKind.Assembler, Vector2I.Right);
 		uploader = Place(world, BuildingKind.Uploader, new Vector2I(2, 0));
+		uploader.Machine!.UploadTargetSlot = 0;
 		var pairing = Place(world, BuildingKind.Assembler, new(0, 2));
 		var drive = Place(world, BuildingKind.Assembler, new(1, 2));
 		Require(pairing.TrySelectRecipe("opposed_crystal_core") && drive.TrySelectRecipe("small_folding_engine") &&
@@ -537,6 +554,7 @@ public partial class ResearchSystem : Node
 		var tuner = Place(world, BuildingKind.Assembler, Vector2I.Right);
 		var mk2 = Place(world, BuildingKind.Assembler, new Vector2I(2, 0));
 		uploader = Place(world, BuildingKind.Uploader, new Vector2I(3, 0));
+		uploader.Machine!.UploadTargetSlot = 1;
 		Require(press.TrySelectRecipe("industrial_diamond") && tuner.TrySelectRecipe("array_tuner") && mk2.TrySelectRecipe(second),
 			"P05 did not grant its recipes");
 		Require(!world.CanPlace(BuildingKind.BoxLv2, new Vector2I(0, 2), 0) &&
@@ -554,19 +572,72 @@ public partial class ResearchSystem : Node
 		var inventory = world.Inventory;
 		Require(inventory.TakeStock(world, engineSlot, first, 0) && world.EngineUsage == 10 && !inventory.Sell(world),
 			"Taking an engine freed capacity or allowed a hand sale");
-		Require(inventory.StoreOrSell(world, 0) && inventory.Slot(0).Count == 1 && world.EngineUsage == 10 &&
-			inventory.TakeFromBag(0) && inventory.ReturnOrSell(world, engineSlot) && world.EngineUsage == 10,
+		Require(inventory.StoreOrSell(world, 2) && inventory.Slot(2).Count == 1 && world.EngineUsage == 10 &&
+			inventory.TakeFromBag(2) && inventory.ReturnOrSell(world, engineSlot) && world.EngineUsage == 10,
 			"Storing or returning an engine changed the shared cap");
 		Require(!MachineManager.Instance.GetInfo(BuildingKind.Packer).Accepts(ItemManager.Instance.Create(first)), "Engine could be packed");
 		for (int i = 0; i < 450 && !mk2.IsProducing; i++) world.AdvanceTicks(1);
 		Require(mk2.IsProducing && world.EngineUsage == 9, "A full factory could not convert two engines into one reserved Mk.II");
 		world = FactoryWorld.Deserialize(world.Serialize());
 		world.AdvanceTicks(150);
-		Require(world.Inventory.Slot(0) is { Count: 1, Item.Id: second } && world.AvailableEngines == new EngineStock(8, 1) && world.EngineUsage == 9,
+		Require(world.Inventory.Slot(1) is { Count: 1, Item.Id: second } && world.AvailableEngines == new EngineStock(8, 1) && world.EngineUsage == 9,
 			"The resumed Mk.II job did not settle at the same uploader without K06");
 		research.ImportUnlocks(AllMachineTechnologies);
 		Place(world, BuildingKind.BoxLv2, new(0, 2));
-		Require(world.Inventory.Slot(0).Item == null && world.EngineUsage == 8, "Deployment did not spend the uploaded Mk.II backpack item");
+		Require(world.Inventory.Slot(1).Item == null && world.EngineUsage == 8, "Deployment did not spend the uploaded Mk.II backpack item");
+
+		// A backpack destination may accept one level and block the other. Reloading or freeing
+		// the selected slot must resume exactly those uploads, never overflow to another destination.
+		world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400 });
+		uploader = Place(world, BuildingKind.Uploader, Vector2I.Zero);
+		var other = Place(world, BuildingKind.Uploader, new Vector2I(2, 0));
+		uploader.Machine!.UploadTargetSlot = 2;
+		other.Machine!.UploadTargetSlot = 0;
+		Stock(uploader, first, 2);
+		Stock(other, second, 1);
+		world.AdvanceTicks(1);
+		Stock(uploader, second, 1);
+		world.AdvanceTicks(2);
+		world = FactoryWorld.Deserialize(world.Serialize());
+		uploader = world.At(Vector2I.Zero)!;
+		world.AdvanceTicks(1);
+		Require(world.Inventory.Slot(2) is { Count: 2, Item.Id: first } && world.Inventory.Slot(0) is { Count: 1, Item.Id: second } &&
+			uploader.InputCount == 1 && uploader.Machine!.IsOutputBlocked && world.Inventory.BagEngines.Total == 3 && world.EngineUsage == 4,
+			"A targeted upload overwrote, spilled, or lost stock on reload");
+		Require(world.Inventory.TakeFromBag(2, bulk: true), "Could not clear the targeted slot");
+		world.AdvanceTicks(2);
+		Require(world.Inventory.Slot(2) is { Count: 1, Item.Id: second } && world.Inventory.Hand is { Count: 2, Item.Id: first } &&
+			uploader.InputCount == 0 && world.EngineUsage == 4, "Clearing the target did not resume the blocked upload exactly once");
+
+		world = FactoryWorld.Deserialize(new FactoryWorldSaveData
+		{
+			Money = 400, Inventory = new() { Slots = [new() { ItemId = ItemManager.CopperOreId, PackingLevel = 1, Count = 9 }] },
+		});
+		uploader = Place(world, BuildingKind.Uploader, Vector2I.Zero);
+		var packed = ItemManager.Instance.Create(ItemManager.CopperOreId, 1);
+		Require(uploader.Machine!.Accept(packed, 2), "Uploader rejected packed copper ore");
+		world.AdvanceTicks(4);
+		world = FactoryWorld.Deserialize(world.Serialize());
+		uploader = world.At(Vector2I.Zero)!;
+		world.AdvanceTicks(4);
+		Require(uploader.Machine!.UploadTargetSlot == null && uploader.InputCount == 2 && world.Inventory.Slot(0).Count == 9 &&
+			world.Inventory.Slot(1).Count == 0, "Untargeted cargo was consumed or assigned a destination on reload");
+		uploader.Machine.UploadTargetSlot = 0;
+		world.AdvanceTicks(4);
+		Require(world.Inventory.Slot(0) is { Count: 10, Item.Id: ItemManager.CopperOreId, Item.PackingLevel: 1 } &&
+			uploader.InputCount == 1 && world.Inventory.Slot(1).Count == 0, "Packed upload overflowed its destination or lost its grade");
+		uploader.Machine.UploadTargetSlot = 1;
+		world.AdvanceTicks(2);
+		Require(world.Inventory.Slot(1) is { Count: 1, Item.Id: ItemManager.CopperOreId, Item.PackingLevel: 1 } &&
+			uploader.InputCount == 0, "Retargeting lost or duplicated the waiting package");
+		Stock(uploader, "folding_iris", 1);
+		uploader.Machine.UploadTargetSlot = 7;
+		world.AdvanceTicks(2);
+		Require(uploader.InputCount == 1 && world.Inventory.Slot(7).Count == 0, "Locked backpack slot consumed an iris");
+		uploader.Machine.UploadTargetSlot = 3;
+		world.AdvanceTicks(2);
+		Require(world.Inventory.Slot(3) is { Count: 1, Item.Id: "folding_iris", Item.PackingLevel: 0 } && uploader.InputCount == 0,
+			"Uploader did not preserve the iris as an ordinary physical item");
 		research.Reset();
 
 		static void Stock(PlacedBuilding building, string id, int amount) =>
@@ -597,14 +668,14 @@ public partial class ResearchSystem : Node
 			var icon = FactoryBoard.GetItemTexture(crystal);
 			Require(icon.GetSize() == new Vector2(16, 16) && icon.ResourcePath != FactoryBoard.GetItemTexture(ItemManager.SingularityOreId).ResourcePath,
 				"Refined crystal must have its own 16×16 sprite");
-			world.AdvanceTicks(220);
-			Require(source.RemainingStock < 10 && processor.GetOutputSlot(0) is { Count: 2, Item.Id: wafer },
-				"Ore crate, furnace, belt and processor did not produce a wafer");
+			world.AdvanceTicks(400);
+			Require(source.RemainingStock < 10 && processor.GetOutputSlot(0) is { Count: 4, Item.Id: wafer },
+				"Ore crate, furnace, belt and processor did not fill the four-unit wafer output slot");
 			world = FactoryWorld.Deserialize(world.Serialize());
 			var market = Place(world, BuildingKind.Market, new(4, 0));
 			world.AdvanceTicks(600);
 			Require(world.Earned == 10 * ItemManager.Instance.GetInfo(wafer).Value && market.InputCount == 0,
-				"Ten ores did not produce ten saleable wafers across a save with a filled two-unit output slot");
+				"Ten ores did not produce ten saleable wafers across a save with a filled four-unit output slot");
 		}
 		finally { research.Reset(); }
 	}
@@ -992,6 +1063,7 @@ public partial class ResearchSystem : Node
 			Place(parent, BuildingKind.Belt, new Vector2I(4, 1), 0);
 			var nested = BlueprintCompiler.Compile(parent, 2, blueprints.Get);
 			research.Reset();
+			research.ImportUnlocks(["L02"]);
 			MachineManager.Instance.SetUnlocked(BuildingKind.BoxLv1, true);
 			string required = ResearchManager.GetNode("P02").Name;
 			Require(ResearchManager.Instance.MissingBlueprintResearch(wire) == required, "Processor blueprint did not report its paid prerequisite");
@@ -1002,7 +1074,7 @@ public partial class ResearchSystem : Node
 			sandbox.AssignBoxBlueprint(Place(sandbox, BuildingKind.BoxLv1, new Vector2I(1, 1)), wire);
 			Require(sandbox.At(new Vector2I(1, 1))!.Box != null, "The workbench could not design with a locked building");
 
-			var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 1 });
+			var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, Inventory = ResearchSystem.EngineBag(1) });
 			manager.AttachSession(1, "blueprint technology gate", 0, world);
 			var box = Place(world, BuildingKind.BoxLv1, new Vector2I(2, 2));
 			world.AssignBoxBlueprint(box, wire);
@@ -1019,7 +1091,7 @@ public partial class ResearchSystem : Node
 			Place(world, BuildingKind.Furnace, new Vector2I(1, 2));
 			Place(world, BuildingKind.Market, new Vector2I(3, 2), 0);
 			world.AdvanceTicks(1200);
-			Require(world.Earned == 120, $"The unlocked box did not sell both wires per ingot: {world.Earned}");
+			Require(world.Earned == 120, $"The unlocked box did not sell two copper wires per ingot: {world.Earned}");
 
 			var purchasing = new FactoryWorld(3, 3, freeBuild: true);
 			var buyerBuilding = Place(purchasing, BuildingKind.Buyer, new Vector2I(2, 1), 0);
@@ -1110,8 +1182,7 @@ public partial class ResearchSystem : Node
 		ItemManager.Instance.SetUnlocked(FoldingEngines.Level1Id, true);
 		MachineManager.Instance.SetUnlocked(BuildingKind.BoxLv1, true);
 		var manager = GameManager.Instance;
-		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 1000,
-			Inventory = new() { Slots = [new() { ItemId = FoldingEngines.Level1Id, Count = 2 }] } });
+		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 1000, Inventory = ResearchSystem.EngineBag(2) });
 		manager.AttachSession(1, "blueprint gate test", 0, world);
 		var main = GD.Load<PackedScene>("res://scene/main.tscn").Instantiate<MainScene>();
 		main.InitialScene = GD.Load<PackedScene>("res://scene/workbench.tscn");
@@ -1160,8 +1231,15 @@ public partial class ResearchSystem : Node
 			Click(viewport, discard);
 			Require(world.Inventory.Slot(0).Item == null && world.Money == funds && discard.Disabled,
 				"The inventory button did not discard exactly one engine without a refund");
-
 			research.ImportUnlocks(AllMachineTechnologies);
+			var uploader = Place(world, BuildingKind.Uploader, new Vector2I(3, 3));
+			Click(viewport, board.GetGlobalTransformWithCanvas() * (new Vector2(3.5f, 3.5f) * FactoryBoard.CellSize));
+			await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout);
+			Require(hud.FindChild("UploadTargetSlot0", true, false) is Control && hud.FindChild("UploadTargetStock", true, false) == null &&
+				uploader.Machine!.UploadTargetSlot == null, "A new uploader did not offer backpack-only targeting");
+			Click(viewport, (Control)hud.FindChild("UploadTargetSlot0", true, false));
+			Require(uploader.Machine!.UploadTargetSlot == 0, "Choosing the first backpack slot did not set the uploader destination");
+
 			var assembler = Place(world, BuildingKind.Assembler, new Vector2I(4, 4));
 			Click(viewport, board.GetGlobalTransformWithCanvas() * (new Vector2(4.5f, 4.5f) * FactoryBoard.CellSize));
 			await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout);
@@ -1310,16 +1388,19 @@ public partial class ResearchSystem : Node
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			workshop.Select((int)BuildingKind.IronSource);
 			var board = workshop.GetNode<FactoryBoard>("World/FactoryBoard");
+			var cratePoint = board.GetGlobalTransformWithCanvas() * (new Vector2(2.5f, 2.5f) * FactoryBoard.CellSize);
+			viewport.PushInput(new InputEventMouseMotion { Position = cratePoint }, inLocalCoords: true);
 			for (int variant = 1; variant <= 2; variant++)
 			{
 				viewport.PushInput(new InputEventKey { Keycode = Key.Tab, Pressed = true }, inLocalCoords: true);
+				await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 				int count = variant == 1 ? 100 : 1000;
 				Credits price = (Credits)ItemManager.Instance.GetInfo(ItemManager.IronOreId).Value * count;
-				Require(hud.FindChildren("*", "Label", true, false).OfType<Label>().Any(label =>
-					label.IsVisibleInTree() && label.Text.Contains($"（{count} 件）") && label.Text.Contains($"¥{price}")),
-					"Tab did not show the bulk crate quantity and purchase price");
+				Require(hud.FindChild("PlacementFacing", true, false) is Label { } facing && facing.IsVisibleInTree() &&
+					facing.Text.Contains($"{count} 件") && hud.FindChild("PlacementFunds", true, false) is Label { } cost &&
+					cost.IsVisibleInTree() && cost.Text.Contains($"¥{price}"), "Tab did not show the bulk crate quantity and purchase price");
 			}
-			Click(viewport, board.GetGlobalTransformWithCanvas() * (new Vector2(2.5f, 2.5f) * FactoryBoard.CellSize));
+			Click(viewport, cratePoint);
 			Require(world.At(new(2, 2)) is { } bulkCrate && bulkCrate.RemainingStock == 1000 && world.TryRemove(bulkCrate.Cell) &&
 				world.Money == 8000, "Workshop did not place the selected bulk crate at the quoted price");
 			Click(viewport, researchTab);
@@ -1449,7 +1530,7 @@ public partial class ResearchSystem : Node
 				"Buyer research was not in the first post-station column or was available without a station");
 			var station = Place(world, BuildingKind.ResearchLab, new Vector2I(0, 2));
 			await Pick("L05");
-			Require(!Unlocked("K04") && !enqueue.Disabled && requiredLabel.Text.Contains("1750"),
+			Require(!Unlocked("K04") && !enqueue.Disabled && requiredLabel.Text.Contains(DataCost("L05").ToString()),
 				"Buyer research could not be started as soon as the station was built");
 			await Pick("T01");
 			RequireFeatures(plots);
@@ -1518,7 +1599,7 @@ public partial class ResearchSystem : Node
 			viewport.PushInput(new InputEventMouseMotion { Position = dragTo, Relative = dragTo - dragFrom, ButtonMask = MouseButtonMask.Left }, inLocalCoords: true);
 			viewport.PushInput(new InputEventMouseButton { Position = dragTo, ButtonIndex = MouseButton.Left }, inLocalCoords: true);
 			Require(map.GlobalPosition != mapBeforeDrag && requiredLabel.GetGlobalRect() == detailBeforeDrag &&
-				requiredLabel.Text.Contains("1750") && research.Queue.SequenceEqual(new[] { "K05" }),
+				requiredLabel.Text.Contains(DataCost("L05").ToString()) && research.Queue.SequenceEqual(new[] { "K05" }),
 				"Dragging a research card should move only the map, without selecting or enqueuing the card");
 			Require(research.Queue.Count == 1 && !enqueue.Disabled, "Selecting an available branch changed the queue");
 			ClickMap(Card("L05"), doubleClick: true);
@@ -1577,7 +1658,7 @@ public partial class ResearchSystem : Node
 			var itemRewards = (Control)tree.FindChild("UnlockedItems", true, false);
 			var recipeRewards = (Control)tree.FindChild("UnlockedRecipes", true, false);
 			Require(itemRewards.IsVisibleInTree() && itemRewards.GetChildCount() == 1 && itemRewards.GetChild(0) is ItemInfo &&
-				recipeRewards.IsVisibleInTree() && recipeRewards.GetChildCount() == 1 && recipeRewards.GetChild(0) is RecipeInfo,
+				recipeRewards.IsVisibleInTree() && recipeRewards.GetChildCount() == 2 && recipeRewards.GetChildren().All(child => child is RecipeInfo),
 				"A mixed feature grant hid its item or recipe rewards");
 			Require(tree.FindChild(nameof(BuildingKind.Uploader), true, false) is MachineThumbControl && requiredLabel.Text.Contains("200") &&
 				!MachineManager.Instance.IsUnlocked(BuildingKind.Uploader), "The logistics node did not show the independently priced uploader");

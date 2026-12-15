@@ -95,6 +95,9 @@ public sealed class PlacedBuilding
 	internal bool BlueprintLocked { get; private set; }
 	public bool PendingPurchase => PendingPurchasePrice.HasValue;
 	internal Credits? PendingPurchasePrice { get; set; }
+	internal InstallationParts DeliveredParts { get; set; }
+	internal InstallationParts ConstructionParts => FactoryWorld.ConstructionParts(Definition, CompiledBox);
+	internal InstallationParts PendingPartsDemand => PendingPurchase ? ConstructionParts - DeliveredParts : default;
 
 	internal BoxRuntime? PrepareBlueprint(BoxBlueprint? blueprint, bool researchLocked)
 	{
@@ -239,13 +242,13 @@ public sealed class PlacedBuilding
 	}
 	internal int CountFoldingEngines()
 	{
-		int total = 0;
+		int total = DeliveredParts.Engines.Total;
 		if (_box is { } box)
 		{
 			foreach (var device in box.Devices.Values) total += device.CountFoldingEngines();
 			return total;
 		}
-		if (_machine is { } machine) return machine.CountFoldingEngines();
+		if (_machine is { } machine) return total + machine.CountFoldingEngines();
 		foreach (var item in _input) total += FoldingEngines.Count(item);
 		foreach (var item in _output) total += FoldingEngines.Count(item);
 		if (_beltState is { } belt)
@@ -345,6 +348,16 @@ public sealed class PlacedBuilding
 			RefreshMachinePorts();
 			RecipeSelectionChanged?.Invoke();
 		}
+	}
+
+	internal static bool IsValidUploadTarget(BuildingKind kind, int? slot) =>
+		slot == null || kind == BuildingKind.Uploader && slot >= 0;
+
+	internal void RestoreUploadTargetSlot(int? slot)
+	{
+		// A blueprint can target a slot that this world's research has not unlocked yet.
+		if (!IsValidUploadTarget(Kind, slot)) throw new ArgumentException("Invalid uploader target slot.");
+		if (Kind == BuildingKind.Uploader) _machine!.UploadTargetSlot = slot;
 	}
 
 	internal string?[]? SerializeInputSlotFilters()
@@ -1025,10 +1038,14 @@ public sealed class PlacedBuilding
 			OutputFilters = (string?[])_outputFilters.Clone(),
 			OutputAllowlists = Kind == BuildingKind.Splitter ? _outputAllowlists.Select(ids => ids?.ToArray()).ToArray() : null,
 			SelectedRecipeId = SelectedRecipeId,
+			UploadTargetSlot = _machine?.UploadTargetSlot,
 			InputSlotFilters = SerializeInputSlotFilters(),
 			BlueprintId = _blueprint?.Id,
 			PendingPurchase = PendingPurchase,
 			PendingPurchasePrice = PendingPurchasePrice,
+			DeliveredEnginesLv1 = DeliveredParts.Engines.Level1,
+			DeliveredEnginesLv2 = DeliveredParts.Engines.Level2,
+			DeliveredSmallEngines = DeliveredParts.SmallEngines,
 			Processing = _machine?.Serialize(),
 			Box = _box?.Serialize(),
 		};
@@ -1046,6 +1063,7 @@ public sealed class PlacedBuilding
 		{
 			_isProducing = !definition.IsBox && !definition.ProcessingLevel.HasValue && data.IsProducing,
 			PendingPurchasePrice = data.PendingPurchase ? data.PendingPurchasePrice ?? definition.PlacementPrice : null,
+			DeliveredParts = new(new(data.DeliveredEnginesLv1, data.DeliveredEnginesLv2), data.DeliveredSmallEngines),
 			_legacyWarehousePorts = data.Kind == BuildingKind.Warehouse && data.OutputSlots == null,
 			_priorityOutputPort = data.Kind == BuildingKind.Splitter ? data.PriorityOutputPort : null,
 			_disabledOutputMask = data.Kind is BuildingKind.Splitter or BuildingKind.Warehouse ? data.DisabledOutputMask & ((1 << definition.OutputPorts.Count) - 1) : 0,
@@ -1060,6 +1078,7 @@ public sealed class PlacedBuilding
 				throw new ArgumentException("Saved manufacturing activity has no identifiable recipe.");
 		}
 		building.RestoreInputSlotFilters(data.InputSlotFilters, data.PurchaseItemId);
+		building.RestoreUploadTargetSlot(data.UploadTargetSlot);
 
 		if (building._machine is { } machine)
 		{
@@ -1117,12 +1136,31 @@ public sealed class PlacedBuilding
 		{
 			var resolver = blueprintResolver ?? (id => BlueprintManager.Instance?.Get(id));
 			var blueprint = resolver(data.BlueprintId);
+			if (data.Box is { Definition: { } installed } snapshot && installed.Revision == snapshot.Revision &&
+				installed.Devices.Any(d => d.Layout.HasLegacyUploaderSlots))
+			{
+				if (blueprint != null) BlueprintCompiler.PreserveUploaderRevision(installed, blueprint.Compiled);
+				if (blueprint == null || blueprint.Compiled.LegacyUploaderRevision != snapshot.Revision)
+				{
+					// A deleted or revised library entry can leave the installed graph as the only copy.
+					BlueprintCompiler.UpgradeInstalledUploader(installed);
+					snapshot.Revision = installed.Revision;
+				}
+			}
+			if ((building.PendingPurchase || blueprint == null) && data.Box?.Definition is { } planned &&
+				planned.Revision == data.Box.Revision && blueprint?.Compiled.Revision != planned.Revision &&
+				(blueprint == null || !BlueprintCompiler.MatchesPreviousRevision(blueprint.Compiled, planned.Revision)))
+				blueprint = new BoxBlueprint { Id = data.BlueprintId, Name = blueprint?.Name ?? data.BlueprintId, Level = definition.BoxLevel, Compiled = planned };
 			if (blueprint != null && blueprint.Level == definition.BoxLevel)
 			{
 				bool locked = ResearchManager.Instance.IsBlueprintLocked(blueprint);
 				building.SetBlueprint(blueprint, locked, building.PrepareBlueprint(blueprint, locked));
 			}
 		}
+		var delivered = building.DeliveredParts;
+		if (!delivered.Covers(default) || (long)delivered.Engines.Level1 + delivered.Engines.Level2 > FoldingEngines.Capacity ||
+			!(building.PendingPurchase ? building.ConstructionParts : default).Covers(delivered))
+			throw new ArgumentException("Invalid materials deposited at a construction plan.");
 		return building;
 	}
 
