@@ -17,6 +17,28 @@ internal static class ResearchSaveMigration
 		["r_b1"] = ["L04"], ["r_b2"] = ["K05", "L05"], ["r_b3"] = ["L08"], ["r_b4"] = ["M28"]
 	};
 
+	internal static void MigrateBackpack(GameSaveDocument doc, List<ResearchPrototypeSnapshot> baseline)
+	{
+		var saved = doc.Prototypes!.Research;
+		var logistics = saved.Single(node => node.Id == "L01");
+		if (logistics.Name == "基础运输") logistics.Name = "基础物流";
+		var backpack = baseline.Single(node => node.Id == ResearchManager.BackpackTechnology);
+		backpack.Unlocked = doc.World.Inventory != null || saved.Any(node => node.Unlocked &&
+			node.Id is ResearchManager.BackpackSlotsTechnology or ResearchManager.BackpackStackTechnology) ||
+			doc.ResearchQueue?.Any(id => id is ResearchManager.BackpackSlotsTechnology or ResearchManager.BackpackStackTechnology) == true;
+		saved.Add(backpack);
+		if (doc.Version == 12)
+		{
+			foreach (var node in baseline)
+				if (node.Id is ResearchManager.BackpackSlotsTechnology or ResearchManager.BackpackStackTechnology)
+				{
+					node.Unlocked = false;
+					saved.Add(node);
+				}
+		}
+		else saved.Single(node => node.Id == ResearchManager.BackpackSlotsTechnology).Prerequisites.Add(backpack.Id);
+	}
+
 	internal static void Apply(GameSaveDocument doc, PrototypeSnapshot baseline)
 	{
 		var old = doc.Prototypes!;

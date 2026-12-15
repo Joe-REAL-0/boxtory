@@ -15,6 +15,15 @@ public partial class PrototypePersistence : Node
         try
         {
             saves.SaveDirectoryPath = directory.FullName;
+#if BOXTORY_DEBUG
+            if (DebugMode.Enabled)
+            {
+                CheckDebugResearch(saves);
+                GD.Print("Debug research: new game and locked save load grant all technologies and backpack capacity without spending credits.");
+                GetTree().Quit();
+                return;
+            }
+#endif
             PrototypeCatalog.ResetToResources();
             var baseline = PrototypeCatalog.Capture();
             var gm = GameManager.Instance;
@@ -135,6 +144,8 @@ public partial class PrototypePersistence : Node
                 "Switching save slots lost prototype isolation");
             RejectLegacyPrototypeSnapshots(saves);
             RoundTripTransportSnapshot(saves);
+            MigratePreBackpackSave(saves);
+            MigrateExistingBackpack(saves);
             MigrateLegacyResearch(saves);
             GD.Print("Prototype persistence: full snapshots, research grants, rollback, legacy rejection, menu autosave, resource reset and slot isolation passed.");
             GetTree().Quit();
@@ -152,6 +163,84 @@ public partial class PrototypePersistence : Node
             main?.QueueFree();
             directory.Delete(recursive: true);
         }
+    }
+
+#if BOXTORY_DEBUG
+    private static void CheckDebugResearch(SaveManager saves)
+    {
+        var research = ResearchManager.Instance;
+        Require(saves.TryStartNewSavedSession(1, "debug unlocks") && ResearchManager.Nodes.All(research.IsUnlocked) &&
+            research.BackpackSlotCount == 8 && research.BackpackStackCapacity == 20, "New debug game did not grant full backpack capacity");
+
+        var saved = saves.ReadSaveDocument(1)!;
+        foreach (var node in saved.Prototypes!.Research) node.Unlocked = false;
+        saved.Prototypes.Machines.Single(m => m.Kind == BuildingKind.ResearchLab && m.Variant == 0).Unlocked = false;
+        saved.ResearchQueue = [ResearchManager.BackpackSlotsTechnology];
+        saved.CurrentResearchData = 120;
+        saved.World.Money = 17;
+        File.WriteAllBytes(saves.GetSlotFilePath(1), JsonSerializer.SerializeToUtf8Bytes(saved, SaveManager.JsonOptions));
+
+        Require(saves.TryLoadGame(1, out var world) && world!.Money == 17 && ResearchManager.Nodes.All(research.IsUnlocked) &&
+            world.Inventory.SlotCount == 8 && world.Inventory.StackCapacity == 20 && research.Queue.Count == 0 &&
+            MachineManager.Instance.IsUnlocked(BuildingKind.ResearchLab), "Debug load restored locks or charged for automatic research grants");
+    }
+#endif
+
+    private static void MigratePreBackpackSave(SaveManager saves)
+    {
+        var old = saves.ReadSaveDocument(1)!;
+        old.Version = 12;
+        old.World.Inventory = null;
+        old.Prototypes!.Research.RemoveAll(node => node.Id is "L02" or "L09" or "L10");
+        old.World.Money = 215;
+        old.ResearchQueue = ["K05"];
+        old.CurrentResearchData = 123;
+        old.StoredResearchData = 0;
+        string path = saves.GetSlotFilePath(2);
+        byte[] original = JsonSerializer.SerializeToUtf8Bytes(old, SaveManager.JsonOptions);
+        File.WriteAllBytes(path, original);
+
+        var research = ResearchManager.Instance;
+        Require(!saves.GetSlotSummary(2).IsIncompatible && saves.TryLoadGame(2, out _) &&
+            File.ReadAllBytes(path).AsSpan().SequenceEqual(original) &&
+            research.CurrentProject?.Id == "K05" && research.CurrentData == 123 &&
+            ResearchManager.GetNode("K04").Description == "Saved prototype description" &&
+            research.BackpackSlotCount == 0 && research.BackpackStackCapacity == 10,
+            "Loading a pre-backpack save changed its queue, prototypes, starting capacity or source file");
+        Require(!research.TryEnqueue("L09") && research.TryPurchase("L02") && GameManager.Instance.Funds == 65 &&
+            research.TryEnqueue("L09") && !research.TryEnqueue("L10"), "Migrated backpack research has incorrect price or availability");
+        research.ApplyData(ResearchManager.GetNode("K05").RequiredData - 123 + 749);
+        Require(research.CurrentProject?.Id == "L09" && research.BackpackSlotCount == 4 && !research.TryEnqueue("L10"),
+            "An unfinished expansion increased capacity or admitted its dependent");
+        research.ApplyData(1);
+        Require(research.BackpackSlotCount == 8 && research.BackpackStackCapacity == 10 && research.TryEnqueue("L10"),
+            "Completing expansion did not unlock the extra slots and stack project independently");
+        research.ApplyData(1500);
+        Require(research.BackpackStackCapacity == 20 && saves.SaveCurrentGame(), "Could not save the completed backpack upgrades");
+        research.Reset();
+        Require(research.BackpackSlotCount == 0 && research.BackpackStackCapacity == 10 && saves.TryLoadGame(2, out _) &&
+            research.BackpackSlotCount == 8 && research.BackpackStackCapacity == 20,
+            "Reset or reload lost the backpack capacity associated with its research state");
+    }
+
+    private static void MigrateExistingBackpack(SaveManager saves)
+    {
+        var old = saves.ReadSaveDocument(1)!;
+        old.Version = 13;
+        old.Prototypes!.Research.RemoveAll(node => node.Id == "L02");
+        old.Prototypes.Research.Single(node => node.Id == "L09").Prerequisites.Remove("L02");
+        old.World.Inventory = new() { Slots = [new() { ItemId = ItemManager.IronOreId, Count = 4 }] };
+        string path = saves.GetSlotFilePath(2);
+        File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(old, SaveManager.JsonOptions));
+        Require(saves.TryLoadGame(2, out var world) && world!.Inventory.Slot(0) is { Count: 4, Item.Id: ItemManager.IronOreId } &&
+            world.Inventory.SlotCount == 4 && world.Money == old.World.Money, "Migration charged for or lost an existing backpack");
+        old.World.Inventory = null;
+        old.ResearchQueue = ["L09"];
+        old.CurrentResearchData = 271;
+        File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(old, SaveManager.JsonOptions));
+        var research = ResearchManager.Instance;
+        Require(saves.TryLoadGame(2, out _) && research.BackpackSlotCount == 4 && research.CurrentProject?.Id == "L09" &&
+            research.CurrentData == 271, "Migration lost the in-progress expansion of an empty backpack");
     }
 
     private static void MigrateLegacyResearch(SaveManager saves)
@@ -184,7 +273,7 @@ public partial class PrototypePersistence : Node
         Require(ItemManager.Instance.IsUnlocked(crystal) && RecipeManager.Instance.GetInfo("singularity_wafer").Inputs
             .Any(input => input.ResourceId == crystal), "Migration did not add the refined crystal or update wafer manufacturing");
         Require(File.ReadAllBytes(path).AsSpan().SequenceEqual(legacy) && saves.SaveCurrentGame() &&
-            saves.ReadSaveDocument(2)!.Version == 12, "Migration rewrote the source before saving or failed to persist the new version");
+            saves.ReadSaveDocument(2)!.Version == SaveManager.CurrentSaveVersion, "Migration rewrote the source before saving or failed to persist the new version");
     }
 
     private static void RejectLegacyPrototypeSnapshots(SaveManager saves)

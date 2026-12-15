@@ -891,7 +891,7 @@ public partial class ResearchSystem : Node
 
 			string path = saveManager.GetSlotFilePath(1);
 			var legacy = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(path))!.AsObject();
-			Require(legacy["version"]!.GetValue<int>() == 12, "New saves must identify the new Demo catalog as version 12");
+			Require(legacy["version"]!.GetValue<int>() == SaveManager.CurrentSaveVersion, "New save did not identify its catalog version");
 			legacy["version"] = 10;
 			string oldDocument = legacy.ToJsonString();
 			System.IO.File.WriteAllText(path, oldDocument);

@@ -209,7 +209,8 @@ public partial class SaveManager : Node
 {
 	public const int MaxSlots = 3;
 	internal const int LegacyResearchSaveVersion = 11;
-	public const int CurrentSaveVersion = 12;
+	public const int CurrentSaveVersion = 14;
+	private static bool SupportsVersion(int version) => version is >= LegacyResearchSaveVersion and <= CurrentSaveVersion;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
 	{
@@ -409,18 +410,23 @@ public partial class SaveManager : Node
 		{
 			var doc = ReadSaveDocument(slotIndex);
 			if (doc?.World == null) return false;
-			if (doc.Version is not (LegacyResearchSaveVersion or CurrentSaveVersion) || doc.Prototypes == null)
+			if (!SupportsVersion(doc.Version) || doc.Prototypes == null)
 				return false;
 
 			var research = ResearchManager.Instance;
 			previous = ResearchState.Capture(research);
 			previousPrototypes = PrototypeCatalog.Capture();
-			if (doc.Version == LegacyResearchSaveVersion)
+			if (doc.Version < CurrentSaveVersion)
 			{
 				PrototypeCatalog.ResetToResources();
-				ResearchSaveMigration.Apply(doc, PrototypeCatalog.Capture());
+				if (doc.Version == LegacyResearchSaveVersion) ResearchSaveMigration.Apply(doc, PrototypeCatalog.Capture());
+				else ResearchSaveMigration.MigrateBackpack(doc, research.ExportPrototypeSnapshot());
 			}
 			PrototypeCatalog.Restore(doc.Prototypes);
+#if BOXTORY_DEBUG
+			// Apply debug research grants before restoring the queue and the world's inventory.
+			if (DebugMode.Enabled) research.ImportUnlocks(null);
+#endif
 			research.ImportQueue(doc.ResearchQueue, doc.CurrentResearchData, doc.StoredResearchData);
 			world = FactoryWorld.Deserialize(doc.World);
 			GameManager.Instance.AttachSession(slotIndex, doc.SaveName, doc.PlayTimeTicks, world);
@@ -468,7 +474,7 @@ public partial class SaveManager : Node
 				doc.World.Money,
 				doc.World.Earned,
 				doc.PlayTimeTicks,
-				doc.World.Buildings.Count, IsIncompatible: doc.Version is not (LegacyResearchSaveVersion or CurrentSaveVersion));
+				doc.World.Buildings.Count, IsIncompatible: !SupportsVersion(doc.Version));
 		}
 		catch
 		{
