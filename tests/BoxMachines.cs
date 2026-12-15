@@ -1160,7 +1160,7 @@ public partial class BoxMachines : Node
                 graph.IsVisibleInTree(), "The displayed cyclic graph must include all three real cores");
             CheckRouteGeometry(graph, "cyclic assembly graph");
             var displayedNodes = graph.GetChildren().OfType<BoxGraphNode>().ToArray();
-            var reference = displayedNodes.Single(node => node.Category == "核心引用");
+            var reference = displayedNodes.Single(node => node.Name.ToString().StartsWith("GraphCoreRef", StringComparison.Ordinal));
             var realCore = displayedNodes.Single(node => node.Category == "核心" && node.Caption == reference.Caption);
             string LogicalTarget(Control node) => node == reference ? realCore.Name.ToString() : node.Name.ToString();
             var cyclicArrows = graph.GetChildren().OfType<BoxRouteEdge>().ToArray();

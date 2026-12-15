@@ -30,7 +30,7 @@ public partial class BlueprintMosaicEditor : GridContainer
 
 	public override void _Ready()
 	{
-		var picker = SearchDropdown.Create(Populate, 5, "搜索图像名称或 ID", refreshOnCatalogChange: true, heading: "选择拼图图像");
+		var picker = SearchDropdown.Create(Populate, 5, "搜索图像名称", refreshOnCatalogChange: true, heading: "选择拼图图像");
 		PickerCreated?.Invoke(picker);
 		AddChild(picker);
 		for (int i = 0; i < _buttons.Length; i++)

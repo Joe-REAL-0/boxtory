@@ -214,11 +214,11 @@ public static class BlueprintCompiler
 		context.Compiled = compiled;
 		diagnostics.AddRange(BlueprintDiagnostics.Evaluate(context));
 		var error = diagnostics.FirstOrDefault(diagnostic => diagnostic.Severity == BlueprintDiagnosticSeverity.Error);
-		if (error == null) return new(true, $"扫描成功：{compiled!.Summary}", compiled, diagnostics);
+		if (error == null) return new(true, $"蓝图可用：{compiled!.Summary}", compiled, diagnostics);
 		return new(false, error.Message, new()
 		{
 			TotalBuildingCount = world.Buildings.Count,
-			Summary = $"已放置 {world.Buildings.Count} 个建筑，蓝图未通过扫描",
+			Summary = $"已放置 {world.Buildings.Count} 个建筑，蓝图暂不可用",
 		}, diagnostics);
 	}
 
@@ -252,7 +252,7 @@ public static class BlueprintCompiler
 			}
 			if (building.Blueprint is not { } child)
 			{
-				Fail($"盒子 {BlueprintDiagnostics.Location(id)} 未绑定有效蓝图。", building.Cell);
+				Fail($"{BlueprintDiagnostics.Location(id)} 的盒子没有可用蓝图，请为它选择蓝图。", building.Cell);
 				continue;
 			}
 			int before = diagnostics.Count;
@@ -261,7 +261,9 @@ public static class BlueprintCompiler
 			if (before != diagnostics.Count) continue;
 			if (child.Level != building.Definition.BoxLevel || !TryLoadChild(child, out var devices))
 			{
-				Fail($"盒子 {BlueprintDiagnostics.Location(id)} 的子蓝图「{child.Name}」没有有效的编译产线。", building.Cell);
+				Fail(child.Level != building.Definition.BoxLevel
+					? $"{BlueprintDiagnostics.Location(building.Cell)} 的盒子需要 Lv.{building.Definition.BoxLevel} 蓝图，「{child.Name}」为 Lv.{child.Level}。"
+					: $"{BlueprintDiagnostics.Location(building.Cell)} 的盒子无法使用「{child.Name}」的产线，请打开这张蓝图并重新保存。", building.Cell);
 				continue;
 			}
 			graph.AddChild(id, building, child.Compiled, devices);
@@ -494,7 +496,7 @@ public static class BlueprintCompiler
 	{
 		if (child.Id == selfId || !stack.Add(child.Id))
 		{
-			Error(location, "检测到循环嵌套蓝图，无法保存。");
+			Error(location, $"不能在蓝图「{child.Name}」里再使用它自己，请更换盒子的蓝图。");
 			return;
 		}
 		if (!validated.Contains(child.Id))
@@ -514,7 +516,7 @@ public static class BlueprintCompiler
 				string? id = building.BlueprintId;
 				if (id != null && (id == selfId || stack.Contains(id)))
 				{
-					Error(path, "检测到循环嵌套蓝图，无法保存。");
+					Error(path, "这个盒子使用了外层的蓝图，请为盒子选择另一张蓝图。");
 					continue;
 				}
 				var next = string.IsNullOrEmpty(id) ? null : resolver?.Invoke(id);
@@ -523,19 +525,21 @@ public static class BlueprintCompiler
 					// A directly assigned graph can stand alone if it already contains this nested placement.
 					string prefix = cell + "/";
 					if (checkMissing || string.IsNullOrEmpty(id) || !child.Compiled.Devices.Any(device => device.Id.StartsWith(prefix, StringComparison.Ordinal)))
-						Error(path, $"引用的蓝图「{id ?? "未绑定"}」不存在。");
+						Error(path, string.IsNullOrEmpty(id) ? "请为盒子选择蓝图。" : "原先选择的蓝图已不存在，请为盒子选择另一张蓝图。");
 					continue;
 				}
-				if (next.Id != id) Error(path, $"引用「{id}」返回了不匹配的蓝图标识。");
+				if (next.Id != id) Error(path, "盒子的蓝图与原先选择的不符，请重新选择。");
 				else if (next.Level != (building.Kind == BuildingKind.BoxLv1 ? 1 : 2) || next.Compiled.Version != CompiledBoxData.CurrentVersion)
-					Error(path, $"蓝图「{next.Name}」未有效编译或与盒子等级不符。");
+					Error(path, next.Level != definition.BoxLevel
+						? $"盒子需要 Lv.{definition.BoxLevel} 蓝图，「{next.Name}」为 Lv.{next.Level}。"
+						: $"蓝图「{next.Name}」无法使用，请打开这张蓝图并重新保存。");
 				else CheckChildReferences(next, path, boardCell, resolver, selfId, stack, validated, checkMissing: true, diagnostics);
 			}
 			if (checkMissing && diagnostics.Count == before) validated.Add(child.Id);
 		}
 		stack.Remove(child.Id);
 
-		void Error(string path, string message) => diagnostics.Add(new(BlueprintDiagnosticSeverity.Error, $"盒子 {path}：{message}") { Cells = [boardCell] });
+		void Error(string path, string message) => diagnostics.Add(new(BlueprintDiagnosticSeverity.Error, $"{path}：{message}") { Cells = [boardCell] });
 	}
 
 	private static bool TryLoadChild(BoxBlueprint child, out Dictionary<string, PlacedBuilding> devices)
@@ -939,13 +943,13 @@ public static class BlueprintCompiler
 				if (graph.Inputs.ContainsKey(port)) details.Add(inputs.Any(input => input.Index == i)
 					? "入口未通向可运行的出售站、研究站或其他出口" : "入口无可接收物品");
 				if (graph.Outputs.ContainsKey(port)) details.Add(outputs.Any(output => output.Index == i)
-					? "出口缺少可达供料或配方原料" : "出口未配置可供货的物品");
+					? "产线缺少供货来源或配方原料" : "出口没有可供货的物品");
 				reason = details.Count != 0 ? string.Join("、", details) : building.Definition.IsBox
 					? "子蓝图未开放这一侧端口" : "没有朝向边界的端口";
 			}
-			reasons.Add($"{BoxGeometry.PortLabel(level, i)} ({port.Cell.X},{port.Cell.Y})：{reason}");
+			reasons.Add($"{BoxGeometry.PortLabel(level, i)}（{BlueprintDiagnostics.Location(port.Cell)}）：{reason}");
 		}
-		return $"未扫描到有效连通产线。{string.Join("；", reasons)}。";
+		return $"没有连通的产线，请检查边界端口。{string.Join("；", reasons)}。";
 	}
 
 	// Exit routes are a derived readout: adding them must not invalidate running box instances.

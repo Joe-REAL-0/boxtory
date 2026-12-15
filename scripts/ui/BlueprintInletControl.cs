@@ -22,7 +22,7 @@ internal sealed partial class BlueprintInletControl : Control
 		var item = control._item = ItemInfo.Create();
 		item.Name = "PreviewItem";
 		item.CustomMinimumSize = Vector2.One * cell;
-		item.SetSlotDetails($"{label}入口 · 点击查看预览和准入规则");
+		item.SetSlotDetails($"{label}入口 · 点击预览或选择接收物品");
 		item.Pressed += inspect;
 		item.MouseDefaultCursorShape = CursorShape.PointingHand;
 		control.AddChild(item);

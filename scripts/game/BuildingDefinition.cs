@@ -53,7 +53,7 @@ public sealed class BuildingDefinition
     internal int HalfTransferTicks => HalfTransferTicksFor(Kind, Variant);
     internal int TravelTicksTo(BuildingDefinition receiver) => TravelTicksBetween(Kind, Variant, receiver.Kind, receiver.Variant);
     internal int ItemsPerMinute => BuildingManager.TicksPerSecond * 60 / HalfTransferTicks;
-    internal string TransportRate => $"{ItemsPerMinute} 件/min · 整格用时 {TransferTicks} tick";
+    internal string TransportRate => $"{ItemsPerMinute} 件/min · 每格 {GameManager.FormatDuration(TransferTicks)}";
     internal bool IsBox => Kind is BuildingKind.BoxLv1 or BuildingKind.BoxLv2;
     public int BoxLevel => Kind switch { BuildingKind.BoxLv1 => 1, BuildingKind.BoxLv2 => 2, _ => 0 };
     internal string BaseName { get; }
