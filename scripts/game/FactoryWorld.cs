@@ -56,7 +56,7 @@ public sealed partial class FactoryWorld
 	public long CurrentTick => _buildingManager.CurrentTick;
 
 	public bool HasMovingItems => _inFlight.Count != 0 || _processCargo.Count != 0;
-	public event Action<PlacedBuilding, int>? FundsGained;
+	public event Action<PlacedBuilding, Credits>? FundsGained;
 	public event Action<PlacedBuilding>? PurchaseCompleted;
 
 	public bool TryGetDelivery(PlacedBuilding sender, int port, out ItemDefinition item, out Vector2 offset, double tickFraction = 0)
@@ -137,9 +137,9 @@ public sealed partial class FactoryWorld
 	}
 
 	public IReadOnlyList<PlacedBuilding> Buildings { get; }
-	private int _money;
-	private int _earned;
-	public int Money
+	private Credits _money;
+	private Credits _earned;
+	public Credits Money
 	{
 		get => _money;
 		private set
@@ -149,14 +149,14 @@ public sealed partial class FactoryWorld
 			if (_boundToGameManager) GameManager.Instance.SetEconomyState(_money, _earned);
 		}
 	}
-	internal bool TrySpend(int amount)
+	public bool TrySpend(Credits amount)
 	{
-		if (Money < amount) return false;
+		if (amount < 0 || Money < amount) return false;
 		Money -= amount;
 		return true;
 	}
 
-	public int Earned
+	public Credits Earned
 	{
 		get => _earned;
 		private set
@@ -181,9 +181,10 @@ public sealed partial class FactoryWorld
 	}
 
 	// Stage the configured starting state without rebinding the existing session before its save succeeds.
-	internal static FactoryWorld CreateForSession(GameManager game) => new()
+	internal static FactoryWorld CreateForSession(GameManager game) => new(MapSize, MapSize)
 	{
 		_money = game.StartingFunds,
+		_purchasedPlots = 0,
 	};
 
 	internal void AttachPreview(BlueprintPreview preview)
@@ -246,7 +247,7 @@ public sealed partial class FactoryWorld
 	public bool CanPlace(BuildingKind kind, Vector2I cell, int rotation, int variant = 0) =>
 		CanEditPlace(MachineManager.Instance.GetInfo(kind, variant), cell, rotation, null);
 
-	internal int PlacementCost(BuildingDefinition definition, Vector2I cell, out PlacedBuilding? replaced)
+	internal Credits PlacementCost(BuildingDefinition definition, Vector2I cell, out PlacedBuilding? replaced)
 	{
 		replaced = ReplaceableBelt(definition, cell);
 		if (FreeBuild || MatchingBuilding(definition, cell) != null) return 0;
@@ -256,12 +257,12 @@ public sealed partial class FactoryWorld
 		return definition.PlacementPrice - exchangeCredit - InventorySaleValue(replaced);
 	}
 
-	internal int RemovalRefund(PlacedBuilding building) => FreeBuild || building.PendingPurchase ? 0 :
+	internal Credits RemovalRefund(PlacedBuilding building) => FreeBuild || building.PendingPurchase ? 0 :
 		building.Definition.Price / 2 + InventorySaleValue(building, includeBeltIntakes: true);
 
-	private int InventorySaleValue(PlacedBuilding building, bool includeBeltIntakes = false)
+	private Credits InventorySaleValue(PlacedBuilding building, bool includeBeltIntakes = false)
 	{
-		int value = building.StoredItemValue;
+		Credits value = building.StoredItemValue;
 		foreach (var (outlet, shipment) in _inFlight)
 			if ((ShipmentOwnsItem(outlet.Sender) && BelongsTo(outlet.Sender, building)) ||
 				includeBeltIntakes && IsIncomingBeltDelivery(building, outlet, shipment))
@@ -295,9 +296,9 @@ public sealed partial class FactoryWorld
 	private static bool ShipmentOwnsItem(PlacedBuilding sender) =>
 		sender.Definition.IsTransport || sender.Machine != null || sender.Kind == BuildingKind.Warehouse;
 
-	private void CreditFunds(PlacedBuilding building, int sale, int bodyRefund = 0)
+	private void CreditFunds(PlacedBuilding building, Credits sale, int bodyRefund = 0)
 	{
-		int total = sale + bodyRefund;
+		Credits total = sale + bodyRefund;
 		if (total == 0 || _preview != null) return;
 		Money += total;
 		Earned += sale;
@@ -305,7 +306,7 @@ public sealed partial class FactoryWorld
 		SettlePendingPurchases();
 	}
 
-	internal static bool CanAffordPlacement(int funds, int cost)
+	internal static bool CanAffordPlacement(Credits funds, Credits cost)
 	{
 #if BOXTORY_DEBUG
 		if (DebugMode.Enabled) return true;
@@ -335,7 +336,7 @@ public sealed partial class FactoryWorld
 		if (!FreeBuild && definition.Locked) return false;
 		if (ReplaceableBelt(definition, cell) is { } belt && HasPackedCargo(belt)) return false;
 		var size = definition.RotatedSize(rotation);
-		if (cell.X < 0 || cell.Y < 0 || cell.X > Width - size.X || cell.Y > Height - size.Y) return false;
+		if (!OwnsFootprint(cell, size)) return false;
 		var matching = MatchingBuilding(definition, cell);
 		if (ReplaceableBelt(definition, cell) != null) return true;
 		for (int x = cell.X; x < cell.X + size.X; x++)
@@ -361,7 +362,7 @@ public sealed partial class FactoryWorld
 		if (building == null || HasPackedCargo(building))
 			return false;
 		SettleBeltIntakesForDemolition(building);
-		int sale = FreeBuild || building.PendingPurchase ? 0 : InventorySaleValue(building);
+		Credits sale = FreeBuild || building.PendingPurchase ? 0 : InventorySaleValue(building);
 		Remove(building);
 		CreditFunds(building, sale, FreeBuild || building.PendingPurchase ? 0 : building.Definition.Price / 2);
 		return true;
@@ -388,7 +389,7 @@ public sealed partial class FactoryWorld
 		device.RemoveSoldStock(location.Area, location.Index, quantity);
 		if (device == location.Owner && device.Definition.SourceItemId != null && device.RemainingStock == 0)
 			Remove(device);
-		CreditFunds(location.Owner, ItemManager.Instance.GetInfo(itemId).Value * quantity);
+		CreditFunds(location.Owner, (Credits)ItemManager.Instance.GetInfo(itemId).Value * quantity);
 		return true;
 	}
 
@@ -426,10 +427,10 @@ public sealed partial class FactoryWorld
 		if (box.Box is { } installed && box.BlueprintId == blueprint?.Id && next?.Definition.PackerEngines > 0)
 			installed.PreserveInstalledDefinition = true;
 		if (HasPackedCargo(box)) return false;
-		int sale = FreeBuild ? 0 : InventorySaleValue(box);
-		int installationCost = FreeBuild ? 0 : next?.Definition.InstallationCost ?? 0;
+		Credits sale = FreeBuild ? 0 : InventorySaleValue(box);
+		Credits installationCost = FreeBuild ? 0 : next?.Definition.InstallationCost ?? 0;
 		var engines = BlueprintRebindEngines(box.Box?.Definition, next?.Definition);
-		if (!FreeBuild && !UploadedEngines.Covers(engines) || !CanAffordPlacement(Money, installationCost - sale)) return false;
+		if ((!FreeBuild && !UploadedEngines.Covers(engines)) || !CanAffordPlacement(Money, installationCost - sale)) return false;
 		ConsumeEngines(engines);
 		CancelDeliveriesFor(box);
 		SettleRemovedProcessCargo(box);
@@ -675,7 +676,7 @@ public sealed partial class FactoryWorld
 		bool changed = false;
 		foreach (var (core, owner) in _processingCores)
 		{
-			int income = 0;
+			Credits income = 0;
 			foreach (var (_, stage) in core.Stages)
 			{
 				bool wasProducing = stage.IsProducing;
@@ -692,7 +693,7 @@ public sealed partial class FactoryWorld
 	internal bool StartMachines()
 	{
 		bool changed = false;
-		int balance = Money;
+		Credits balance = Money;
 		foreach (var (core, _) in _processingCores)
 			foreach (var (_, stage) in core.Stages)
 			{
@@ -704,7 +705,7 @@ public sealed partial class FactoryWorld
 		// Zero-tick market recipes may settle as soon as they start.
 		foreach (var (core, owner) in _processingCores)
 		{
-			int sale = 0;
+			Credits sale = 0;
 			foreach (var (_, stage) in core.Stages) sale += stage.DrainFunds();
 			CreditFunds(owner, sale);
 			changed |= sale != 0;
@@ -964,6 +965,7 @@ public sealed partial class FactoryWorld
 		{
 			Width = Width,
 			Height = Height,
+			PurchasedPlots = _purchasedPlots,
 			Money = _money,
 			Earned = _earned,
 			UploadedEnginesLv1 = UploadedEngines.Level1,
@@ -1024,9 +1026,12 @@ public sealed partial class FactoryWorld
 		if (data == null) throw new ArgumentNullException(nameof(data));
 		int width = data.Width > 0 ? data.Width : DefaultWidth;
 		int height = data.Height > 0 ? data.Height : DefaultHeight;
+		if (data.PurchasedPlots.HasValue && (width != MapSize || height != MapSize))
+			throw new ArgumentException("Invalid land map dimensions.");
 		var world = new FactoryWorld(width, height, freeBuild: false, bindToGameManager: false)
 		{
 			_money = data.Money,
+			_purchasedPlots = data.PurchasedPlots,
 			Earned = data.Earned,
 		};
 		world.RestoreUploadedEngines(data);
@@ -1046,9 +1051,8 @@ public sealed partial class FactoryWorld
 					continue;
 				}
 				var building = PlacedBuilding.Deserialize(savedBuilding, blueprintResolver);
-				var end = building.Cell + building.Size;
-				if (building.Cell.X < 0 || building.Cell.Y < 0 || end.X > world.Width || end.Y > world.Height)
-					continue;
+				if (!world.OwnsFootprint(building.Cell, building.Size))
+					throw new ArgumentException("Saved building extends outside the owned factory floor.");
 				world.AddBuilding(building);
 				if (building.Machine != null && savedBuilding.Processing == null && savedBuilding.Machine == null)
 					migratedMachines.Add(building, savedBuilding.OutputSlots != null);

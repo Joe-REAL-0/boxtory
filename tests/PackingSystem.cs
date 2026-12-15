@@ -33,7 +33,7 @@ public partial class PackingSystem : Node
     private static ProcessingStage Stage(BuildingKind kind) => new(MachineManager.Instance.Create(kind),
         kind == BuildingKind.Furnace ? RecipeManager.Instance.GetInfo("graphite") : null);
     private static ItemDefinition Ore(int level = 0) => ItemManager.Instance.Create(ItemManager.CopperOreId, level);
-    private static void Start(ProcessingStage stage) { int funds = 0; stage.Start(ref funds); }
+    private static void Start(ProcessingStage stage) { Credits funds = 0; stage.Start(ref funds); }
     private static void Require(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
@@ -239,7 +239,7 @@ public partial class PackingSystem : Node
         Require(definition.PlacementPrice == 30, "Packer construction price changed");
         foreach (var world in new[] { Funded(30, 0), Funded(29, 1), Funded(30, 0, 1) })
         {
-            int money = world.Money;
+            Credits money = world.Money;
             var engines = world.UploadedEngines;
             Require(!world.CanPlace(BuildingKind.Packer, cell, 0) &&
                 !world.TryPlace(BuildingKind.Packer, cell, 0) &&
@@ -320,7 +320,7 @@ public partial class PackingSystem : Node
         ];
         foreach (var world in new[] { Funded(60, 1), Funded(59, 2) })
         {
-            int money = world.Money;
+            Credits money = world.Money;
             var engines = world.UploadedEngines;
             Require(!world.CanEditPlace(group, Vector2I.Zero) && !world.EditPlaceGroup(group, Vector2I.Zero) &&
                 world.Buildings.Count == 0 && world.Money == money && world.UploadedEngines == engines,
@@ -388,7 +388,7 @@ public partial class PackingSystem : Node
         var stamp = BoxStamp(parent);
         foreach (var world in new[] { Funded(30, 1, 1), Funded(29, 2, 1), Funded(30, 2) })
         {
-            int money = world.Money;
+            Credits money = world.Money;
             var engines = world.UploadedEngines;
             Require(!world.EditPlace(stamp, Vector2I.Zero) && world.Buildings.Count == 0 && world.Money == money &&
                 world.UploadedEngines == engines, "Nested packer deployment partially consumed payment");
@@ -417,7 +417,7 @@ public partial class PackingSystem : Node
         Require(world.EditPlace(stamp, Vector2I.Zero), "Could not install original packer");
         var shell = world.At(Vector2I.Zero)!;
         var runtime = shell.Box;
-        int money = world.Money;
+        Credits money = world.Money;
         var engines = world.UploadedEngines;
         Require(world.AssignBoxBlueprint(shell, original) && shell.Box == runtime && world.Money == money &&
             world.UploadedEngines == engines, "Same blueprint selection charged packer construction");

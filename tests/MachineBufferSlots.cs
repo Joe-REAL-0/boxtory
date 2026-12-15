@@ -65,7 +65,7 @@ public partial class MachineBufferSlots : Node
         Require(!furnace.TrySelectRecipe(RecipeManager.IronSmeltingId), "An incoming item allowed a recipe change");
         stage.ReleaseInput(ItemManager.Instance.Create(ItemManager.CopperOreId), arrived: true);
         Require(!furnace.TrySelectRecipe(null), "Buffered ingredients allowed recipe clearing");
-        int funds = 0;
+        Credits funds = 0;
         stage.Start(ref funds);
         Require(!furnace.TrySelectRecipe(RecipeManager.IronSmeltingId), "Active work allowed a recipe change");
         stage.AdvanceTicks(stage.FirstActive!.DurationTicks);
@@ -175,7 +175,7 @@ public partial class MachineBufferSlots : Node
             Require(stage.GetInputSlotFilter(i) == null && stage.GetInputSlot(i).Item?.Id == recipe.Inputs[i].ResourceId &&
                 stage.GetInputSlot(i).Count == recipe.Inputs[i].Amount,
                 "Saving unrestricted assembly filters merged or moved its input stock");
-        int funds = 0;
+        Credits funds = 0;
         stage.Start(ref funds);
         Require(stage.IsProducing && stage.AdvanceTicks(recipe.DurationTicks) && stage.GetOutputSlot(0).Item?.Id == "singularity_battery",
             "Three-input assembly failed to produce the selected output");
@@ -199,10 +199,10 @@ public partial class MachineBufferSlots : Node
         int enabled = 0;
         foreach (var option in stage.Recipes) if (option.Enabled) enabled++;
         Require(enabled == 1, "A scalar purchase filter enabled more than one recipe");
-        int funds = 100;
+        Credits funds = 100;
         stage.Start(ref funds);
         Require(stage.OutputCount == 1 && funds == 100 - ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value, "Selected purchase did not settle immediately");
-        int paidBalance = funds;
+        Credits paidBalance = funds;
         var product = stage.GetOutputSlot(0).Item!;
         stage.TakeOutput(product);
         Require(!stage.Start(ref funds) && stage.IsOutputBlocked && stage.FirstActive == null && funds == paidBalance,
@@ -222,7 +222,7 @@ public partial class MachineBufferSlots : Node
     private static void FullSpeedTrade()
     {
         const string ore = ItemManager.CopperOreId;
-        int price = ItemManager.Instance.GetInfo(ore).Value;
+        Credits price = ItemManager.Instance.GetInfo(ore).Value;
         var world = new FactoryWorld(3, 1, freeBuild: true);
         Require(world.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0) &&
             world.TryPlace(BuildingKind.Belt, Vector2I.Right, 0, variant: 2) &&
@@ -231,12 +231,12 @@ public partial class MachineBufferSlots : Node
         var market = world.At(new(2, 0))!.Machine!;
         Require(market.Accept(ItemManager.Instance.Create(ore), amount: 8), "Could not stock the sale queue");
         world.AdvanceTicks(1);
-        Require(world.Earned == 8 * price && market.InputCount == 0, "The market left sellable stock for another tick");
+        Require(world.Earned == price * 8 && market.InputCount == 0, "The market left sellable stock for another tick");
         world.AdvanceTicks(10);
         world = FactoryWorld.Deserialize(world.Serialize());
-        int earned = world.Earned;
+        Credits earned = world.Earned;
         world.AdvanceTicks(200);
-        Require(world.Earned - earned == 100 * price, "The trade line did not sustain 100 actual sales in 200 ticks on a level-three belt");
+        Require(world.Earned - earned == price * 100, "The trade line did not sustain 100 actual sales in 200 ticks on a level-three belt");
     }
 
     private static void IndependentInputSlots()

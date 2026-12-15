@@ -26,7 +26,7 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 	private Label _funds = null!;
 	private Label _researchData = null!;
 	private Tween? _fundsFeedback;
-	private int? _shownFunds;
+	private Credits? _shownFunds;
 	private int _shownResearchData = -1;
 	private TactileTabButton _factoryTab = null!;
 	private TactileTabButton _blueprintTab = null!;
@@ -234,10 +234,10 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 		}
 	}
 
-	private void UpdateFunds(int funds, int _)
+	private void UpdateFunds(Credits funds, Credits _)
 	{
 		if (!_overlay.Visible || _shownFunds == funds) return;
-		int? previous = _shownFunds;
+		Credits? previous = _shownFunds;
 		_shownFunds = funds;
 		_funds.Text = funds.ToString();
 		if (previous.HasValue)
