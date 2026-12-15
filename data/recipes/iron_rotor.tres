@@ -18,5 +18,5 @@ script = ExtResource("1")
 Id = "iron_rotor"
 Inputs = Array[ExtResource("2")]([SubResource("Amount_0")])
 Outputs = Array[ExtResource("2")]([SubResource("Amount_1")])
-DurationTicks = 40
+DurationTicks = 60
 PackingLevelDelta = 0

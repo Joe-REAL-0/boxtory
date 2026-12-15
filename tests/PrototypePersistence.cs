@@ -536,7 +536,7 @@ public partial class PrototypePersistence : Node
         old.Version = 18;
         var saved = old.Prototypes!;
         saved.Research.RemoveAll(node => node.Id == ResearchManager.DataStorageTechnology);
-        const int twiceStudied = 250 - 2 * ResearchManager.ResearchValueStep; // New default yield, two historical samples.
+        const int twiceStudied = ResearchSystem.SampleYield - 2 * ResearchManager.ResearchValueStep;
         SetLegacyStudy(saved, 2098);
         SetCompleted(saved, HistoricalStationTechnologies);
         old.ResearchQueue = ["M18"];

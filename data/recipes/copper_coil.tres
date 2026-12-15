@@ -5,13 +5,13 @@
 
 [sub_resource type="Resource" id="Amount_0"]
 script = ExtResource("2")
-ResourceId = "copper_ingot"
-Amount = 1
+ResourceId = "copper_wire"
+Amount = 2
 
 [sub_resource type="Resource" id="Amount_1"]
 script = ExtResource("2")
 ResourceId = "copper_coil"
-Amount = 2
+Amount = 1
 
 [resource]
 script = ExtResource("1")

@@ -18,5 +18,5 @@ script = ExtResource("1")
 Id = "copper_wire"
 Inputs = Array[ExtResource("2")]([SubResource("Amount_0")])
 Outputs = Array[ExtResource("2")]([SubResource("Amount_1")])
-DurationTicks = 20
+DurationTicks = 40
 PackingLevelDelta = 0
