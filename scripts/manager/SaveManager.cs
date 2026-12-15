@@ -97,6 +97,10 @@ public sealed class BuildingSaveData
 	public bool PendingPurchase { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public Credits? PendingPurchasePrice { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int DeliveredEnginesLv1 { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int DeliveredEnginesLv2 { get; set; }
 }
 
 public sealed record JunctionMotionSaveData(ItemSaveData Item, long ReadyTick);
@@ -160,7 +164,10 @@ public sealed class FactoryWorldSaveData
 	public byte? PurchasedPlots { get; set; }
 	public Credits Money { get; set; } = FactoryWorld.StartingMoney;
 	public Credits Earned { get; set; }
+	// Input only: older saves stored construction materials outside the backpack.
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public int UploadedEnginesLv1 { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public int UploadedEnginesLv2 { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public PlayerInventorySaveData? Inventory { get; set; }

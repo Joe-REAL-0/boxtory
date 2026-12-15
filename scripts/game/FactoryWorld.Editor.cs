@@ -7,7 +7,7 @@ using Godot;
 public sealed partial class FactoryWorld
 {
 	private sealed record Addition(PlacedBuilding Building, Credits Price, BoxRuntime? InstalledBox);
-	private sealed record Settlement(PlacedBuilding Building, Credits Price, string State);
+	private sealed record Settlement(PlacedBuilding Building, Credits Price, EngineStock FromBag, EngineStock Delivered, string State);
 	private sealed class LayoutEdit
 	{
 		internal readonly List<Addition> Added = new();
@@ -19,17 +19,6 @@ public sealed partial class FactoryWorld
 	private readonly Stack<LayoutEdit> _editHistory = new();
 
 	internal bool CanEditPlace(BuildingDefinition definition, Vector2I cell, int rotation, BoxBlueprint? blueprint) =>
-		CanEditLayout(definition, cell, rotation, blueprint) && CanPayForPlacement(definition, cell, blueprint);
-
-	private bool CanPayForPlacement(BuildingDefinition definition, Vector2I cell, BoxBlueprint? blueprint)
-	{
-		if (FreeBuild || MatchingBuilding(definition, cell) != null) return true;
-		var engines = PlacementEngines(definition, blueprint);
-		return engines.Total == 0 || UploadedEngines.Covers(engines) &&
-			CanAffordPlacement(Money, definition.PlacementPrice + (blueprint?.Compiled.InstallationCost ?? 0));
-	}
-
-	private bool CanEditLayout(BuildingDefinition definition, Vector2I cell, int rotation, BoxBlueprint? blueprint) =>
 		CanPlace(definition, cell, rotation) &&
 		(blueprint == null || blueprint.CanInstall && blueprint.Level == definition.BoxLevel &&
 		 (FreeBuild || !ResearchManager.Instance.IsBlueprintLocked(blueprint)) &&
@@ -41,21 +30,13 @@ public sealed partial class FactoryWorld
 
 	internal bool CanEditPlace(IReadOnlyList<BlueprintBuildingData> group, Vector2I anchor)
 	{
-		var engines = default(EngineStock);
-		Credits cost = 0;
 		for (int i = 0; i < group.Count; i++)
 		{
 			var layout = group[i];
 			var cell = anchor + new Vector2I(layout.X, layout.Y);
 			var definition = MachineManager.Instance.GetInfo(layout.Kind, layout.Variant);
 			var blueprint = ResolveStampBlueprint(layout);
-			if (layout.BlueprintId != null && blueprint == null || !CanEditLayout(definition, cell, layout.Rotation, blueprint)) return false;
-			if (!FreeBuild && MatchingBuilding(definition, cell) == null)
-			{
-				engines += PlacementEngines(definition, blueprint);
-				Credits placement = PlacementCost(definition, cell, out _) + (blueprint?.Compiled.InstallationCost ?? 0);
-				if (placement > 0) cost += placement;
-			}
+			if (layout.BlueprintId != null && blueprint == null || !CanEditPlace(definition, cell, layout.Rotation, blueprint)) return false;
 			if (At(cell) is { } existing && existing.Kind == definition.Kind && !layout.MatchesPlacement(existing, cell)) return false;
 			var bounds = new Rect2I(cell, definition.RotatedSize(layout.Rotation));
 			for (int j = 0; j < i; j++)
@@ -65,7 +46,7 @@ public sealed partial class FactoryWorld
 					MachineManager.Instance.GetRotatedSize(other.Kind, other.Variant, other.Rotation)))) return false;
 			}
 		}
-		return group.Count != 0 && (engines.Total == 0 || UploadedEngines.Covers(engines) && CanAffordPlacement(Money, cost));
+		return group.Count != 0;
 	}
 
 	internal bool EditPlace(BlueprintBuildingData layout, Vector2I cell)
@@ -127,7 +108,6 @@ public sealed partial class FactoryWorld
 	{
 		Credits cost = PlacementCost(building.Definition, building.Cell, out var replaced);
 		if (!FreeBuild) cost += building.Box?.Definition.InstallationCost ?? 0;
-		ConsumeEngines(PlacementEngines(building.Definition, building.Blueprint));
 		if (replaced != null)
 		{
 			Credits sale = FreeBuild || replaced.PendingPurchase ? 0 : InventorySaleValue(replaced);
@@ -143,43 +123,56 @@ public sealed partial class FactoryWorld
 				if (edit != null) { edit.Proceeds += sale; edit.Sales += sale; }
 			}
 		}
-		bool pending = !FreeBuild && !CanAffordPlacement(Money, cost);
+		var engines = building.ConstructionEngines;
+		bool pending = !FreeBuild && (!CanAffordPlacement(Money, cost) || !Inventory.TryChangeBagEngines(-engines));
 		building.PendingPurchasePrice = pending ? cost : null;
+		if (pending && building.Box is { } plannedBox) plannedBox.PreserveInstalledDefinition = true;
 		if (!pending) Money -= cost;
 		AddBuilding(building);
 		edit?.Added.Add(new(building, cost, building.Box));
+		if (!FreeBuild && !pending && engines != default) Inventory.BagChanged();
 	}
 
 	private void AddBuilding(PlacedBuilding building)
 	{
 		FillFootprint(building, building);
 		_buildings.Add(building);
+		if (building.PendingPurchase) _pendingPurchaseCount++;
 		building.RecipeSelectionChanged += InvalidateRecipeTopology;
 		_topologyDirty = true;
 	}
 
 	private void InvalidateRecipeTopology() => _topologyDirty = true;
 
+	private int _pendingPurchaseCount;
 	private bool _settlingPurchases;
-	private void SettlePendingPurchases(LayoutEdit? edit = null)
+	private bool SettlePendingPurchases(LayoutEdit? edit = null)
 	{
-		if (_settlingPurchases) return;
+		if (_pendingPurchaseCount == 0 || _settlingPurchases) return false;
+		bool changed = false;
 		_settlingPurchases = true;
 		try
 		{
 			for (int i = 0; i < _buildings.Count; i++)
 			{
 				var building = _buildings[i];
-				if (building.PendingPurchasePrice is not Credits cost || cost > Money) continue;
+				if (building.PendingPurchasePrice is not Credits cost || building.BlueprintLocked || !CanAffordPlacement(Money, cost)) continue;
+				var fromBag = building.PendingEngineDemand;
+				if (!Inventory.TryChangeBagEngines(-fromBag)) continue;
+				var delivered = building.DeliveredEngines;
+				building.DeliveredEngines = default;
+				_pendingPurchaseCount--;
 				building.PendingPurchasePrice = null;
 				Money -= cost;
-				_topologyDirty = true;
+				_topologyDirty = changed = true;
 				if (edit != null && !ContainsAddition(edit, building))
-					edit.Settled.Add(new(building, cost, JsonSerializer.Serialize(building.Serialize())));
+					edit.Settled.Add(new(building, cost, fromBag, delivered, JsonSerializer.Serialize(building.Serialize())));
+				if (fromBag != default) Inventory.BagChanged();
 				PurchaseCompleted?.Invoke(building);
 			}
 		}
 		finally { _settlingPurchases = false; }
+		return changed;
 	}
 
 	private static bool ContainsAddition(LayoutEdit edit, PlacedBuilding building)
@@ -192,11 +185,14 @@ public sealed partial class FactoryWorld
 	{
 		if (group.Count == 0) return false;
 		var edit = new LayoutEdit();
+		EngineStock deposits = default;
 		foreach (var building in group)
 		{
 			if (At(building.Cell) != building || edit.Removed.Contains(building) || HasPackedCargo(building)) return false;
 			edit.Removed.Add(building);
+			deposits += building.DeliveredEngines;
 		}
+		if (!Inventory.TryChangeBagEngines(deposits)) return false;
 		// Settle machine intakes before a selected upstream belt can claim the same cargo.
 		foreach (var building in edit.Removed) SettleBeltIntakesForDemolition(building);
 		foreach (var building in edit.Removed)
@@ -211,6 +207,7 @@ public sealed partial class FactoryWorld
 		Money += edit.Proceeds;
 		Earned += edit.Sales;
 		_editHistory.Push(edit);
+		if (deposits != default) Inventory.BagChanged();
 		SettlePendingPurchases(edit);
 		return true;
 	}
@@ -248,11 +245,6 @@ public sealed partial class FactoryWorld
 				if (refund > 0) balance += refund;
 			}
 		}
-		// Cargo retained for undo is no longer in the workshop. Restoring it must not exceed the limit.
-		int restoredEngines = 0;
-		if (!FreeBuild)
-			foreach (var removed in edit.Removed) restoredEngines += removed.CountFoldingEngines();
-		if (restoredEngines != 0 && !CanStartEngineJob(restoredEngines)) return false;
 		foreach (var building in edit.Removed)
 		{
 			var end = building.Cell + building.Size;
@@ -260,24 +252,50 @@ public sealed partial class FactoryWorld
 				for (int y = building.Cell.Y; y < end.Y; y++)
 					if (_cells[x, y] is { } occupant && !ContainsAddition(edit, occupant)) return false;
 		}
-		var reversals = new List<(PlacedBuilding Building, Credits Cost)>();
+		var reversals = new List<Settlement>();
 		foreach (var settlement in edit.Settled)
 		{
 			var building = settlement.Building;
 			if (At(building.Cell) != building || HasLiveDelivery(building) ||
 				JsonSerializer.Serialize(building.Serialize()) != settlement.State) continue;
-			Credits cost = settlement.Price;
-			balance += cost;
-			reversals.Add((building, cost));
+			balance += settlement.Price;
+			reversals.Add(settlement);
 		}
 		if (balance < 0 || Earned < edit.Sales) return false;
+		// Reverse deposits and indirect purchases in one backpack transfer: refunds can
+		// fund restored deposits even when there is no empty slot between the two.
+		EngineStock bagChange = default;
+		int usageChange = 0;
+		foreach (var added in edit.Added)
+			if (At(added.Building.Cell) == added.Building)
+			{
+				bagChange += added.Building.DeliveredEngines;
+				usageChange -= added.Building.CountFoldingEngines() - added.Building.DeliveredEngines.Total;
+			}
+		foreach (var settlement in reversals)
+		{
+			bagChange += settlement.FromBag;
+			usageChange += settlement.FromBag.Total + settlement.Delivered.Total;
+		}
+		foreach (var removed in edit.Removed)
+		{
+			bagChange -= removed.DeliveredEngines;
+			usageChange += removed.CountFoldingEngines() - removed.DeliveredEngines.Total;
+		}
+		if (!CanStartEngineJob(usageChange) || !Inventory.TryChangeBagEngines(bagChange)) return false;
 		foreach (var added in edit.Added) if (At(added.Building.Cell) == added.Building) Remove(added.Building);
 		foreach (var building in edit.Removed) AddBuilding(building);
-		foreach (var (building, cost) in reversals) building.PendingPurchasePrice = cost;
+		foreach (var settlement in reversals)
+		{
+			settlement.Building.PendingPurchasePrice = settlement.Price;
+			settlement.Building.DeliveredEngines = settlement.Delivered;
+			_pendingPurchaseCount++;
+		}
 		Money = balance;
 		Earned -= edit.Sales;
 		_topologyDirty = true;
 		_editHistory.Pop();
+		if (bagChange != default) Inventory.BagChanged();
 		SettlePendingPurchases();
 		return true;
 	}

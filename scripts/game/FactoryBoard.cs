@@ -76,7 +76,11 @@ public partial class FactoryBoard : Control
 		set { if (_inspected != value) { _inspected = value; Refresh(); } }
 	}
 
-	private readonly Dictionary<PlacedBuilding, Node2D> _ghosts = new();
+	private sealed partial class PurchaseGhost : Node2D
+	{
+		internal ConstructionMaterials? Materials;
+	}
+	private readonly Dictionary<PlacedBuilding, PurchaseGhost> _ghosts = new();
 	private readonly HashSet<PlacedBuilding> _fadingPurchases = new();
 	private readonly List<PlacedBuilding> _removedGhosts = new();
 	private IReadOnlyList<PlacedBuilding> _groupSelection = Array.Empty<PlacedBuilding>();
@@ -85,6 +89,32 @@ public partial class FactoryBoard : Control
 	internal IReadOnlyList<PlacedBuilding> GroupSelection { get => _groupSelection; set { _groupSelection = value; _overlay?.QueueRedraw(); } }
 	internal Rect2I? SelectionBox { get => _selectionBox; set { _selectionBox = value; Refresh(); } }
 	internal IReadOnlyList<BlueprintBuildingData>? PlacementGroup { get => _placementGroup; set { _placementGroup = value; Refresh(); } }
+
+	internal (Credits Cost, EngineStock Materials) PlacementQuote()
+	{
+		if (World.FreeBuild) return default;
+		Credits cost = 0;
+		EngineStock materials = default;
+		if (_placementGroup != null)
+		{
+			for (int i = 0; i < _placementGroup.Count; i++)
+			{
+				var member = _placementGroup[i];
+				Add(DrawDefinition(member.Kind, member.Variant), _hover + new Vector2I(member.X, member.Y),
+					BlueprintManager.Instance.Get(member.BlueprintId) ?? member.StampBlueprint);
+			}
+		}
+		else if (_selected is BuildingKind kind) Add(DrawDefinition(kind, _variant), _hover, PlacementBlueprint);
+		return (cost, materials);
+
+		void Add(BuildingDefinition definition, Vector2I cell, BoxBlueprint? blueprint)
+		{
+			if (World.MatchingBuilding(definition, cell) != null) return;
+			cost += World.PlacementCost(definition, cell, out _) + (blueprint?.Compiled.InstallationCost ?? 0);
+			materials += FactoryWorld.PlacementEngines(definition, blueprint);
+		}
+	}
+
 	public static Texture2D GetItemTexture(string itemId) => ItemManager.Instance.GetIcon(itemId);
 
 
@@ -185,10 +215,10 @@ public partial class FactoryBoard : Control
 		tween.TweenProperty(label, "modulate:a", 0.0, 1.0);
 		tween.Chain().TweenCallback(Callable.From(label.QueueFree));
 	}
-	private Node2D Ghost(PlacedBuilding building)
+	private PurchaseGhost Ghost(PlacedBuilding building)
 	{
 		if (_ghosts.TryGetValue(building, out var node)) return node;
-		node = new Node2D { ZIndex = 4, Modulate = new Color(0.30f, 0.68f, 1f, 0.54f) };
+		node = new PurchaseGhost { ZIndex = 4, SelfModulate = new Color(0.30f, 0.68f, 1f, 0.54f) };
 		node.Draw += () => {
 			var rect = Footprint(building.Cell, building.Size);
 			if (building.Kind == BuildingKind.Belt) DrawBelt(node, rect, BeltMask(building.Cell, building.Rotation, building.Mirrored), building.Rotation, building.Mirrored, building.Definition.Variant);
@@ -199,13 +229,34 @@ public partial class FactoryBoard : Control
 		AddChild(node);
 		return node;
 	}
+	private void RefreshGhost(PlacedBuilding building)
+	{
+		var node = Ghost(building);
+		node.QueueRedraw();
+		var demand = building.PendingEngineDemand;
+		if (demand.Total == 0 && node.Materials == null) return;
+		if (node.Materials == null)
+		{
+			node.Materials = new ConstructionMaterials { Name = "RequiredItems", ZIndex = 3 };
+			node.AddChild(node.Materials);
+		}
+		node.Materials.Display(demand, World.Inventory.BagEngines);
+		if (demand.Total == 0) return;
+		var area = Footprint(building.Cell, building.Size);
+		var size = node.Materials.GetCombinedMinimumSize();
+		float scale = Mathf.Min(0.75f, area.Size.X / size.X);
+		node.Materials.Scale = Vector2.One * scale;
+		node.Materials.Position = (area.GetCenter() - size * (scale / 2)).Round();
+	}
+
 	private void OnPurchaseCompleted(PlacedBuilding building)
 	{
 		if (_world?.At(building.Cell) != building) return;
 		var node = Ghost(building);
+		node.Materials?.Hide();
 		_fadingPurchases.Add(building);
 		var tween = node.CreateTween();
-		tween.TweenProperty(node, "modulate", Colors.White, 0.65).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
+		tween.TweenProperty(node, "self_modulate", Colors.White, 0.65).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
 		tween.TweenCallback(Callable.From(() => {
 			if (_ghosts.GetValueOrDefault(building) != node) return;
 			RemoveGhost(building);
@@ -282,7 +333,7 @@ public partial class FactoryBoard : Control
 			foreach (var removed in _removedGhosts) RemoveGhost(removed);
 			_removedGhosts.Clear();
 			for (int i = 0; i < _world.Buildings.Count; i++)
-				if (_world.Buildings[i].PendingPurchase) Ghost(_world.Buildings[i]).QueueRedraw();
+				if (_world.Buildings[i].PendingPurchase) RefreshGhost(_world.Buildings[i]);
 		}
 		RefreshLandPlots();
 		_belts?.QueueRedraw();

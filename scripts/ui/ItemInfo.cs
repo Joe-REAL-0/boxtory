@@ -32,6 +32,7 @@ public partial class ItemInfo : BaseButton
 	private StockInteraction? _interact;
 	internal string? ItemId => _itemId;
 	internal bool ShowSlotBackground { get; set; } = true;
+	internal bool AlwaysShowQuantity { get; set; }
 
 	internal void BindStock(StockLocation location, StockInteraction? interact)
 	{
@@ -212,7 +213,7 @@ public partial class ItemInfo : BaseButton
 	private void RefreshQuantity()
 	{
 		_badge ??= GetNode<Label>("Quantity");
-		_badge.Visible = _itemId != null && (_capacity > 0 || _quantity != 1) && !_reserved;
+		_badge.Visible = _itemId != null && (AlwaysShowQuantity || _capacity > 0 || _quantity != 1) && !_reserved;
 		if (_badge.Visible) _badge.Text = _capacity > 0 ? $"{_quantity}/{_capacity}" : $"×{_quantity}";
 	}
 

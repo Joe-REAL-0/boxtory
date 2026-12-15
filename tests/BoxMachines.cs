@@ -11,7 +11,7 @@ public partial class BoxMachines : Node
     {
         try
         {
-            ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
+            ResearchManager.Instance.ImportUnlocks([.. ResearchSystem.AllMachineTechnologies, "L02"]);
             for (int tier = 1; tier < 3; tier++) MachineManager.Instance.SetUnlocked(BuildingKind.Belt, tier, true);
 			AdmissionOverrides();
             TransportGraphSnapshot();
@@ -97,7 +97,7 @@ public partial class BoxMachines : Node
         world.AdvanceTicks(200);
         Require(world.Earned > 0, "Graph-backed boundary output failed to deliver production");
 
-        var live = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 100, UploadedEnginesLv1 = 1 });
+        var live = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 100, Inventory = ResearchSystem.EngineBag(1) });
         var liveBox = Place(live, BuildingKind.BoxLv1, 1, 1);
         Require(live.AssignBoxBlueprint(liveBox, blueprint), "Could not install transfer fixture");
         var ore = ItemManager.Instance.Create(ItemManager.CopperOreId);
@@ -700,7 +700,7 @@ public partial class BoxMachines : Node
         saved.Buildings.Single().Box!.Definition = null;
         var loaded = FactoryWorld.Deserialize(saved, blueprintResolver: _ => current);
         Require(loaded.LoadWarnings.Count == 0 && loaded.At(box.Cell)!.Box!.Devices["2,1"].InputCount == 37 &&
-            loaded.UploadedEngines.Total == 0 && loaded.Money == world.Money,
+            loaded.Inventory.BagEngines.Total == 0 && loaded.Money == world.Money,
             "Iris admission upgrade lost legacy packer state or charged its engine again");
     }
 
@@ -710,7 +710,7 @@ public partial class BoxMachines : Node
         Place(layout, BuildingKind.CopperSource, 2, 1);
         var original = Compile(layout, "wood");
         var copy = Compile(layout, "wood-copy");
-        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 40, UploadedEnginesLv1 = 1 });
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 40, Inventory = ResearchSystem.EngineBag(1) });
         var box = Place(world, BuildingKind.BoxLv1, 1, 1);
         var market = Place(world, BuildingKind.Market, 2, 1);
         Credits proceeds = 0;
@@ -740,7 +740,7 @@ public partial class BoxMachines : Node
             "The delivered wood must pay the market immediately and leave only its body refund");
         Require(world.AssignBoxBlueprint(box, null) && proceeds == 38 && world.Money == 25,
             "Clearing a blueprint did not immediately sell remaining contents");
-        Require(world.TryRemove(box.Cell) && world.Money == 25 && world.UploadedEngines.Total == 0, "Removing an empty box refunded its shell");
+        Require(world.TryRemove(box.Cell) && world.Money == 25 && world.Inventory.BagEngines.Total == 0, "Removing an empty box refunded its shell");
         Require(world.TryRemove(market.Cell) && world.Money == 32 && marketProceeds == 9,
             "Market demolition must refund the building without paying again for sold cargo");
     }
@@ -768,22 +768,22 @@ public partial class BoxMachines : Node
         var previewBox = Place(preview, BuildingKind.BoxLv2, 0, 0);
         Require(preview.AssignBoxBlueprint(previewBox, parent), "Could not preview nested deployment");
         var stamp = BlueprintBuildingData.Snapshot(previewBox);
-        var missingChild = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 300, UploadedEnginesLv2 = 1 });
-        Require(!missingChild.EditPlace(stamp, Vector2I.Zero) && missingChild.At(Vector2I.Zero) == null &&
-            missingChild.UploadedEngines == new EngineStock(0, 1) && missingChild.Money == 300,
-            "Nested deployment mutated the world without a child engine");
+        var missingChild = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 300, Inventory = ResearchSystem.EngineBag(0, 1) });
+        Require(missingChild.EditPlace(stamp, Vector2I.Zero) && missingChild.At(Vector2I.Zero) is { PendingPurchase: true } &&
+            missingChild.Inventory.BagEngines == new EngineStock(0, 1) && missingChild.Money == 300,
+            "Nested deployment consumed partial payment without a child engine");
         Credits parentCost = childCost + MachineManager.Instance.Create(BuildingKind.Belt).PlacementPrice * 4;
         Require(parent.Compiled.InstallationCost == parentCost, "Nested installation did not charge exactly the child devices");
 
-        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = parentCost - 1, UploadedEnginesLv1 = 1, UploadedEnginesLv2 = 1 });
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = parentCost - 1, Inventory = ResearchSystem.EngineBag(1, 1) });
         var box = Place(world, BuildingKind.BoxLv2, 1, 1);
         Require(!world.AssignBoxBlueprint(box, parent) && box.Blueprint == null && box.Box == null && world.Money == parentCost - 1,
             "An unaffordable installation changed the empty box or its balance");
-        world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = parentCost, UploadedEnginesLv1 = 1, UploadedEnginesLv2 = 1 });
+        world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = parentCost, Inventory = ResearchSystem.EngineBag(1, 1) });
         box = Place(world, BuildingKind.BoxLv2, 1, 1);
         Require(world.AssignBoxBlueprint(box, parent) && box.Box != null && world.Money == 0,
             "Exact-balance installation did not charge the scanned price");
-        Require(world.UploadedEngines.Total == 0 && world.TryPlace(BuildingKind.BoxLv2, box.Cell, 1),
+        Require(world.Inventory.BagEngines.Total == 0 && world.TryPlace(BuildingKind.BoxLv2, box.Cell, 1),
             "Nested deployment did not consume both engines or charged again for rotation");
         var runtime = box.Box;
         Require(world.AssignBoxBlueprint(box, parent) && box.Box == runtime && world.Money == 0,

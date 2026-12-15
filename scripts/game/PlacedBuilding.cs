@@ -94,6 +94,9 @@ public sealed class PlacedBuilding
 	internal bool BlueprintLocked { get; private set; }
 	public bool PendingPurchase => PendingPurchasePrice.HasValue;
 	internal Credits? PendingPurchasePrice { get; set; }
+	internal EngineStock DeliveredEngines { get; set; }
+	internal EngineStock ConstructionEngines => FactoryWorld.ConstructionEngines(Definition, CompiledBox);
+	internal EngineStock PendingEngineDemand => PendingPurchase ? ConstructionEngines - DeliveredEngines : default;
 
 	internal BoxRuntime? PrepareBlueprint(BoxBlueprint? blueprint, bool researchLocked)
 	{
@@ -238,13 +241,13 @@ public sealed class PlacedBuilding
 	}
 	internal int CountFoldingEngines()
 	{
-		int total = 0;
+		int total = DeliveredEngines.Total;
 		if (_box is { } box)
 		{
 			foreach (var device in box.Devices.Values) total += device.CountFoldingEngines();
 			return total;
 		}
-		if (_machine is { } machine) return machine.CountFoldingEngines();
+		if (_machine is { } machine) return total + machine.CountFoldingEngines();
 		foreach (var item in _input) total += FoldingEngines.Count(item);
 		foreach (var item in _output) total += FoldingEngines.Count(item);
 		if (_beltState is { } belt)
@@ -1038,6 +1041,8 @@ public sealed class PlacedBuilding
 			BlueprintId = _blueprint?.Id,
 			PendingPurchase = PendingPurchase,
 			PendingPurchasePrice = PendingPurchasePrice,
+			DeliveredEnginesLv1 = DeliveredEngines.Level1,
+			DeliveredEnginesLv2 = DeliveredEngines.Level2,
 			Processing = _machine?.Serialize(),
 			Box = _box?.Serialize(),
 		};
@@ -1055,6 +1060,7 @@ public sealed class PlacedBuilding
 		{
 			_isProducing = !definition.IsBox && !definition.ProcessingLevel.HasValue && data.IsProducing,
 			PendingPurchasePrice = data.PendingPurchase ? data.PendingPurchasePrice ?? definition.PlacementPrice : null,
+			DeliveredEngines = new(data.DeliveredEnginesLv1, data.DeliveredEnginesLv2),
 			_legacyWarehousePorts = data.Kind == BuildingKind.Warehouse && data.OutputSlots == null,
 			_priorityOutputPort = data.Kind == BuildingKind.Splitter ? data.PriorityOutputPort : null,
 			_disabledOutputMask = data.Kind is BuildingKind.Splitter or BuildingKind.Warehouse ? data.DisabledOutputMask & ((1 << definition.OutputPorts.Count) - 1) : 0,
@@ -1133,6 +1139,10 @@ public sealed class PlacedBuilding
 				building.SetBlueprint(blueprint, locked, building.PrepareBlueprint(blueprint, locked));
 			}
 		}
+		var delivered = building.DeliveredEngines;
+		if (!delivered.Covers(default) || (long)delivered.Level1 + delivered.Level2 > FoldingEngines.Capacity ||
+			!(building.PendingPurchase ? building.ConstructionEngines : default).Covers(delivered))
+			throw new ArgumentException("Invalid materials deposited at a construction plan.");
 		return building;
 	}
 

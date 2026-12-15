@@ -353,7 +353,7 @@ public partial class PrototypePersistence : Node
         File.WriteAllBytes(saves.GetSlotFilePath(2), JsonSerializer.SerializeToUtf8Bytes(old, SaveManager.JsonOptions));
         var research = ResearchManager.Instance;
         Require(saves.TryLoadGame(2, out var world) && world!.At(new(6, 6))?.Kind == BuildingKind.Furnace &&
-            world.PurchasedPlotCount == 0 && world.UploadedEngines.Level2 == 2 && research.UnlockedLandPairs == 0 &&
+            world.PurchasedPlotCount == 0 && world.EngineUsage == 2 && world.Inventory.BagEngines.Total == 0 && research.UnlockedLandPairs == 0 &&
             ResearchManager.GetNode("L05").Column == 13 && ResearchManager.GetNode("T01").Column > 13 &&
             research.CurrentProject?.Id == "L05" && research.CurrentData == 987 && research.StoredData == 456,
             "A mainline v15 slot lost its floor, engines, custom layout or iris-era research progress");
@@ -404,11 +404,18 @@ public partial class PrototypePersistence : Node
 
         var research = ResearchManager.Instance;
         Require(saves.TryLoadGame(2, out var world) && world!.Inventory.SlotCount == 0 && world.Money == old.World.Money &&
-            world.UploadedEngines.Level1 == 3 && new[] { "L02", "L09", "L10" }.All(id => !Unlocked(id)) &&
+            world.EngineUsage == 3 && world.Inventory.BagEngines.Total == 0 && new[] { "L02", "L09", "L10" }.All(id => !Unlocked(id)) &&
             ResearchManager.GetNode("L09").Prerequisites.Count(id => id == "L02") == 1 &&
             research.CurrentProject?.Id == "K05" && research.CurrentData == 623 && research.StoredData == 18 &&
             RecipeManager.Instance.GetInfo("box_housing").Inputs.Single().Amount == 2 && !MachineManager.Instance.IsUnlocked(BuildingKind.CopperSource, 2),
             "Main v15 failed to add a locked backpack or replayed an already applied engine/iris/crate migration");
+        Require(saves.SaveCurrentGame() && !File.ReadAllText(saves.GetSlotFilePath(2)).Contains("uploadedEngines", StringComparison.OrdinalIgnoreCase) &&
+            saves.TryLoadGame(2, out world) && world!.EngineUsage == 3 && world.Inventory.BagEngines.Total == 0,
+            "Resaving a locked backpack lost its unclaimed legacy engines");
+        research.ImportUnlocks(["L02"]);
+        world!.AdvanceTicks(1);
+        Require(world.Inventory.BagEngines == new EngineStock(3, 0) && world.EngineUsage == 3,
+            "Unlocking the backpack did not recover the legacy engines exactly once");
     }
 
     private static void MigrateOverlappingV16(SaveManager saves)
@@ -455,10 +462,11 @@ public partial class PrototypePersistence : Node
         File.WriteAllText(path, json.ToJsonString());
         Require(saves.TryLoadGame(2, out world) && world!.HasLandPlots && world.PurchasedPlotCount == 0 &&
             world.At(new(6, 6))?.Kind == BuildingKind.Furnace && world.Money == 1250 && world.Earned == 827 &&
-            world.UploadedEngines.Level1 == 2 && world.Inventory.SlotCount == 4 && world.Inventory.Slot(0) is { Count: 5, Item.Id: ItemManager.IronOreId } &&
+            world.Inventory.BagEngines.Level1 == 2 && world.Inventory.SlotCount == 4 && world.Inventory.Slot(0) is { Count: 5, Item.Id: ItemManager.IronOreId } &&
             research.UnlockedLandPairs == 0 && research.CurrentProject?.Id == "L09" && research.CurrentData == 271 && research.StoredData == 33 &&
             saves.SaveCurrentGame() && saves.ReadSaveDocument(2)!.Version == SaveManager.CurrentSaveVersion && saves.TryLoadGame(2, out world) &&
-            world!.At(new(6, 6))?.Kind == BuildingKind.Furnace && world.Inventory.Slot(0).Count == 5 && research.TryEnqueue("T01"),
+            world!.At(new(6, 6))?.Kind == BuildingKind.Furnace && world.Inventory.Slot(0).Count == 5 &&
+            world.Inventory.BagEngines == new EngineStock(2, 0) && research.TryEnqueue("T01"),
             "Backpack v16 lost inventory, engines, numeric credits or queue; or its floor was recentered twice");
     }
 
@@ -509,7 +517,7 @@ public partial class PrototypePersistence : Node
         File.WriteAllBytes(saves.GetSlotFilePath(2), JsonSerializer.SerializeToUtf8Bytes(old, SaveManager.JsonOptions));
 
         Require(saves.TryLoadGame(2, out var world) && world!.At(new(5, 5))?.Kind == BuildingKind.BoxLv2 &&
-            world.Money == 200 && world.UploadedEngines.Total == 0 && world.RemovalRefund(world.At(new(5, 5))!) == 0,
+            world.Money == 200 && world.Inventory.BagEngines.Total == 0 && world.RemovalRefund(world.At(new(5, 5))!) == 0,
             "Loading a pre-engine world charged or refunded its existing box shell");
         var research = ResearchManager.Instance;
         Require(research.IsUnlocked(ResearchManager.GetNode("P04")) && research.IsUnlocked(ResearchManager.GetNode("P05")) &&
@@ -584,7 +592,7 @@ public partial class PrototypePersistence : Node
                 ResearchManager.GetNode("M12") is { Description: "Saved industrial notes", RequiredFunds: 300 } &&
                 ResearchManager.GetNode("L05").RequiredData == 1800,
                 "Iris migration overwrote unrelated saved research, metadata or unlock customizations");
-            Require(world!.Money == 211 && world.UploadedEngines.Level1 == 1 &&
+            Require(world!.Money == 211 && world.EngineUsage == 1 && world.Inventory.BagEngines.Total == 0 &&
                 world.At(new(7, 5)) is { IsProducing: true, ProcessingElapsedTicks: 9, ProcessingDurationTicks: 75 } &&
                 world.At(new(5, 5)) is { IsProducing: true, ProcessingElapsedTicks: 9, InputCount: 100 } &&
                 MachineManager.Instance.Create(BuildingKind.Packer).Price == 47 &&
@@ -598,10 +606,10 @@ public partial class PrototypePersistence : Node
                 MachineManager.Instance.IsUnlocked(BuildingKind.GoldSource, 2), "Early gold access lost its unlocks or bypassed the P05 gate");
             Require(File.ReadAllBytes(path).AsSpan().SequenceEqual(source), "Loading the cutover rewrote the source save");
             Require(saves.SaveCurrentGame() && saves.ReadSaveDocument(2)!.Version == SaveManager.CurrentSaveVersion && saves.TryLoadGame(2, out world) &&
-                research.Queue.SequenceEqual(new[] { "K05", "L05" }) && research.CurrentData == 123 && world!.UploadedEngines.Level1 == 1,
+                research.Queue.SequenceEqual(new[] { "K05", "L05" }) && research.CurrentData == 123 && world!.EngineUsage == 1 && world.Inventory.BagEngines.Total == 0,
                 "Resaving repeated the iris split or retrocharged the installed packer");
             world!.AdvanceTicks(31);
-            Require(world.At(new(5, 5))!.DisplayOutput()?.PackingLevel == 1 && world.UploadedEngines.Level1 == 1 && world.Money == 211,
+            Require(world.At(new(5, 5))!.DisplayOutput()?.PackingLevel == 1 && world.EngineUsage == 1 && world.Inventory.BagEngines.Total == 0 && world.Money == 211,
                 "Restored legacy packer lost its in-flight work or consumed an engine at runtime");
         }
 

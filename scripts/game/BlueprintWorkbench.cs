@@ -309,6 +309,7 @@ public partial class BlueprintWorkbench : Node2D
 		_board.BlueprintBoxLevel = _boxLevel;
 		_board.World = _world;
 		_editor = new MapEditor(_board, CellAt, () => SetMode(Mode.Inspect), RefreshLayout);
+		_editor.GroupRotationChanged += steps => { _hud.SetGroupRotation(steps); RefreshPlacementCost(); };
 		_camera.Position = _viewAnchor.Position = ClampViewPosition(_board.Position + _board.Size * 0.5f);
 		_camera.ForceUpdateScroll();
 		SetMode(Mode.Inspect);
@@ -635,7 +636,11 @@ public partial class BlueprintWorkbench : Node2D
 			float top = Mathf.Max(GlobalSessionUI.HeaderHeight, session.QueueBottom) + 8f;
 			if (_panel.OffsetTop != top) _panel.OffsetTop = top;
 		}
-		UpdateHover(CellAt(GetViewport().GetMousePosition()));
+		var pointer = GetViewport().GetMousePosition();
+		UpdateHover(CellAt(pointer));
+		if ((_selected.HasValue || _board.PlacementGroup != null) && _hover != Outside && !IsLibraryOpen)
+			_hud.ShowPlacementCursorAt(pointer);
+		else _hud.HidePlacementCursor();
 	}
 
 	private static float FollowAxis(float camera, float start, float end, float velocity, double delta, double decay)
@@ -817,7 +822,18 @@ public partial class BlueprintWorkbench : Node2D
 		RefreshPlacement();
 	}
 
-	private void RefreshPlacement() => _hud.SetSelection(_selected, _rotation, _board.PlacementVariant, _board.PlacementMirrored, _board.PlacementBlueprint);
+	private void RefreshPlacement()
+	{
+		_hud.SetSelection(_selected, _rotation, _board.PlacementMirrored);
+		RefreshPlacementCost();
+	}
+
+	private void RefreshPlacementCost()
+	{
+		if (!_selected.HasValue && _board.PlacementGroup == null) return;
+		var quote = _board.PlacementQuote();
+		_hud.SetPlacementCost(quote.Cost, quote.Materials);
+	}
 
 	private void ClearBuildSelection()
 	{

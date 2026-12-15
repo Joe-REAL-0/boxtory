@@ -43,6 +43,11 @@ public partial class ResearchSystem : Node
 
 	private static bool Unlocked(string id) => ResearchManager.Instance.IsUnlocked(ResearchManager.GetNode(id));
 
+	internal static PlayerInventorySaveData EngineBag(int level1, int level2 = 0) => new()
+	{
+		Slots = [level1 == 0 ? null : new() { ItemId = FoldingEngines.Level1Id, Count = level1 },
+			level2 == 0 ? null : new() { ItemId = FoldingEngines.Level2Id, Count = level2 }],
+	};
 	private static void Require(bool condition, string message)
 	{
 		if (!condition) throw new InvalidOperationException(message);
@@ -219,8 +224,8 @@ public partial class ResearchSystem : Node
 		const string first = FoldingEngines.Level1Id, second = FoldingEngines.Level2Id;
 		var research = ResearchManager.Instance;
 		research.Reset();
-		research.ImportUnlocks([.. StationTechnologies, "M18", "P04"]);
-		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 9 });
+		research.ImportUnlocks([.. StationTechnologies, "L02", "M18", "P04"]);
+		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, Inventory = ResearchSystem.EngineBag(9) });
 		var a = Place(world, BuildingKind.Assembler, Vector2I.Zero);
 		var b = Place(world, BuildingKind.Assembler, new Vector2I(0, 2));
 		var belt = Place(world, BuildingKind.Belt, Vector2I.Right);
@@ -251,14 +256,16 @@ public partial class ResearchSystem : Node
 			"The engine was lost, duplicated, or not shipped by the belt");
 		world = FactoryWorld.Deserialize(world.Serialize());
 		world.AdvanceTicks(20);
-		Require(world.UploadedEngines == new EngineStock(10, 0) && world.EngineUsage == 10 && !world.At(b.Cell)!.IsProducing,
+		Require(world.Inventory.BagEngines == new EngineStock(10, 0) && world.EngineUsage == 10 && !world.At(b.Cell)!.IsProducing,
 			"Uploading after a mid-shipment save did not preserve the occupied slots");
-		Require(world.TryDiscardEngine(1), "Could not discard from a full stock");
+		MachineManager.Instance.SetUnlocked(BuildingKind.Packer, true);
+		Require(world.TryPlace(BuildingKind.Packer, new(3, 3), 0) && world.At(new(3, 3)) is { PendingPurchase: false },
+			"Building a packer did not consume an engine");
 		world.AdvanceTicks(1);
-		Require(world.At(b.Cell)!.IsProducing && world.EngineUsage == 10, "Discarding did not unblock the waiting assembler");
+		Require(world.At(b.Cell)!.IsProducing && world.EngineUsage == 10, "Using an engine did not unblock the waiting assembler");
 
-		research.ImportUnlocks([.. StationTechnologies, "M18", "P04", "K04", "M19", "P06"]);
-		world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 10 });
+		research.ImportUnlocks([.. StationTechnologies, "L02", "M18", "P04", "K04", "M19", "P06"]);
+		world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, Inventory = ResearchSystem.EngineBag(10) });
 		var preassembly = Place(world, BuildingKind.Assembler, Vector2I.Zero);
 		var finalAssembly = Place(world, BuildingKind.Assembler, Vector2I.Right);
 		uploader = Place(world, BuildingKind.Uploader, new Vector2I(2, 0));
@@ -273,15 +280,17 @@ public partial class ResearchSystem : Node
 		Require(preassembly.IsProducing && preassembly.ProcessingDurationTicks == 60, "A full engine stock blocked non-engine preassembly");
 		world.AdvanceTicks(65);
 		Require(finalAssembly.InputCount == 2 && !finalAssembly.IsProducing && world.EngineUsage == 10, "The iris route bypassed the shared engine cap");
-		Require(world.TryDiscardEngine(1), "Could not release one engine slot");
+		MachineManager.Instance.SetUnlocked(BuildingKind.Packer, true);
+		Require(world.TryPlace(BuildingKind.Packer, new(3, 3), 0) && world.At(new(3, 3)) is { PendingPurchase: false },
+			"Building a packer did not consume an engine");
 		world.AdvanceTicks(1);
 		Require(finalAssembly.IsProducing && finalAssembly.ProcessingDurationTicks == 40 && world.EngineUsage == 10, "Iris assembly did not reserve the last slot");
 		world = FactoryWorld.Deserialize(world.Serialize());
 		world.AdvanceTicks(45);
-		Require(world.UploadedEngines == new EngineStock(10, 0), "The restored iris recipe did not upload one ordinary level-one engine");
+		Require(world.Inventory.BagEngines == new EngineStock(10, 0), "The restored iris recipe did not upload one ordinary level-one engine");
 
 		research.ImportUnlocks([.. StationTechnologies, "L02", "M18", "P04", "K04", "M19", "P06", "K05", "M20", "M22", "M28", "M26", "P05"]);
-		world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 8 });
+		world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, Inventory = ResearchSystem.EngineBag(8) });
 		var press = Place(world, BuildingKind.Processor, Vector2I.Zero);
 		var tuner = Place(world, BuildingKind.Assembler, Vector2I.Right);
 		var mk2 = Place(world, BuildingKind.Assembler, new Vector2I(2, 0));
@@ -304,15 +313,15 @@ public partial class ResearchSystem : Node
 		var inventory = world.Inventory;
 		Require(inventory.TakeStock(world, engineSlot, first, 0) && world.EngineUsage == 10 && !inventory.Sell(world),
 			"Taking an engine freed capacity or allowed a hand sale");
-		Require(inventory.StoreOrSell(world, 0) && inventory.Slot(0).Count == 1 && world.EngineUsage == 10 &&
-			inventory.TakeFromBag(0) && inventory.ReturnOrSell(world, engineSlot) && world.EngineUsage == 10,
+		Require(inventory.StoreOrSell(world, 2) && inventory.Slot(2).Count == 1 && world.EngineUsage == 10 &&
+			inventory.TakeFromBag(2) && inventory.ReturnOrSell(world, engineSlot) && world.EngineUsage == 10,
 			"Storing or returning an engine changed the shared cap");
 		Require(!MachineManager.Instance.GetInfo(BuildingKind.Packer).Accepts(ItemManager.Instance.Create(first)), "Engine could be packed");
 		for (int i = 0; i < 450 && !mk2.IsProducing; i++) world.AdvanceTicks(1);
 		Require(mk2.IsProducing && world.EngineUsage == 9, "A full factory could not convert two engines into one reserved Mk.II");
 		world = FactoryWorld.Deserialize(world.Serialize());
 		world.AdvanceTicks(150);
-		Require(world.UploadedEngines == new EngineStock(8, 1) && world.EngineUsage == 9,
+		Require(world.Inventory.BagEngines == new EngineStock(8, 1) && world.EngineUsage == 9,
 			"The resumed Mk.II job did not settle at the same uploader without K06");
 
 		// A backpack destination may accept one level and block the other. Reloading or freeing
@@ -646,6 +655,7 @@ public partial class ResearchSystem : Node
 			Place(parent, BuildingKind.Belt, new Vector2I(4, 1), 0);
 			var nested = BlueprintCompiler.Compile(parent, 2, blueprints.Get);
 			research.Reset();
+			research.ImportUnlocks(["L02"]);
 			MachineManager.Instance.SetUnlocked(BuildingKind.BoxLv1, true);
 			string required = ResearchManager.GetNode("P02").Name;
 			Require(ResearchManager.Instance.MissingBlueprintResearch(wire) == required, "Processor blueprint did not report its paid prerequisite");
@@ -656,7 +666,7 @@ public partial class ResearchSystem : Node
 			sandbox.AssignBoxBlueprint(Place(sandbox, BuildingKind.BoxLv1, new Vector2I(1, 1)), wire);
 			Require(sandbox.At(new Vector2I(1, 1))!.Box != null, "The workbench could not design with a locked building");
 
-			var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 1 });
+			var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, Inventory = ResearchSystem.EngineBag(1) });
 			manager.AttachSession(1, "blueprint technology gate", 0, world);
 			var box = Place(world, BuildingKind.BoxLv1, new Vector2I(2, 2));
 			world.AssignBoxBlueprint(box, wire);
@@ -687,8 +697,8 @@ public partial class ResearchSystem : Node
 				"Could not save the buyer blueprint");
 			buyerId = (buyer ?? throw new InvalidOperationException("The saved buyer blueprint is missing")).Id;
 			RecipeManager.Instance.SetUnlocked(purchase, false);
-			research.ImportUnlocks([.. StationTechnologies, "M18", "P04", "K04"]);
-			var trading = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 300, UploadedEnginesLv1 = 1 });
+			research.ImportUnlocks([.. StationTechnologies, "L02", "M18", "P04", "K04"]);
+			var trading = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 300, Inventory = ResearchSystem.EngineBag(1) });
 			manager.AttachSession(1, "blueprint technology gate", 0, trading);
 			var trader = Place(trading, BuildingKind.BoxLv1, new Vector2I(0, 0));
 			trading.AssignBoxBlueprint(trader, buyer);
@@ -759,9 +769,10 @@ public partial class ResearchSystem : Node
 		Require(blueprints.SaveFromWorld(null, "locked processor", 1, layout, out var blueprint, savePath: null).Ok,
 			"Could not save the processor blueprint");
 		research.Reset();
+		research.ImportUnlocks(["L02"]);
 		MachineManager.Instance.SetUnlocked(BuildingKind.BoxLv1, true);
 		var manager = GameManager.Instance;
-		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 1000, UploadedEnginesLv1 = 2 });
+		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 1000, Inventory = ResearchSystem.EngineBag(2) });
 		manager.AttachSession(1, "blueprint gate test", 0, world);
 		var main = GD.Load<PackedScene>("res://scene/main.tscn").Instantiate<MainScene>();
 		main.InitialScene = GD.Load<PackedScene>("res://scene/workbench.tscn");
@@ -805,14 +816,17 @@ public partial class ResearchSystem : Node
 			MachineManager.Instance.SetUnlocked(BuildingKind.Uploader, true);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			var discard = (Button)hud.FindChild("DiscardEngine1", true, false);
-			Require(discard.IsVisibleInTree() && !discard.Disabled && discard.Text.Contains("1"), "Uploaded stock is not shown in the workshop");
-			Credits funds = world.Money;
-			Click(viewport, discard);
-			Require(world.UploadedEngines.Total == 0 && world.Money == funds && discard.Disabled,
-				"The inventory button did not discard exactly one engine without a refund");
+			Require(hud.FindChild("DiscardEngine1", true, false) == null && hud.FindChild("DiscardEngine2", true, false) == null &&
+				hud.FindChild("EngineUsage", true, false) is Label, "The HUD offered construction stock instead of the production cap");
+			var uploader = Place(world, BuildingKind.Uploader, new Vector2I(3, 3));
+			Click(viewport, board.GetGlobalTransformWithCanvas() * (new Vector2(3.5f, 3.5f) * FactoryBoard.CellSize));
+			await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout);
+			Require(hud.FindChild("UploadTargetSlot0", true, false) is Control && hud.FindChild("UploadTargetStock", true, false) == null &&
+				uploader.Machine!.UploadTargetSlot == null, "A new uploader did not offer backpack-only targeting");
+			Click(viewport, (Control)hud.FindChild("UploadTargetSlot0", true, false));
+			Require(uploader.Machine!.UploadTargetSlot == 0, "Choosing the first backpack slot did not set the uploader destination");
 
-			research.ImportUnlocks(AllMachineTechnologies);
+			research.ImportUnlocks([.. AllMachineTechnologies, "L02"]);
 			var assembler = Place(world, BuildingKind.Assembler, new Vector2I(4, 4));
 			Click(viewport, board.GetGlobalTransformWithCanvas() * (new Vector2(4.5f, 4.5f) * FactoryBoard.CellSize));
 			await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout);
