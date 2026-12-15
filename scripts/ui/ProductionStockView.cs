@@ -93,7 +93,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		_runtime = new VBoxContainer { Name = "CoreRuntime" };
 		_runtime.AddThemeConstantOverride("separation", 8);
 		AddChild(_runtime);
-		if (!graphSelection) AddRecipeCatalog(this, cores);
+		if (!building.Definition.IsBox) AddRecipeCatalog(this, cores);
 		if (_boxRates != null) AddChild(_boxRates);
 		SelectCore(0, cores[0]);
 	}
@@ -330,12 +330,6 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			});
 		return string.Join(" 且 ", labels);
 	}
-	internal void AddBoxRecipeCatalog(VBoxContainer content)
-	{
-		AddRecipeCatalog(content, _building.ProcessingCores);
-		RefreshProgress();
-	}
-
 	private void AddRecipeCatalog(VBoxContainer content, ReadOnlySpan<ProcessingCore> cores)
 	{
 		var list = new VBoxContainer { Name = "ProductionRecipes" };
@@ -389,8 +383,12 @@ internal sealed partial class ProductionStockView : VBoxContainer
 
 	private void RefreshDelays(ProcessingCore core)
 	{
-		SetDelay(_inputDelay!, core.EntryRoutes, input: true, empty: core.HasInternalSupply ? "内部供料" : "无外部路线");
-		SetDelay(_outputDelay!, core.ExitRoutes, input: false, empty: "无外部路线");
+		var links = _building.CompiledBox?.CoreLinks;
+		string noEntry = core.HasInternalSupply ? "内部供料" : "无外部路线";
+		if (core.EntryRoutes.Count == 0 && links?.Any(link => link.ToCoreId == core.Id) == true) noEntry = "上游核心供料";
+		SetDelay(_inputDelay!, core.EntryRoutes, input: true, empty: noEntry);
+		SetDelay(_outputDelay!, core.ExitRoutes, input: false, empty:
+			core.ExitRoutes.Count == 0 && links?.Any(link => link.FromCoreId == core.Id) == true ? "送往下游核心" : "无外部路线");
 	}
 
 	private void SetDelay(Label label, IReadOnlyList<CoreBoundaryRoute> routes, bool input, string empty)
@@ -444,8 +442,8 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		bool input = stage.InputSlotCount != 0 && stage.Definition.InputPorts.Count != 0;
 		bool output = stage.OutputSlotCount != 0 && stage.Definition.OutputPorts.Count != 0;
 		if (!input && !output) return;
-		string rate = FormatRate(ProcessingStage.LogisticsItemsPerMinute);
-		AddLine(content, $"物流上限：{rate}物品/min").Name = "SlotLogisticsRates";
+		string rate = stage.IsTradeStation ? "无冷却" : $"{FormatRate(ProcessingStage.LogisticsItemsPerMinute)}物品/min";
+		AddLine(content, $"物流上限：{rate}").Name = "SlotLogisticsRates";
 	}
 
 	private static ColorRect Divider(bool vertical = false) => new()
@@ -488,6 +486,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 				{
 					if (!option.Enabled && !option.Active) continue;
 					int durationTicks = option.Active ? option.DurationTicks : option.Recipe.DurationTicks;
+					if (stage.IsTradeStation) durationTicks = Math.Max(durationTicks, 1);
 					double duration = durationTicks * BuildingManager.TickSeconds;
 					if (duration <= 0) continue;
 					fundsConsumption += option.FundsCost / duration;
@@ -523,7 +522,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		{
 			if (!option.Enabled && !option.Active) continue;
 			int duration = option.Active ? option.DurationTicks : option.Recipe.DurationTicks;
-			duration = Math.Max(duration, ProcessingStage.LogisticsIntervalTicks);
+			duration = Math.Max(duration, 1);
 			double rate = (double)option.FundsYield * BuildingManager.TicksPerSecond / duration;
 			if (option == active || (active == null && itemId != null && option.Inputs.Length != 0 &&
 				option.Inputs[0].Item.Id == itemId)) return rate;

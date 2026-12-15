@@ -14,10 +14,11 @@ public partial class MachineBufferSlots : Node
             NativeArrivalDeadline();
             PrimitiveRecipeSelection();
             RestoreLegacyFurnace();
+            OutputBlockage();
             NullableInputFilter();
             AssemblerRecipeSlots();
             BuyerInputSlotSelection();
-            InputLogisticsCooldown();
+            FullSpeedTrade();
             IndependentInputSlots();
             OutputLogisticsCooldown();
             GD.Print("Machine logistics: exact 20-tick spacing, independent slots, reload and production during cooldown passed.");
@@ -83,6 +84,32 @@ public partial class MachineBufferSlots : Node
         var restored = FactoryWorld.Deserialize(world.Serialize()).At(FurnaceCell)!;
         Require(restored.SelectedRecipeId == RecipeManager.CopperSmeltingId && restored.GetInputSlot(0).Count == 1,
             "Reload lost the selected recipe or stock");
+    }
+
+    private static void OutputBlockage()
+    {
+        var world = new FactoryWorld(freeBuild: true);
+        Require(world.TryPlace(BuildingKind.Furnace, FurnaceCell, 0), "Could not place the output blockage fixture");
+        var furnace = world.At(FurnaceCell)!;
+        Require(furnace.TrySelectRecipe(RecipeManager.CopperSmeltingId), "Could not select the output blockage recipe");
+        var stage = furnace.Machine!;
+        world.AdvanceTicks(1);
+        var ore = ItemManager.Instance.Create(ItemManager.CopperOreId);
+        Require(stage.Accept(ore) && world.StartMachines() && stage.IsProducing, "The supplied furnace did not start");
+        int duration = stage.FirstActive!.DurationTicks;
+        Require(stage.AdvanceTicks(duration) && stage.Accept(ore), "Could not fill the output and reload the furnace");
+        Require(world.StartMachines() && stage.IsOutputBlocked && !stage.IsProducing && stage.InputCount == 1,
+            "A full output did not report blockage while preserving the next batch's ingredient");
+        Require(!world.StartMachines() && stage.IsOutputBlocked, "An unchanged blocked stage reported another state change");
+        var product = stage.GetOutputSlot(0).Item!;
+        stage.TakeOutput(product);
+        Require(world.StartMachines() && stage.IsProducing && !stage.IsOutputBlocked,
+            "Dispatching buffered output did not restart processing or clear the blocked status");
+        Require(!stage.AdvanceTicks(duration) && stage.IsOutputBlocked && !stage.IsProducing &&
+            stage.FirstActive!.ElapsedTicks == duration, "An in-flight output did not hold the completed job at full progress");
+        stage.CompleteOutput(product);
+        Require(stage.AdvanceTicks(1) && !stage.IsOutputBlocked && stage.InputCount == 0 && stage.OutputCount == 1,
+            "The completed job did not settle after the output shipment arrived");
     }
 
     private static void RestoreLegacyFurnace()
@@ -174,42 +201,42 @@ public partial class MachineBufferSlots : Node
         Require(enabled == 1, "A scalar purchase filter enabled more than one recipe");
         int funds = 100;
         stage.Start(ref funds);
-        Require(stage.FirstActive != null && funds < 100, "Selected purchase did not start");
+        Require(stage.OutputCount == 1 && funds == 100 - ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value, "Selected purchase did not settle immediately");
         int paidBalance = funds;
+        var product = stage.GetOutputSlot(0).Item!;
+        stage.TakeOutput(product);
+        Require(!stage.Start(ref funds) && stage.IsOutputBlocked && stage.FirstActive == null && funds == paidBalance,
+            "A buyer charged for another order while its output shipment still held the slot");
+        stage.CompleteOutput(product);
+        Require(stage.Start(ref funds) && stage.FirstActive == null && stage.OutputCount == 1 &&
+            funds == paidBalance - ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value,
+            "The buyer did not resume exactly one purchase after its shipment arrived");
+        paidBalance = funds;
         buyer.SetInputSlotFilter(0, null);
         foreach (var option in stage.Recipes) Require(!option.Enabled, "Clearing the purchase filter left a recipe enabled");
-        Require(stage.FirstActive is { } purchase && stage.AdvanceTicks(purchase.DurationTicks) && stage.OutputCount > 0,
-            "Clearing input selection cancelled a paid purchase");
+        Require(stage.GetOutputSlot(0).Item?.Id == ItemManager.CopperOreId, "Clearing selection discarded the paid product");
         stage.Start(ref funds);
         Require(stage.FirstActive == null && funds == paidBalance, "An empty input list started another purchase");
     }
 
-    private static void InputLogisticsCooldown()
+    private static void FullSpeedTrade()
     {
-        const int interval = 20;
-        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData
-        {
-            Buildings =
-            [
-                new() { Kind = BuildingKind.Warehouse, CellX = 0, CellY = 1,
-                    InputSlots = [new() { ItemId = ItemManager.CopperOreId, Count = 10 }] },
-                new() { Kind = BuildingKind.Belt, CellX = 1, CellY = 1 },
-                new() { Kind = BuildingKind.Market, CellX = 2, CellY = 1 },
-            ],
-        });
-        world.At(new(0, 1))!.SetOutputFilter(1, ItemManager.CopperOreId);
-        int price = ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value;
-        world.AdvanceTicks(31);
-        Require(world.Earned == price && world.At(new(2, 1))!.InputCount == 0,
-            "The market did not process its first item on arrival");
-        world = FactoryWorld.Deserialize(world.Serialize());
-        world.AdvanceTicks(interval - 1);
-        Require(world.Earned == price, "The empty input slot lost its cooldown on reload or resold too soon");
-        world = FactoryWorld.Deserialize(world.Serialize());
+        const string ore = ItemManager.CopperOreId;
+        int price = ItemManager.Instance.GetInfo(ore).Value;
+        var world = new FactoryWorld(3, 1, freeBuild: true);
+        Require(world.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0) &&
+            world.TryPlace(BuildingKind.Belt, Vector2I.Right, 0, variant: 2) &&
+            world.TryPlace(BuildingKind.Market, new(2, 0), 0), "Could not connect the level-three trade line");
+        world.At(Vector2I.Zero)!.SetInputSlotFilter(0, ore);
+        var market = world.At(new(2, 0))!.Machine!;
+        Require(market.Accept(ItemManager.Instance.Create(ore), amount: 8), "Could not stock the sale queue");
         world.AdvanceTicks(1);
-        Require(world.Earned == price * 2, "The market did not receive the second item at the cooldown deadline");
-        world.AdvanceTicks(interval);
-        Require(world.Earned == price * 3, "The belt or market did not sustain one arrival every 20 ticks");
+        Require(world.Earned == 8 * price && market.InputCount == 0, "The market left sellable stock for another tick");
+        world.AdvanceTicks(10);
+        world = FactoryWorld.Deserialize(world.Serialize());
+        int earned = world.Earned;
+        world.AdvanceTicks(200);
+        Require(world.Earned - earned == 100 * price, "The trade line did not sustain 100 actual sales in 200 ticks on a level-three belt");
     }
 
     private static void IndependentInputSlots()

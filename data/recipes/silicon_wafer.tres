@@ -11,13 +11,13 @@ Amount = 1
 [sub_resource type="Resource" id="Amount_1"]
 script = ExtResource("2")
 ResourceId = "silicon_wafer"
-Amount = 1
+Amount = 2
 
 [resource]
 script = ExtResource("1")
 Id = "silicon_wafer"
 Inputs = Array[ExtResource("2")]([SubResource("Amount_0")])
 Outputs = Array[ExtResource("2")]([SubResource("Amount_1")])
-DurationTicks = 40
+DurationTicks = 120
 StudyItemId = ""
 PackingLevelDelta = 0

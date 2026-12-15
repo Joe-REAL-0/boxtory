@@ -6,10 +6,10 @@
 script = ExtResource("1")
 Id = "K05"
 DisplayName = "物品打包技术"
-Description = "是不是已经开始嫌弃机器的生产效率太低了？把物品打包，集中进行加工，可以为你节省20%的生产时间"
+Description = "折叠引擎能把一段生产线装进盒子，也能把一百件货压成一包。给打包机留一个引擎，试试同一条传送带能运多少货。"
 Category = 0
-Column = 13
-RequiredData = 2000
+Column = 15
+RequiredData = 1500
 Buildings = Array[int]([15, 16])
-Prerequisites = PackedStringArray("K04")
+Prerequisites = PackedStringArray("K04", "P06")
 Recipes = PackedStringArray("pack", "unpack")

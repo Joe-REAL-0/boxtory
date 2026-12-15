@@ -16,6 +16,17 @@ public partial class RecipeInfo : PanelContainer
 	private int _studyAmount = -1;
 	private int _studyDuration = -1;
 
+	internal static string ProductName(Recipe recipe)
+	{
+		if (recipe.DefinedOutputs.Count == 0 || !ItemManager.Instance.TryGetInfo(recipe.DefinedOutputs[0].ResourceId, out var product)) return recipe.Id;
+		return recipe.Id switch
+		{
+			FoldingEngines.Level1Id => $"{product!.Name}（盒壳总装）",
+			"folding_engine_iris" => $"{product!.Name}（光圈总装）",
+			_ => product!.Name,
+		};
+	}
+
 	public static RecipeInfo Create(Recipe recipe)
 	{
 		var strip = (_prefab ??= GD.Load<PackedScene>("res://scene/prefab/recipe_info.tscn")).Instantiate<RecipeInfo>();
@@ -53,6 +64,8 @@ public partial class RecipeInfo : PanelContainer
 		{
 			1 => "100 件同种同等级物品 → 1 件；打包等级与加工等级各加 1，耗时 40 刻。",
 			-1 => "1 件已打包物品 → 100 件；打包等级与加工等级各减 1，耗时 40 刻。",
+			_ when recipe.DefinedOutputs.Count == 1 && FoldingEngines.LevelOf(recipe.DefinedOutputs[0].ResourceId) != 0 =>
+				$"只接受散件；工时 {recipe.DurationTicks} 刻。两级引擎共享 10 个名额。",
 			_ => "原料须为相同打包等级，产物继承此等级；每级使总耗时乘以 80。"
 		});
 		ShowResources(_inputs, recipe.Inputs);

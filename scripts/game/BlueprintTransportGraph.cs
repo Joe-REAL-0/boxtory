@@ -7,6 +7,9 @@ using System.Linq;
 internal sealed record BlueprintTransportPort(int PortIndex, CompiledEndpoint Endpoint,
 	IReadOnlyList<string> ResourceIds, bool ExplicitAdmission);
 
+internal sealed record BlueprintProcessRoute(CompiledEndpoint From, CompiledEndpoint To,
+	IReadOnlyList<string> BeltIds, IReadOnlyList<string>? ResourceIds, int TravelTicks);
+
 /// <summary>
 /// Immutable, sparse transport matrix compiled from the saved blueprint DTO. Boundary/core cells
 /// carry typed routes; native outlet/inlet cells carry the actual physical hops used by dispatch.
@@ -26,6 +29,7 @@ internal sealed class BlueprintTransportGraph
 	internal IReadOnlyList<BlueprintTransportPort> Outputs { get; }
 	internal IReadOnlyList<CoreBoundaryRoute> EntryRoutes { get; }
 	internal IReadOnlyList<CoreBoundaryRoute> ExitRoutes { get; }
+	internal IReadOnlyList<BlueprintProcessRoute> ProcessRoutes { get; }
 	// One physical link per native outlet. Endpoints retain native port numbers, never core IDs,
 	// so pooled processing cores cannot merge crossing lanes or bypass intervening storage.
 	internal IReadOnlyDictionary<CompiledEndpoint, CompiledEdge> OutgoingHops { get; }
@@ -41,6 +45,7 @@ internal sealed class BlueprintTransportGraph
 		Outputs = BindPorts(definition.Outputs, definition.ActiveOutputPorts, input: false);
 		EntryRoutes = IndexRoutes(definition.EntryRoutes, input: true);
 		ExitRoutes = IndexRoutes(definition.ExitRoutes, input: false);
+		ProcessRoutes = BuildProcessRoutes(definition);
 	}
 
 	internal BlueprintTransportPort? Port(int port, bool input) => _ports.GetValueOrDefault(new(port, input));
@@ -66,6 +71,58 @@ internal sealed class BlueprintTransportGraph
 			ports.Add(port);
 		}
 		return ports.AsReadOnly();
+	}
+
+	private IReadOnlyList<BlueprintProcessRoute> BuildProcessRoutes(CompiledBoxData definition)
+	{
+		var stages = definition.Cores.SelectMany(core => core.StageIds).ToHashSet(StringComparer.Ordinal);
+		if (stages.Count < 2) return Array.Empty<BlueprintProcessRoute>();
+		var layouts = definition.Devices.ToDictionary(device => device.Id, device => device.Layout, StringComparer.Ordinal);
+
+		// A belt can receive on multiple native ports. Even a side inlet or boundary outlet
+		// makes the belt shared: its buffering and arbitration must remain physical.
+		var shared = Inputs.Concat(Outputs).Select(port => port.Endpoint.DeviceId).ToHashSet(StringComparer.Ordinal);
+		var fed = new HashSet<string>(StringComparer.Ordinal);
+		foreach (var hop in OutgoingHops.Values)
+			if (!fed.Add(hop.To.DeviceId)) shared.Add(hop.To.DeviceId);
+
+		var routes = new List<BlueprintProcessRoute>();
+		foreach (var first in OutgoingHops.Values.Where(edge => stages.Contains(edge.From.DeviceId))
+			.OrderBy(edge => edge.From.DeviceId, StringComparer.Ordinal).ThenBy(edge => edge.From.Port))
+		{
+			List<string>? belts = null;
+			HashSet<string>? allowed = null;
+			int travel = 0;
+			var edge = first;
+			while (true)
+			{
+				var from = layouts[edge.From.DeviceId];
+				var to = layouts[edge.To.DeviceId];
+				if (edge.ResourceIds != null)
+				{
+					if (allowed == null) allowed = edge.ResourceIds.ToHashSet(StringComparer.Ordinal);
+					else allowed.IntersectWith(edge.ResourceIds);
+					if (allowed.Count == 0) break;
+				}
+				travel += BuildingDefinition.TravelTicksBetween(from.Kind, from.Variant, to.Kind, to.Variant);
+				if (stages.Contains(edge.To.DeviceId))
+				{
+					if (edge.To.DeviceId != first.From.DeviceId)
+						routes.Add(new(first.From, edge.To,
+							belts == null ? Array.Empty<string>() : belts.AsReadOnly(),
+							allowed == null ? null : Array.AsReadOnly(allowed.Order(StringComparer.Ordinal).ToArray()), travel));
+					break;
+				}
+				// A reachable belt cycle would have a second incoming edge at its entry belt.
+				if (to.Kind != BuildingKind.Belt || shared.Contains(edge.To.DeviceId) ||
+					to.LogisticsInputOnly && !BuildingDefinition.IsTransportKind(from.Kind) ||
+					!OutgoingHops.TryGetValue(new(edge.To.DeviceId, 0), out var next)) break;
+				(belts ??= new()).Add(edge.To.DeviceId);
+				travel += BuildingDefinition.HalfTransferTicksFor(to.Kind, to.Variant);
+				edge = next;
+			}
+		}
+		return routes.AsReadOnly();
 	}
 
 	private IReadOnlyList<CoreBoundaryRoute> IndexRoutes(List<CoreBoundaryRoute> source, bool input)

@@ -214,6 +214,8 @@ public readonly record struct CompiledEndpoint(string DeviceId, int Port);
 /// <summary>A physical hop. Null means unrestricted; an empty resource list means a blocked box boundary.</summary>
 public sealed record CompiledEdge(CompiledEndpoint From, CompiledEndpoint To, IReadOnlyList<string>? ResourceIds = null);
 
+public readonly record struct CoreLink(string FromCoreId, string ToCoreId, string ResourceId);
+
 public sealed record CompiledCore(string Id, List<string> StageIds)
 {
 	public bool HasInternalSupply { get; init; }
@@ -232,6 +234,7 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 	// DTO collections remain the save format and revision source. Published compiled definitions
 	// are replaced on recompilation; runtime routing uses this shared, nonserialized snapshot only.
 	private BlueprintTransportGraph? _transportGraph;
+	private int? _packerEngines;
 	[JsonIgnore]
 	internal BlueprintTransportGraph TransportGraph => _transportGraph ??= new(this);
 	public int Version { get; set; }
@@ -239,6 +242,7 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 	public List<CompiledDevice> Devices { get; set; } = new();
 	public List<CompiledEdge> Edges { get; set; } = new();
 	public List<CompiledCore> Cores { get; set; } = new();
+	public List<CoreLink> CoreLinks { get; set; } = new();
 	public List<CoreBoundaryRoute> EntryRoutes { get; set; } = new();
 	public List<CoreBoundaryRoute> ExitRoutes { get; set; } = new();
 	public List<int> ActiveInputPorts { get; set; } = new();
@@ -248,6 +252,14 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 	public int ConnectedBuildingCount { get; set; }
 	public int TotalBuildingCount { get; set; }
 	public int InstallationCost { get; set; }
+	public int ChildLevel1Engines { get; set; }
+	public int ChildLevel2Engines { get; set; }
+	[JsonIgnore]
+	internal int PackerEngines => _packerEngines ??= Devices.Count(device => device.Layout.Kind == BuildingKind.Packer);
+	[JsonIgnore]
+	internal EngineStock ChildEngines => new(ChildLevel1Engines, ChildLevel2Engines);
+	[JsonIgnore]
+	internal EngineStock InstallationEngines => ChildEngines + new EngineStock(PackerEngines, 0);
 	public string Summary { get; set; } = "";
 
 	void IJsonOnDeserialized.OnDeserialized()

@@ -47,11 +47,17 @@ public sealed class Recipe
 
 	internal Recipe(RecipeResource resource)
 	{
-		if (resource.DurationTicks < 0 || (resource.Inputs.Count == 0 && resource.Outputs.Count == 0) ||
-			(resource.DurationTicks == 0 && !HasItemInput(resource.Inputs)))
-			throw new ArgumentException($"Recipe '{resource.Id}' needs a nonnegative duration and a zero-duration recipe must consume an item.");
 		Id = resource.Id;
-		DurationTicks = resource.DurationTicks;
+		bool purchase = Id.StartsWith("purchase:", StringComparison.Ordinal);
+		// Trade is instantaneous even when an older prototype snapshot contains a delivery time.
+		DurationTicks = purchase || Id.StartsWith("sale:", StringComparison.Ordinal) ? 0 : resource.DurationTicks;
+		if (purchase && (resource.Inputs.Count != 1 || resource.Inputs[0].ResourceId != RecipeManager.FundsId ||
+			resource.Outputs.Count != 1 || string.IsNullOrEmpty(resource.Outputs[0].ResourceId) ||
+			resource.Outputs[0].ResourceId is RecipeManager.FundsId or RecipeManager.ResearchDataId))
+			throw new ArgumentException($"Purchase '{Id}' must exchange funds for a physical product.");
+		if (resource.DurationTicks < 0 || (resource.Inputs.Count == 0 && resource.Outputs.Count == 0) ||
+			(DurationTicks == 0 && !purchase && !HasItemInput(resource.Inputs)))
+			throw new ArgumentException($"Recipe '{Id}' needs a nonnegative duration and an input that limits instantaneous execution.");
 		PackingLevelDelta = resource.PackingLevelDelta;
 		Unlocked = resource.Unlocked;
 		StudyItemId = string.IsNullOrEmpty(resource.StudyItemId) ? null : resource.StudyItemId;
