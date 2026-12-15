@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "P07"
+DisplayName = "集成折叠引擎"
+Description = "把蚀刻奇点电路接到对向晶核上，由电路控制货舱开合。这台小型折叠引擎可以构建用于压缩物品的精细亚空间"
+Category = 4
+Column = 15
+RequiredData = 600
+Prerequisites = PackedStringArray("M30")
+Items = PackedStringArray("small_folding_engine")
+Recipes = PackedStringArray("small_folding_engine")

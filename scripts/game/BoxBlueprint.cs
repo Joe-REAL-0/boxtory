@@ -234,11 +234,18 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 	// DTO collections remain the save format and revision source. Published compiled definitions
 	// are replaced on recompilation; runtime routing uses this shared, nonserialized snapshot only.
 	private BlueprintTransportGraph? _transportGraph;
-	private int? _packerEngines;
+	private int? _packerCount;
 	[JsonIgnore]
 	internal BlueprintTransportGraph TransportGraph => _transportGraph ??= new(this);
 	public int Version { get; set; }
 	public string Revision { get; set; } = "";
+	// A catalog-only recompile may change routes without changing the saved equipment/layout.
+	[JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	internal string? PreBackpackUploadRevision { get; set; }
+	[JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	internal string? PreWildcardStudyRevision { get; set; }
+	[JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	internal string? PreCargoDriveRevision { get; set; }
 	public List<CompiledDevice> Devices { get; set; } = new();
 	public List<CompiledEdge> Edges { get; set; } = new();
 	public List<CompiledCore> Cores { get; set; } = new();
@@ -255,11 +262,11 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 	public int ChildLevel1Engines { get; set; }
 	public int ChildLevel2Engines { get; set; }
 	[JsonIgnore]
-	internal int PackerEngines => _packerEngines ??= Devices.Count(device => device.Layout.Kind == BuildingKind.Packer);
+	internal int PackerCount => _packerCount ??= Devices.Count(device => device.Layout.Kind == BuildingKind.Packer);
 	[JsonIgnore]
 	internal EngineStock ChildEngines => new(ChildLevel1Engines, ChildLevel2Engines);
 	[JsonIgnore]
-	internal EngineStock InstallationEngines => ChildEngines + new EngineStock(PackerEngines, 0);
+	internal InstallationParts InstallationParts => new(ChildEngines, PackerCount);
 	public string Summary { get; set; } = "";
 
 	void IJsonOnDeserialized.OnDeserialized()

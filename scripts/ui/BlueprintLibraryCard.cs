@@ -8,18 +8,18 @@ internal sealed partial class BlueprintLibraryCard : Button
 	private readonly BlueprintFolder? _folder;
 	private readonly bool _showPrice;
 	private readonly bool _browserCard;
-	private readonly EngineStock _engines;
+	private readonly InstallationParts _parts;
 	private bool _active;
 	internal string EntryId => _blueprint?.Id ?? _folder!.Id;
 	internal bool IsFolder => _folder != null;
 	internal event System.Action? Opened;
 	internal event System.Action<bool>? ModifiedClick;
 
-	internal BlueprintLibraryCard(BoxBlueprint blueprint, bool showPrice = false, bool browserCard = false, EngineStock engines = default)
+	internal BlueprintLibraryCard(BoxBlueprint blueprint, bool showPrice = false, bool browserCard = false, InstallationParts parts = default)
 	{
 		_blueprint = blueprint;
 		_showPrice = showPrice;
-		_engines = engines;
+		_parts = parts;
 		_browserCard = browserCard;
 		Configure("Bp_" + blueprint.Id);
 	}
@@ -49,7 +49,7 @@ internal sealed partial class BlueprintLibraryCard : Button
 		if (_blueprint is { } blueprint)
 		{
 			string description = Disabled ? $"包含未解锁科技的建筑，需先解锁：{missing}" : _showPrice
-				? _active ? "当前蓝图已安装" : "本次安装：" + WorkshopHud.PlacementCostText(blueprint.Compiled.InstallationCost, _engines)
+				? _active ? "当前蓝图已安装" : "本次安装：" + WorkshopHud.PlacementCostText(blueprint.Compiled.InstallationCost, _parts)
 				: blueprint.Compiled.Summary;
 			InfoManager.Instance.Register(this, $"{blueprint.Name} (Lv.{blueprint.Level})", description);
 		}
@@ -64,8 +64,8 @@ internal sealed partial class BlueprintLibraryCard : Button
 		string caption = _folder != null ? "文件夹" : !_showPrice ? $"Lv.{_blueprint!.Level}" :
 			_active ? "已安装" : $"¥{_blueprint!.Compiled.InstallationCost}";
 		AddCaption(caption, top + 16, 13, style.SizeMicroTag, Disabled ? style.InkMuted : _showPrice ? style.SignalAmber : style.InkSecondary);
-		if (_showPrice && _engines.Total > 0)
-			AddCaption(WorkshopHud.EngineCostText(_engines), top + 29, 13, 10, Disabled ? style.InkMuted : style.SignalAmber);
+		if (_showPrice && !_parts.IsEmpty)
+			AddCaption(WorkshopHud.PartsCostText(_parts), top + 29, 13, 10, Disabled ? style.InkMuted : style.SignalAmber);
 	}
 
 	public override void _GuiInput(InputEvent @event)

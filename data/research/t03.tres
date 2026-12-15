@@ -10,4 +10,5 @@ Description = "再获得两次地块购买机会，可在初始厂区周围任�
 Category = 3
 Column = 15
 RequiredData = 3000
-Prerequisites = PackedStringArray("T02")
+Prerequisites = PackedStringArray("K05", "T02")
+Features = Array[int]([1])

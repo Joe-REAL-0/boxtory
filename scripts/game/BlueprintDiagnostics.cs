@@ -58,11 +58,12 @@ public static class BlueprintDiagnostics
 	}
 
 	// Device IDs are position paths, including each enclosing box. Match the editor's grid labels.
+	internal static string Location(Vector2I cell) => $"{(char)('A' + cell.X)}{cell.Y + 1}";
 	internal static string Location(string deviceId) => string.Join("/", deviceId.Split('/').Select(cell =>
 	{
 		int comma = cell.IndexOf(',');
 		return comma > 0 && int.TryParse(cell.AsSpan(0, comma), out int x) && int.TryParse(cell.AsSpan(comma + 1), out int y) &&
-			x is >= 0 and < 26 && y >= 0 ? $"{(char)('A' + x)}{y + 1}" : cell;
+			x is >= 0 and < 26 && y >= 0 ? Location(new Vector2I(x, y)) : "未知位置";
 	}));
 
 	private sealed class BuyerRule : IBlueprintDiagnosticRule
@@ -71,7 +72,7 @@ public static class BlueprintDiagnostics
 		{
 			foreach (var building in context.World.Buildings)
 			{
-				string cell = $"{(char)('A' + building.Cell.X)}{building.Cell.Y + 1}";
+				string cell = Location(building.Cell);
 				if (building.Kind == BuildingKind.Buyer && building.GetInputSlotFilter(0) == null)
 					yield return Unconfigured(cell, building.Cell);
 				if (!building.Definition.IsBox || building.CompiledBox == null) continue;
@@ -91,7 +92,7 @@ public static class BlueprintDiagnostics
 		{
 			foreach (var conflict in context.LogisticsConflicts)
 				yield return new(BlueprintDiagnosticSeverity.Warning,
-					$"{conflict.Lane} 的物流通道可能被{conflict.Origins}送来的{conflict.BlockedItems}堵住，影响 {conflict.CoreLocations} 的进料。") { Cells = conflict.Cells };
+					$"{conflict.Lane} 的通道可能被来自{conflict.Origins}的{conflict.BlockedItems}堵住。请将这些物品分流，以免 {conflict.CoreLocations} 缺料。") { Cells = conflict.Cells };
 		}
 	}
 }

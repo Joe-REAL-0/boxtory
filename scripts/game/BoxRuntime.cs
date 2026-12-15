@@ -169,7 +169,7 @@ internal sealed class BoxRuntime
 		{
 			Version = Definition.Version,
 			Revision = Definition.Revision,
-			Definition = PreserveInstalledDefinition || Definition.PackerEngines > 0 ? Definition : null,
+			Definition = PreserveInstalledDefinition || Definition.PackerCount > 0 ? Definition : null,
 		};
 		foreach (var (id, device) in _devices) data.Devices.Add(id, device.Serialize());
 		return data;

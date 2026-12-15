@@ -593,19 +593,19 @@ public sealed class PlacedBuilding
 	internal int? WarehouseDestinationSlot(int port) =>
 		Kind == BuildingKind.Warehouse && _reservedInputs[ReservationSlot(port)].WarehouseStack is > 0 and var stack ? stack - 1 : null;
 
-	internal void ReserveInput(int port, ItemDefinition item, int? warehouseDestination = null, long? arrivalTick = null)
+	internal void ReserveInput(int port, ItemDefinition item, int? destinationSlot = null, long? arrivalTick = null)
 	{
 		int reservation = ReservationSlot(port);
 		if (Kind == BuildingKind.Warehouse)
 		{
-			int index = WarehouseRestoreSlot(item, warehouseDestination);
+			int index = WarehouseRestoreSlot(item, destinationSlot);
 			ref var slot = ref _warehouseStock[index];
 			slot = new(item, slot.Count, slot.Reserved + 1);
 			_reservedInputs[reservation] = new(WarehouseStack: index + 1);
 		}
 		else
 		{
-			_machine?.ReserveInput(item, arrivalTick);
+			_machine?.ReserveInput(item, arrivalTick, destinationSlot);
 			_reservedInputs[reservation] = new(Item: item);
 		}
 	}
@@ -803,10 +803,11 @@ public sealed class PlacedBuilding
 		return _machine?.CanAccept(item, arrivalTick) ?? (!Definition.RequiresRecipeSelection && Definition.Accepts(item));
 	}
 
-	internal bool CanRestoreInput(int port, ItemDefinition item, int? warehouseDestination = null) =>
+	internal bool CanRestoreInput(int port, ItemDefinition item, int? destinationSlot = null) =>
 		!Definition.IsBox && (uint)port < InputPorts.Count && !_reservedInputs[ReservationSlot(port)].Active &&
 		(Kind == BuildingKind.Belt ? _beltState!.Inputs[DirectionalPort(port)] == null && Definition.Accepts(item) :
-		Kind == BuildingKind.Warehouse ? WarehouseRestoreSlot(item, warehouseDestination) >= 0 :
+		Kind == BuildingKind.Warehouse ? WarehouseRestoreSlot(item, destinationSlot) >= 0 :
+		Kind == BuildingKind.Uploader ? _machine!.CanAccept(item, destinationSlot: destinationSlot) :
 		(!Definition.IsTransport || TransportInputFree(port)) && CanAcceptAt(port, item));
 
 	private ItemDefinition? OutputItem(int portIndex)

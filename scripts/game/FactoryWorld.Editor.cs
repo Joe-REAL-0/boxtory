@@ -24,8 +24,8 @@ public sealed partial class FactoryWorld
 	private bool CanPayForPlacement(BuildingDefinition definition, Vector2I cell, BoxBlueprint? blueprint)
 	{
 		if (FreeBuild || MatchingBuilding(definition, cell) != null) return true;
-		var engines = PlacementEngines(definition, blueprint);
-		return engines.Total == 0 || UploadedEngines.Covers(engines) &&
+		var parts = PlacementParts(definition, blueprint);
+		return parts.IsEmpty || HasParts(parts) &&
 			CanAffordPlacement(Money, definition.PlacementPrice + (blueprint?.Compiled.InstallationCost ?? 0));
 	}
 
@@ -41,7 +41,7 @@ public sealed partial class FactoryWorld
 
 	internal bool CanEditPlace(IReadOnlyList<BlueprintBuildingData> group, Vector2I anchor)
 	{
-		var engines = default(EngineStock);
+		var parts = default(InstallationParts);
 		Credits cost = 0;
 		for (int i = 0; i < group.Count; i++)
 		{
@@ -52,7 +52,7 @@ public sealed partial class FactoryWorld
 			if (layout.BlueprintId != null && blueprint == null || !CanEditLayout(definition, cell, layout.Rotation, blueprint)) return false;
 			if (!FreeBuild && MatchingBuilding(definition, cell) == null)
 			{
-				engines += PlacementEngines(definition, blueprint);
+				parts += PlacementParts(definition, blueprint);
 				Credits placement = PlacementCost(definition, cell, out _) + (blueprint?.Compiled.InstallationCost ?? 0);
 				if (placement > 0) cost += placement;
 			}
@@ -65,7 +65,7 @@ public sealed partial class FactoryWorld
 					MachineManager.Instance.GetRotatedSize(other.Kind, other.Variant, other.Rotation)))) return false;
 			}
 		}
-		return group.Count != 0 && (engines.Total == 0 || UploadedEngines.Covers(engines) && CanAffordPlacement(Money, cost));
+		return group.Count != 0 && (parts.IsEmpty || HasParts(parts) && CanAffordPlacement(Money, cost));
 	}
 
 	internal bool EditPlace(BlueprintBuildingData layout, Vector2I cell)
@@ -127,7 +127,7 @@ public sealed partial class FactoryWorld
 	{
 		Credits cost = PlacementCost(building.Definition, building.Cell, out var replaced);
 		if (!FreeBuild) cost += building.Box?.Definition.InstallationCost ?? 0;
-		ConsumeEngines(PlacementEngines(building.Definition, building.Blueprint));
+		ConsumeParts(PlacementParts(building.Definition, building.Blueprint));
 		if (replaced != null)
 		{
 			Credits sale = FreeBuild || replaced.PendingPurchase ? 0 : InventorySaleValue(replaced);

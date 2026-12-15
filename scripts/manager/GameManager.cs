@@ -104,7 +104,15 @@ public partial class GameManager : Node
 		PlayTimeChanged?.Invoke(_playTimeTicks);
 	}
 
-	public static string FormatPlayTime(long totalTicks) => $"{totalTicks} 刻";
+	public static string FormatPlayTime(long totalTicks)
+	{
+		long seconds = totalTicks / BuildingManager.TicksPerSecond;
+		return $"{seconds / 3600:00}:{seconds / 60 % 60:00}:{seconds % 60:00}";
+	}
+
+	internal static string FormatDuration(int ticks, int? maxTicks = null) => maxTicks is int max && max != ticks
+		? $"{ticks * BuildingManager.TickSeconds:0.##}–{max * BuildingManager.TickSeconds:0.##} 秒"
+		: $"{ticks * BuildingManager.TickSeconds:0.##} 秒";
 
 	internal void SetSaveIdentity(int slotIndex, string saveName)
 	{

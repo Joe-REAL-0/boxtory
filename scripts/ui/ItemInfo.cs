@@ -24,7 +24,10 @@ public partial class ItemInfo : BaseButton
 	private IReadOnlyList<string>? _acceptedItemIds;
 	private int _ghostIndex;
 	private double _ghostElapsed;
-	private int _researchValue = int.MinValue;
+	private Recipe? _studyRecipe;
+	private long? _sampleYield;
+	private bool _researchCanSettle;
+	private bool _researchStorageFull, _tooltipHovered;
 	private long _prototypeRevision = -1;
 	internal delegate void StockInteraction(StockLocation location, InputEventMouseButton click, string? displayedId, int packingLevel);
 
@@ -73,17 +76,16 @@ public partial class ItemInfo : BaseButton
 		_packingBadge.AddThemeStyleboxOverride("normal", _packingBadgeStyle ??= StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceKeycap, StyleManager.Instance.BorderStruct, 1, 2, 0));
 		Resized += UpdateIconLayout;
 		UpdateIconLayout();
-		UpdateGhostProcessing();
-		VisibilityChanged += UpdateGhostProcessing;
-		MouseEntered += QueueRedraw;
-		MouseExited += QueueRedraw;
+		UpdateProcessing();
+		VisibilityChanged += UpdateProcessing;
+		MouseEntered += () => { _tooltipHovered = true; RefreshTooltip(); UpdateProcessing(); QueueRedraw(); };
+		MouseExited += () => { _tooltipHovered = false; UpdateProcessing(); QueueRedraw(); };
 		FocusEntered += QueueRedraw;
 		FocusExited += QueueRedraw;
 		ButtonDown += QueueRedraw;
 		ButtonUp += QueueRedraw;
 		Toggled += _ => QueueRedraw();
-		MouseEntered += RefreshTooltip;
-		PrototypeCatalog.Changed += OnPrototypeChanged;
+		PrototypeCatalog.Changed += RefreshDisplay;
 	}
 
 	public override void _GuiInput(InputEvent @event)
@@ -95,13 +97,7 @@ public partial class ItemInfo : BaseButton
 		_interact(_stockLocation, click, _itemId, _packingLevel);
 	}
 
-	private void OnPrototypeChanged()
-	{
-		_researchValue = int.MinValue;
-		RefreshDisplay();
-	}
-
-	public override void _ExitTree() => PrototypeCatalog.Changed -= OnPrototypeChanged;
+	public override void _ExitTree() => PrototypeCatalog.Changed -= RefreshDisplay;
 
 	public void SetItem(string? itemId, int quantity = 1, bool reserved = false, int packingLevel = 0)
 	{
@@ -111,7 +107,6 @@ public partial class ItemInfo : BaseButton
 			RefreshDisplay();
 			return;
 		}
-		RefreshTooltip();
 		if (_quantity == quantity) return;
 		_quantity = quantity;
 		RefreshQuantity();
@@ -138,9 +133,17 @@ public partial class ItemInfo : BaseButton
 		if (_itemId == null) RefreshDisplay();
 		else
 		{
-			_researchValue = int.MinValue;
+			_prototypeRevision = -1;
 			RefreshTooltip();
 		}
+	}
+
+	internal void SetStudyRecipe(Recipe? recipe)
+	{
+		if (ReferenceEquals(_studyRecipe, recipe)) return;
+		_studyRecipe = recipe;
+		_prototypeRevision = -1;
+		RefreshTooltip();
 	}
 
 	private void RegisterTooltip(string title, string body) => InfoManager.Instance.Register(this, title,
@@ -154,14 +157,14 @@ public partial class ItemInfo : BaseButton
 		bool ghost = _reserved;
 		if (itemId != null)
 		{
-			_researchValue = int.MinValue;
+			_prototypeRevision = -1;
 			RefreshTooltip();
 		}
 		else if (_slotFilter is { } filter)
 		{
 			itemId = filter;
 			ghost = true;
-			RegisterTooltip("准入物品", ItemManager.Instance.GetInfo(filter).Name);
+			RegisterTooltip("可放入", ItemManager.Instance.GetInfo(filter).Name);
 		}
 		else if (_acceptedItemIds is { Count: > 0 } accepted)
 		{
@@ -173,7 +176,7 @@ public partial class ItemInfo : BaseButton
 				if (i > 0) text.Append('\n');
 				text.Append(ItemManager.Instance.GetInfo(accepted[i]).Name);
 			}
-			RegisterTooltip("准入物品", text.ToString());
+			RegisterTooltip("可放入", text.ToString());
 		}
 		else RegisterTooltip(_slotDetails.Length == 0 ? "" : "缓存槽", _slotDetails.Length == 0 ? "" : "不限物品");
 		_icon ??= GetNode<TextureRect>("Icon");
@@ -182,7 +185,7 @@ public partial class ItemInfo : BaseButton
 		UpdateIconLayout();
 		RefreshPackingBadge();
 		RefreshQuantity();
-		UpdateGhostProcessing();
+		UpdateProcessing();
 		QueueRedraw();
 	}
 
@@ -216,11 +219,12 @@ public partial class ItemInfo : BaseButton
 		if (_badge.Visible) _badge.Text = _capacity > 0 ? $"{_quantity}/{_capacity}" : $"×{_quantity}";
 	}
 
-	private void UpdateGhostProcessing() =>
-		SetProcess(IsVisibleInTree() && _itemId == null && _acceptedItemIds is { Count: > 1 });
+	private void UpdateProcessing() => SetProcess(IsVisibleInTree() &&
+		(_itemId == null ? _acceptedItemIds is { Count: > 1 } : _tooltipHovered));
 
 	public override void _Process(double delta)
 	{
+		if (_itemId != null) { RefreshTooltip(); return; }
 		_ghostElapsed += delta;
 		if (_ghostElapsed < GhostInterval) return;
 		var accepted = _acceptedItemIds!;
@@ -233,12 +237,26 @@ public partial class ItemInfo : BaseButton
 	private void RefreshTooltip()
 	{
 		if (_itemId == null) return;
-		int current = ResearchManager.Instance.GetResearchValue(_itemId);
-		var item = ItemManager.Instance.Create(_itemId, _packingLevel);
-		if (current == _researchValue && _prototypeRevision == PrototypeCatalog.Revision) return;
-		_researchValue = current;
+		var manager = ResearchManager.Instance;
+		var study = _studyRecipe ?? RecipeManager.Instance.StudyRecipe;
+		bool changed = _prototypeRevision != PrototypeCatalog.Revision;
+		if (changed) _sampleYield = manager.GetSampleYield(_itemId, _packingLevel, study.ResearchOutputMultiplier);
+		bool full = manager.IsDataStorageFull;
+		bool canSettle = !full && manager.CanApplySample(_sampleYield);
+		if (!changed && _researchCanSettle == canSettle && _researchStorageFull == full) return;
+		_researchCanSettle = canSettle;
+		_researchStorageFull = full;
 		_prototypeRevision = PrototypeCatalog.Revision;
-		RegisterTooltip(item.Name, $"价值 ¥{(Credits)item.Value} · 加工难度 {item.ProcessingDifficulty} · 打包等级 {_packingLevel}\n当前科研价值 {current}：每件预计产出 {current} 研究数据");
+		var item = ItemManager.Instance.Create(_itemId, _packingLevel);
+		string research = _sampleYield switch
+		{
+			0 => "这类样品已不能产出研究数据，请换一种样品。",
+			null => "样品包过大，请先解包。",
+			_ => $"每{(_packingLevel == 0 ? "件" : "包")}预计产出 {_sampleYield} 研究数据 · {RecipeInfo.StudyDurationText(study, _packingLevel)}"
+		};
+		if (_sampleYield is > 0 && full) research += "\n研究数据已存满，工厂研究暂停。请将科研项目加入队列。";
+		else if (_sampleYield is > 0 && !canSettle) research += "\n工厂放不下这批数据。请将科研项目加入队列或换一种样品。";
+		RegisterTooltip(item.Name, $"价值 ¥{(Credits)item.Value} · 加工难度 {item.ProcessingDifficulty} · 打包等级 {_packingLevel}\n{research}");
 	}
 
 	private void DrawSlotBackground()
