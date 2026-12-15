@@ -555,7 +555,7 @@ public sealed class PlacedBuilding
 	internal int? WarehouseDestinationSlot(int port) =>
 		Kind == BuildingKind.Warehouse && _reservedInputs[ReservationSlot(port)].WarehouseStack is > 0 and var stack ? stack - 1 : null;
 
-	internal void ReserveInput(int port, ItemDefinition item, int? warehouseDestination = null)
+	internal void ReserveInput(int port, ItemDefinition item, int? warehouseDestination = null, long? arrivalTick = null)
 	{
 		int reservation = ReservationSlot(port);
 		if (Kind == BuildingKind.Warehouse)
@@ -567,7 +567,7 @@ public sealed class PlacedBuilding
 		}
 		else
 		{
-			_machine?.ReserveInput(item);
+			_machine?.ReserveInput(item, arrivalTick);
 			_reservedInputs[reservation] = new(Item: item);
 		}
 	}
