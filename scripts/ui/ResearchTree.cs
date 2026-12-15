@@ -46,7 +46,7 @@ public sealed partial class ResearchTree : Control
 	private int _shownData = -1;
 	private int _shownUnlocks = -1;
 	private bool _cameraMoved;
-	private int _shownFunds;
+	private Credits _shownFunds;
 	private int _shownZoom = -1;
 	private ChamferPanelContainer _mapFrame = null!;
 	private Label _mapSummary = null!;
@@ -455,7 +455,7 @@ public sealed partial class ResearchTree : Control
 			ClearChildren(_buildings);
 			var buildings = new List<string>(node.Buildings.Count);
 			var capabilities = new List<string>();
-			int placementEstimate = 0;
+			Credits placementEstimate = 0;
 			bool hasSupply = false;
 			foreach (var kind in node.Buildings)
 			{
@@ -633,11 +633,11 @@ public sealed partial class ResearchTree : Control
 		_costLabel.Text = paid ? "信用点" : selected.IsStartingTechnology ? "初始科技" : "研究数据";
 		bool buying = paid && (current.State is NodeState.Ready or NodeState.Unavailable);
 		((Control)_progress.GetParent()).Visible = selected.RequiredData > 0;
-		long shortfall = buying ? research.GetPurchaseShortfall(selected) : 0;
+		Credits shortfall = buying ? research.GetPurchaseShortfall(selected) : 0;
 		string shortfallText = shortfall > 0 ? $"\n距离可购买还差 {shortfall} 信用点" : "";
 		_buildBudget.Visible = buying;
 		_buildBudget.Text = buying
-			? $"当前余额：{_shownFunds}\n购买后余额：{(long)_shownFunds - selected.RequiredFunds}\n最低周转金：{ResearchManager.RequiredWorkingFunds}{shortfallText}"
+			? $"当前余额：{_shownFunds}\n购买后余额：{_shownFunds - selected.RequiredFunds}\n最低周转金：{(Credits)ResearchManager.RequiredWorkingFunds}{shortfallText}"
 			: "";
 		_sample.Visible = selected.RequiredData > 0 || selected.Id == ResearchManager.ResearchStationTechnology;
 		UpdateSampleReadout(research);
@@ -692,7 +692,7 @@ public sealed partial class ResearchTree : Control
 	};
 
 	private string DataText(Card card) => card.Node.RequiredFunds > 0
-		? $"{card.Node.RequiredFunds}" : card.State == NodeState.Running
+		? $"{(Credits)card.Node.RequiredFunds}" : card.State == NodeState.Running
 			? $"{_shownData}/{card.Node.RequiredData}" : $"{card.Node.RequiredData}";
 
 	private void OnPauseChanged(bool paused) => LayoutPanes();

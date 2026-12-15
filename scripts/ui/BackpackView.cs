@@ -90,7 +90,7 @@ internal sealed partial class BackpackView(FactoryWorld world) : Control
 		SetProcess(hand.Item != null);
 		if (hand.Item == null) return;
 		_held.SetItem(hand.Item.Id, hand.Count, packingLevel: hand.Item.PackingLevel);
-		_quote.Text = Inventory.SaleValue is int value ? $"+¥{value}" : hand.Item.PackingLevel > 0 ? "须先解包" : "不可出售";
+		_quote.Text = Inventory.SaleValue is Credits value ? $"+¥{value}" : hand.Item.PackingLevel > 0 ? "须先解包" : "不可出售";
 		_quote.ResetSize();
 		PositionHand();
 	}

@@ -29,8 +29,8 @@ internal sealed class PlayerInventory
 	internal PlayerStack Hand { get; private set; }
 	internal event Action? Changed;
 	internal PlayerStack Slot(int index) => (uint)index < _slots.Length ? _slots[index] : default;
-	internal int? SaleValue => Hand.Item is { PackingLevel: 0 } item && FoldingEngines.LevelOf(item.Id) == 0
-		? checked(Hand.Count * ItemManager.Instance.GetInfo(item.Id).Value) : null;
+	internal Credits? SaleValue => Hand.Item is { PackingLevel: 0 } item && FoldingEngines.LevelOf(item.Id) == 0
+		? (Credits)ItemManager.Instance.GetInfo(item.Id).Value * Hand.Count : null;
 
 	internal int CountFoldingEngines()
 	{
@@ -93,7 +93,7 @@ internal sealed class PlayerInventory
 
 	internal bool Sell(FactoryWorld world)
 	{
-		if (world.FreeBuild || SaleValue is not int value) return false;
+		if (world.FreeBuild || SaleValue is not Credits value) return false;
 		Hand = default;
 		world.CreditPlayerSale(value);
 		Changed?.Invoke();

@@ -238,7 +238,7 @@ public partial class ItemInfo : BaseButton
 		if (current == _researchValue && _prototypeRevision == PrototypeCatalog.Revision) return;
 		_researchValue = current;
 		_prototypeRevision = PrototypeCatalog.Revision;
-		RegisterTooltip(item.Name, $"价值 ¥{item.Value} · 加工难度 {item.ProcessingDifficulty} · 打包等级 {_packingLevel}\n当前科研价值 {current}：每件预计产出 {current} 研究数据");
+		RegisterTooltip(item.Name, $"价值 ¥{(Credits)item.Value} · 加工难度 {item.ProcessingDifficulty} · 打包等级 {_packingLevel}\n当前科研价值 {current}：每件预计产出 {current} 研究数据");
 	}
 
 	private void DrawSlotBackground()

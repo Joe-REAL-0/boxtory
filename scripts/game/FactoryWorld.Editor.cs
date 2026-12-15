@@ -6,15 +6,15 @@ using Godot;
 
 public sealed partial class FactoryWorld
 {
-	private sealed record Addition(PlacedBuilding Building, int Price, BoxRuntime? InstalledBox);
-	private sealed record Settlement(PlacedBuilding Building, int Price, string State);
+	private sealed record Addition(PlacedBuilding Building, Credits Price, BoxRuntime? InstalledBox);
+	private sealed record Settlement(PlacedBuilding Building, Credits Price, string State);
 	private sealed class LayoutEdit
 	{
 		internal readonly List<Addition> Added = new();
 		internal readonly List<PlacedBuilding> Removed = new();
 		internal readonly List<Settlement> Settled = new();
 		internal (PlacedBuilding Building, int Rotation, bool Mirrored)? PreviousOrientation;
-		internal int Proceeds, Sales;
+		internal Credits Proceeds, Sales;
 	}
 	private readonly Stack<LayoutEdit> _editHistory = new();
 
@@ -42,7 +42,7 @@ public sealed partial class FactoryWorld
 	internal bool CanEditPlace(IReadOnlyList<BlueprintBuildingData> group, Vector2I anchor)
 	{
 		var engines = default(EngineStock);
-		int cost = 0;
+		Credits cost = 0;
 		for (int i = 0; i < group.Count; i++)
 		{
 			var layout = group[i];
@@ -53,7 +53,8 @@ public sealed partial class FactoryWorld
 			if (!FreeBuild && MatchingBuilding(definition, cell) == null)
 			{
 				engines += PlacementEngines(definition, blueprint);
-				cost += Math.Max(0, PlacementCost(definition, cell, out _) + (blueprint?.Compiled.InstallationCost ?? 0));
+				Credits placement = PlacementCost(definition, cell, out _) + (blueprint?.Compiled.InstallationCost ?? 0);
+				if (placement > 0) cost += placement;
 			}
 			if (At(cell) is { } existing && existing.Kind == definition.Kind && !layout.MatchesPlacement(existing, cell)) return false;
 			var bounds = new Rect2I(cell, definition.RotatedSize(layout.Rotation));
@@ -124,12 +125,12 @@ public sealed partial class FactoryWorld
 
 	private void ApplyPlacement(PlacedBuilding building, LayoutEdit? edit)
 	{
-		int cost = PlacementCost(building.Definition, building.Cell, out var replaced);
+		Credits cost = PlacementCost(building.Definition, building.Cell, out var replaced);
 		if (!FreeBuild) cost += building.Box?.Definition.InstallationCost ?? 0;
 		ConsumeEngines(PlacementEngines(building.Definition, building.Blueprint));
 		if (replaced != null)
 		{
-			int sale = FreeBuild || replaced.PendingPurchase ? 0 : InventorySaleValue(replaced);
+			Credits sale = FreeBuild || replaced.PendingPurchase ? 0 : InventorySaleValue(replaced);
 			Remove(replaced);
 			edit?.Removed.Add(replaced);
 			// Trade-in credit stays tied to the new body, including when it is bought later.
@@ -169,7 +170,7 @@ public sealed partial class FactoryWorld
 			for (int i = 0; i < _buildings.Count; i++)
 			{
 				var building = _buildings[i];
-				if (building.PendingPurchasePrice is not int cost || cost > Money) continue;
+				if (building.PendingPurchasePrice is not Credits cost || cost > Money) continue;
 				building.PendingPurchasePrice = null;
 				Money -= cost;
 				_topologyDirty = true;
@@ -200,7 +201,7 @@ public sealed partial class FactoryWorld
 		foreach (var building in edit.Removed) SettleBeltIntakesForDemolition(building);
 		foreach (var building in edit.Removed)
 		{
-			int sale = FreeBuild || building.PendingPurchase ? 0 : InventorySaleValue(building);
+			Credits sale = FreeBuild || building.PendingPurchase ? 0 : InventorySaleValue(building);
 			int refund = FreeBuild || building.PendingPurchase ? 0 : building.Definition.Price / 2;
 			Remove(building);
 			edit.Proceeds += sale + refund;
@@ -225,7 +226,7 @@ public sealed partial class FactoryWorld
 			_editHistory.Pop();
 			return true;
 		}
-		int balance = Money - edit.Proceeds;
+		Credits balance = Money - edit.Proceeds;
 		foreach (var added in edit.Added)
 		{
 			var building = added.Building;
@@ -238,13 +239,13 @@ public sealed partial class FactoryWorld
 			if (HasPackedCargo(building)) return false;
 			if (!building.PendingPurchase && !FreeBuild)
 			{
-				int refund = added.Price - UsedPreloadValue(building);
+				Credits refund = added.Price - UsedPreloadValue(building);
 				if (added.InstalledBox is { } box)
 				{
 					if (box != building.Box) refund -= box.Definition.InstallationCost;
 					else foreach (var device in box.Devices.Values) refund -= UsedPreloadValue(device);
 				}
-				balance += Math.Max(0, refund);
+				if (refund > 0) balance += refund;
 			}
 		}
 		// Cargo retained for undo is no longer in the workshop. Restoring it must not exceed the limit.
@@ -259,13 +260,13 @@ public sealed partial class FactoryWorld
 				for (int y = building.Cell.Y; y < end.Y; y++)
 					if (_cells[x, y] is { } occupant && !ContainsAddition(edit, occupant)) return false;
 		}
-		var reversals = new List<(PlacedBuilding Building, int Cost)>();
+		var reversals = new List<(PlacedBuilding Building, Credits Cost)>();
 		foreach (var settlement in edit.Settled)
 		{
 			var building = settlement.Building;
 			if (At(building.Cell) != building || HasLiveDelivery(building) ||
 				JsonSerializer.Serialize(building.Serialize()) != settlement.State) continue;
-			int cost = settlement.Price;
+			Credits cost = settlement.Price;
 			balance += cost;
 			reversals.Add((building, cost));
 		}
@@ -283,11 +284,17 @@ public sealed partial class FactoryWorld
 
 	private bool HasLiveDelivery(PlacedBuilding building)
 	{
+		foreach (var (cargo, _) in _processCargo.UnorderedItems)
+			if (cargo.Owner == building) return true;
 		foreach (var (outlet, delivery) in _inFlight)
 			if (BelongsTo(outlet.Sender, building) || BelongsTo(delivery.Inlet.Receiver, building)) return true;
 		return false;
 	}
 
-	private static int UsedPreloadValue(PlacedBuilding building) => building.Definition.SourceItemId != null
-		? Math.Max(0, building.Definition.PlacementPrice - building.Definition.Price - building.StoredItemValue) : 0;
+	private static Credits UsedPreloadValue(PlacedBuilding building)
+	{
+		if (building.Definition.SourceItemId == null) return 0;
+		var used = building.Definition.PlacementPrice - building.Definition.Price - building.StoredItemValue;
+		return used > 0 ? used : 0;
+	}
 }

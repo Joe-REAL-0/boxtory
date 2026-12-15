@@ -55,7 +55,7 @@ public sealed class ProcessingStageSaveData
 	public List<ProcessingSlotSaveData> Inputs { get; set; } = new();
 	public List<ProcessingSlotSaveData> Outputs { get; set; } = new();
 	public List<ProcessingJobSaveData> Jobs { get; set; } = new();
-	public int PendingFunds { get; set; }
+	public Credits PendingFunds { get; set; }
 }
 
 // Recipe IDs are unique within a core; each process claims only its own stage's slots.
@@ -159,6 +159,8 @@ internal sealed class ProcessingStage
 		internal ItemDefinition? ClaimedItem;
 		internal int Count;
 		internal long LogisticsReadyTick;
+		internal long? PhysicalArrivalTick;
+		internal List<long>? ProcessArrivalTicks;
 		internal int Reserved;
 		internal int Occupied;
 
@@ -172,8 +174,7 @@ internal sealed class ProcessingStage
 	private readonly IReadOnlyList<BufferSlotDefinition> _outputDefinitions;
 	private int _activeJobs;
 	private int _runningJobs; // Excludes finished jobs whose outputs cannot settle yet.
-	private int _jobFunds;
-	private int _pendingFunds;
+	private Credits _pendingFunds;
 	internal bool IsPreview { get; set; }
 	private bool ResearchAvailable => IsPreview || ResearchManager.Instance.Queue.Count != 0;
 
@@ -431,7 +432,7 @@ internal sealed class ProcessingStage
 		int index = InputSlotFor(item.Id);
 		if (index < 0 || !AcceptsInputItem(index, item)) return false;
 		ref readonly var slot = ref _inputs[index];
-		return (arrivalTick is not long tick || IsTradeStation || slot.Reserved == 0 && slot.LogisticsReadyTick <= tick) &&
+		return (arrivalTick is not long tick || IsTradeStation || CanSchedulePhysicalInput(in slot, tick)) &&
 			CanFitInput(in slot, item, 1);
 	}
 	internal bool Accept(ItemDefinition item, int amount = 1)
@@ -444,12 +445,84 @@ internal sealed class ProcessingStage
 		return true;
 	}
 
-	internal void ReserveInput(ItemDefinition item)
+	private static bool CanSchedulePhysicalInput(in Slot slot, long arrivalTick) =>
+		slot.Reserved == (slot.ProcessArrivalTicks?.Count ?? 0) && ProcessArrivalGap(in slot, arrivalTick) >= 0;
+
+	// Keep deadlines ordered so a shorter route can deliver before a longer one already in flight.
+	private static int ProcessArrivalGap(in Slot slot, long arrivalTick)
+	{
+		if (arrivalTick < slot.LogisticsReadyTick) return -1;
+		if (slot.ProcessArrivalTicks is not { Count: > 0 } arrivals) return 0;
+		int index = arrivals.BinarySearch(arrivalTick);
+		if (index >= 0) return -1;
+		index = ~index;
+		if (index > 0 && arrivalTick - arrivals[index - 1] < LogisticsIntervalTicks ||
+			index < arrivals.Count && arrivals[index] - arrivalTick < LogisticsIntervalTicks) return -1;
+		return index;
+	}
+
+	private int FindProcessInputGap(ItemDefinition item, long arrivalTick, out int index)
+	{
+		index = InputSlotFor(item.Id);
+		if (index < 0 || !InputSlotAccepts(index, item.Id) || !Definition.Accepts(item) ||
+			_recipes.Length == 1 && _recipes[0].LooseOnly && item.PackingLevel != 0) return -1;
+		ref readonly var slot = ref _inputs[index];
+		if (!CanFitInput(in slot, item, 1)) return -1;
+		if (IsTradeStation)
+		{
+			int insertion = slot.ProcessArrivalTicks?.BinarySearch(arrivalTick) ?? -1;
+			return insertion < 0 ? ~insertion : insertion;
+		}
+		int gap = ProcessArrivalGap(in slot, arrivalTick);
+		if (gap < 0) return -1;
+		int physicalCount = slot.Reserved - (slot.ProcessArrivalTicks?.Count ?? 0);
+		if (physicalCount != 0 && (physicalCount != 1 || slot.PhysicalArrivalTick is not long physicalTick ||
+			physicalTick < 0 || Math.Abs(arrivalTick - physicalTick) < LogisticsIntervalTicks)) return -1;
+		return gap;
+	}
+
+	internal bool CanReserveProcessInput(ItemDefinition item, long arrivalTick) =>
+		FindProcessInputGap(item, arrivalTick, out _) >= 0;
+
+	internal void ReserveProcessInput(ItemDefinition item, long arrivalTick)
+	{
+		int gap = FindProcessInputGap(item, arrivalTick, out int index);
+		if (gap < 0) throw new InvalidOperationException("Processing link input reservation no longer fits.");
+		ref var slot = ref _inputs[index];
+		if (slot.Count == 0 && slot.Reserved == 0) slot.Item = item;
+		(slot.ProcessArrivalTicks ??= new(Math.Min(InputStackLimit, 4))).Insert(gap, arrivalTick);
+		slot.Reserved++;
+	}
+
+	// On demolition the promised stock is kept for undo, without advancing the logistics clock.
+	internal void ReleaseProcessInput(ItemDefinition item, bool arrived, long tick, bool settleEarly = false)
+	{
+		int index = InputSlotFor(item.Id);
+		if (index < 0) throw new InvalidOperationException("Processing link input slot no longer exists.");
+		ref var slot = ref _inputs[index];
+		var arrivals = slot.ProcessArrivalTicks;
+		int arrival = arrivals?.BinarySearch(tick) ?? -1;
+		if (arrival < 0 || !SameItem(slot.Item, item))
+			throw new InvalidOperationException("Processing link input reservation is missing.");
+		if (arrived && !settleEarly && (arrivals![0] != tick || tick < slot.LogisticsReadyTick))
+			throw new InvalidOperationException("Processing link cargo arrived out of order or during its input cooldown.");
+		arrivals!.RemoveAt(arrival);
+		slot.Reserved--;
+		if (arrived) ArriveInput(ref slot, item, settleEarly ? null : tick);
+		else if (slot.Count == 0 && slot.Reserved == 0) slot.Item = null;
+	}
+
+	internal void ReserveInput(ItemDefinition item, long? arrivalTick = null)
 	{
 		int index = InputSlotFor(item.Id);
 		if (index < 0 || !Definition.Accepts(item) || !CanFitInput(in _inputs[index], item, 1))
 			throw new InvalidOperationException("Processing input reservation no longer fits.");
 		ref var slot = ref _inputs[index];
+		int processCount = slot.ProcessArrivalTicks?.Count ?? 0;
+		if (!IsTradeStation && processCount != 0 && (arrivalTick is not long tick || !CanSchedulePhysicalInput(in slot, tick)))
+			throw new InvalidOperationException("Processing input reservation conflicts with a pending arrival.");
+		// Untimed and legacy physical claims remain restorable, but cannot promise a process delivery gap.
+		slot.PhysicalArrivalTick = slot.Reserved == processCount ? arrivalTick : null;
 		slot.Item = ItemManager.Instance.Copy(item);
 		slot.Reserved++;
 	}
@@ -457,9 +530,16 @@ internal sealed class ProcessingStage
 	internal void ReleaseInput(ItemDefinition item, bool arrived, long? tick = null)
 	{
 		ref var slot = ref _inputs[InputSlotFor(item.Id)];
+		if (slot.Reserved == (slot.ProcessArrivalTicks?.Count ?? 0))
+			throw new InvalidOperationException("Physical processing input reservation is missing.");
+		slot.PhysicalArrivalTick = null;
 		slot.Reserved--;
-		if (!arrived) return;
-		slot.Item = ItemManager.Instance.Copy(item);
+		if (arrived) ArriveInput(ref slot, ItemManager.Instance.Copy(item), tick);
+	}
+
+	private void ArriveInput(ref Slot slot, ItemDefinition item, long? tick)
+	{
+		slot.Item = item;
 		slot.Count++;
 		if (tick is long now && !IsTradeStation) slot.LogisticsReadyTick = checked(now + LogisticsIntervalTicks);
 		InputCount++;
@@ -479,6 +559,17 @@ internal sealed class ProcessingStage
 		if (tick is long now && !IsTradeStation) slot.LogisticsReadyTick = checked(now + LogisticsIntervalTicks);
 		slot.Count--;
 		slot.Reserved++;
+		OutputCount--;
+	}
+
+	internal void TakeProcessOutput(ItemDefinition item, long tick)
+	{
+		int index = OutputSlotFor(item);
+		if (index < 0 || !SameItem(GetDispatchableOutput(index, tick), item))
+			throw new InvalidOperationException("Processing link output is not ready for dispatch.");
+		ref var slot = ref _outputs[index];
+		if (!IsTradeStation) slot.LogisticsReadyTick = checked(tick + LogisticsIntervalTicks);
+		slot.Count--;
 		OutputCount--;
 	}
 
@@ -515,7 +606,7 @@ internal sealed class ProcessingStage
 		OutputCount++;
 	}
 
-	internal bool Start(ref int funds, FactoryWorld? world = null)
+	internal bool Start(ref Credits funds, FactoryWorld? world = null)
 	{
 		if (_activeJobs == _recipes.Length) return false;
 		bool started = false;
@@ -526,7 +617,6 @@ internal sealed class ProcessingStage
 				InputsReady(option) && (option.EngineDelta == 0 || world?.CanStartEngineJob(option.EngineDelta) == true) &&
 				PrepareClaims(option, out int duration) && CanClaimOutputs(option, includeBuffered: true) &&
 				(Definition.Kind != BuildingKind.Buyer || option.ActiveOutputCount > 0 && OutputCanSettle(option)) &&
-				option.FundsYield <= int.MaxValue - _pendingFunds - _jobFunds &&
 				(Definition.Kind != BuildingKind.Uploader || world != null))
 			{
 				if (!IsPreview) funds -= option.FundsCost;
@@ -644,7 +734,6 @@ internal sealed class ProcessingStage
 			_outputs[claim.Slot].Occupied += claim.Amount;
 		}
 		if (option.ActiveItemId == null && option.ActiveInputCount > 0) option.ActiveItemId = option.ActiveInputs[0].Item.Id;
-		_jobFunds += option.FundsYield;
 		option.Active = true;
 		option.DurationTicks = durationTicks;
 		option.ElapsedTicks = elapsedTicks;
@@ -687,7 +776,6 @@ internal sealed class ProcessingStage
 			OutputCount += claim.Amount;
 		}
 		_pendingFunds += option.FundsYield;
-		_jobFunds -= option.FundsYield;
 		option.Active = false;
 		option.ElapsedTicks = 0;
 		_activeJobs--;
@@ -724,9 +812,9 @@ internal sealed class ProcessingStage
 		return completed;
 	}
 
-	internal int DrainFunds()
+	internal Credits DrainFunds()
 	{
-		int funds = _pendingFunds;
+		Credits funds = _pendingFunds;
 		_pendingFunds = 0;
 		return funds;
 	}
@@ -735,7 +823,8 @@ internal sealed class ProcessingStage
 	{
 		Array.Clear(_inputs);
 		Array.Clear(_outputs);
-		InputCount = OutputCount = _activeJobs = _runningJobs = _jobFunds = _pendingFunds = 0;
+		InputCount = OutputCount = _activeJobs = _runningJobs = 0;
+		_pendingFunds = default;
 		foreach (var option in _recipes)
 		{
 			option.Active = false;
@@ -776,7 +865,7 @@ internal sealed class ProcessingStage
 		int activePacking = state.Jobs.Count > 0 && state.Jobs[0] is { } firstJob ? firstJob.PackingLevel : 0;
 		InputCount = RestoreSlots(state.Inputs, _inputs, InputStackLimit, output: false, activeIngredient, activePacking);
 		OutputCount = RestoreSlots(state.Outputs, _outputs, OutputStackLimit, output: true, null, 0);
-		_activeJobs = _runningJobs = _jobFunds = 0;
+		_activeJobs = _runningJobs = 0;
 		_pendingFunds = state.PendingFunds;
 		foreach (var option in _recipes)
 		{
@@ -803,8 +892,7 @@ internal sealed class ProcessingStage
 			bool claimsReady = inputsReady && PrepareClaims(option, out _);
 			bool identityMatches = string.IsNullOrEmpty(job.ItemId) || option.ActiveItemId == job.ItemId;
 			bool outputsFit = claimsReady && CanClaimOutputs(option, includeBuffered: false);
-			if (!inputsReady || !claimsReady || !identityMatches || !outputsFit ||
-				option.FundsYield > int.MaxValue - _pendingFunds - _jobFunds)
+			if (!inputsReady || !claimsReady || !identityMatches || !outputsFit)
 				throw new ArgumentException($"Invalid saved recipe '{job.RecipeId}': inputs={inputsReady}, claims={claimsReady}, identity={identityMatches}, outputs={outputsFit}.", "state");
 			if (IsTradeStation) duration = 0; // Already paid: settle on the next tick without charging again.
 			Claim(option, Math.Min(elapsed, duration), duration);

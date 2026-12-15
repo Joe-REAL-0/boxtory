@@ -482,7 +482,7 @@ public partial class BlueprintWorkbench : Node2D
 		_hud.TrackPicker(picker);
 		button.AddChild(picker);
 		UpdateSummary();
-		_hud.ShowBlueprintInlet(BoxGeometry.PortLabel(_boxLevel, port), col);
+		_hud.ShowInspectionPanel("蓝图输入口", BoxGeometry.PortLabel(_boxLevel, port), col);
 
 		void UpdateSummary()
 		{

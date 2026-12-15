@@ -295,7 +295,7 @@ public partial class LogisticsJunctions : Node
             loopWorld.AdvanceTicks(1);
             loopMoved |= loopWorld.HasMovingItems;
         }
-        Require(loopMoved && loopWorld.Earned == 0 && loopWorld.Buildings.Sum(b => b.StoredItemValue) + 2 * loopWorld.Serialize().InFlightDeliveries.Count == 2,
+        Require(loopMoved && loopWorld.Earned == 0 && loopWorld.Buildings.Aggregate((Credits)0, (sum, b) => sum + b.StoredItemValue) + 2 * loopWorld.Serialize().InFlightDeliveries.Count == 2,
             "Reusing traversal seeds stalled or duplicated cargo in a closed loop");
 
         // Fast A starts moving while its B takes longer to enter a slow receiver.
@@ -625,7 +625,7 @@ public partial class LogisticsJunctions : Node
         var research = ResearchManager.Instance;
         int researchValue = research.GetResearchValue("gravity_wave_transceiver");
         int researchData = research.CurrentData;
-        int money = world.Money, earned = world.Earned;
+        Credits money = world.Money, earned = world.Earned;
         int credits = 0;
         world.FundsGained += (_, _) => credits++;
         Require(preview.TrySetInput(0, "gravity_wave_transceiver"), "Could not start lab preview");
@@ -690,7 +690,7 @@ public partial class LogisticsJunctions : Node
 
         Place(world, BuildingKind.CopperSource, rear, 0);
         Place(world, BuildingKind.Buyer, sideSource, 1); // An unconfigured buyer is idle.
-        int beforeIdle = world.Earned;
+        Credits beforeIdle = world.Earned;
         world.AdvanceTicks(800);
         Require(world.Earned - beforeIdle == 20, "Idle buyer starved the rear belt");
     }
@@ -777,7 +777,7 @@ public partial class LogisticsJunctions : Node
         demolition.AdvanceTicks(retained.Definition.HalfTransferTicks);
         Require(demolition.TryGetDelivery(retained, 0, out var intake, out _) && intake.Id == ItemManager.IronOreId,
             "Demolition must happen during the last tick of the intake animation");
-        int refund = market.Definition.Price / 2 + intake.Value, money = demolition.Money;
+        Credits refund = market.Definition.Price / 2 + intake.Value, money = demolition.Money;
         Require(demolition.RemovalRefund(market) == refund && demolition.TryRemove(market.Cell) && demolition.Money == money + refund &&
             demolition.Earned == intake.Value && !demolition.TryGetDelivery(retained, 0, out _, out _) && retained.OutputCount == 0,
             "Demolition did not sell the incoming item once or clear its animation");
@@ -794,7 +794,7 @@ public partial class LogisticsJunctions : Node
             var batch = Filled(0);
             var belt = batch.At(Center)!;
             var receiver = Place(batch, BuildingKind.Market, Center + Vector2I.Right, 0);
-            int receiverProceeds = 0;
+            Credits receiverProceeds = 0;
             batch.FundsGained += (owner, proceeds) => { if (owner == receiver) receiverProceeds += proceeds; };
             batch.AdvanceTicks(1);
             Require(batch.EditRemove(beltFirst ? [belt, receiver] : [receiver, belt]) &&
@@ -819,9 +819,9 @@ public partial class LogisticsJunctions : Node
         Require(world.TryPlace(BuildingKind.Belt, Center, 0) && world.At(Center) == belt &&
             world.TryGetDelivery(belt, 0, out _, out _) && world.TryGetDelivery(source, 0, out _, out _),
             "Repeat build interrupted an active belt delivery");
-        int balance = world.Money;
-        int cargo = belt.StoredItemValue + shipment.Value;
-        int replacementCost = kind == BuildingKind.Crossing ? -cargo :
+        Credits balance = world.Money;
+        Credits cargo = belt.StoredItemValue + shipment.Value;
+        Credits replacementCost = kind == BuildingKind.Crossing ? 0 - cargo :
             MachineManager.Instance.GetInfo(kind).Price - belt.Definition.Price / 2 - cargo;
         Require(world.CanPlace(kind, Center, 0) && world.TryPlace(kind, Center, 0), "Could not replace active belt");
         Require(world.Buildings.Count == 3 && world.Money == balance - replacementCost && !world.HasMovingItems, "Wrong replacement cost or stale shipment");
@@ -1074,7 +1074,7 @@ public partial class LogisticsJunctions : Node
             "Fallback used while preferred machine was open, or preferred input was not processed");
         world.TryRemove(preferred.Cell);
         var blocked = Place(world, BuildingKind.Furnace, preferred.Cell, 1, recipe: RecipeManager.IronSmeltingId);
-        int beforeFallback = world.Earned;
+        Credits beforeFallback = world.Earned;
         for (int i = 0; i < 2 * splitter.Definition.TransferTicks && world.Earned == beforeFallback; i++) world.AdvanceTicks(1);
         Require(!blocked.IsProducing && world.Earned > beforeFallback, "Rejected item did not fall back");
         world.TryRemove(blocked.Cell);

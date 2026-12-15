@@ -94,7 +94,7 @@ public sealed class BuildingSaveData
 	public int PendingBoxSaleIncome { get; set; }
 	public bool PendingPurchase { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-	public int? PendingPurchasePrice { get; set; }
+	public Credits? PendingPurchasePrice { get; set; }
 }
 
 public sealed record JunctionMotionSaveData(ItemSaveData Item, long ReadyTick);
@@ -123,6 +123,8 @@ public sealed class InFlightDeliverySaveData
 	public int? WarehouseSourceSlot { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public int? WarehouseDestinationSlot { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public bool ProcessTransfer { get; set; }
 	public ItemSaveData Item { get; set; } = new();
 	public int? RemainingArrivalTicks { get; set; }
 	public int? TravelTicks { get; set; }
@@ -152,8 +154,10 @@ public sealed class FactoryWorldSaveData
 {
 	public int Width { get; set; } = FactoryWorld.DefaultWidth;
 	public int Height { get; set; } = FactoryWorld.DefaultHeight;
-	public int Money { get; set; } = FactoryWorld.StartingMoney;
-	public int Earned { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public byte? PurchasedPlots { get; set; }
+	public Credits Money { get; set; } = FactoryWorld.StartingMoney;
+	public Credits Earned { get; set; }
 	public int UploadedEnginesLv1 { get; set; }
 	public int UploadedEnginesLv2 { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -198,8 +202,8 @@ public sealed record SaveSlotSummary(
 	bool Exists,
 	string SaveName,
 	string SavedAtDisplay,
-	int Funds,
-	int TotalEarned,
+	Credits Funds,
+	Credits TotalEarned,
 	long PlayTimeTicks,
 	int BuildingCount,
 	bool IsCorrupted = false, bool IsIncompatible = false);
@@ -214,7 +218,8 @@ public partial class SaveManager : Node
 	internal const int PreEngineSaveVersion = 12;
 	internal const int PreCrateVariantsSaveVersion = 13;
 	internal const int PreIrisSaveVersion = 14;
-	public const int CurrentSaveVersion = 16;
+	internal const int PrePlotSaveVersion = 15;
+	public const int CurrentSaveVersion = 17;
 	private static bool SupportsVersion(int version) => version is >= LegacyResearchSaveVersion and <= CurrentSaveVersion;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
@@ -423,6 +428,10 @@ public partial class SaveManager : Node
 			previousPrototypes = PrototypeCatalog.Capture();
 			if (doc.Version < CurrentSaveVersion)
 			{
+				// A plot-era save can also hold a fixed-size world without a purchase mask.
+				// Only pre-plot worlds need their original five-by-five floor moved to the center.
+				if (!doc.World.PurchasedPlots.HasValue && !doc.Prototypes.Research.Exists(node => ResearchManager.LandExpansionTechnologies.Contains(node.Id)))
+					CenterLegacyFloor(doc.World);
 				PrototypeCatalog.ResetToResources();
 				ResearchSaveMigration.Apply(doc, PrototypeCatalog.Capture());
 			}
@@ -444,6 +453,24 @@ public partial class SaveManager : Node
 			world = null;
 			return false;
 		}
+	}
+
+	private static void CenterLegacyFloor(FactoryWorldSaveData world)
+	{
+		const int offset = FactoryWorld.PlotSize;
+		if (world.Width != offset || world.Height != offset)
+			throw new InvalidDataException("Unexpected legacy factory dimensions.");
+		world.Width = world.Height = FactoryWorld.MapSize;
+		world.PurchasedPlots = 0;
+		// Only outer-world addresses move. Nested box layouts use local coordinates.
+		foreach (var building in world.Buildings) { building.CellX += offset; building.CellY += offset; }
+		foreach (var shipment in world.InFlightDeliveries)
+		{
+			shipment.SenderX += offset; shipment.SenderY += offset;
+			shipment.ReceiverX += offset; shipment.ReceiverY += offset;
+		}
+		if (world.WaitingDocks != null)
+			foreach (var dock in world.WaitingDocks) { dock.SenderX += offset; dock.SenderY += offset; }
 	}
 
 	public bool DeleteSave(int slotIndex)

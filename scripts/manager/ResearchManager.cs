@@ -33,6 +33,21 @@ public partial class ResearchManager : Node
 	internal const string BackpackStackTechnology = "L10";
 	internal int BackpackSlotCount => !_unlocked.Contains(BackpackTechnology) ? 0 : _unlocked.Contains(BackpackSlotsTechnology) ? 8 : 4;
 	internal int BackpackStackCapacity => _unlocked.Contains(BackpackStackTechnology) ? 20 : 10;
+	private static readonly string[] LandExpansionIds = ["T01", "T02", "T03", "T04"];
+	internal static ReadOnlySpan<string> LandExpansionTechnologies => LandExpansionIds;
+	public int UnlockedLandPairs
+	{
+		get
+		{
+			int count = 0;
+			foreach (string id in LandExpansionTechnologies)
+			{
+				if (!_unlocked.Contains(id)) break;
+				count++;
+			}
+			return count;
+		}
+	}
 	internal bool PhaseOneComplete => _unlocked.Contains(DemoFinaleTechnology);
 	internal bool HasResearchStation
 	{
@@ -204,8 +219,12 @@ public partial class ResearchManager : Node
 		return true;
 	}
 
-	internal long GetPurchaseShortfall(ResearchNode node) =>
-		Math.Max(0, (long)node.RequiredFunds + RequiredWorkingFunds - (GameManager.Instance.ActiveWorld?.Money ?? 0));
+	internal Credits GetPurchaseShortfall(ResearchNode node)
+	{
+		Credits required = (long)node.RequiredFunds + RequiredWorkingFunds;
+		Credits funds = GameManager.Instance.ActiveWorld?.Money ?? 0;
+		return required > funds ? required - funds : default;
+	}
 
 	internal bool TryPurchase(string id)
 	{

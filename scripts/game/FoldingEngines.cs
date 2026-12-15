@@ -30,6 +30,7 @@ public sealed partial class FactoryWorld
 			foreach (var building in _buildings) total += building.CountFoldingEngines();
 			foreach (var (outlet, shipment) in _inFlight)
 				if (ShipmentOwnsItem(outlet.Sender)) total += FoldingEngines.Count(shipment.Item);
+			foreach (var (cargo, _) in _processCargo.UnorderedItems) total += FoldingEngines.Count(cargo.Delivery.Item);
 			return total;
 		}
 	}
