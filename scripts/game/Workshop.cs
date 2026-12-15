@@ -573,7 +573,7 @@ public partial class Workshop : Node2D
 	private void RefreshReadout()
 	{
 		var building = _world.At(_hover);
-		_hud.SetCursorTelemetry(_hover, building, _world.Buildings.Count);
+		_hud.SetCursorTelemetry(_hover == Outside ? null : _world.MapCoordinate(_hover), building, _world.Buildings.Count);
 		RefreshPlacementCost();
 	}
 

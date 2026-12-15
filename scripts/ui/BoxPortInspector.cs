@@ -328,7 +328,7 @@ internal sealed partial class BoxRouteGraph : Control
 			int index = i;
 			var button = AddNode($"GraphCore{i}", "核心", (i + 1).ToString(), ranks[core.Id], StyleManager.Instance.InkSecondary);
 			button.Pressed += () => _selectCore(core.Id, index);
-			InfoManager.Instance.Register(button, $"核心 {i + 1}", string.Join("\n", core.StageIds));
+			InfoManager.Instance.Register(button, $"核心 {i + 1}", string.Join("\n", core.StageIds.Select(building.DeviceLocation)));
 			_cores.Add(core.Id, button);
 		}
 		var outputNodes = AddPorts(outputs, false);
@@ -348,7 +348,7 @@ internal sealed partial class BoxRouteGraph : Control
 				{
 					target = AddNode($"GraphCoreRef{to - 1}", "核心引用", to.ToString(), terminalLevel, StyleManager.Instance.InkSecondary);
 					target.Pressed += () => _selectCore(id, to - 1);
-					InfoManager.Instance.Register(target, $"核心 {to} · 循环供料", string.Join("\n", data.Cores[to - 1].StageIds));
+					InfoManager.Instance.Register(target, $"核心 {to} · 循环供料", string.Join("\n", data.Cores[to - 1].StageIds.Select(building.DeviceLocation)));
 					_references.Add(id, target);
 				}
 			}
@@ -398,7 +398,7 @@ internal sealed partial class BoxRouteGraph : Control
 				string title = input ? $"入口 {portName(group.Key.PortIndex)} → 核心 {number} · 输入延迟" :
 					$"核心 {number} → 出口 {portName(group.Key.PortIndex)} · 输出延迟";
 				string body = $"运输时间：{delay}（每秒 {BuildingManager.TicksPerSecond} 刻）\n" +
-					string.Join("\n", group.Select(r => $"{ItemManager.Instance.GetInfo(r.ResourceId).Name}：{r.DelayTicks} 刻 · {r.StageId} 槽 {r.SlotIndex + 1}").Distinct()) +
+					string.Join("\n", group.Select(r => $"{ItemManager.Instance.GetInfo(r.ResourceId).Name}：{r.DelayTicks} 刻 · {building.DeviceLocation(r.StageId)} 槽 {r.SlotIndex + 1}").Distinct()) +
 					"\n仅计盒内运输，不含加工、排队和盒外运输。";
 				var edge = new BoxRouteEdge(input ? port : core, input ? core : port,
 					input ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan)

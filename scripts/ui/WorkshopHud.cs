@@ -190,7 +190,7 @@ public partial class WorkshopHud : Control
 		SetEconomy(GameManager.Instance.Funds);
 		SetPlayTime(GameManager.Instance.PlayTimeTicks);
 		SetTimePaused(GameManager.Instance.IsPaused);
-		SetCursorTelemetry(new Vector2I(-1, -1), null, 0);
+		SetCursorTelemetry(null, null, 0);
 		SetHudMode(HudMode.Inspect, animate: false);
 	}
 
@@ -322,12 +322,11 @@ public partial class WorkshopHud : Control
 	}
 
 
-	public void SetCursorTelemetry(Vector2I cell, PlacedBuilding? building, int totalBuildings)
+	internal void SetCursorTelemetry(Vector2I? coordinate, PlacedBuilding? building, int totalBuildings)
 	{
-		if (cell.X >= 0 && cell.Y >= 0)
+		if (coordinate is { } position)
 		{
-			string coord = $"{(char)('A' + cell.X)}{cell.Y + 1:00}";
-			_cursorCoordLabel.Text = coord;
+			_cursorCoordLabel.Text = position.ToString();
 			_cursorCoordLabel.Visible = true;
 			_cursorTargetLabel.Text = $"· {(building != null ? building.Definition.Name : "空地")}";
 			_cursorTargetLabel.AddThemeColorOverride(
@@ -1005,7 +1004,7 @@ public partial class WorkshopHud : Control
 		telemetryRow.AddThemeConstantOverride("separation", 8);
 		telemetryMargin.AddChild(telemetryRow);
 
-		_cursorCoordLabel = MakeLabel("A01", StyleManager.Instance.MonoBoldFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.SignalCyan);
+		_cursorCoordLabel = MakeLabel("", StyleManager.Instance.MonoBoldFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.SignalCyan);
 		telemetryRow.AddChild(_cursorCoordLabel);
 
 		_cursorTargetLabel = MakeLabel("设备 0", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);

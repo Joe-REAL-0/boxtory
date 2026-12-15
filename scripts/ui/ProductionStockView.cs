@@ -116,7 +116,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			var button = _tabs[i] = new TactileTabButton { Name = $"Core{i + 1}", LabelText = $"核心 {i + 1}" };
 			button.Pressed += () => SelectCore(index, core);
 			row.AddChild(button);
-			InfoManager.Instance.Register(button, $"加工核心 {i + 1}", $"核心编号：{core.Id}");
+			InfoManager.Instance.Register(button, $"加工核心 {i + 1}", $"核心位置：{_building.DeviceLocation(core.Id)}");
 		}
 	}
 
@@ -150,14 +150,15 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			row.AddThemeConstantOverride("separation", 8);
 			_runtime!.AddChild(row, forceReadableName: true);
 			var device = _building.Box is { } box ? box.Devices[id] : _building;
-			AddBuffer(row, id, stage, device, input: true);
+			string location = _building.DeviceLocation(id);
+			AddBuffer(row, location, stage, device, input: true);
 			if (stage.Definition.RequiresRecipeSelection)
 				AddMachineProgress(row, stage.Recipes[0]);
 			else
-				AddServiceProcesses(row, id, stage);
-			if (_outputColumns != 0) AddBuffer(row, id, stage, device, input: false);
+				AddServiceProcesses(row, location, stage);
+			if (_outputColumns != 0) AddBuffer(row, location, stage, device, input: false);
 			if (stage.Definition.Kind != BuildingKind.ResearchLab) continue;
-			var title = _building.Definition.IsBox ? $"阶段 {id} · 当前研究项目" : "当前研究项目";
+			var title = _building.Definition.IsBox ? $"阶段 {location} · 当前研究项目" : "当前研究项目";
 			var column = new VBoxContainer();
 			_runtime.AddChild(column);
 			AddSectionHeading(column, title);
@@ -188,7 +189,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		}
 	}
 
-	private void AddBuffer(HBoxContainer row, string id, ProcessingStage stage, PlacedBuilding device, bool input)
+	private void AddBuffer(HBoxContainer row, string location, ProcessingStage stage, PlacedBuilding device, bool input)
 	{
 		int columns = input ? _inputColumns : _outputColumns;
 		var column = new VBoxContainer
@@ -216,7 +217,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			slot.BindStock(new(_building, device, input ? StockArea.Input : StockArea.Output, i), _interact);
 			grid.AddChild(slot);
 			string title = $"{(input ? "输入槽" : "输出槽")} {i + 1}";
-			if (_building.Definition.IsBox) title = $"阶段 {id} · {stage.Definition.Name}\n{title}";
+			if (_building.Definition.IsBox) title = $"阶段 {location} · {stage.Definition.Name}\n{title}";
 			_slots.Add(new(stage, i, input, slot, title));
 		}
 		if (count == 0 && !stage.Definition.RequiresRecipeSelection) column.AddChild(Caption("—"));
@@ -238,7 +239,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		_machineProgress.Add(new(option, bar, rate));
 	}
 
-	private void AddServiceProcesses(HBoxContainer row, string id, ProcessingStage stage)
+	private void AddServiceProcesses(HBoxContainer row, string location, ProcessingStage stage)
 	{
 		var column = new VBoxContainer
 		{
@@ -277,7 +278,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			top.AddChild(status);
 			var bar = new ProcessTickBar();
 			entry.AddChild(bar);
-			string detail = _building.Definition.IsBox ? $"阶段 {id} · {stage.Definition.Name}" : $"加工等级 {stage.Definition.ProcessingLevel}";
+			string detail = _building.Definition.IsBox ? $"阶段 {location} · {stage.Definition.Name}" : $"加工等级 {stage.Definition.ProcessingLevel}";
 			_processes.Add(new(option, entry, bar, status, detail, targetIcon as ItemInfo));
 		}
 	}
@@ -410,10 +411,10 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			max = Math.Max(max, delay);
 			if (tooltip == null) continue;
 			string port = BoxGeometry.PortLabel(_building.Definition.BoxLevel, route.PortIndex);
-			string slot = $"{route.StageId} 槽 {route.SlotIndex + 1}";
+			string slot = $"{_building.DeviceLocation(route.StageId)} 槽 {route.SlotIndex + 1}";
 			string item = ItemManager.Instance.GetInfo(route.ResourceId).Name;
 			string path = route.Edges.Count == 0 ? "直连" : string.Join(" → ", route.Edges.Select(edge =>
-				$"{edge.From.DeviceId}(出{edge.From.Port + 1}) → {edge.To.DeviceId}(入{edge.To.Port + 1})"));
+				$"{_building.DeviceLocation(edge.From.DeviceId)}(出{edge.From.Port + 1}) → {_building.DeviceLocation(edge.To.DeviceId)}(入{edge.To.Port + 1})"));
 			string target = input ? $"{port} · {item} → {slot}" : $"{slot} → {port} · {item}";
 			if (tooltip.Length > 0) tooltip.Append('\n');
 			tooltip.Append(target).Append(" · ").Append(delay).Append(" 刻\n").Append(path);

@@ -87,6 +87,7 @@ public sealed class PlacedBuilding
 	public string? BlueprintId => _blueprint?.Id;
 	public BoxBlueprint? Blueprint => _blueprint;
 	public CompiledBoxData? CompiledBox => _box?.Definition ?? _blueprint?.Compiled;
+	internal string DeviceLocation(string id) => Blueprint?.DeviceLocation(id, BlueprintManager.Instance.Get) ?? id;
 	internal ProcessingStage? Machine => _machine;
 	internal ReadOnlySpan<ProcessingCore> ProcessingCores => _box?.Cores ?? _nativeCores;
 	internal BoxRuntime? Box => _box;

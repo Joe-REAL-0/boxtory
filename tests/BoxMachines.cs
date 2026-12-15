@@ -318,13 +318,13 @@ public partial class BoxMachines : Node
         Require(layout.TryRemove(unbound.Cell), "Could not remove the unbound box");
         lower.SetOutputEnabled(2, false);
         var closed = BlueprintCompiler.Compile(layout, 2, null);
-        Require(closed.Ok && !closed.Diagnostics.Any(d => d.Message.Contains("A3")) &&
+        Require(closed.Ok && !closed.Diagnostics.Any(d => d.Cells.Contains(new Vector2I(0, 2))) &&
             !closed.Compiled.EntryRoutes.Any(route => route.PortIndex == 1 && route.StageId == "1,2"),
-            "Closing the upper outlet on A4 did not isolate the A3 merge");
+            "Closing the upper outlet did not isolate the left merge");
         lower.SetOutputEnabled(2, true);
         lower.SetOutputAllowlist(2, [ItemManager.IronOreId]);
         var sorted = BlueprintCompiler.Compile(layout, 2, null);
-        Require(sorted.Ok && !sorted.Diagnostics.Any(d => d.Message.Contains("A3")) && sorted.Compiled.EntryRoutes
+        Require(sorted.Ok && !sorted.Diagnostics.Any(d => d.Cells.Contains(new Vector2I(0, 2))) && sorted.Compiled.EntryRoutes
             .Where(route => route.PortIndex == 1 && route.StageId == "1,2").Select(route => route.ResourceId).SequenceEqual([ItemManager.IronOreId]),
             "A filtered ore-only branch was still treated as an unrestricted wood path");
         var recovered = Compile(layout, "sorted-furnace", level: 2);
@@ -335,7 +335,7 @@ public partial class BoxMachines : Node
         world.AdvanceTicks(10 * BuildingManager.TicksPerSecond); // Feed only wood through 左2 before introducing iron through 左1.
         Require(installed.Box!.Devices["1,3"].DisplayOutput()?.Id == ItemManager.CopperIngotId &&
             installed.Box.Devices["0,2"].InputCount == 0 && installed.Box.Devices["0,2"].OutputCount == 0,
-            "Wood from the second inlet still got diverted onto A3");
+            "Wood from the second inlet still got diverted onto the shared belt");
         Place(world, BuildingKind.IronSource, 0, 1);
         world.AdvanceTicks(15 * BuildingManager.TicksPerSecond);
         Require(installed.Box.Devices["1,2"].DisplayOutput()?.Id == ItemManager.IronIngotId,
@@ -349,11 +349,11 @@ public partial class BoxMachines : Node
         Place(layout, BuildingKind.Furnace, 3, 3, mirrored: true);
         lower.SetOutputAllowlist(2, null);
         var both = BlueprintCompiler.Compile(layout, 2, null);
-        Require(both.Ok && both.Diagnostics.Count == 2 && both.Diagnostics.Any(d => d.Message.StartsWith("A3")) &&
-            both.Diagnostics.Any(d => d.Message.StartsWith("E3")), "Separate merge hazards were missing or duplicated");
+        Require(both.Ok && both.Diagnostics.Count == 2 && both.Diagnostics.Any(d => d.Cells[0] == new Vector2I(0, 2)) &&
+            both.Diagnostics.Any(d => d.Cells[0] == new Vector2I(4, 2)), "Separate merge hazards were missing or duplicated");
         upper.SetOutputEnabled(1, false);
         lower.SetOutputEnabled(2, false);
-        Require(BlueprintCompiler.Compile(layout, 2, null).Diagnostics.Single().Message.StartsWith("E3"),
+        Require(BlueprintCompiler.Compile(layout, 2, null).Diagnostics.Single().Cells[0] == new Vector2I(4, 2),
             "Resolving one merge did not isolate the other warning");
 
         var adjacent = new FactoryWorld(5, 5, freeBuild: true);
@@ -364,7 +364,7 @@ public partial class BoxMachines : Node
         Place(adjacent, BuildingKind.Furnace, 2, 2, smeltingRecipe: RecipeManager.IronSmeltingId);
         Place(adjacent, BuildingKind.Belt, 1, 3, rotation: 3);
         Place(adjacent, BuildingKind.Belt, 0, 3);
-        Require(BlueprintCompiler.Compile(adjacent, 2, null).Diagnostics.Any(d => d.Message.Contains("B3")),
+        Require(BlueprintCompiler.Compile(adjacent, 2, null).Diagnostics.Any(d => d.Cells[0] == merge.Cell),
             "Incompatible saw outputs spilling into the furnace's logistics lane were not detected");
         merge.LogisticsInputOnly = true;
         Require(BlueprintCompiler.Compile(adjacent, 2, null).Diagnostics.Count == 0,
@@ -391,10 +391,11 @@ public partial class BoxMachines : Node
             "Structural failure hid individual unconfigured buyer warnings");
         Place(layout, BuildingKind.Belt, 0, 1);
         var child = Compile(layout, "two-buyers");
-        var parent = new FactoryWorld(3, 3, freeBuild: true);
+        var parent = new FactoryWorld(5, 5, freeBuild: true);
         Require(parent.AssignBoxBlueprint(Place(parent, BuildingKind.BoxLv1, 0, 1), child), "Could not install warning-only child");
-        var nested = BlueprintCompiler.Compile(parent, 1, null);
-        Require(nested.Ok && nested.Diagnostics.Count == 2 && nested.Diagnostics.All(d => d.Cells.SequenceEqual(new[] { new Vector2I(0, 1) })), 
+        var nested = BlueprintCompiler.Compile(parent, 2, null);
+        Require(nested.Ok && nested.Diagnostics.Count == 2 && nested.Diagnostics.All(d => d.Cells.SequenceEqual(new[] { new Vector2I(0, 1) })) &&
+            nested.Diagnostics.Any(d => d.Message.StartsWith("(-2, 1)/(-1, 1)")) && nested.Diagnostics.Any(d => d.Message.StartsWith("(-2, 1)/(1, -1)")),
             "Nested diagnostics did not identify every instance-relative buyer location");
         var rule = new RejectBuyers();
         Require(BlueprintDiagnostics.Register(rule) && !BlueprintDiagnostics.Register(rule), "Registered the same rule twice");
