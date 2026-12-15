@@ -78,7 +78,7 @@ public partial class WorkshopHud : Control
 	private ScrollContainer _inspectorScroll = null!;
 	private VBoxContainer _inspectorBody = null!;
 	private Label _inspectTitle = null!;
-	private Label _inspectDetailBadge = null!;
+	private Label _inspectStatusText = null!;
 	private StatusDotControl _inspectStatusDot = null!;
 	private SearchDropdown? _openPicker;
 	private Label _notice = null!;
@@ -424,7 +424,8 @@ public partial class WorkshopHud : Control
 		ClearInspectorContent();
 		_inspectTitle.Text = title;
 		_inspectTitle.TooltipText = "";
-		_inspectDetailBadge.Text = badge;
+		_inspectStatusText.Text = badge;
+		_inspectStatusText.Show();
 		_inspectStatusDot.Hide();
 		_inspectorBody.AddChild(settings);
 		_inspectorDynamic.Add(settings);
@@ -673,12 +674,8 @@ public partial class WorkshopHud : Control
 		_inspectTitle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
 		headerRow.AddChild(_inspectTitle);
 
-		var badgeWell = new RecessedSlotContainer();
-		var badgeMargin = MakeMargin(6, 2, 6, 2);
-		badgeWell.AddChild(badgeMargin);
-		_inspectDetailBadge = MakeLabel("", StyleManager.Instance.MonoBoldFont, StyleManager.Instance.SizeMicroTag, StyleManager.Instance.InkSecondary);
-		badgeMargin.AddChild(_inspectDetailBadge);
-		headerRow.AddChild(badgeWell);
+		_inspectStatusText = MakeLabel("", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+		headerRow.AddChild(_inspectStatusText);
 
 		_inspectStatusDot = new StatusDotControl();
 		headerRow.AddChild(_inspectStatusDot);
@@ -743,10 +740,6 @@ public partial class WorkshopHud : Control
 		ItemInfo.StockInteraction? interact = !_freeBuildMode && StockWorld is { FreeBuild: false } ? InteractWithStock : null;
 		_inspectTitle.Text = building.Definition.Name;
 		_inspectTitle.TooltipText = building.Kind == BuildingKind.Belt ? "" : building.Definition.HoverDescription;
-		var definition = building.Definition;
-		var size = definition.RotatedSize(building.Rotation);
-		_inspectDetailBadge.Text = definition.ProcessingLevel is int level
-			? $"{size.X}×{size.Y} · Lv.{level}" : $"{size.X}×{size.Y}";
 		RefreshProductionLight();
 		ClearInspectorContent();
 
@@ -790,7 +783,7 @@ public partial class WorkshopHud : Control
 		}
 		if (building.Definition.SourceItemId != null)
 		{
-			var rate = MakeLabel($"物流上限 · 输出 {ProcessingStage.LogisticsItemsPerMinute:G4} 件/min", StyleManager.Instance.UiFont,
+			var rate = MakeLabel($"物流上限：{ProcessingStage.LogisticsItemsPerMinute:G4}物品/min", StyleManager.Instance.UiFont,
 				StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
 			_inspectorContent.AddChild(rate);
 			_inspectorDynamic.Add(rate);
@@ -955,10 +948,21 @@ public partial class WorkshopHud : Control
 	private void RefreshProductionLight()
 	{
 		if (_inspected is not { } building) return;
-		bool visible = (!building.Definition.RequiresRecipeSelection || building.SelectedRecipeId != null) &&
-			GameManager.Instance.Settings.ShowsProductionLight(building);
-		_inspectStatusDot.Visible = visible;
-		if (visible) _inspectStatusDot.StatusColor = StyleManager.Instance.ProductionLightColor(building.IsProducing);
+		var cores = building.ProcessingCores;
+		_inspectStatusText.Visible = !cores.IsEmpty;
+		_inspectStatusDot.Visible = !cores.IsEmpty && GameManager.Instance.Settings.ShowsProductionLight(building);
+		if (cores.IsEmpty) return;
+		bool running = building.IsProducing;
+		_inspectStatusText.Text = running ? "运行中" : HasBlockedOutput(cores) ? "输出堵塞" : "等待原料";
+		_inspectStatusDot.StatusColor = StyleManager.Instance.ProductionLightColor(running);
+	}
+
+	private static bool HasBlockedOutput(ReadOnlySpan<ProcessingCore> cores)
+	{
+		foreach (var core in cores)
+			foreach (var (_, stage) in core.Stages)
+				if (stage.IsOutputBlocked) return true;
+		return false;
 	}
 
 	// -------------------------------------------------------------------------
@@ -1242,12 +1246,26 @@ public partial class WorkshopHud : Control
 	// Helpers & Blueprint Sub-Controls
 	// -------------------------------------------------------------------------
 
-	private BlueprintActionButton CreateMachineRecipeSelector(PlacedBuilding building)
+	private Control CreateMachineRecipeSelector(PlacedBuilding building)
 	{
+		static ItemInfo ProductTile(ResourceAmount product)
+		{
+			var tile = ItemInfo.Create();
+			tile.CustomMinimumSize = new Vector2(32, 32);
+			tile.SetItem(product.ResourceId, product.Amount);
+			return tile;
+		}
+		var section = new VBoxContainer();
 		var selected = building.SelectedRecipeId;
-		var anchor = new BlueprintActionButton(selected != null && building.Definition.FindRecipe(selected) is { } current
-			? $"加工配方 · {RecipeInfo.ProductName(current)}" : "选择加工配方",
-			shortcutTag: "▾") { Name = "MachineRecipeSelector" };
+		var anchor = new BlueprintActionButton("选择配方", shortcutTag: "▾") { Name = "MachineRecipeSelector" };
+		if (selected != null && building.Definition.FindRecipe(selected) is { } current && current.Outputs.Count > 0)
+		{
+			var content = new HBoxContainer();
+			section.AddChild(content);
+			content.AddChild(MakeLabel("正在生产：", StyleManager.Instance.UiBoldFont, StyleManager.Instance.SizeLabelControl, StyleManager.Instance.InkPrimary));
+			foreach (var product in current.Outputs) content.AddChild(ProductTile(product));
+		}
+		section.AddChild(anchor);
 		void Select(string? id)
 		{
 			if (_inspected != building || id == building.SelectedRecipeId) return;
@@ -1269,27 +1287,28 @@ public partial class WorkshopHud : Control
 			foreach (var recipe in building.Definition.Recipes)
 			{
 				if (!building.Definition.CanSelectRecipe(recipe)) continue;
-				var row = new SquareToggle { Name = recipe.Id, ButtonPressed = selected == recipe.Id };
-				menu.AddOption(row, () =>
-				{
-					row.SetPressedNoSignal(selected == recipe.Id);
-					Select(recipe.Id);
-				}, RecipeInfo.ProductName(recipe), recipe.Id);
+				var row = new BlueprintActionButton("", selected == recipe.Id ? BlueprintActionButton.AccentKind.Primary : BlueprintActionButton.AccentKind.Neutral)
+					{ Name = recipe.Id, SizeFlagsHorizontal = SizeFlags.ExpandFill };
 				var strip = RecipeInfo.Create(recipe);
 				strip.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
 				row.TooltipText = $"{RecipeInfo.ProductName(recipe)} · {recipe.DurationTicks} 刻";
 				row.AddChild(strip);
-				strip.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterLeft);
-				strip.OffsetLeft = SquareToggle.IndicatorGutter;
-				var size = strip.GetCombinedMinimumSize();
-				strip.OffsetTop = -size.Y / 2;
-				strip.Size = size;
-				row.CustomMinimumSize = new Vector2(Math.Max(200, SquareToggle.IndicatorGutter + size.X + 4), Math.Max(42, size.Y));
+				strip.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+				strip.OffsetLeft = strip.OffsetTop = 2;
+				strip.OffsetRight = strip.OffsetBottom = -2;
+				string names = "";
+				foreach (var product in recipe.Outputs)
+				{
+					string name = ItemManager.Instance.GetInfo(product.ResourceId).Name;
+					names = names.Length == 0 ? name : $"{names} {name}";
+				}
+				menu.AddOption(row, () => Select(recipe.Id), names, recipe.Id);
+				row.CustomMinimumSize = row.CustomMinimumSize.Max(strip.GetCombinedMinimumSize() + new Vector2(4, 4));
 			}
-		}, 1, "搜索产物名称或配方 ID", refreshOnCatalogChange: true);
+		}, 1, "搜索产物名称或配方 ID", refreshOnCatalogChange: true, heading: "选择配方");
 		TrackPicker(picker);
 		anchor.AddChild(picker);
-		return anchor;
+		return section;
 	}
 
 	private BlueprintActionButton CreatePurchaseSelector(PlacedBuilding building)

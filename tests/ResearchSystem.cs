@@ -763,15 +763,17 @@ public partial class ResearchSystem : Node
 			Click(viewport, selector);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			var scroll = (ScrollContainer)selector.FindChild("Scroll", true, false);
-			var baseRecipe = (SquareToggle)hud.FindChild("folding_engine", true, false);
-			var irisRecipe = (SquareToggle)hud.FindChild("folding_engine_iris", true, false);
+			var baseRecipe = (BlueprintActionButton)hud.FindChild("folding_engine", true, false);
+			var irisRecipe = (BlueprintActionButton)hud.FindChild("folding_engine_iris", true, false);
 			scroll.EnsureControlVisible(irisRecipe);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Require(baseRecipe.IsVisibleInTree() && irisRecipe.IsVisibleInTree(), "The recipe picker did not offer both engine assembly routes");
 			Click(viewport, irisRecipe);
-			Require(assembler.SelectedRecipeId == "folding_engine_iris" &&
-				((BlueprintActionButton)hud.FindChild("MachineRecipeSelector", true, false)).LabelText.Contains("光圈总装"),
-				"Selecting iris assembly did not configure the machine or identify the selected route");
+			Require(assembler.SelectedRecipeId == "folding_engine_iris", "Selecting iris assembly did not configure the machine");
+			selector = (BlueprintActionButton)hud.FindChild("MachineRecipeSelector", true, false);
+			Require(selector.GetParent().GetChildren().OfType<HBoxContainer>()
+				.SelectMany(row => row.GetChildren().OfType<ItemInfo>()).Any(tile => tile.ItemId == FoldingEngines.Level1Id),
+				"The selected assembly recipe did not show its product tile");
 		}
 		finally
 		{

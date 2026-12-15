@@ -174,6 +174,7 @@ internal sealed class ProcessingStage
 	private readonly IReadOnlyList<BufferSlotDefinition> _outputDefinitions;
 	private int _activeJobs;
 	private int _runningJobs; // Excludes finished jobs whose outputs cannot settle yet.
+	private bool _blockedOnStart;
 	private Credits _pendingFunds;
 	internal bool IsPreview { get; set; }
 	private bool ResearchAvailable => IsPreview || ResearchManager.Instance.Queue.Count != 0;
@@ -201,6 +202,7 @@ internal sealed class ProcessingStage
 	internal int OutputCapacity => OutputSlotCount * OutputStackLimit;
 	internal bool IsProducing => _runningJobs != 0 &&
 		(Definition.Kind != BuildingKind.ResearchLab || ResearchAvailable);
+	internal bool IsOutputBlocked => _blockedOnStart || (_activeJobs > _runningJobs && Definition.Kind != BuildingKind.ResearchLab);
 	internal bool HasCommittedStock
 	{
 		get
@@ -608,6 +610,7 @@ internal sealed class ProcessingStage
 
 	internal bool Start(ref Credits funds, FactoryWorld? world = null)
 	{
+		_blockedOnStart = false;
 		if (_activeJobs == _recipes.Length) return false;
 		bool started = false;
 		foreach (var option in _recipes)
@@ -615,10 +618,16 @@ internal sealed class ProcessingStage
 			while (option.Enabled && !option.Active && (option.Recipe.StudyItemId == null || ResearchAvailable) &&
 				(IsPreview || option.FundsCost == 0 || option.FundsCost <= funds) &&
 				InputsReady(option) && (option.EngineDelta == 0 || world?.CanStartEngineJob(option.EngineDelta) == true) &&
-				PrepareClaims(option, out int duration) && CanClaimOutputs(option, includeBuffered: true) &&
-				(Definition.Kind != BuildingKind.Buyer || option.ActiveOutputCount > 0 && OutputCanSettle(option)) &&
+				PrepareClaims(option, out int duration) &&
+				(Definition.Kind != BuildingKind.Buyer || option.ActiveOutputCount > 0) &&
 				(Definition.Kind != BuildingKind.Uploader || world != null))
 			{
+				if (!CanClaimOutputs(option, includeBuffered: true) ||
+					(Definition.Kind == BuildingKind.Buyer && !OutputCanSettle(option)))
+				{
+					_blockedOnStart = true;
+					break;
+				}
 				if (!IsPreview) funds -= option.FundsCost;
 				Claim(option, 0, duration);
 				started = true;
@@ -825,6 +834,7 @@ internal sealed class ProcessingStage
 		Array.Clear(_outputs);
 		InputCount = OutputCount = _activeJobs = _runningJobs = 0;
 		_pendingFunds = default;
+		_blockedOnStart = false;
 		foreach (var option in _recipes)
 		{
 			option.Active = false;
@@ -866,6 +876,7 @@ internal sealed class ProcessingStage
 		InputCount = RestoreSlots(state.Inputs, _inputs, InputStackLimit, output: false, activeIngredient, activePacking);
 		OutputCount = RestoreSlots(state.Outputs, _outputs, OutputStackLimit, output: true, null, 0);
 		_activeJobs = _runningJobs = 0;
+		_blockedOnStart = false;
 		_pendingFunds = state.PendingFunds;
 		foreach (var option in _recipes)
 		{
