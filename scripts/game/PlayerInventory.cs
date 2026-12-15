@@ -29,7 +29,15 @@ internal sealed class PlayerInventory
 	internal PlayerStack Hand { get; private set; }
 	internal event Action? Changed;
 	internal PlayerStack Slot(int index) => (uint)index < _slots.Length ? _slots[index] : default;
-	internal int? SaleValue => Hand.Item is { PackingLevel: 0 } item ? checked(Hand.Count * ItemManager.Instance.GetInfo(item.Id).Value) : null;
+	internal int? SaleValue => Hand.Item is { PackingLevel: 0 } item && FoldingEngines.LevelOf(item.Id) == 0
+		? checked(Hand.Count * ItemManager.Instance.GetInfo(item.Id).Value) : null;
+
+	internal int CountFoldingEngines()
+	{
+		int total = Hand.Count * FoldingEngines.Count(Hand.Item);
+		foreach (var slot in _slots) total += slot.Count * FoldingEngines.Count(slot.Item);
+		return total;
+	}
 
 	private int PickupLimit(string id, int level, bool bulk)
 	{

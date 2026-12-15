@@ -34,7 +34,7 @@ public partial class WorkshopHud : Control
 	{
 		("资源", [BuildingKind.IronSource, BuildingKind.CopperSource, BuildingKind.SingularityOreSource, BuildingKind.CarbonSource, BuildingKind.GoldSource, BuildingKind.SiliconSource, BuildingKind.Market, BuildingKind.Buyer]),
 		("生产", [BuildingKind.Furnace, BuildingKind.Processor, BuildingKind.Assembler, BuildingKind.BoxLv1, BuildingKind.BoxLv2]),
-		("物流", [BuildingKind.Belt, BuildingKind.Crossing, BuildingKind.Splitter, BuildingKind.Warehouse, BuildingKind.Packer, BuildingKind.Unpacker]),
+		("物流", [BuildingKind.Belt, BuildingKind.Crossing, BuildingKind.Splitter, BuildingKind.Warehouse, BuildingKind.Packer, BuildingKind.Unpacker, BuildingKind.Uploader]),
 		("科研", [BuildingKind.ResearchLab]),
 		("蓝图", [])
 	};
@@ -68,7 +68,7 @@ public partial class WorkshopHud : Control
 	private Label _placementTitleLabel = null!;
 	private KeycapActionChip _variantChip = null!;
 	private Label _placementCostLabel = null!;
-	private (int Cost, bool Affordable) _displayedPrice = (-1, false);
+	private (int Cost, bool Affordable, EngineStock Engines, bool HasEngines) _displayedPrice = (-1, false, default, false);
 
 	// Module D: Contextual Inspector
 	private HBoxContainer _inspectorAnchor = null!;
@@ -115,6 +115,9 @@ public partial class WorkshopHud : Control
 	private BoxRuntime? _inspectedBox;
 	private bool _boxBlueprintOptionsDirty;
 	private bool _freeBuildMode;
+	private HBoxContainer _engineRow = null!;
+	private Label _engineUsage = null!;
+	private readonly Button[] _discardEngine = new Button[2];
 	public Func<BoxBlueprint, bool>? BlueprintFilter { get; set; }
 	private long _lastPlayTimeSeconds = -1;
 	private bool _timePaused;
@@ -126,7 +129,7 @@ public partial class WorkshopHud : Control
 		set
 		{
 			_freeBuildMode = value;
-			foreach (var card in _cards) card.Affordable = value || FactoryWorld.CanAffordPlacement(_money, card.PlacementPrice);
+			RefreshCardAffordability();
 		}
 	}
 	private Tween? _dockTween;
@@ -165,6 +168,7 @@ public partial class WorkshopHud : Control
 			DefaultFontSize = StyleManager.Instance.SizeBodyMeta
 		};
 
+		BuildEngineInventory();
 		BuildFloatingDock();
 		BuildPlacementStrip();
 		BuildContextualInspector();
@@ -229,13 +233,14 @@ public partial class WorkshopHud : Control
 			int variantCount = MachineManager.Instance.DemoVariantCount(k);
 			_placementIcon.Configure(def.Kind, _rotationSteps, def.Variant, mirrored);
 			_variantChip.Visible = variantCount > 1;
-			_variantChip.ActionText = "换线";
+			_variantChip.ActionText = k == BuildingKind.Crossing ? "换线" : "换规格";
 			var size = def.RotatedSize(_rotationSteps);
 			string facing = FacingLabel(_rotationSteps, mirrored);
 			_placementTitleLabel.Text = blueprint != null ? $"{blueprint.Name} · Lv.{blueprint.Level} ({size.X}×{size.Y}) · {facing}" : k switch
 			{
 				_ when def.RequiresRecipeSelection => $"{def.Name} ({size.X}×{size.Y}) · {def.ProcessingLevel} 级 · ¥{def.PlacementPrice} · {facing}",
 				BuildingKind.Crossing => $"{def.Name} ({size.X}×{size.Y}) · {facing} · 线路 {variant % 3 + 1}/3",
+				_ when def.SourceItemId != null => $"{def.Name}{(variant == 0 ? $"（{def.InputStackLimit} 件）" : "")} · ¥{def.PlacementPrice} · {facing}",
 				_ => $"{def.Name} ({size.X}×{size.Y}) · {facing}"
 			};
 		}
@@ -250,14 +255,49 @@ public partial class WorkshopHud : Control
 			SelectCard(_cards[zeroBasedIndex]);
 	}
 
-	internal void SetPlacementCost(int cost)
+	internal void SetPlacementCost(int cost, EngineStock engines = default)
 	{
 		bool affordable = FactoryWorld.CanAffordPlacement(_money, cost);
-		if (_displayedPrice == (cost, affordable)) return;
-		_displayedPrice = (cost, affordable);
-		_placementCostLabel.Text = affordable ? $"¥{cost}" : $"¥{cost} · 放置待购虚影";
-		_placementCostLabel.AddThemeColorOverride("font_color", affordable ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan);
+		bool hasEngines = engines.Total == 0 || StockWorld?.UploadedEngines.Covers(engines) == true;
+		if (_displayedPrice == (cost, affordable, engines, hasEngines)) return;
+		_displayedPrice = (cost, affordable, engines, hasEngines);
+		_placementCostLabel.Text = engines.Total == 0
+			? affordable ? $"¥{cost}" : $"¥{cost} · 放置待购虚影"
+			: $"¥{cost} · {EngineCostText(engines)}" + (!hasEngines ? " · 引擎不足" : !affordable ? " · 信用点不足" : "");
+		_placementCostLabel.AddThemeColorOverride("font_color", affordable && hasEngines ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan);
 		_placementCostLabel.ResetSize();
+	}
+
+	internal static string EngineCostText(EngineStock engines) => engines switch
+	{
+		{ Level1: 0 } => $"引擎 II ×{engines.Level2}",
+		{ Level2: 0 } => $"引擎 I ×{engines.Level1}",
+		_ => $"引擎 I ×{engines.Level1} / II ×{engines.Level2}",
+	};
+
+	internal static string PlacementCostText(int cost, EngineStock engines) =>
+		engines.Total == 0 ? $"¥{cost}" : $"¥{cost} + {EngineCostText(engines)}";
+
+	private bool CanAffordCard(BuildCard card) => _freeBuildMode ||
+		FactoryWorld.CanAffordPlacement(_money, card.PlacementPrice) && (StockWorld?.UploadedEngines ?? default).Covers(card.RequiredEngines);
+
+	private void RefreshCardAffordability()
+	{
+		foreach (var card in _cards) card.Affordable = CanAffordCard(card);
+	}
+
+	internal void RefreshEngineInventory()
+	{
+		_engineRow.Visible = StockWorld is { FreeBuild: false } && MachineManager.Instance.IsUnlocked(BuildingKind.Uploader);
+		if (!_engineRow.Visible || StockWorld is not { } world) return;
+		var stock = world.UploadedEngines;
+		_engineUsage.Text = $"折叠引擎 {world.EngineUsage}/{FoldingEngines.Capacity}";
+		for (int i = 0; i < _discardEngine.Length; i++)
+		{
+			int available = i == 0 ? stock.Level1 : stock.Level2;
+			_discardEngine[i].Text = i == 0 ? $"I {available} · 废弃" : $"II {available} · 废弃";
+			_discardEngine[i].Disabled = available == 0;
+		}
 	}
 
 	internal void ShowPlacementCostAt(Vector2 viewportPointer)
@@ -277,8 +317,7 @@ public partial class WorkshopHud : Control
 	{
 		_money = money;
 		if (!_freeBuildMode && _catalogUnlockCount != ResearchManager.Instance.UnlockCount) RebuildCategoryCards();
-		foreach (var card in _cards)
-			card.Affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(money, card.PlacementPrice);
+		RefreshCardAffordability();
 	}
 
 
@@ -395,10 +434,36 @@ public partial class WorkshopHud : Control
 		IsVisibleInTree() &&
 		ContainsPoint(this, viewportPosition) &&
 		(IsPickerOpen || SessionUI?.BlocksWorld(viewportPosition) == true ||
+		 ContainsPoint(_engineRow, viewportPosition) ||
 		 ContainsPoint(_cardPanel, viewportPosition) || ContainsPoint(_categoryPanel, viewportPosition) ||
 		 (_placementStripAnchor.Visible && ContainsPoint(_placementStrip, viewportPosition)) ||
 		 (_inspectorAnchor.Visible && ContainsPoint(_inspector, viewportPosition)) ||
 		 ContainsPoint(_bottomRightAnchor, viewportPosition));
+
+	private void BuildEngineInventory()
+	{
+		_engineRow = new HBoxContainer
+		{
+			Name = "EngineInventory", Visible = false,
+			AnchorLeft = 1f, AnchorRight = 1f, OffsetLeft = -16f, OffsetRight = -16f,
+			OffsetTop = 12f, GrowHorizontal = GrowDirection.Begin
+		};
+		AddChild(_engineRow);
+		_engineUsage = MakeLabel("", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+		_engineRow.AddChild(_engineUsage);
+		for (int i = 0; i < _discardEngine.Length; i++)
+		{
+			int level = i + 1;
+			var discard = new Button { Name = $"DiscardEngine{level}", FocusMode = FocusModeEnum.None,
+				TooltipText = "永久废弃一个已上传引擎，不返还物料或信用点。" };
+			discard.Pressed += () =>
+			{
+				if (StockWorld?.TryDiscardEngine(level) == true) ConfigurationChanged?.Invoke();
+			};
+			_discardEngine[i] = discard;
+			_engineRow.AddChild(discard);
+		}
+	}
 
 	// -------------------------------------------------------------------------
 	// Module B: Floating Build Dock
@@ -788,7 +853,7 @@ public partial class WorkshopHud : Control
 		}
 
 		selector.AddChild(new BlueprintLibrary(candidate => BoxBlueprintSelected?.Invoke(building, candidate),
-			building.BlueprintId, candidate => candidate.Level == level && (BlueprintFilter?.Invoke(candidate) ?? true),
+			building, candidate => candidate.Level == level && (BlueprintFilter?.Invoke(candidate) ?? true),
 			showPrice: !_freeBuildMode, emptyText: $"此文件夹没有 Lv.{level} 蓝图") { Name = "BoxBlueprintLibrary" });
 
 		if (!_freeBuildMode)
@@ -1045,10 +1110,11 @@ public partial class WorkshopHud : Control
 			Kind = kind,
 			Blueprint = blueprint,
 			Disabled = locked,
-			SlotNumber = slotNumber,
-			Affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(_money, def.PlacementPrice + (blueprint?.Compiled.InstallationCost ?? 0))
+			SlotNumber = slotNumber
 		};
-		string description = blueprint?.Compiled.Summary ?? def.HoverDescription;
+		card.Affordable = CanAffordCard(card);
+		string description = blueprint == null ? def.HoverDescription :
+			card.PlacementCostText + "\n" + blueprint.Compiled.Summary;
 		if (locked) description = !blueprint!.CanInstall ? "蓝图未通过扫描" : "包含未解锁的建筑 · " + description;
 		InfoManager.Instance.Register(card, blueprint == null ? def.Name : $"{blueprint.Name} (Lv.{blueprint.Level})", description);
 		card.Pressed += () => SelectCard(card);
@@ -1164,11 +1230,9 @@ public partial class WorkshopHud : Control
 
 	private BlueprintActionButton CreateMachineRecipeSelector(PlacedBuilding building)
 	{
-		static string ProductName(Recipe recipe) => recipe.Outputs.Count != 0 &&
-			ItemManager.Instance.TryGetInfo(recipe.Outputs[0].ResourceId, out var product) ? product!.Name : recipe.Id;
 		var selected = building.SelectedRecipeId;
 		var anchor = new BlueprintActionButton(selected != null && building.Definition.FindRecipe(selected) is { } current
-			? $"加工配方 · {ProductName(current)}" : "选择加工配方",
+			? $"加工配方 · {RecipeInfo.ProductName(current)}" : "选择加工配方",
 			shortcutTag: "▾") { Name = "MachineRecipeSelector" };
 		void Select(string? id)
 		{
@@ -1196,8 +1260,10 @@ public partial class WorkshopHud : Control
 				{
 					row.SetPressedNoSignal(selected == recipe.Id);
 					Select(recipe.Id);
-				}, ProductName(recipe), recipe.Id);
+				}, RecipeInfo.ProductName(recipe), recipe.Id);
 				var strip = RecipeInfo.Create(recipe);
+				strip.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
+				row.TooltipText = $"{RecipeInfo.ProductName(recipe)} · {recipe.DurationTicks} 刻";
 				row.AddChild(strip);
 				strip.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterLeft);
 				strip.OffsetLeft = SquareToggle.IndicatorGutter;

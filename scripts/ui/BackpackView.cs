@@ -41,7 +41,7 @@ internal sealed partial class BackpackView(FactoryWorld world) : Control
 		sell.SetEmptyMark("¥");
 		sale.AddChild(sell);
 		sale.AddChild(style.ApplyLabelStyle(new Label { Text = "出售槽" }, style.UiBoldFont, style.SizeLabelControl, style.SignalAmber));
-		InfoManager.Instance.Register(sell, "出售手持物品", "按当前售价结算整叠散件；打包货须先解包。");
+		InfoManager.Instance.Register(sell, "出售手持物品", "按当前售价结算整叠散件；打包货须先解包，折叠引擎不可出售。");
 		sell.GuiInput += e =>
 		{
 			if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) return;
@@ -90,7 +90,7 @@ internal sealed partial class BackpackView(FactoryWorld world) : Control
 		SetProcess(hand.Item != null);
 		if (hand.Item == null) return;
 		_held.SetItem(hand.Item.Id, hand.Count, packingLevel: hand.Item.PackingLevel);
-		_quote.Text = Inventory.SaleValue is int value ? $"+¥{value}" : "须先解包";
+		_quote.Text = Inventory.SaleValue is int value ? $"+¥{value}" : hand.Item.PackingLevel > 0 ? "须先解包" : "不可出售";
 		_quote.ResetSize();
 		PositionHand();
 	}

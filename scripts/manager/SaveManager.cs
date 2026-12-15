@@ -38,8 +38,6 @@ public sealed class BuildingSaveData
 
 	public int RemainingStock { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-	public long SourceOutputReadyTick { get; set; }
-	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double ProcessingElapsedSeconds { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double ProcessingDurationSeconds { get; set; }
@@ -105,6 +103,8 @@ public sealed class BoxInstanceSaveData
 {
 	public int Version { get; set; }
 	public string Revision { get; set; } = "";
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public CompiledBoxData? Definition { get; set; }
 	public Dictionary<string, BuildingSaveData> Devices { get; set; } = new(StringComparer.Ordinal);
 }
 
@@ -154,6 +154,8 @@ public sealed class FactoryWorldSaveData
 	public int Height { get; set; } = FactoryWorld.DefaultHeight;
 	public int Money { get; set; } = FactoryWorld.StartingMoney;
 	public int Earned { get; set; }
+	public int UploadedEnginesLv1 { get; set; }
+	public int UploadedEnginesLv2 { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public PlayerInventorySaveData? Inventory { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -209,7 +211,10 @@ public partial class SaveManager : Node
 {
 	public const int MaxSlots = 3;
 	internal const int LegacyResearchSaveVersion = 11;
-	public const int CurrentSaveVersion = 14;
+	internal const int PreEngineSaveVersion = 12;
+	internal const int PreCrateVariantsSaveVersion = 13;
+	internal const int PreIrisSaveVersion = 14;
+	public const int CurrentSaveVersion = 16;
 	private static bool SupportsVersion(int version) => version is >= LegacyResearchSaveVersion and <= CurrentSaveVersion;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
@@ -419,8 +424,7 @@ public partial class SaveManager : Node
 			if (doc.Version < CurrentSaveVersion)
 			{
 				PrototypeCatalog.ResetToResources();
-				if (doc.Version == LegacyResearchSaveVersion) ResearchSaveMigration.Apply(doc, PrototypeCatalog.Capture());
-				else ResearchSaveMigration.MigrateBackpack(doc, research.ExportPrototypeSnapshot());
+				ResearchSaveMigration.Apply(doc, PrototypeCatalog.Capture());
 			}
 			PrototypeCatalog.Restore(doc.Prototypes);
 #if BOXTORY_DEBUG

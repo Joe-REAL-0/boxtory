@@ -18,6 +18,6 @@ script = ExtResource("1")
 Id = "purchase:iron_ore"
 Inputs = Array[ExtResource("2")]([SubResource("Amount_0")])
 Outputs = Array[ExtResource("2")]([SubResource("Amount_1")])
-DurationTicks = 13
+DurationTicks = 0
 StudyItemId = ""
 PackingLevelDelta = 0

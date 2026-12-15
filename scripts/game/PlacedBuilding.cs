@@ -40,7 +40,6 @@ public sealed class PlacedBuilding
 	private int _disabledOutputMask;
 	private bool _logisticsInputOnly;
 	private readonly List<ItemDefinition> _output;
-	private long _sourceOutputReadyTick;
 	// Staged and in-flight outputs reserve space in their original storage stack until delivery.
 	private readonly int[] _warehouseOutputSources;
 	private readonly Dictionary<string, int>? _nextOutputByItem;
@@ -237,6 +236,30 @@ public sealed class PlacedBuilding
 		if (!enabled && Kind == BuildingKind.Warehouse && _warehouseOutputs[portIndex].Count != 0)
 			ReleaseWarehouseOutput(portIndex, returnItem: true);
 	}
+	internal int CountFoldingEngines()
+	{
+		int total = 0;
+		if (_box is { } box)
+		{
+			foreach (var device in box.Devices.Values) total += device.CountFoldingEngines();
+			return total;
+		}
+		if (_machine is { } machine) return machine.CountFoldingEngines();
+		foreach (var item in _input) total += FoldingEngines.Count(item);
+		foreach (var item in _output) total += FoldingEngines.Count(item);
+		if (_beltState is { } belt)
+		{
+			foreach (var item in belt.Inputs) total += FoldingEngines.Count(item);
+			total += FoldingEngines.Count(belt.MovingItem) + FoldingEngines.Count(belt.Output);
+		}
+		foreach (var item in _crossingInputs) total += FoldingEngines.Count(item);
+		foreach (var item in _junctionOutputs) total += FoldingEngines.Count(item);
+		foreach (var motion in _junctionMotions) total += FoldingEngines.Count(motion.Item);
+		foreach (var slot in _warehouseStock) total += slot.Count * FoldingEngines.Count(slot.Item);
+		foreach (var slot in _warehouseOutputs) total += slot.Count * FoldingEngines.Count(slot.Item);
+		return total;
+	}
+
 	internal bool HasPackedStock
 	{
 		get
@@ -717,7 +740,6 @@ public sealed class PlacedBuilding
 		Array.Clear(_warehouseOutputSources);
 		_nextOutputByItem?.Clear();
 		_sendingRoutes = NextSplitterOutputPort = 0;
-		_sourceOutputReadyTick = 0;
 		_isProducing = false;
 		_machine?.ClearItems();
 		if (_box != null)
@@ -868,7 +890,6 @@ public sealed class PlacedBuilding
 			_nextOutputByItem![item.Id] = (portIndex + 1) % OutputPorts.Count;
 			return ItemManager.Instance.Copy(item);
 		}
-		if (Definition.SourceItemId != null) _sourceOutputReadyTick = checked(tick + ProcessingStage.LogisticsIntervalTicks);
 		return item;
 	}
 
@@ -913,7 +934,6 @@ public sealed class PlacedBuilding
 	internal ItemDefinition? GetDispatchItem(int outputPort, PlacedBuilding receiver, int inputPort, IReadOnlyList<string>? edgeResources, long tick, bool stagedOnly = false)
 	{
 		if (Definition.IsBox || !IsOutputEnabled(outputPort) || receiver.LogisticsInputOnly && !Definition.IsTransport) return null;
-		if (tick < _sourceOutputReadyTick) return null;
 		// Check the destination's cooldown at arrival, not at the start of transport.
 		long? arrivalTick = receiver.Machine != null ? checked(tick + Definition.TravelTicksTo(receiver.Definition)) : null;
 		if (_machine is { } machine)
@@ -978,7 +998,6 @@ public sealed class PlacedBuilding
 			Rotation = Rotation,
 			Mirrored = Mirrored,
 			RemainingStock = RemainingStock,
-			SourceOutputReadyTick = _sourceOutputReadyTick,
 			IsProducing = _isProducing,
 			InputBuffer = _input.ConvertAll(item => item.Serialize()),
 			OutputBuffer = _output.ConvertAll(item => item.Serialize()),
@@ -1048,7 +1067,6 @@ public sealed class PlacedBuilding
 		}
 		else if (definition.SourceItemId is string sourceId)
 		{
-			building._sourceOutputReadyTick = Math.Max(0, data.SourceOutputReadyTick);
 			if (data.OutputBuffer is { Count: > 0 } && data.OutputBuffer[0]?.Id == sourceId &&
 				ItemDefinition.DeserializeOrNull(data.OutputBuffer[0]) is { } output)
 				building._output.Add(output);
