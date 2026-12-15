@@ -17,6 +17,43 @@ internal static class ResearchSaveMigration
 		["r_b1"] = ["L04"], ["r_b2"] = ["K05", "L05"], ["r_b3"] = ["L08"], ["r_b4"] = ["M28"]
 	};
 
+	// v12 snapshots own their research definitions; append only the four new studies.
+	internal static void AddLandExpansion(PrototypeSnapshot snapshot)
+	{
+		var catalog = CatalogLoader.Load().Research;
+		var occupied = snapshot.Research.Select(node => (node.Category, node.Column)).ToHashSet();
+		int previousColumn = -1;
+		foreach (string id in ResearchManager.LandExpansionTechnologies)
+		{
+			var resource = catalog.Single(node => node.Id == id);
+			int column = Math.Max(resource.Column, previousColumn + 1);
+			while (!occupied.Add((resource.Category, column))) column++;
+			snapshot.Research.Add(new() { Id = id, Name = resource.DisplayName, Description = resource.Description,
+				Category = resource.Category, Column = column, RequiredData = resource.RequiredData,
+				Prerequisites = new(resource.Prerequisites) });
+			previousColumn = column;
+		}
+	}
+
+	// Early v13 snapshots placed the expansion chain in Industry.
+	internal static void MoveLandExpansionToTrade(PrototypeSnapshot snapshot)
+	{
+		var catalog = CatalogLoader.Load().Research;
+		foreach (string id in ResearchManager.LandExpansionTechnologies)
+		{
+			var study = snapshot.Research.Find(node => node.Id == id);
+			if (study == null) continue;
+			var resource = catalog.Single(node => node.Id == id);
+			study.Description = resource.Description;
+			if (study.Category != ResearchCategory.Industry) continue;
+			int column = study.Column;
+			while (snapshot.Research.Exists(node => node.Category == ResearchCategory.Trade && node.Column == column))
+				column = checked(column + 1);
+			study.Column = column;
+			study.Category = ResearchCategory.Trade;
+		}
+	}
+
 	internal static void Apply(GameSaveDocument doc, PrototypeSnapshot baseline)
 	{
 		var old = doc.Prototypes!;

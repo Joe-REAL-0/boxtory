@@ -152,6 +152,8 @@ public sealed class FactoryWorldSaveData
 {
 	public int Width { get; set; } = FactoryWorld.DefaultWidth;
 	public int Height { get; set; } = FactoryWorld.DefaultHeight;
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public byte? PurchasedPlots { get; set; }
 	public Credits Money { get; set; } = FactoryWorld.StartingMoney;
 	public Credits Earned { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -207,7 +209,9 @@ public partial class SaveManager : Node
 {
 	public const int MaxSlots = 3;
 	internal const int LegacyResearchSaveVersion = 11;
-	public const int CurrentSaveVersion = 12;
+	private const int PreExpansionSaveVersion = 12;
+	public const int CurrentSaveVersion = 13;
+	private static bool SupportsVersion(int version) => version is LegacyResearchSaveVersion or PreExpansionSaveVersion or CurrentSaveVersion;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
 	{
@@ -407,7 +411,7 @@ public partial class SaveManager : Node
 		{
 			var doc = ReadSaveDocument(slotIndex);
 			if (doc?.World == null) return false;
-			if (doc.Version is not (LegacyResearchSaveVersion or CurrentSaveVersion) || doc.Prototypes == null)
+			if (!SupportsVersion(doc.Version) || doc.Prototypes == null)
 				return false;
 
 			var research = ResearchManager.Instance;
@@ -418,8 +422,14 @@ public partial class SaveManager : Node
 				PrototypeCatalog.ResetToResources();
 				ResearchSaveMigration.Apply(doc, PrototypeCatalog.Capture());
 			}
+			else if (doc.Version == PreExpansionSaveVersion)
+				ResearchSaveMigration.AddLandExpansion(doc.Prototypes);
+			else
+				ResearchSaveMigration.MoveLandExpansionToTrade(doc.Prototypes);
 			PrototypeCatalog.Restore(doc.Prototypes);
 			research.ImportQueue(doc.ResearchQueue, doc.CurrentResearchData, doc.StoredResearchData);
+			if (doc.Version < CurrentSaveVersion && !doc.World.PurchasedPlots.HasValue)
+				CenterLegacyFloor(doc.World);
 			world = FactoryWorld.Deserialize(doc.World);
 			GameManager.Instance.AttachSession(slotIndex, doc.SaveName, doc.PlayTimeTicks, world);
 			return true;
@@ -432,6 +442,24 @@ public partial class SaveManager : Node
 			world = null;
 			return false;
 		}
+	}
+
+	private static void CenterLegacyFloor(FactoryWorldSaveData world)
+	{
+		const int offset = FactoryWorld.PlotSize;
+		if (world.Width != offset || world.Height != offset)
+			throw new InvalidDataException("Unexpected legacy factory dimensions.");
+		world.Width = world.Height = FactoryWorld.MapSize;
+		world.PurchasedPlots = 0;
+		// Only outer-world addresses move. Nested box layouts use local coordinates.
+		foreach (var building in world.Buildings) { building.CellX += offset; building.CellY += offset; }
+		foreach (var shipment in world.InFlightDeliveries)
+		{
+			shipment.SenderX += offset; shipment.SenderY += offset;
+			shipment.ReceiverX += offset; shipment.ReceiverY += offset;
+		}
+		if (world.WaitingDocks != null)
+			foreach (var dock in world.WaitingDocks) { dock.SenderX += offset; dock.SenderY += offset; }
 	}
 
 	public bool DeleteSave(int slotIndex)
@@ -466,7 +494,7 @@ public partial class SaveManager : Node
 				doc.World.Money,
 				doc.World.Earned,
 				doc.PlayTimeTicks,
-				doc.World.Buildings.Count, IsIncompatible: doc.Version is not (LegacyResearchSaveVersion or CurrentSaveVersion));
+				doc.World.Buildings.Count, IsIncompatible: !SupportsVersion(doc.Version));
 		}
 		catch
 		{

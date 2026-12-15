@@ -177,9 +177,10 @@ public sealed partial class FactoryWorld
 	}
 
 	// Stage the configured starting state without rebinding the existing session before its save succeeds.
-	internal static FactoryWorld CreateForSession(GameManager game) => new()
+	internal static FactoryWorld CreateForSession(GameManager game) => new(MapSize, MapSize)
 	{
 		_money = game.StartingFunds,
+		_purchasedPlots = 0,
 	};
 
 	internal void AttachPreview(BlueprintPreview preview)
@@ -328,7 +329,7 @@ public sealed partial class FactoryWorld
 		if (!FreeBuild && definition.Locked) return false;
 		if (ReplaceableBelt(definition, cell) is { } belt && HasPackedCargo(belt)) return false;
 		var size = definition.RotatedSize(rotation);
-		if (cell.X < 0 || cell.Y < 0 || cell.X > Width - size.X || cell.Y > Height - size.Y) return false;
+		if (!OwnsFootprint(cell, size)) return false;
 		if (MatchingBuilding(definition, cell, rotation) != null || ReplaceableBelt(definition, cell) != null) return true;
 		for (int x = cell.X; x < cell.X + size.X; x++)
 			for (int y = cell.Y; y < cell.Y + size.Y; y++) if (_cells[x, y] != null) return false;
@@ -856,6 +857,7 @@ public sealed partial class FactoryWorld
 		{
 			Width = Width,
 			Height = Height,
+			PurchasedPlots = _purchasedPlots,
 			Money = _money,
 			Earned = _earned,
 			WorldTick = CurrentTick,
@@ -909,9 +911,12 @@ public sealed partial class FactoryWorld
 		if (data == null) throw new ArgumentNullException(nameof(data));
 		int width = data.Width > 0 ? data.Width : DefaultWidth;
 		int height = data.Height > 0 ? data.Height : DefaultHeight;
+		if (data.PurchasedPlots.HasValue && (width != MapSize || height != MapSize))
+			throw new ArgumentException("Invalid land map dimensions.");
 		var world = new FactoryWorld(width, height, freeBuild: false, bindToGameManager: false)
 		{
 			_money = data.Money,
+			_purchasedPlots = data.PurchasedPlots,
 			Earned = data.Earned,
 		};
 		world._buildingManager.CurrentTick = Math.Max(0L, data.WorldTick ?? checked((long)Math.Floor(data.WorldTime * BuildingManager.TicksPerSecond)));
@@ -924,9 +929,8 @@ public sealed partial class FactoryWorld
 			foreach (var savedBuilding in data.Buildings)
 			{
 				var building = PlacedBuilding.Deserialize(savedBuilding, blueprintResolver);
-				var end = building.Cell + building.Size;
-				if (building.Cell.X < 0 || building.Cell.Y < 0 || end.X > world.Width || end.Y > world.Height)
-					continue;
+				if (!world.OwnsFootprint(building.Cell, building.Size))
+					throw new ArgumentException("Saved building extends outside the owned factory floor.");
 				world.AddBuilding(building);
 				if (building.Machine != null && savedBuilding.Processing == null && savedBuilding.Machine == null)
 					migratedMachines.Add(building, savedBuilding.OutputSlots != null);

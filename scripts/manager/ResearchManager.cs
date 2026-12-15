@@ -28,6 +28,21 @@ public partial class ResearchManager : Node
 	internal const int MinimumTechPrice = 100;
 	internal const string ResearchStationTechnology = "K03";
 	internal const string DemoFinaleTechnology = "K07";
+	private static readonly string[] LandExpansionIds = ["T01", "T02", "T03", "T04"];
+	internal static ReadOnlySpan<string> LandExpansionTechnologies => LandExpansionIds;
+	public int UnlockedLandPairs
+	{
+		get
+		{
+			int count = 0;
+			foreach (string id in LandExpansionTechnologies)
+			{
+				if (!_unlocked.Contains(id)) break;
+				count++;
+			}
+			return count;
+		}
+	}
 	internal bool PhaseOneComplete => _unlocked.Contains(DemoFinaleTechnology);
 	internal bool HasResearchStation
 	{

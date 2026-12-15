@@ -383,12 +383,13 @@ public partial class WorkshopHud : Control
 			AnimateAnchorIn(_inspectorAnchor, ref _inspectorTween, -280f, GlobalSessionUI.HeaderHeight + 4f, -16f, GlobalSessionUI.HeaderHeight + 4f, new Vector2(8f, 0f));
 	}
 
-	internal void ShowBlueprintInlet(string portLabel, Control settings)
+	internal void ShowInspectionPanel(string title, string badge, Control settings)
 	{
 		SetInspection(null, 0);
 		ClearInspectorContent();
-		_inspectTitle.Text = "蓝图输入口";
-		_inspectDetailBadge.Text = portLabel;
+		_inspectTitle.Text = title;
+		_inspectTitle.TooltipText = "";
+		_inspectDetailBadge.Text = badge;
 		_inspectStatusDot.Hide();
 		_inspectorBody.AddChild(settings);
 		_inspectorDynamic.Add(settings);

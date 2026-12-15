@@ -43,8 +43,8 @@ public partial class SessionPersistence : Node
             var research = ResearchManager.Instance;
             Require(ResearchSystem.StationTechnologies.All(research.TryPurchase),
                 "Could not unlock the research station");
-            Require(world.TryPlace(BuildingKind.ResearchLab, new(3, 1), 0) &&
-                world.At(new(3, 1)) is { PendingPurchase: false }, "Could not build a paid research station");
+            Require(world.TryPlace(BuildingKind.ResearchLab, new(8, 6), 0) &&
+                world.At(new(8, 6)) is { PendingPurchase: false }, "Could not build a paid research station");
             Require(research.TryEnqueue("K04"), "Could not queue core research");
             research.ApplyData(3000);
             Require(research.TryEnqueue("L05"), "Could not queue buyer research");
@@ -52,7 +52,7 @@ public partial class SessionPersistence : Node
             Require(research.TryEnqueue("L04") && research.TryEnqueue("K05"), "Could not queue rollback fixture");
             research.ApplyData(123);
             research.SetResearchValue("gravity_wave_transceiver", 91);
-            Require(world.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place buyer");
+            Require(world.TryPlace(BuildingKind.Buyer, new(5, 5), 0), "Could not place buyer");
             gm.AdvancePlayTime(350);
             gm.IsPaused = true;
             gm.AdvancePlayTime(1);
@@ -88,11 +88,11 @@ public partial class SessionPersistence : Node
             var restored = FactoryWorld.Deserialize(committed.World);
             Require(restored.Money == world.Money, "Loading a selected purchase charged the buyer before the first tick");
             restored.AdvanceTicks(1);
-            Require(restored.At(Vector2I.Zero)!.IsProducing && restored.At(Vector2I.Zero)!.DisplayOutput() == null,
+            Require(restored.At(new(5, 5))!.IsProducing && restored.At(new(5, 5))!.DisplayOutput() == null,
                 "Selected purchase did not start on the first tick");
             restored.AdvanceTicks(RecipeManager.Instance.GetInfo(RecipeManager.PurchaseId(ItemManager.IronOreId)).DurationTicks);
             Require(restored.Money == world.Money - ItemManager.Instance.GetInfo(ItemManager.IronOreId).Value &&
-                restored.At(Vector2I.Zero)!.DisplayOutput()?.Id == ItemManager.IronOreId, "Valid purchase was not restored");
+                restored.At(new(5, 5))!.DisplayOutput()?.Id == ItemManager.IronOreId, "Valid purchase was not restored");
             var activeWorld = new FactoryWorld(3, 3, freeBuild: true);
             Require(activeWorld.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place active buyer");
             var activeBuyer = activeWorld.At(Vector2I.Zero)!;
