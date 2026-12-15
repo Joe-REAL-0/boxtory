@@ -11,3 +11,4 @@ Category = 3
 Column = 13
 RequiredData = 750
 Prerequisites = PackedStringArray("K03")
+Features = Array[int]([1])

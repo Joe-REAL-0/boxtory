@@ -160,10 +160,10 @@ public partial class Workshop : Node2D
 	{
 		if (!_world.AssignBoxBlueprint(box, blueprint))
 		{
-			var engines = FactoryWorld.BlueprintRebindEngines(box.Box?.Definition, blueprint?.Compiled);
+			var parts = FactoryWorld.BlueprintRebindParts(box.Box?.Definition, blueprint?.Compiled);
 			if (_world.HasPackedCargo(box)) _hud.ShowNotice("先运走或解包盒内打包货");
-			else if (!_world.Inventory.BagEngines.Covers(engines))
-				_hud.ShowNotice($"安装需要背包中有{WorkshopHud.EngineCostText(engines)}");
+			else if (!_world.HasParts(parts))
+				_hud.ShowNotice($"安装需要{WorkshopHud.PartsCostText(parts)}");
 			else _sessionUi.PulseInsufficientFunds();
 		}
 		RefreshWorld();
@@ -298,7 +298,7 @@ public partial class Workshop : Node2D
 			(bagKey.Keycode == Key.E || bagKey.Keycode == Key.Escape && _backpack.IsOpen) &&
 			GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit))
 		{
-			if (_world.Inventory.SlotCount == 0) _hud.ShowNotice("背包未解锁：请在物流科技中购买「玩家背包」");
+			if (_world.Inventory.SlotCount == 0) _hud.ShowNotice("背包未解锁：请先购买物流科技 L02");
 			else _backpack.Toggle();
 			GetViewport().SetInputAsHandled();
 			return;
@@ -393,7 +393,7 @@ public partial class Workshop : Node2D
 				{
 					if (_world.EditRemove([target])) RefreshWorld();
 					else if (_world.HasPackedCargo(target)) _hud.ShowNotice("先运走或解包打包货");
-					else if (target.PendingPurchase && target.DeliveredEngines.Total > 0) _hud.ShowNotice("背包空间不足，无法退回已交付的材料");
+					else if (target.PendingPurchase && !target.DeliveredParts.IsEmpty) _hud.ShowNotice("背包空间不足，无法退回已交付的材料");
 				}
 			}
 			else if (cell != Outside && _selected is BuildingKind kind)
@@ -462,7 +462,7 @@ public partial class Workshop : Node2D
 
 	private void RefreshPlacement()
 	{
-		_hud.SetSelection(_selected, _rotation, _board.PlacementMirrored);
+		_hud.SetSelection(_board.PlacementDefinition, _rotation, _board.PlacementMirrored);
 		RefreshPlacementCost();
 	}
 
@@ -570,7 +570,7 @@ public partial class Workshop : Node2D
 	private void RefreshReadout()
 	{
 		var building = _world.At(_hover);
-		_hud.SetCursorTelemetry(_hover, building, _world.Buildings.Count);
+		_hud.SetCursorTelemetry(_hover == Outside ? null : _world.MapCoordinate(_hover), building, _world.Buildings.Count);
 		RefreshPlacementCost();
 	}
 

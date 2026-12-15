@@ -10,5 +10,4 @@ DisplayName = "铜散热片"
 Value = 10
 ProcessingDifficulty = 1
 PackingLevel = 0
-ResearchValue = 0
 Icon = ExtResource("Icon")

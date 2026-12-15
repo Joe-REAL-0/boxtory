@@ -34,7 +34,8 @@ internal static class MetalFormingMigration
 	internal static void Apply(GameSaveDocument doc)
 	{
 		var catalog = doc.Prototypes!;
-		bool beforeMetalRebalance = doc.Version < 19;
+		// Mainline v18–22 still shipped the old metal batches; the plan-building branch changed them earlier.
+		bool beforeMetalRebalance = doc.Version < 19 || !catalog.Recipes.Exists(recipe => recipe.Id == "upload");
 		var plate = catalog.Items.Find(item => item.Id == "copper_plate");
 		if (plate != null)
 		{
@@ -45,7 +46,6 @@ internal static class MetalFormingMigration
 		foreach (var recipe in catalog.Recipes)
 		{
 			recipe.Id = Rename(recipe.Id);
-			recipe.StudyItemId = Rename(recipe.StudyItemId);
 			foreach (var amount in recipe.Inputs) amount.ResourceId = Rename(amount.ResourceId);
 			foreach (var amount in recipe.Outputs) amount.ResourceId = Rename(amount.ResourceId);
 			// Update the shipped batches, not a player's custom recipe prototype.
@@ -69,7 +69,6 @@ internal static class MetalFormingMigration
 			if (beforeMetalRebalance && machine.Kind == BuildingKind.Processor && machine.OutputStackLimit == 2) machine.OutputStackLimit = 4;
 		}
 		foreach (var node in catalog.Research) { RenameIds(node.Items); RenameIds(node.Recipes); }
-		RenameKeys(doc.ResearchValues);
 		if (doc.World.Inventory is { } inventory)
 		{
 			RenameSlot(inventory.Hand); RenameSlots(inventory.Slots); RenameSlots(inventory.DeferredEngines);

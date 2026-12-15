@@ -101,6 +101,8 @@ public sealed class BuildingSaveData
 	public int DeliveredEnginesLv1 { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public int DeliveredEnginesLv2 { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int DeliveredSmallEngines { get; set; }
 }
 
 public sealed record JunctionMotionSaveData(ItemSaveData Item, long ReadyTick);
@@ -129,6 +131,8 @@ public sealed class InFlightDeliverySaveData
 	public int? WarehouseSourceSlot { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public int? WarehouseDestinationSlot { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public int? UploaderDestinationSlot { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public bool ProcessTransfer { get; set; }
 	public ItemSaveData Item { get; set; } = new();
@@ -164,7 +168,7 @@ public sealed class FactoryWorldSaveData
 	public byte? PurchasedPlots { get; set; }
 	public Credits Money { get; set; } = FactoryWorld.StartingMoney;
 	public Credits Earned { get; set; }
-	// Input only: older saves stored construction materials outside the backpack.
+	// Pre-backpack construction stock remains spendable without taking inventory slots.
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public int UploadedEnginesLv1 { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -196,7 +200,6 @@ public sealed class GameSaveDocument
 		get => _playTimeTicks ?? checked((long)Math.Round(Math.Max(0, PlayTimeSeconds) * BuildingManager.TicksPerSecond));
 		set => _playTimeTicks = Math.Max(0, value);
 	}
-	public Dictionary<string, int> ResearchValues { get; set; } = new();
 	public List<string>? UnlockedResearch { get; set; }
 	public List<string>? ResearchQueue { get; set; }
 	public int CurrentResearchData { get; set; }
@@ -228,7 +231,7 @@ public partial class SaveManager : Node
 	internal const int PreCrateVariantsSaveVersion = 13;
 	internal const int PreIrisSaveVersion = 14;
 	internal const int PrePlotSaveVersion = 15;
-	public const int CurrentSaveVersion = 20;
+	public const int CurrentSaveVersion = 23;
 	private static bool SupportsVersion(int version) => version is >= LegacyResearchSaveVersion and <= CurrentSaveVersion;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
@@ -282,18 +285,15 @@ public partial class SaveManager : Node
 		return Path.Combine(SaveDirectoryPath, $"save_slot_{slotIndex}.json");
 	}
 
-	// Loading an in-flight study needs the incoming research values before its world is built.
-	// Keep the previous session intact if reconstruction or a new-slot write fails.
-	private readonly record struct ResearchState(Dictionary<string, int> Values, List<string>? Unlocks,
-		List<string>? Queue, int CurrentData, int StoredData)
+	// Item values and grants live in the prototype snapshot; restore the queue alongside it on rollback.
+	private readonly record struct ResearchState(List<string> Unlocks, List<string> Queue, int CurrentData, int StoredData)
 	{
 		internal static ResearchState Capture(ResearchManager research) =>
-			new(research.ExportValues(), research.ExportUnlocks(), new(research.Queue), research.CurrentData, research.StoredData);
+			new(research.ExportUnlocks(), new(research.Queue), research.CurrentData, research.StoredData);
 
-		internal void Restore(ResearchManager research, bool applyGrants = true)
+		internal void Restore(ResearchManager research)
 		{
-			if (applyGrants) research.ImportValues(Values);
-			research.ImportUnlocks(Unlocks, applyGrants);
+			research.ImportUnlocks(Unlocks, applyGrants: false);
 			research.ImportQueue(Queue, CurrentData, StoredData);
 		}
 	}
@@ -311,7 +311,7 @@ public partial class SaveManager : Node
 		if (!TryWriteWorld(slotIndex, world, saveName, 0))
 		{
 			PrototypeCatalog.Restore(previousPrototypes);
-			previous.Restore(research, applyGrants: false);
+			previous.Restore(research);
 			return false;
 		}
 
@@ -366,12 +366,11 @@ public partial class SaveManager : Node
 			SaveName = string.IsNullOrWhiteSpace(saveName) ? $"存档 {slotIndex:00}" : saveName.Trim(),
 			SavedAtIso = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss"),
 			PlayTimeTicks = Math.Max(0, playTimeTicks),
-			ResearchValues = research.Values,
 			UnlockedResearch = research.Unlocks,
 			ResearchQueue = research.Queue,
 			CurrentResearchData = research.CurrentData,
 			StoredResearchData = research.StoredData,
-			Prototypes = PrototypeCatalog.Capture(),
+			Prototypes = PrototypeCatalog.CaptureFactory(),
 			World = world.Serialize()
 		};
 
@@ -435,21 +434,31 @@ public partial class SaveManager : Node
 			var research = ResearchManager.Instance;
 			previous = ResearchState.Capture(research);
 			previousPrototypes = PrototypeCatalog.Capture();
-			if (doc.Version < CurrentSaveVersion)
+			PrototypeCatalog.BeginChange();
+			try
 			{
-				// A plot-era save can also hold a fixed-size world without a purchase mask.
-				// Only pre-plot worlds need their original five-by-five floor moved to the center.
-				if (!doc.World.PurchasedPlots.HasValue && !doc.Prototypes.Research.Exists(node => ResearchManager.LandExpansionTechnologies.Contains(node.Id)))
-					CenterLegacyFloor(doc.World);
-				PrototypeCatalog.ResetToResources();
-				ResearchSaveMigration.Apply(doc, PrototypeCatalog.Capture());
+				if (doc.Version < CurrentSaveVersion)
+				{
+					// Only pre-plot worlds need their original five-by-five floor moved to the center.
+					if (doc.Version < 19 && !doc.World.PurchasedPlots.HasValue && !doc.Prototypes.Research.Exists(node => ResearchManager.LandExpansionTechnologies.Contains(node.Id)))
+						CenterLegacyFloor(doc.World);
+					PrototypeCatalog.ResetToResources();
+					ResearchSaveMigration.Apply(doc, PrototypeCatalog.Capture());
+				}
+				var catalog = CatalogLoader.Load();
+				PrototypeCatalog.RestoreFactory(doc.Prototypes, catalog);
+				research.LoadDefinitions(catalog);
+				var unlocks = doc.UnlockedResearch;
+				if (unlocks == null && doc.Version <= 21)
+				{
+					unlocks = [];
+					foreach (var node in doc.Prototypes.Research) if (node.Unlocked) unlocks.Add(node.Id);
+				}
+				research.RestoreSavedUnlocks(unlocks ?? throw new InvalidDataException("Missing research unlock state."));
+				research.ImportQueue(doc.ResearchQueue, doc.CurrentResearchData, doc.StoredResearchData);
 			}
-			PrototypeCatalog.Restore(doc.Prototypes);
-#if BOXTORY_DEBUG
-			// Apply debug research grants before restoring the queue and the world's inventory.
-			if (DebugMode.Enabled) research.ImportUnlocks(null);
-#endif
-			research.ImportQueue(doc.ResearchQueue, doc.CurrentResearchData, doc.StoredResearchData);
+			finally { PrototypeCatalog.EndChange(); }
+			BlueprintManager.Instance?.RefreshMigratedLayouts();
 			world = FactoryWorld.Deserialize(doc.World);
 			GameManager.Instance.AttachSession(slotIndex, doc.SaveName, doc.PlayTimeTicks, world);
 			return true;
@@ -457,7 +466,8 @@ public partial class SaveManager : Node
 		catch (Exception ex)
 		{
 			if (previousPrototypes != null) PrototypeCatalog.Restore(previousPrototypes);
-			previous?.Restore(ResearchManager.Instance, applyGrants: false);
+			previous?.Restore(ResearchManager.Instance);
+			if (previousPrototypes != null) BlueprintManager.Instance?.RefreshMigratedLayouts();
 			GD.PushError($"Failed to load save slot {slotIndex}: {ex}");
 			world = null;
 			return false;

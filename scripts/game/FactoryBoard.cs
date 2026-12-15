@@ -89,12 +89,13 @@ public partial class FactoryBoard : Control
 	internal IReadOnlyList<PlacedBuilding> GroupSelection { get => _groupSelection; set { _groupSelection = value; _overlay?.QueueRedraw(); } }
 	internal Rect2I? SelectionBox { get => _selectionBox; set { _selectionBox = value; Refresh(); } }
 	internal IReadOnlyList<BlueprintBuildingData>? PlacementGroup { get => _placementGroup; set { _placementGroup = value; Refresh(); } }
+	internal BuildingDefinition? PlacementDefinition => _selected is BuildingKind kind ? DrawDefinition(kind, _variant) : null;
 
-	internal (Credits Cost, EngineStock Materials) PlacementQuote()
+	internal (Credits Cost, InstallationParts Materials) PlacementQuote()
 	{
 		if (World.FreeBuild) return default;
 		Credits cost = 0;
-		EngineStock materials = default;
+		InstallationParts materials = default;
 		if (_placementGroup != null)
 		{
 			for (int i = 0; i < _placementGroup.Count; i++)
@@ -104,14 +105,14 @@ public partial class FactoryBoard : Control
 					BlueprintManager.Instance.Get(member.BlueprintId) ?? member.StampBlueprint);
 			}
 		}
-		else if (_selected is BuildingKind kind) Add(DrawDefinition(kind, _variant), _hover, PlacementBlueprint);
+		else if (PlacementDefinition is { } definition) Add(definition, _hover, PlacementBlueprint);
 		return (cost, materials);
 
 		void Add(BuildingDefinition definition, Vector2I cell, BoxBlueprint? blueprint)
 		{
 			if (World.MatchingBuilding(definition, cell) != null) return;
 			cost += World.PlacementCost(definition, cell, out _) + (blueprint?.Compiled.InstallationCost ?? 0);
-			materials += FactoryWorld.PlacementEngines(definition, blueprint);
+			materials += FactoryWorld.PlacementParts(definition, blueprint);
 		}
 	}
 
@@ -233,15 +234,15 @@ public partial class FactoryBoard : Control
 	{
 		var node = Ghost(building);
 		node.QueueRedraw();
-		var demand = building.PendingEngineDemand;
-		if (demand.Total == 0 && node.Materials == null) return;
+		var demand = building.PendingPartsDemand;
+		if (demand.IsEmpty && node.Materials == null) return;
 		if (node.Materials == null)
 		{
 			node.Materials = new ConstructionMaterials { Name = "RequiredItems", ZIndex = 3 };
 			node.AddChild(node.Materials);
 		}
-		node.Materials.Display(demand, World.Inventory.BagEngines);
-		if (demand.Total == 0) return;
+		node.Materials.Display(demand, World.AvailableParts);
+		if (demand.IsEmpty) return;
 		var area = Footprint(building.Cell, building.Size);
 		var size = node.Materials.GetCombinedMinimumSize();
 		float scale = Mathf.Min(0.75f, area.Size.X / size.X);

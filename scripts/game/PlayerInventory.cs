@@ -61,62 +61,79 @@ internal sealed class PlayerInventory
 		return total;
 	}
 
-	// Undo can debit one level and refund the other into the same vacated slot.
-	// Preflight all debits and refunds before touching inventory or notifying observers.
-	internal bool TryChangeBagEngines(EngineStock delta)
+	internal int LooseSmallEngines
 	{
-		if (delta == default) return true;
-		int first = delta.Level1, second = delta.Level2;
+		get
+		{
+			int count = 0;
+			for (int i = 0, n = Math.Min(_slots.Length, SlotCount); i < n; i++)
+				if (_slots[i].Item is { Id: InstallationParts.SmallEngineId, PackingLevel: 0 }) count += _slots[i].Count;
+			return count;
+		}
+	}
+
+	// Undo can debit one part and refund another into the same vacated slot. Preflight the
+	// entire transfer without mutating stacks; the caller notifies after the world edit commits.
+	internal bool TryChangeBagParts(InstallationParts delta)
+	{
+		if (delta.IsEmpty) return true;
+		int first = delta.Engines.Level1, second = delta.Engines.Level2, small = delta.SmallEngines;
 		int slots = SlotCount;
 		Span<int> debit = stackalloc int[slots];
 		debit.Clear();
-		if (first > 0 || second > 0)
+		bool refund = first > 0 || second > 0 || small > 0;
+		if (!PlanDebit(FoldingEngines.Level1Id, -first, debit, refund) ||
+			!PlanDebit(FoldingEngines.Level2Id, -second, debit, refund) ||
+			!PlanDebit(InstallationParts.SmallEngineId, -small, debit, refund)) return false;
+		if (refund)
 		{
-			int capacity = StackCapacity, empty = 0;
+			int empty = 0, capacity = StackCapacity;
 			for (int i = 0; i < slots; i++)
 			{
 				var slot = Slot(i);
-				if (slot.Item == null) empty++;
-				else if (slot.Item.Id == FoldingEngines.Level1Id && first > 0) first = Math.Max(0, first - (capacity - slot.Count));
-				else if (slot.Item.Id == FoldingEngines.Level2Id && second > 0) second = Math.Max(0, second - (capacity - slot.Count));
-			}
-			int need = (Math.Max(first, 0) + capacity - 1) / capacity + (Math.Max(second, 0) + capacity - 1) / capacity;
-			// A mixed undo may need the slot vacated by its debit for its refund.
-			// There are at most ten engines of both levels combined, so a refund
-			// of the other level fits in one empty slot.
-			if (need > empty)
-			{
-				if (need != empty + 1 || first >= 0 && second >= 0) return false;
-				string id = first < 0 ? FoldingEngines.Level1Id : FoldingEngines.Level2Id;
-				ref int remaining = ref (first < 0 ? ref first : ref second);
-				for (int i = 0; i < slots; i++)
+				int count = slot.Count - debit[i];
+				if (count == 0) { empty++; continue; }
+				if (slot.Item!.PackingLevel != 0) continue;
+				int room = capacity - count;
+				switch (slot.Item.Id)
 				{
-					var slot = Slot(i);
-					if (slot.Item?.Id != id || slot.Count > -remaining) continue;
-					debit[i] = slot.Count;
-					remaining += slot.Count;
-					empty++;
-					break;
+					case FoldingEngines.Level1Id: first -= room; break;
+					case FoldingEngines.Level2Id: second -= room; break;
+					case InstallationParts.SmallEngineId: small -= room; break;
 				}
-				if (need > empty) return false;
 			}
+			int SlotsFor(int count) => (Math.Max(0, count) + capacity - 1) / capacity;
+			if (SlotsFor(first) + SlotsFor(second) + SlotsFor(small) > empty) return false;
 		}
-		for (int i = 0; i < slots && (first < 0 || second < 0); i++)
-		{
-			var slot = Slot(i);
-			if (debit[i] != 0 || slot.Item == null) continue;
-			int level = FoldingEngines.LevelOf(slot.Item.Id);
-			if (level == 0) continue;
-			ref int remaining = ref (level == 1 ? ref first : ref second);
-			if (remaining >= 0) continue;
-			debit[i] = Math.Min(-remaining, slot.Count);
-			remaining += debit[i];
-		}
-		if (first < 0 || second < 0) return false;
 		for (int i = 0; i < slots; i++)
 			if (debit[i] != 0) _slots[i] = _slots[i].Remove(debit[i]);
-		if (delta.Level1 > 0) StoreEngines(FoldingEngines.Level1Id, delta.Level1);
-		if (delta.Level2 > 0) StoreEngines(FoldingEngines.Level2Id, delta.Level2);
+		if (delta.Engines.Level1 > 0) StoreEngines(FoldingEngines.Level1Id, delta.Engines.Level1);
+		if (delta.Engines.Level2 > 0) StoreEngines(FoldingEngines.Level2Id, delta.Engines.Level2);
+		if (delta.SmallEngines > 0) StoreEngines(InstallationParts.SmallEngineId, delta.SmallEngines);
+		return true;
+	}
+
+	private bool PlanDebit(string id, int needed, Span<int> debit, bool freeSlotsForRefund)
+	{
+		// In a mixed transfer, consume the smallest stacks first to maximize empty slots.
+		while (needed > 0)
+		{
+			int next = -1;
+			for (int i = 0; i < debit.Length; i++)
+			{
+				var slot = Slot(i);
+				if (debit[i] != 0 || slot.Item is not { PackingLevel: 0 } item || item.Id != id) continue;
+				if (!freeSlotsForRefund)
+				{
+					debit[i] = Math.Min(needed, slot.Count);
+					if ((needed -= debit[i]) == 0) return true;
+				}
+				else if (next < 0 || slot.Count < Slot(next).Count) next = i;
+			}
+			if (next < 0) return false;
+			debit[next] = Math.Min(needed, Slot(next).Count);
+			needed -= debit[next];
+		}
 		return true;
 	}
 
@@ -126,9 +143,9 @@ internal sealed class PlayerInventory
 		for (int i = 0; i < slots && remaining > 0; i++)
 		{
 			var slot = Slot(i);
-			if (slot.Item?.Id != id) continue;
+			if (slot.Item is not { PackingLevel: 0 } stored || stored.Id != id) continue;
 			int add = Math.Min(remaining, capacity - slot.Count);
-			if (add > 0) AddToSlot(i, slot.Item, add);
+			if (add > 0) AddToSlot(i, stored, add);
 			remaining -= add;
 		}
 		for (int i = 0; i < slots && remaining > 0; i++)
@@ -267,7 +284,7 @@ internal sealed class PlayerInventory
 		};
 	}
 
-	internal void Restore(PlayerInventorySaveData? saved, EngineStock legacy)
+	internal void Restore(PlayerInventorySaveData? saved)
 	{
 		Hand = PlayerStack.Restore(saved?.Hand, HandCapacity);
 		if (saved?.Slots is { Length: > 0 } slots)
@@ -276,11 +293,9 @@ internal sealed class PlayerInventory
 			_slots = new PlayerStack[slots.Length];
 			for (int i = 0; i < slots.Length; i++) _slots[i] = PlayerStack.Restore(slots[i], StackCapacity);
 		}
-		if (!legacy.Covers(default) || (long)legacy.Level1 + legacy.Level2 > FoldingEngines.Capacity)
-			throw new ArgumentException("Invalid legacy folding engine stock.");
 		if (saved?.DeferredEngines is { Length: > 0 } deferred)
 		{
-			if (legacy != default || deferred.Length > 2) throw new ArgumentException("Invalid deferred folding engines.");
+			if (deferred.Length > 2) throw new ArgumentException("Invalid deferred folding engines.");
 			_deferredEngines = Array.ConvertAll(deferred, static stack => PlayerStack.Restore(stack, FoldingEngines.Capacity));
 			int total = 0;
 			foreach (var stack in _deferredEngines)
@@ -289,12 +304,6 @@ internal sealed class PlayerInventory
 				if (stack.Item != null && FoldingEngines.Count(stack.Item) == 0 || total > FoldingEngines.Capacity)
 					throw new ArgumentException("Invalid deferred folding engines.");
 			}
-		}
-		else if (legacy != default)
-		{
-			_deferredEngines = new PlayerStack[2];
-			if (legacy.Level1 > 0) _deferredEngines[0] = new(ItemManager.Instance.Create(FoldingEngines.Level1Id, 0), legacy.Level1);
-			if (legacy.Level2 > 0) _deferredEngines[1] = new(ItemManager.Instance.Create(FoldingEngines.Level2Id, 0), legacy.Level2);
 		}
 		DeliverDeferredEngines();
 	}

@@ -87,6 +87,7 @@ public sealed class PlacedBuilding
 	public string? BlueprintId => _blueprint?.Id;
 	public BoxBlueprint? Blueprint => _blueprint;
 	public CompiledBoxData? CompiledBox => _box?.Definition ?? _blueprint?.Compiled;
+	internal string DeviceLocation(string id) => Blueprint?.DeviceLocation(id, BlueprintManager.Instance.Get) ?? id;
 	internal ProcessingStage? Machine => _machine;
 	internal ReadOnlySpan<ProcessingCore> ProcessingCores => _box?.Cores ?? _nativeCores;
 	internal BoxRuntime? Box => _box;
@@ -94,9 +95,9 @@ public sealed class PlacedBuilding
 	internal bool BlueprintLocked { get; private set; }
 	public bool PendingPurchase => PendingPurchasePrice.HasValue;
 	internal Credits? PendingPurchasePrice { get; set; }
-	internal EngineStock DeliveredEngines { get; set; }
-	internal EngineStock ConstructionEngines => FactoryWorld.ConstructionEngines(Definition, CompiledBox);
-	internal EngineStock PendingEngineDemand => PendingPurchase ? ConstructionEngines - DeliveredEngines : default;
+	internal InstallationParts DeliveredParts { get; set; }
+	internal InstallationParts ConstructionParts => FactoryWorld.ConstructionParts(Definition, CompiledBox);
+	internal InstallationParts PendingPartsDemand => PendingPurchase ? ConstructionParts - DeliveredParts : default;
 
 	internal BoxRuntime? PrepareBlueprint(BoxBlueprint? blueprint, bool researchLocked)
 	{
@@ -241,7 +242,7 @@ public sealed class PlacedBuilding
 	}
 	internal int CountFoldingEngines()
 	{
-		int total = DeliveredEngines.Total;
+		int total = DeliveredParts.Engines.Total;
 		if (_box is { } box)
 		{
 			foreach (var device in box.Devices.Values) total += device.CountFoldingEngines();
@@ -606,19 +607,19 @@ public sealed class PlacedBuilding
 	internal int? WarehouseDestinationSlot(int port) =>
 		Kind == BuildingKind.Warehouse && _reservedInputs[ReservationSlot(port)].WarehouseStack is > 0 and var stack ? stack - 1 : null;
 
-	internal void ReserveInput(int port, ItemDefinition item, int? warehouseDestination = null, long? arrivalTick = null)
+	internal void ReserveInput(int port, ItemDefinition item, int? destinationSlot = null, long? arrivalTick = null)
 	{
 		int reservation = ReservationSlot(port);
 		if (Kind == BuildingKind.Warehouse)
 		{
-			int index = WarehouseRestoreSlot(item, warehouseDestination);
+			int index = WarehouseRestoreSlot(item, destinationSlot);
 			ref var slot = ref _warehouseStock[index];
 			slot = new(item, slot.Count, slot.Reserved + 1);
 			_reservedInputs[reservation] = new(WarehouseStack: index + 1);
 		}
 		else
 		{
-			_machine?.ReserveInput(item, arrivalTick);
+			_machine?.ReserveInput(item, arrivalTick, destinationSlot);
 			_reservedInputs[reservation] = new(Item: item);
 		}
 	}
@@ -816,10 +817,11 @@ public sealed class PlacedBuilding
 		return _machine?.CanAccept(item, arrivalTick) ?? (!Definition.RequiresRecipeSelection && Definition.Accepts(item));
 	}
 
-	internal bool CanRestoreInput(int port, ItemDefinition item, int? warehouseDestination = null) =>
+	internal bool CanRestoreInput(int port, ItemDefinition item, int? destinationSlot = null) =>
 		!Definition.IsBox && (uint)port < InputPorts.Count && !_reservedInputs[ReservationSlot(port)].Active &&
 		(Kind == BuildingKind.Belt ? _beltState!.Inputs[DirectionalPort(port)] == null && Definition.Accepts(item) :
-		Kind == BuildingKind.Warehouse ? WarehouseRestoreSlot(item, warehouseDestination) >= 0 :
+		Kind == BuildingKind.Warehouse ? WarehouseRestoreSlot(item, destinationSlot) >= 0 :
+		Kind == BuildingKind.Uploader ? _machine!.CanAccept(item, destinationSlot: destinationSlot) :
 		(!Definition.IsTransport || TransportInputFree(port)) && CanAcceptAt(port, item));
 
 	private ItemDefinition? OutputItem(int portIndex)
@@ -1041,8 +1043,9 @@ public sealed class PlacedBuilding
 			BlueprintId = _blueprint?.Id,
 			PendingPurchase = PendingPurchase,
 			PendingPurchasePrice = PendingPurchasePrice,
-			DeliveredEnginesLv1 = DeliveredEngines.Level1,
-			DeliveredEnginesLv2 = DeliveredEngines.Level2,
+			DeliveredEnginesLv1 = DeliveredParts.Engines.Level1,
+			DeliveredEnginesLv2 = DeliveredParts.Engines.Level2,
+			DeliveredSmallEngines = DeliveredParts.SmallEngines,
 			Processing = _machine?.Serialize(),
 			Box = _box?.Serialize(),
 		};
@@ -1060,7 +1063,7 @@ public sealed class PlacedBuilding
 		{
 			_isProducing = !definition.IsBox && !definition.ProcessingLevel.HasValue && data.IsProducing,
 			PendingPurchasePrice = data.PendingPurchase ? data.PendingPurchasePrice ?? definition.PlacementPrice : null,
-			DeliveredEngines = new(data.DeliveredEnginesLv1, data.DeliveredEnginesLv2),
+			DeliveredParts = new(new(data.DeliveredEnginesLv1, data.DeliveredEnginesLv2), data.DeliveredSmallEngines),
 			_legacyWarehousePorts = data.Kind == BuildingKind.Warehouse && data.OutputSlots == null,
 			_priorityOutputPort = data.Kind == BuildingKind.Splitter ? data.PriorityOutputPort : null,
 			_disabledOutputMask = data.Kind is BuildingKind.Splitter or BuildingKind.Warehouse ? data.DisabledOutputMask & ((1 << definition.OutputPorts.Count) - 1) : 0,
@@ -1154,9 +1157,9 @@ public sealed class PlacedBuilding
 				building.SetBlueprint(blueprint, locked, building.PrepareBlueprint(blueprint, locked));
 			}
 		}
-		var delivered = building.DeliveredEngines;
-		if (!delivered.Covers(default) || (long)delivered.Level1 + delivered.Level2 > FoldingEngines.Capacity ||
-			!(building.PendingPurchase ? building.ConstructionEngines : default).Covers(delivered))
+		var delivered = building.DeliveredParts;
+		if (!delivered.Covers(default) || (long)delivered.Engines.Level1 + delivered.Engines.Level2 > FoldingEngines.Capacity ||
+			!(building.PendingPurchase ? building.ConstructionParts : default).Covers(delivered))
 			throw new ArgumentException("Invalid materials deposited at a construction plan.");
 		return building;
 	}

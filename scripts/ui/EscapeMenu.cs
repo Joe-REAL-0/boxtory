@@ -15,7 +15,6 @@ public sealed partial class EscapeMenu : Control
 	private Label _fundsLabel = null!;
 	private Label _earnedLabel = null!;
 	private Label _playTimeLabel = null!;
-	private Label _tickRateLabel = null!;
 	private Label _toastLabel = null!;
 	private Control _mainCardAnchor = null!;
 	private BlueprintActionButton _resumeBtn = null!;
@@ -52,7 +51,6 @@ public sealed partial class EscapeMenu : Control
 		_fundsLabel = SessionMenuLayout.Readout(metrics, "持有资金", sm.SignalAmber);
 		_earnedLabel = SessionMenuLayout.Readout(metrics, "累计收入", sm.InkPrimary);
 		_playTimeLabel = SessionMenuLayout.Readout(metrics, "游玩时长", sm.InkPrimary);
-		_tickRateLabel = SessionMenuLayout.Readout(metrics, "模拟速率", sm.InkPrimary);
 
 		_resumeBtn = new BlueprintActionButton("继续游戏", BlueprintActionButton.AccentKind.Primary, new Vector2(0, 42), "ESC");
 		_resumeBtn.Pressed += () => ResumeRequested?.Invoke();
@@ -142,7 +140,6 @@ public sealed partial class EscapeMenu : Control
 		_fundsLabel.Text = $"¥{gm.Funds}";
 		_earnedLabel.Text = $"¥{gm.TotalEarned}";
 		_playTimeLabel.Text = GameManager.FormatPlayTime(gm.PlayTimeTicks);
-		_tickRateLabel.Text = $"{BuildingManager.TicksPerSecond} 刻/秒";
 	}
 
 	private void QuickSave()

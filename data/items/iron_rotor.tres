@@ -10,5 +10,4 @@ DisplayName = "铁芯转子"
 Value = 10
 ProcessingDifficulty = 1
 PackingLevel = 0
-ResearchValue = 0
 Icon = ExtResource("Icon")

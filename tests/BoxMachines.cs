@@ -11,7 +11,7 @@ public partial class BoxMachines : Node
     {
         try
         {
-            ResearchManager.Instance.ImportUnlocks([.. ResearchSystem.AllMachineTechnologies, "L02"]);
+            ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
             for (int tier = 1; tier < 3; tier++) MachineManager.Instance.SetUnlocked(BuildingKind.Belt, tier, true);
 			AdmissionOverrides();
             TransportGraphSnapshot();
@@ -28,8 +28,9 @@ public partial class BoxMachines : Node
             LegacyBoxMigration();
             RevisionRebind();
             PreEngineTransportRevision();
-            PreIrisTransportRevision();
             CopperPlateTransportRevision();
+            PackerCatalogRevision(beforeIris: true);
+            PackerCatalogRevision(beforeIris: false);
             InventorySettlement();
             InstallationPricing();
             WarehouseRoundTrip();
@@ -320,13 +321,13 @@ public partial class BoxMachines : Node
         Require(layout.TryRemove(unbound.Cell), "Could not remove the unbound box");
         lower.SetOutputEnabled(2, false);
         var closed = BlueprintCompiler.Compile(layout, 2, null);
-        Require(closed.Ok && !closed.Diagnostics.Any(d => d.Message.Contains("A3")) &&
+        Require(closed.Ok && !closed.Diagnostics.Any(d => d.Cells.Contains(new Vector2I(0, 2))) &&
             !closed.Compiled.EntryRoutes.Any(route => route.PortIndex == 1 && route.StageId == "1,2"),
-            "Closing the upper outlet on A4 did not isolate the A3 merge");
+            "Closing the upper outlet did not isolate the left merge");
         lower.SetOutputEnabled(2, true);
         lower.SetOutputAllowlist(2, [ItemManager.IronOreId]);
         var sorted = BlueprintCompiler.Compile(layout, 2, null);
-        Require(sorted.Ok && !sorted.Diagnostics.Any(d => d.Message.Contains("A3")) && sorted.Compiled.EntryRoutes
+        Require(sorted.Ok && !sorted.Diagnostics.Any(d => d.Cells.Contains(new Vector2I(0, 2))) && sorted.Compiled.EntryRoutes
             .Where(route => route.PortIndex == 1 && route.StageId == "1,2").Select(route => route.ResourceId).SequenceEqual([ItemManager.IronOreId]),
             "A filtered ore-only branch was still treated as an unrestricted wood path");
         var recovered = Compile(layout, "sorted-furnace", level: 2);
@@ -337,7 +338,7 @@ public partial class BoxMachines : Node
         world.AdvanceTicks(10 * BuildingManager.TicksPerSecond); // Feed only wood through 左2 before introducing iron through 左1.
         Require(installed.Box!.Devices["1,3"].DisplayOutput()?.Id == ItemManager.CopperIngotId &&
             installed.Box.Devices["0,2"].InputCount == 0 && installed.Box.Devices["0,2"].OutputCount == 0,
-            "Wood from the second inlet still got diverted onto A3");
+            "Wood from the second inlet still got diverted onto the shared belt");
         Place(world, BuildingKind.IronSource, 0, 1);
         world.AdvanceTicks(15 * BuildingManager.TicksPerSecond);
         Require(installed.Box.Devices["1,2"].DisplayOutput()?.Id == ItemManager.IronIngotId,
@@ -351,11 +352,11 @@ public partial class BoxMachines : Node
         Place(layout, BuildingKind.Furnace, 3, 3, mirrored: true);
         lower.SetOutputAllowlist(2, null);
         var both = BlueprintCompiler.Compile(layout, 2, null);
-        Require(both.Ok && both.Diagnostics.Count == 2 && both.Diagnostics.Any(d => d.Message.StartsWith("A3")) &&
-            both.Diagnostics.Any(d => d.Message.StartsWith("E3")), "Separate merge hazards were missing or duplicated");
+        Require(both.Ok && both.Diagnostics.Count == 2 && both.Diagnostics.Any(d => d.Cells[0] == new Vector2I(0, 2)) &&
+            both.Diagnostics.Any(d => d.Cells[0] == new Vector2I(4, 2)), "Separate merge hazards were missing or duplicated");
         upper.SetOutputEnabled(1, false);
         lower.SetOutputEnabled(2, false);
-        Require(BlueprintCompiler.Compile(layout, 2, null).Diagnostics.Single().Message.StartsWith("E3"),
+        Require(BlueprintCompiler.Compile(layout, 2, null).Diagnostics.Single().Cells[0] == new Vector2I(4, 2),
             "Resolving one merge did not isolate the other warning");
 
         var adjacent = new FactoryWorld(5, 5, freeBuild: true);
@@ -366,7 +367,7 @@ public partial class BoxMachines : Node
         Place(adjacent, BuildingKind.Furnace, 2, 2, smeltingRecipe: RecipeManager.IronSmeltingId);
         Place(adjacent, BuildingKind.Belt, 1, 3, rotation: 3);
         Place(adjacent, BuildingKind.Belt, 0, 3);
-        Require(BlueprintCompiler.Compile(adjacent, 2, null).Diagnostics.Any(d => d.Message.Contains("B3")),
+        Require(BlueprintCompiler.Compile(adjacent, 2, null).Diagnostics.Any(d => d.Cells[0] == merge.Cell),
             "Incompatible saw outputs spilling into the furnace's logistics lane were not detected");
         merge.LogisticsInputOnly = true;
         Require(BlueprintCompiler.Compile(adjacent, 2, null).Diagnostics.Count == 0,
@@ -393,10 +394,11 @@ public partial class BoxMachines : Node
             "Structural failure hid individual unconfigured buyer warnings");
         Place(layout, BuildingKind.Belt, 0, 1);
         var child = Compile(layout, "two-buyers");
-        var parent = new FactoryWorld(3, 3, freeBuild: true);
+        var parent = new FactoryWorld(5, 5, freeBuild: true);
         Require(parent.AssignBoxBlueprint(Place(parent, BuildingKind.BoxLv1, 0, 1), child), "Could not install warning-only child");
-        var nested = BlueprintCompiler.Compile(parent, 1, null);
-        Require(nested.Ok && nested.Diagnostics.Count == 2 && nested.Diagnostics.All(d => d.Cells.SequenceEqual(new[] { new Vector2I(0, 1) })), 
+        var nested = BlueprintCompiler.Compile(parent, 2, null);
+        Require(nested.Ok && nested.Diagnostics.Count == 2 && nested.Diagnostics.All(d => d.Cells.SequenceEqual(new[] { new Vector2I(0, 1) })) &&
+            nested.Diagnostics.Any(d => d.Message.StartsWith("(-2, 1)/(-1, 1)")) && nested.Diagnostics.Any(d => d.Message.StartsWith("(-2, 1)/(1, -1)")),
             "Nested diagnostics did not identify every instance-relative buyer location");
         var rule = new RejectBuyers();
         Require(BlueprintDiagnostics.Register(rule) && !BlueprintDiagnostics.Register(rule), "Registered the same rule twice");
@@ -652,7 +654,8 @@ public partial class BoxMachines : Node
         var legacy = JsonSerializer.Deserialize<BoxBlueprint>(JsonSerializer.Serialize(current))!;
         var old = legacy.Compiled;
         foreach (var port in old.Inputs.Concat(old.Outputs))
-            port.ResourceIds.RemoveAll(id => id is "folding_engine" or "folding_engine_mk2" or "industrial_diamond" or "array_tuner" or "folding_iris");
+            port.ResourceIds.RemoveAll(id => id is "folding_engine" or "folding_engine_mk2" or "industrial_diamond" or "array_tuner" or
+                "folding_iris" or "opposed_crystal_core" or InstallationParts.SmallEngineId);
         string legacyPayload = JsonSerializer.Serialize(new
         {
             old.Version, old.Devices, old.Edges, old.Inputs, old.Outputs, old.Cores, old.EntryRoutes,
@@ -698,36 +701,39 @@ public partial class BoxMachines : Node
             "Loading a v19 copper plate binding discarded the processor's ingot");
     }
 
-    private static void PreIrisTransportRevision()
+    private static void PackerCatalogRevision(bool beforeIris)
     {
         var layout = new FactoryWorld(3, 3, freeBuild: true);
         Require(layout.TryPlace(BuildingKind.Warehouse, new(0, 1), 0), "Could not place legacy transport storage");
         layout.At(new(0, 1))!.SetOutputFilter(1, ItemManager.CopperOreId);
         Require(layout.TryPlace(BuildingKind.Packer, new(2, 1), 0), "Could not place legacy transport packer");
-        var current = Compile(layout, "pre-iris-transport");
-        Require(current.Compiled.Inputs.Any(port => port.ResourceIds.Contains("folding_iris")) &&
-            current.Compiled.EntryRoutes.Any(route => route.ResourceId == "folding_iris"),
-            "Iris did not widen both boundary admission and packer routes");
+        var current = Compile(layout, "packer-catalog-upgrade");
+        static bool CargoPart(string id) => id is "opposed_crystal_core" or InstallationParts.SmallEngineId;
+        bool AddedLater(string id) => CargoPart(id) || beforeIris && id == "folding_iris";
+        foreach (var id in new[] { "folding_iris", "opposed_crystal_core", InstallationParts.SmallEngineId })
+            Require(current.Compiled.Inputs.Any(port => port.ResourceIds.Contains(id)) &&
+                current.Compiled.EntryRoutes.Any(route => route.ResourceId == id), $"Missing packer boundary admission or route for {id}");
         var legacy = JsonSerializer.Deserialize<BoxBlueprint>(JsonSerializer.Serialize(current))!;
         var old = legacy.Compiled;
-        foreach (var port in old.Inputs.Concat(old.Outputs)) port.ResourceIds.RemoveAll(id => id == "folding_iris");
-        old.EntryRoutes.RemoveAll(route => route.ResourceId == "folding_iris");
+        foreach (var port in old.Inputs.Concat(old.Outputs)) port.ResourceIds.RemoveAll(AddedLater);
+        old.EntryRoutes.RemoveAll(route => AddedLater(route.ResourceId));
         old.Revision = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
             old.Version, old.Devices, old.Edges, old.Inputs, old.Outputs, old.Cores, old.EntryRoutes,
         })));
-        Require(old.Revision != current.Compiled.Revision, "Iris compatibility fixture did not change the revision");
+        Require(old.Revision != current.Compiled.Revision, "Catalog compatibility fixture did not change the revision");
         var world = new FactoryWorld(3, 3, freeBuild: true);
         var box = Place(world, BuildingKind.BoxLv1, 1, 1);
-        Require(world.AssignBoxBlueprint(box, legacy), "Could not install pre-iris transport");
+        Require(world.AssignBoxBlueprint(box, legacy), "Could not install old transport layout");
         Require(box.Box!.Devices["2,1"].Machine!.Accept(ItemManager.Instance.Create(ItemManager.CopperOreId), 37),
-            "Could not seed pre-iris packer stock");
+            "Could not seed legacy packer stock");
         var saved = world.Serialize();
         saved.Buildings.Single().Box!.Definition = null;
         var loaded = FactoryWorld.Deserialize(saved, blueprintResolver: _ => current);
-        Require(loaded.LoadWarnings.Count == 0 && loaded.At(box.Cell)!.Box!.Devices["2,1"].InputCount == 37 &&
-            loaded.Inventory.BagEngines.Total == 0 && loaded.Money == world.Money,
-            "Iris admission upgrade lost legacy packer state or charged its engine again");
+        var restored = loaded.At(box.Cell)!.Box!;
+        Require(loaded.LoadWarnings.Count == 0 && restored.Definition.Revision == current.Compiled.Revision &&
+            restored.Devices["2,1"].InputCount == 37 && loaded.UploadedEngines.Total == 0 && loaded.Money == world.Money,
+            "Catalog upgrade lost legacy packer state, left stale admissions or charged for reinstallation");
     }
 
     private static void InventorySettlement()
@@ -1187,7 +1193,7 @@ public partial class BoxMachines : Node
                 graph.IsVisibleInTree(), "The displayed cyclic graph must include all three real cores");
             CheckRouteGeometry(graph, "cyclic assembly graph");
             var displayedNodes = graph.GetChildren().OfType<BoxGraphNode>().ToArray();
-            var reference = displayedNodes.Single(node => node.Category == "核心引用");
+            var reference = displayedNodes.Single(node => node.Name.ToString().StartsWith("GraphCoreRef", StringComparison.Ordinal));
             var realCore = displayedNodes.Single(node => node.Category == "核心" && node.Caption == reference.Caption);
             string LogicalTarget(Control node) => node == reference ? realCore.Name.ToString() : node.Name.ToString();
             var cyclicArrows = graph.GetChildren().OfType<BoxRouteEdge>().ToArray();
@@ -1460,38 +1466,71 @@ public partial class BoxMachines : Node
     {
         var research = ResearchManager.Instance;
         research.Reset();
-        const string itemId = "gravity_wave_transceiver";
-        research.ImportUnlocks([.. ResearchSystem.StationTechnologies, "M18", "P04", "K04", "M19", "P06"]);
+        const string itemId = ItemManager.CopperOreId;
+        research.ImportUnlocks([.. ResearchSystem.StationTechnologies, "M08", "M09", "M15", "M16", "M17", "M18", "P04", "K04"]);
         var layout = new FactoryWorld(3, 3, freeBuild: true);
         Place(layout, BuildingKind.ResearchLab, 0, 1);
         var blueprint = Compile(layout, "boxed-lab");
-        Require(blueprint.Compiled.EntryRoutes.Any(r => r.PortIndex == 0 && r.ResourceId == itemId) &&
+        Require(blueprint.Compiled.EntryRoutes.Where(r => r.PortIndex == 0).Select(r => r.ResourceId).ToHashSet()
+                .SetEquals(ItemManager.Instance.ItemIds) &&
             blueprint.Compiled.ActiveOutputPorts.Count == 0 && blueprint.Compiled.ExitRoutes.Count == 0,
             "Compiled study must expose its item inlet but no data outlet");
-        var world = new FactoryWorld(3, 3, freeBuild: true);
-        Place(world, BuildingKind.ResearchLab, 0, 0);
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 500, UploadedEnginesLv1 = 1 });
         GameManager.Instance.AttachSession(1, "boxed study", 0, world);
         var box = Place(world, BuildingKind.BoxLv1, 1, 1);
-        world.AssignBoxBlueprint(box, blueprint);
+        Require(world.AssignBoxBlueprint(box, blueprint), "Could not install boxed research fixture");
         var lab = box.Box!.Devices["0,1"];
-        Require(lab.Machine!.Accept(ItemManager.Instance.Create(itemId)), "Boxed lab refused its study input");
-        world.AdvanceTicks(60);
-        Require(!lab.IsProducing && lab.InputCount == 1 && research.GetResearchValue(itemId) == 2100,
-            "Boxed study did not respect an empty global queue");
-        Require(research.TryEnqueue("K05"), "Could not queue boxed research");
+        const int packedTicks = 80 * 80;
+        var packedOre = ItemManager.Instance.Create(itemId, 1);
+        Require(world.FeedMachine(box, packedOre, 1) == 1, "Boxed lab refused packed ore at its boundary");
         world.AdvanceTicks(1);
-        Require(lab.IsProducing && lab.ProcessingDurationTicks == 80, "Boxed lab failed to start buffered study");
+        Require(!lab.IsProducing && lab.GetInputSlot(0) is { Count: 1, Occupied: 0 } && research.StoredDataCapacity == 1000 &&
+            research.TryEnqueue("M29") && research.CanApplySample(6000) && !research.CanApplySample(6001),
+            "A packed study should need the queued expansion and count its price and new bank exactly once");
+        world.AdvanceTicks(1);
+        Require(research.CurrentProject?.Id == "M29" && lab.IsProducing && lab.ProcessingDurationTicks == packedTicks,
+            "Boxed lab did not start the level-one package at its processing duration");
         world.AdvanceTicks(5);
         int elapsed = lab.ProcessingElapsedTicks;
+        var legacy = world.Serialize();
+        legacy.Buildings.Single().Box!.Devices["0,1"].Processing!.Jobs.Single().DurationTicks = 80;
+        world = FactoryWorld.Deserialize(legacy, blueprintResolver: id => id == blueprint.Id ? blueprint : null);
+        GameManager.Instance.AttachSession(1, "boxed study", 0, world);
+        lab = world.At(box.Cell)!.Box!.Devices["0,1"];
+        Require(world.LoadWarnings.Count == 0 && lab.IsProducing && lab.ProcessingDurationTicks == packedTicks &&
+            lab.ProcessingElapsedTicks == elapsed && lab.GetInputSlot(0) is { Count: 1, Occupied: 1, Item.PackingLevel: 1 } &&
+            research.StoredData == 0 && research.GetResearchValue(itemId) == 50,
+            "Loading a loose-speed packed job must keep its claim and elapsed work without paying it");
         world = FactoryWorld.Deserialize(world.Serialize(), blueprintResolver: id => id == blueprint.Id ? blueprint : null);
         GameManager.Instance.AttachSession(1, "boxed study", 0, world);
         lab = world.At(box.Cell)!.Box!.Devices["0,1"];
-        Require(world.LoadWarnings.Count == 0 && lab.IsProducing && lab.ProcessingDurationTicks == 80 &&
-            lab.ProcessingElapsedTicks == elapsed, "Boxed study was reset or retimed on reload");
-        world.AdvanceTicks(lab.ProcessingDurationTicks - elapsed);
-        Require(research.IsUnlocked(ResearchManager.GetNode("K05")) &&
-            research.StoredData == 2100 - ResearchManager.GetNode("K05").RequiredData && lab.OutputCount == 0,
-            "Boxed study failed to credit one transceiver to the queued project");
+        Require(lab.ProcessingDurationTicks == packedTicks && lab.ProcessingElapsedTicks == elapsed,
+            "Reloading the upgraded study changed its deadline or progress a second time");
+        lab.Machine!.AdvanceTicks(packedTicks - elapsed - 1);
+        Require(lab.IsProducing && research.StoredData == 0 && research.GetResearchValue(itemId) == 50,
+            "An upgraded packed job settled before its processing deadline");
+        world.AdvanceTicks(1);
+        Require(research.IsUnlocked(ResearchManager.GetNode("M29")) && research.Queue.Count == 0 && research.StoredDataCapacity == 5000 &&
+            research.StoredData == 4000 && research.GetResearchValue(itemId) == 40 && research.GetSampleYield(itemId, 1, 1) == 4000 &&
+            lab.InputCount == 0 && lab.OutputCount == 0, "The boxed package must pay 1000 for M29 and bank all remaining 4000 data exactly once");
+        var loose = ItemManager.Instance.Create(itemId);
+        box = world.At(box.Cell)!;
+        Require(world.FeedMachine(box, loose, 1) == 1, "Could not stage a second boxed study");
+        world.AdvanceTicks(12);
+        elapsed = lab.ProcessingElapsedTicks;
+        Require(lab.IsProducing && elapsed > 0 && elapsed < 80, "Boxed study did not progress before the bank filled");
+        research.ApplyData(1001);
+        world.AdvanceTicks(160);
+        Require(lab.Machine!.StudyPausedForStorage && !box.IsProducing && lab.ProcessingElapsedTicks == elapsed &&
+            lab.GetInputSlot(0) is { Count: 1, Occupied: 1 } && research.StoredData == 5000 && research.GetResearchValue(itemId) == 40,
+            "The boxed lab lost progress, its claim or the live capacity limit while full");
+        int balanceAfterProject = research.StoredData - ResearchManager.GetNode("L05").RequiredData;
+        Require(research.TryEnqueue("L05") && research.StoredData == balanceAfterProject, "A project at the boxed station did not reopen storage");
+        world.AdvanceTicks(80 - elapsed - 1);
+        Require(lab.ProcessingElapsedTicks == 79 && research.StoredData == balanceAfterProject, "The boxed study resumed at the wrong deadline");
+        world.AdvanceTicks(1);
+        Require(lab.InputCount == 0 && research.StoredData == balanceAfterProject + 40 && research.GetResearchValue(itemId) == 30,
+            "The boxed study did not finish its remaining work exactly once");
         GameManager.Instance.EndSession();
     }
 

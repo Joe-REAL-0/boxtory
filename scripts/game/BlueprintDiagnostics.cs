@@ -1,7 +1,6 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Godot;
 
 public enum BlueprintDiagnosticSeverity { Warning, Error }
@@ -57,27 +56,18 @@ public static class BlueprintDiagnostics
 			foreach (var finding in rule.Evaluate(context)) yield return finding;
 	}
 
-	// Device IDs are position paths, including each enclosing box. Match the editor's grid labels.
-	internal static string Location(string deviceId) => string.Join("/", deviceId.Split('/').Select(cell =>
-	{
-		int comma = cell.IndexOf(',');
-		return comma > 0 && int.TryParse(cell.AsSpan(0, comma), out int x) && int.TryParse(cell.AsSpan(comma + 1), out int y) &&
-			x is >= 0 and < 26 && y >= 0 ? $"{(char)('A' + x)}{y + 1}" : cell;
-	}));
-
 	private sealed class BuyerRule : IBlueprintDiagnosticRule
 	{
 		public IEnumerable<BlueprintDiagnostic> Evaluate(BlueprintDiagnosticContext context)
 		{
 			foreach (var building in context.World.Buildings)
 			{
-				string cell = $"{(char)('A' + building.Cell.X)}{building.Cell.Y + 1}";
 				if (building.Kind == BuildingKind.Buyer && building.GetInputSlotFilter(0) == null)
-					yield return Unconfigured(cell, building.Cell);
-				if (!building.Definition.IsBox || building.CompiledBox == null) continue;
+					yield return Unconfigured(context.World.MapCoordinate(building.Cell).ToString(), building.Cell);
+				if (building.Blueprint is not { } blueprint || building.CompiledBox == null) continue;
 				foreach (var device in building.CompiledBox.Devices)
 					if (device.Layout.Kind == BuildingKind.Buyer && device.Layout.BuyerItem == null)
-						yield return Unconfigured($"{cell}/{Location(device.Id)}", building.Cell);
+						yield return Unconfigured($"{context.World.MapCoordinate(building.Cell)}/{blueprint.DeviceLocation(device.Id, context.BlueprintResolver)}", building.Cell);
 			}
 		}
 
@@ -91,7 +81,7 @@ public static class BlueprintDiagnostics
 		{
 			foreach (var conflict in context.LogisticsConflicts)
 				yield return new(BlueprintDiagnosticSeverity.Warning,
-					$"{conflict.Lane} 的物流通道可能被{conflict.Origins}送来的{conflict.BlockedItems}堵住，影响 {conflict.CoreLocations} 的进料。") { Cells = conflict.Cells };
+					$"{conflict.Lane} 的通道可能被来自{conflict.Origins}的{conflict.BlockedItems}堵住。请将这些物品分流，以免 {conflict.CoreLocations} 缺料。") { Cells = conflict.Cells };
 		}
 	}
 }

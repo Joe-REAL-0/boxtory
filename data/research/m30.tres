@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "M30"
+DisplayName = "奇点边界配对"
+Description = "把两片奇点薄片反向装在铜箔触点上：一片折出货舱，另一片让开口合拢。配成的对向晶核是小型折叠引擎的核心。"
+Category = 4
+Column = 14
+RequiredData = 400
+Prerequisites = PackedStringArray("K04")
+Items = PackedStringArray("opposed_crystal_core")
+Recipes = PackedStringArray("opposed_crystal_core")

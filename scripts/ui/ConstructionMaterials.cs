@@ -6,8 +6,8 @@ internal sealed partial class ConstructionMaterials : HBoxContainer
 {
 	internal const int SlotSide = 32;
 	private const int Gap = 2;
-	private ItemInfo? _level1, _level2;
-	private (EngineStock Demand, bool Low1, bool Low2)? _shown;
+	private ItemInfo? _level1, _level2, _small;
+	private (InstallationParts Demand, bool Low1, bool Low2, bool LowSmall)? _shown;
 
 	internal ConstructionMaterials()
 	{
@@ -16,15 +16,18 @@ internal sealed partial class ConstructionMaterials : HBoxContainer
 		AddThemeConstantOverride("separation", Gap);
 	}
 
-	internal void Display(EngineStock demand, EngineStock available)
+	internal void Display(InstallationParts demand, InstallationParts available)
 	{
-		var state = (demand, available.Level1 < demand.Level1, available.Level2 < demand.Level2);
+		var state = (Demand: demand, Low1: available.Engines.Level1 < demand.Engines.Level1,
+			Low2: available.Engines.Level2 < demand.Engines.Level2, LowSmall: available.SmallEngines < demand.SmallEngines);
 		if (_shown == state) return;
 		_shown = state;
-		Visible = demand.Total > 0;
-		UpdateSlot(ref _level1, FoldingEngines.Level1Id, demand.Level1, state.Item2);
-		UpdateSlot(ref _level2, FoldingEngines.Level2Id, demand.Level2, state.Item3);
+		Visible = !demand.IsEmpty;
+		UpdateSlot(ref _level1, FoldingEngines.Level1Id, demand.Engines.Level1, state.Low1);
+		UpdateSlot(ref _level2, FoldingEngines.Level2Id, demand.Engines.Level2, state.Low2);
+		UpdateSlot(ref _small, InstallationParts.SmallEngineId, demand.SmallEngines, state.LowSmall);
 		if (_level1 != null && _level1.GetIndex() != 0) MoveChild(_level1, 0);
+		if (_small != null && _small.GetIndex() != GetChildCount() - 1) MoveChild(_small, -1);
 		ResetSize();
 	}
 

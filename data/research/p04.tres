@@ -5,12 +5,11 @@
 [resource]
 script = ExtResource("1")
 Id = "P04"
-DisplayName = "资源调度"
-Description = "研究折叠引擎与上传器。上传器可将任意货物原样送至指定背包格；建造时直接使用背包里的折叠引擎。"
+DisplayName = "折叠引擎"
+Description = "将盒芯装入盒壳，制成用于空间设备部署的一级折叠引擎。"
 Category = 4
 Column = 12
-RequiredData = 1500
-Buildings = Array[int]([22])
-Prerequisites = PackedStringArray("M18")
+RequiredData = 1000
+Prerequisites = PackedStringArray("M17", "M18")
 Items = PackedStringArray("folding_engine")
-Recipes = PackedStringArray("folding_engine", "upload")
+Recipes = PackedStringArray("folding_engine")

@@ -4,7 +4,7 @@ using Godot;
 /// <summary>Building or favorite blueprint with a fixed preview, name, materials row and funds bar.</summary>
 public partial class BuildCard : Button
 {
-	public const int CardWidth = 92;
+	public const int CardWidth = 104;
 	public const int CardHeight = 126;
 	private const int TitleWidth = CardWidth - 8;
 	private const int MaterialsTop = 70;
@@ -12,12 +12,12 @@ public partial class BuildCard : Button
 	public BuildingKind Kind { get; init; }
 	internal BoxBlueprint? Blueprint { get; init; }
 	internal Credits PlacementPrice => Definition.PlacementPrice + (Blueprint?.Compiled.InstallationCost ?? 0);
-	internal EngineStock RequiredEngines => FactoryWorld.PlacementEngines(Definition, Blueprint);
-	internal string PlacementCostText => WorkshopHud.PlacementCostText(PlacementPrice, RequiredEngines);
+	internal InstallationParts RequiredParts => FactoryWorld.PlacementParts(Definition, Blueprint);
+	internal string PlacementCostText => WorkshopHud.PlacementCostText(PlacementPrice, RequiredParts);
 	public int SlotNumber { get; init; }
 
 	private bool _hasFunds = true;
-	private EngineStock _available;
+	private InstallationParts _available;
 	private ConstructionMaterials? _materials;
 	private BuildingDefinition? _definition;
 	private long _definitionRevision = -1;
@@ -41,10 +41,10 @@ public partial class BuildCard : Button
 			return _definition;
 		}
 	}
-	internal void SetResources(bool hasFunds, EngineStock available)
+	internal void SetResources(bool hasFunds, InstallationParts available)
 	{
 		_available = available;
-		_materials?.Display(RequiredEngines, available);
+		_materials?.Display(RequiredParts, available);
 		if (_hasFunds == hasFunds) return;
 		_hasFunds = hasFunds;
 		QueueRedraw();
@@ -57,7 +57,7 @@ public partial class BuildCard : Button
 		CustomMinimumSize = new Vector2(CardWidth, CardHeight + 4);
 		FocusMode = FocusModeEnum.None;
 		MouseDefaultCursorShape = Disabled ? CursorShape.Arrow : CursorShape.PointingHand;
-		if (RequiredEngines.Total > 0)
+		if (!RequiredParts.IsEmpty)
 		{
 			_materials = new ConstructionMaterials
 			{
@@ -66,7 +66,7 @@ public partial class BuildCard : Button
 				CustomMinimumSize = new Vector2(CardWidth, ConstructionMaterials.SlotSide),
 			};
 			AddChild(_materials);
-			_materials.Display(RequiredEngines, _available);
+			_materials.Display(RequiredParts, _available);
 		}
 
 		MouseEntered += QueueRedraw;
@@ -153,7 +153,7 @@ public partial class BuildCard : Button
 		if (!_hasFunds)
 			style.DrawHazardHatching(this, priceRect.Grow(-2f), new Color(style.SignalCoral, 0.18f), 8f, 2f);
 		DrawString(style.MonoBoldFont, new Vector2(priceRect.Position.X, priceRect.Position.Y + 13f),
-			$"¥{PlacementPrice}", HorizontalAlignment.Center, priceRect.Size.X, style.SizeMicroTag,
+			Disabled ? "不可放置" : $"¥{PlacementPrice}", HorizontalAlignment.Center, priceRect.Size.X, style.SizeMicroTag,
 			Disabled ? style.InkMuted : _hasFunds ? style.SignalAmber : style.SignalCoral);
 	}
 }

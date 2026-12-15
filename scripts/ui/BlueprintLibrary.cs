@@ -122,8 +122,8 @@ internal sealed partial class BlueprintLibrary : VBoxContainer
 		{
 			if (blueprint.FolderId != _folderId || !_filter(blueprint)) continue;
 			bool installed = _shell.BlueprintId == blueprint.Id && _shell.Box?.Definition.Revision == blueprint.Compiled.Revision;
-			var engines = installed ? default : FactoryWorld.BlueprintRebindEngines(_shell.Box?.Definition, blueprint.Compiled);
-			var card = new BlueprintLibraryCard(blueprint, showPrice: _showPrice, engines: engines);
+			var parts = installed ? default : FactoryWorld.BlueprintRebindParts(_shell.Box?.Definition, blueprint.Compiled);
+			var card = new BlueprintLibraryCard(blueprint, showPrice: _showPrice, parts: parts);
 			card.SetActive(installed);
 			card.Pressed += () => _select(blueprint);
 			_grid.AddChild(card);

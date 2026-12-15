@@ -53,7 +53,7 @@ public sealed class BuildingDefinition
     internal int HalfTransferTicks => HalfTransferTicksFor(Kind, Variant);
     internal int TravelTicksTo(BuildingDefinition receiver) => TravelTicksBetween(Kind, Variant, receiver.Kind, receiver.Variant);
     internal int ItemsPerMinute => BuildingManager.TicksPerSecond * 60 / HalfTransferTicks;
-    internal string TransportRate => $"{ItemsPerMinute} 件/min · 整格用时 {TransferTicks} tick";
+    internal string TransportRate => $"{ItemsPerMinute} 件/min · 每格 {GameManager.FormatDuration(TransferTicks)}";
     internal bool IsBox => Kind is BuildingKind.BoxLv1 or BuildingKind.BoxLv2;
     public int BoxLevel => Kind switch { BuildingKind.BoxLv1 => 1, BuildingKind.BoxLv2 => 2, _ => 0 };
     internal string BaseName { get; }
@@ -148,8 +148,7 @@ public sealed class BuildingDefinition
                 if (!string.IsNullOrEmpty(input.ResourceId) && input.ResourceId != RecipeManager.FundsId &&
                     Math.Abs(ItemManager.Instance.GetInfo(input.ResourceId).ProcessingDifficulty - level) > MaxAcceptedLevelGap)
                     eligible = false;
-            // Study outputs are data, not transportable items; no output slots are needed.
-            if (!eligible || (outputs && recipe.StudyItemId != null)) continue;
+            if (!eligible) continue;
             foreach (var resource in outputs ? recipe.Outputs : recipe.Inputs)
             {
                 if (resource.ResourceId is RecipeManager.FundsId or RecipeManager.ResearchDataId) continue;
@@ -169,9 +168,8 @@ public sealed class BuildingDefinition
     public bool Accepts(ItemDefinition item)
     {
         if (Kind == BuildingKind.Market && (item.PackingLevel != 0 || FoldingEngines.LevelOf(item.Id) != 0)) return false;
-        if (Kind == BuildingKind.Uploader) return AcceptsSlot(item.Id);
-        if (Kind == BuildingKind.ResearchLab && (item.PackingLevel != 0 || FoldingEngines.LevelOf(item.Id) != 0 ||
-            ItemManager.Instance.GetResearchValue(item.Id) <= 0)) return false;
+        if (Kind is BuildingKind.Uploader or BuildingKind.ResearchLab)
+            return true; // These sinks accept existing cargo regardless of grade or processing difficulty.
         if (Kind == BuildingKind.Packer) return item.PackingLevel < item.MaxPackingLevel && AcceptsSlot(item.Id);
         if (Kind == BuildingKind.Unpacker) return item.PackingLevel > 0 && AcceptsSlot(item.Id);
         if (Kind != BuildingKind.Market && ProcessingLevel is int level && Math.Abs(item.ProcessingDifficulty - level) > MaxAcceptedLevelGap)

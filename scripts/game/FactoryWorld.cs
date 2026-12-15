@@ -13,6 +13,10 @@ public sealed partial class FactoryWorld
 	public int Width { get; }
 	public int Height { get; }
 	public bool FreeBuild { get; }
+
+	// The initial plot is centered in the fixed map; buying land never moves this origin.
+	internal Vector2I MapCoordinate(Vector2I cell) => MapCoordinate(cell, new(Width / 2, Height / 2));
+	internal static Vector2I MapCoordinate(Vector2I cell, Vector2I origin) => new(cell.X - origin.X, origin.Y - cell.Y);
 	internal PlayerInventory Inventory { get; } = new();
 
 
@@ -362,12 +366,12 @@ public sealed partial class FactoryWorld
 	public bool TryRemove(Vector2I cell)
 	{
 		var building = At(cell);
-		if (building == null || HasPackedCargo(building) || !Inventory.TryChangeBagEngines(building.DeliveredEngines))
+		if (building == null || HasPackedCargo(building) || !Inventory.TryChangeBagParts(building.DeliveredParts))
 			return false;
 		SettleBeltIntakesForDemolition(building);
 		Credits sale = FreeBuild || building.PendingPurchase ? 0 : InventorySaleValue(building);
 		Remove(building);
-		if (building.DeliveredEngines != default) Inventory.BagChanged();
+		if (!building.DeliveredParts.IsEmpty) Inventory.BagChanged();
 		CreditFunds(building, sale, FreeBuild || building.PendingPurchase ? 0 : building.Definition.Price / 2);
 		return true;
 	}
@@ -399,10 +403,16 @@ public sealed partial class FactoryWorld
 		if (building.PendingPurchase)
 		{
 			if (item.PackingLevel != 0) return 0;
-			int level = FoldingEngines.LevelOf(item.Id);
-			var demand = building.PendingEngineDemand;
-			int accepted = Math.Min(count, level == 1 ? demand.Level1 : level == 2 ? demand.Level2 : 0);
-			building.DeliveredEngines += new EngineStock(level == 1 ? accepted : 0, level == 2 ? accepted : 0);
+			var demand = building.PendingPartsDemand;
+			int accepted = Math.Min(count, item.Id switch {
+				FoldingEngines.Level1Id => demand.Engines.Level1,
+				FoldingEngines.Level2Id => demand.Engines.Level2,
+				InstallationParts.SmallEngineId => demand.SmallEngines,
+				_ => 0,
+			});
+			building.DeliveredParts += new InstallationParts(new EngineStock(
+				item.Id == FoldingEngines.Level1Id ? accepted : 0, item.Id == FoldingEngines.Level2Id ? accepted : 0),
+				item.Id == InstallationParts.SmallEngineId ? accepted : 0);
 			return accepted;
 		}
 		int moved = 0;
@@ -447,20 +457,20 @@ public sealed partial class FactoryWorld
 			box.SetBlueprint(blueprint, locked, next);
 			return true;
 		}
-		if (box.Box is { } installed && box.BlueprintId == blueprint?.Id && next?.Definition.PackerEngines > 0)
+		if (box.Box is { } installed && box.BlueprintId == blueprint?.Id && next?.Definition.PackerCount > 0)
 			installed.PreserveInstalledDefinition = true;
 		if (HasPackedCargo(box)) return false;
 		Credits sale = FreeBuild ? 0 : InventorySaleValue(box);
 		Credits installationCost = FreeBuild ? 0 : next?.Definition.InstallationCost ?? 0;
-		var engines = BlueprintRebindEngines(box.Box?.Definition, next?.Definition);
-		if (!CanAffordPlacement(Money, installationCost - sale) || !FreeBuild && !Inventory.TryChangeBagEngines(-engines)) return false;
+		var parts = BlueprintRebindParts(box.Box?.Definition, next?.Definition);
+		if (!CanAffordPlacement(Money, installationCost - sale) || !TryPayParts(parts, out _)) return false;
 		CancelDeliveriesFor(box);
 		SettleRemovedProcessCargo(box);
 		box.SetBlueprint(blueprint, locked, next);
 		_topologyDirty = true;
 		Money -= installationCost;
 		CreditFunds(box, sale);
-		if (!FreeBuild && engines != default) Inventory.BagChanged();
+		if (!FreeBuild && !parts.IsEmpty) Inventory.BagChanged();
 		return true;
 	}
 
@@ -562,9 +572,9 @@ public sealed partial class FactoryWorld
 		return false;
 	}
 
-	private void EnqueueProcessCargo(DispatchLink link, ItemDefinition item, long arrival, long sequence)
+	private void EnqueueProcessCargo(DispatchLink link, ItemDefinition item, long arrival, long sequence, int? destinationSlot = null)
 	{
-		link.Inlet.Receiver.Machine!.ReserveProcessInput(item, arrival);
+		link.Inlet.Receiver.Machine!.ReserveProcessInput(item, arrival, destinationSlot);
 		var delivery = new Delivery(link.Inlet, item, arrival, link.ProcessTicks, sequence, 0);
 		_processCargo.Enqueue(new(_owners[link.Outlet.Sender].Owner, link.Outlet, delivery), (arrival, sequence));
 	}
@@ -700,7 +710,7 @@ public sealed partial class FactoryWorld
 		RefreshTopology();
 	}
 
-	internal bool AdvanceMachines(bool researchWasQueued)
+	internal bool AdvanceMachines()
 	{
 		bool changed = false;
 		foreach (var (core, owner) in _processingCores)
@@ -709,7 +719,7 @@ public sealed partial class FactoryWorld
 			foreach (var (_, stage) in core.Stages)
 			{
 				bool wasProducing = stage.IsProducing;
-				changed |= stage.AdvanceTicks(1, researchWasQueued, this);
+				changed |= stage.AdvanceTicks(1, this);
 				changed |= wasProducing != stage.IsProducing;
 				income += stage.DrainFunds();
 			}
@@ -999,6 +1009,8 @@ public sealed partial class FactoryWorld
 			PurchasedPlots = _purchasedPlots,
 			Money = _money,
 			Earned = _earned,
+			UploadedEnginesLv1 = UploadedEngines.Level1,
+			UploadedEnginesLv2 = UploadedEngines.Level2,
 			Inventory = Inventory.Serialize(),
 			WorldTick = CurrentTick,
 			Buildings = _buildings.ConvertAll(b => b.Serialize()),
@@ -1025,6 +1037,8 @@ public sealed partial class FactoryWorld
 				ReceiverInputPort = delivery.Inlet.Port,
 				WarehouseSourceSlot = outlet.Sender.WarehouseSourceSlot(outlet.Port),
 				WarehouseDestinationSlot = delivery.Inlet.Receiver.WarehouseDestinationSlot(delivery.Inlet.Port),
+				UploaderDestinationSlot = delivery.Inlet.Receiver.Kind == BuildingKind.Uploader
+					? delivery.Inlet.Receiver.Machine!.ReservedInputSlot(delivery.Item, processTransfer ? delivery.ArrivalTick : null) : null,
 				ProcessTransfer = processTransfer,
 				Item = delivery.Item.Serialize(),
 				RemainingArrivalTicks = checked((int)(delivery.ArrivalTick - CurrentTick)),
@@ -1064,7 +1078,8 @@ public sealed partial class FactoryWorld
 			_purchasedPlots = data.PurchasedPlots,
 			Earned = data.Earned,
 		};
-		world.Inventory.Restore(data.Inventory, new(data.UploadedEnginesLv1, data.UploadedEnginesLv2));
+		world.RestoreUploadedEngines(data);
+		world.Inventory.Restore(data.Inventory);
 		if (world.Inventory.HasDeferredEngines)
 			world._loadWarnings.Add("旧存档中的折叠引擎暂未全部放入背包。解锁背包或腾出格子后，剩余引擎会自动放入。");
 		world._buildingManager.CurrentTick = Math.Max(0L, data.WorldTick ?? checked((long)Math.Floor(data.WorldTime * BuildingManager.TicksPerSecond)));
@@ -1108,7 +1123,7 @@ public sealed partial class FactoryWorld
 										migratedMachines.Add(building.Box.Devices[id], savedDevice.OutputSlots != null);
 								restored = true;
 							}
-							else if (box.Definition.PackerEngines == 0 && BoxRuntime.MigrateLegacy(box.Definition, savedBuilding) is { } migrated)
+							else if (box.Definition.PackerCount == 0 && BoxRuntime.MigrateLegacy(box.Definition, savedBuilding) is { } migrated)
 							{
 								building.RestoreBox(migrated);
 								legacyBoxes.Add(building);
@@ -1119,14 +1134,14 @@ public sealed partial class FactoryWorld
 					}
 					if (!restored)
 					{
-						if (building.Box?.Definition.PackerEngines > 0)
+						if (building.Box?.Definition.PackerCount > 0)
 							building.SetBlueprint(building.Blueprint, building.BlueprintLocked, null);
 						resetBoxes.Add(building);
 						world._loadWarnings.Add(building.BlueprintLocked
-							? $"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图包含未解锁科技的建筑，解锁后自动运行。"
-							: building.Box == null && building.CompiledBox?.PackerEngines > 0
-								? $"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图已更新，需重新选择蓝图并支付安装费用。"
-								: $"盒子 ({building.Cell.X + 1}, {building.Cell.Y + 1}) 的蓝图版本或槽位不匹配，运行状态已重置。");
+							? $"盒子 {world.MapCoordinate(building.Cell)} 的蓝图包含未解锁科技的建筑，解锁后自动运行。"
+							: building.Box == null && building.CompiledBox?.PackerCount > 0
+								? $"盒子 {world.MapCoordinate(building.Cell)} 的蓝图已更新，需重新选择蓝图并支付安装费用。"
+								: $"盒子 {world.MapCoordinate(building.Cell)} 未能恢复原有生产进度。请检查盒内设备和供料。");
 					}
 				}
 			}
@@ -1153,12 +1168,12 @@ public sealed partial class FactoryWorld
 				if (!ResolveSavedPort(receiverAddress, savedDelivery.ReceiverDevice, savedDelivery.ReceiverInputPort, true,
 					out var receiver, out int input) || !world._outgoing.TryGetValue(outlet, out var link) ||
 					link.Inlet != new Inlet(receiver, input) || (link.Resources != null && !link.Resources.Contains(item.Id)) ||
-					!receiver.CanRestoreInput(input, item, savedDelivery.WarehouseDestinationSlot))
+					!receiver.CanRestoreInput(input, item, savedDelivery.UploaderDestinationSlot ?? savedDelivery.WarehouseDestinationSlot))
 				{
 					sender.CancelDelivery(output, item);
 					continue;
 				}
-				receiver.ReserveInput(input, item, savedDelivery.WarehouseDestinationSlot, checked(world.CurrentTick + remaining));
+				receiver.ReserveInput(input, item, savedDelivery.UploaderDestinationSlot ?? savedDelivery.WarehouseDestinationSlot, checked(world.CurrentTick + remaining));
 				int travel = Math.Max(remaining, savedDelivery.TravelTicks is > 0 ? savedDelivery.TravelTicks.Value :
 					savedDelivery.TravelSeconds > 0 ? LegacyTravelTicks(savedDelivery.TravelSeconds) : BuildingManager.TravelTicks);
 				long sequence = savedDelivery.Sequence > 0 ? savedDelivery.Sequence : world._deliverySequence + 1;
@@ -1187,7 +1202,7 @@ public sealed partial class FactoryWorld
 					(link.Resources != null && !link.Resources.Contains(item.Id)))
 					throw new ArgumentException("Invalid saved process shipment.");
 				long arrival = checked(world.CurrentTick + left);
-				world.EnqueueProcessCargo(link, item, arrival, saved.Sequence);
+				world.EnqueueProcessCargo(link, item, arrival, saved.Sequence, saved.UploaderDestinationSlot);
 				world._deliverySequence = Math.Max(world._deliverySequence, saved.Sequence);
 			}
 
