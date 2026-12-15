@@ -203,6 +203,7 @@ public partial class ResearchManager : Node
 	public ResearchNode Create(string id) => NodesById[id].Copy();
 	public bool IsUnlocked(ResearchNode node) => _unlocked.Contains(node.Id);
 
+	internal bool IsRevealed(ResearchNode node) => IsUnlocked(node) || HasPrerequisites(node);
 	internal bool IsBlueprintLocked(BoxBlueprint blueprint)
 	{
 		foreach (var device in blueprint.Compiled.Devices)
@@ -269,18 +270,69 @@ public partial class ResearchManager : Node
 		return true;
 	}
 
-	// Only a sample delivered to an active queue can add to the balance.
-	internal void ApplyData(int amount)
+	// Dynamic output of a research recipe. An unrepresentable batch can never fit in the queue and bank.
+	internal long? GetSampleYield(string itemId, int packingLevel, int outputMultiplier)
 	{
-		if (amount > 0 && _queue.Count > 0) AdvanceQueue(amount);
+		long amount = (long)GetResearchValue(itemId) * outputMultiplier;
+		if (amount == 0 || packingLevel == 0) return amount;
+		int units = RecipeManager.Instance.UnitsPerPack;
+		if (units == 1) return amount;
+		for (int i = 0; i < packingLevel; i++)
+		{
+			if (amount > long.MaxValue / units) return null;
+			amount *= units;
+		}
+		return amount;
 	}
 
-	private void AdvanceQueue(int amount)
+	// A sample is indivisible: don't consume it if its full yield won't fit.
+	internal bool CanApplySample(long? amount)
+	{
+		if (amount is not long value || value <= 0) return false;
+		int capacity = StoredDataCapacity;
+		if (StoredData >= capacity) return false;
+		long room = capacity - StoredData;
+		if (room >= value) return true;
+		room -= CurrentData;
+		foreach (string id in _queue)
+		{
+			var node = NodesById[id];
+			room += node.RequiredData;
+			// Pay the project before banking the rest: its storage grant can hold this batch's remainder.
+			if (capacity == BaseStoredDataCapacity && node.Features.Contains(ResearchFeature.DataStorage))
+			{
+				room += ExpandedStoredDataCapacity - capacity;
+				capacity = ExpandedStoredDataCapacity;
+			}
+			if (room >= value) return true;
+		}
+		return false;
+	}
+
+	internal bool TryApplySample(ItemDefinition sample, int outputMultiplier)
+	{
+		if (GetSampleYield(sample.Id, sample.PackingLevel, outputMultiplier) is not long yield || !CanApplySample(yield)) return false;
+		PrototypeCatalog.BeginChange();
+		try
+		{
+			AdjustResearchValue(sample.Id, -ResearchValueStep);
+			AdvanceQueue(yield);
+		}
+		finally { PrototypeCatalog.EndChange(); }
+		return true;
+	}
+
+	internal void ApplyData(int amount)
+	{
+		if (amount > 0) AdvanceQueue(amount);
+	}
+
+	private void AdvanceQueue(long amount)
 	{
 		bool unlocked = false;
 		while (amount > 0 && CurrentProject is { } project)
 		{
-			int applied = Math.Min(amount, project.RequiredData - CurrentData);
+			int applied = (int)Math.Min(amount, project.RequiredData - CurrentData);
 			CurrentData += applied;
 			amount -= applied;
 			if (CurrentData < project.RequiredData) break;
@@ -290,7 +342,7 @@ public partial class ResearchManager : Node
 			Grant(project);
 			unlocked = true;
 		}
-		StoredData = (int)Math.Min(int.MaxValue, (long)StoredData + amount);
+		StoredData = (int)Math.Min(StoredDataCapacity, (long)StoredData + amount);
 		if (unlocked) GameManager.Instance.ActiveWorld?.RefreshLockedBoxes();
 	}
 
@@ -298,7 +350,7 @@ public partial class ResearchManager : Node
 	{
 		_queue.Clear();
 		CurrentData = 0;
-		StoredData = Math.Max(0, storedData);
+		StoredData = Math.Clamp(storedData, 0, StoredDataCapacity);
 		if (ids == null || ids.Count == 0) return;
 		// The active world is attached after the saved queue has been restored.
 		foreach (var id in ids)
@@ -353,7 +405,7 @@ public partial class ResearchManager : Node
 	public int AdjustResearchValue(string itemId, int delta)
 	{
 		int current = GetResearchValue(itemId);
-		int next = (int)Math.Clamp((long)current + delta, current == 0 ? 0 : 1, int.MaxValue);
+		int next = (int)Math.Clamp((long)current + delta, 0, int.MaxValue);
 		SetResearchValue(itemId, next);
 		return next;
 	}

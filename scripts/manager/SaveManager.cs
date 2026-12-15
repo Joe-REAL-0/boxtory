@@ -123,6 +123,8 @@ public sealed class InFlightDeliverySaveData
 	public int? WarehouseSourceSlot { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public int? WarehouseDestinationSlot { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public int? UploaderDestinationSlot { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public bool ProcessTransfer { get; set; }
 	public ItemSaveData Item { get; set; } = new();

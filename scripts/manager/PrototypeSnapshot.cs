@@ -42,12 +42,11 @@ public sealed class RecipePrototypeSnapshot
 	public string Id { get; set; } = "";
 	public int DurationTicks { get; set; }
 	public int PackingLevelDelta { get; set; }
-	public string StudyItemId { get; set; } = "";
 	public bool Unlocked { get; set; } = true;
 	public List<AmountPrototypeSnapshot> Inputs { get; set; } = new();
 	public List<AmountPrototypeSnapshot> Outputs { get; set; } = new();
 	internal RecipeResource ToResource() => new() { Id = Id, DurationTicks = DurationTicks, PackingLevelDelta = PackingLevelDelta,
-		StudyItemId = StudyItemId, Unlocked = Unlocked, Inputs = AmountPrototypeSnapshot.Resources(Inputs), Outputs = AmountPrototypeSnapshot.Resources(Outputs) };
+		Unlocked = Unlocked, Inputs = AmountPrototypeSnapshot.Resources(Inputs), Outputs = AmountPrototypeSnapshot.Resources(Outputs) };
 }
 public sealed class PortPrototypeSnapshot
 {
@@ -179,7 +178,6 @@ public static class PrototypeCatalog
 		foreach (var r in s.Recipes)
 		{
 			Amounts(r.Inputs, r.Inputs.Count); Amounts(r.Outputs, r.Inputs.Count);
-			if (!string.IsNullOrEmpty(r.StudyItemId) && !items.Contains(r.StudyItemId)) throw new ArgumentException("Unknown study item.");
 		}
 		foreach (var m in machineSnapshots)
 		{

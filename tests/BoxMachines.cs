@@ -1434,38 +1434,70 @@ public partial class BoxMachines : Node
     {
         var research = ResearchManager.Instance;
         research.Reset();
-        const string itemId = "gravity_wave_transceiver";
-        research.ImportUnlocks([.. ResearchSystem.StationTechnologies, "M18", "P04", "K04", "M19", "P06"]);
+        const string itemId = ItemManager.CopperOreId;
+        research.ImportUnlocks([.. ResearchSystem.StationTechnologies, "M08", "M09", "M15", "M16", "M17", "M18", "P04", "K04"]);
         var layout = new FactoryWorld(3, 3, freeBuild: true);
         Place(layout, BuildingKind.ResearchLab, 0, 1);
         var blueprint = Compile(layout, "boxed-lab");
-        Require(blueprint.Compiled.EntryRoutes.Any(r => r.PortIndex == 0 && r.ResourceId == itemId) &&
+        Require(blueprint.Compiled.EntryRoutes.Where(r => r.PortIndex == 0).Select(r => r.ResourceId).ToHashSet()
+                .SetEquals(ItemManager.Instance.ItemIds) &&
             blueprint.Compiled.ActiveOutputPorts.Count == 0 && blueprint.Compiled.ExitRoutes.Count == 0,
             "Compiled study must expose its item inlet but no data outlet");
-        var world = new FactoryWorld(3, 3, freeBuild: true);
-        Place(world, BuildingKind.ResearchLab, 0, 0);
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 500, UploadedEnginesLv1 = 1 });
         GameManager.Instance.AttachSession(1, "boxed study", 0, world);
         var box = Place(world, BuildingKind.BoxLv1, 1, 1);
-        world.AssignBoxBlueprint(box, blueprint);
+        Require(world.AssignBoxBlueprint(box, blueprint), "Could not install boxed research fixture");
         var lab = box.Box!.Devices["0,1"];
-        Require(lab.Machine!.Accept(ItemManager.Instance.Create(itemId)), "Boxed lab refused its study input");
-        world.AdvanceTicks(60);
-        Require(!lab.IsProducing && lab.InputCount == 1 && research.GetResearchValue(itemId) == 2100,
-            "Boxed study did not respect an empty global queue");
-        Require(research.TryEnqueue("K05"), "Could not queue boxed research");
+        const int packedTicks = 80 * 80;
+        var packedOre = ItemManager.Instance.Create(itemId, 1);
+        Require(world.FeedMachine(box, packedOre, 1) == 1, "Boxed lab refused packed ore at its boundary");
         world.AdvanceTicks(1);
-        Require(lab.IsProducing && lab.ProcessingDurationTicks == 80, "Boxed lab failed to start buffered study");
+        Require(!lab.IsProducing && lab.GetInputSlot(0) is { Count: 1, Occupied: 0 } && research.StoredDataCapacity == 1000 &&
+            research.TryEnqueue("M29") && research.CanApplySample(6000) && !research.CanApplySample(6001),
+            "A packed study should need the queued expansion and count its price and new bank exactly once");
+        world.AdvanceTicks(1);
+        Require(research.CurrentProject?.Id == "M29" && lab.IsProducing && lab.ProcessingDurationTicks == packedTicks,
+            "Boxed lab did not start the level-one package at its processing duration");
         world.AdvanceTicks(5);
         int elapsed = lab.ProcessingElapsedTicks;
+        var legacy = world.Serialize();
+        legacy.Buildings.Single().Box!.Devices["0,1"].Processing!.Jobs.Single().DurationTicks = 80;
+        world = FactoryWorld.Deserialize(legacy, blueprintResolver: id => id == blueprint.Id ? blueprint : null);
+        GameManager.Instance.AttachSession(1, "boxed study", 0, world);
+        lab = world.At(box.Cell)!.Box!.Devices["0,1"];
+        Require(world.LoadWarnings.Count == 0 && lab.IsProducing && lab.ProcessingDurationTicks == packedTicks &&
+            lab.ProcessingElapsedTicks == elapsed && lab.GetInputSlot(0) is { Count: 1, Occupied: 1, Item.PackingLevel: 1 } &&
+            research.StoredData == 0 && research.GetResearchValue(itemId) == 50,
+            "Loading a loose-speed packed job must keep its claim and elapsed work without paying it");
         world = FactoryWorld.Deserialize(world.Serialize(), blueprintResolver: id => id == blueprint.Id ? blueprint : null);
         GameManager.Instance.AttachSession(1, "boxed study", 0, world);
         lab = world.At(box.Cell)!.Box!.Devices["0,1"];
-        Require(world.LoadWarnings.Count == 0 && lab.IsProducing && lab.ProcessingDurationTicks == 80 &&
-            lab.ProcessingElapsedTicks == elapsed, "Boxed study was reset or retimed on reload");
-        world.AdvanceTicks(lab.ProcessingDurationTicks - elapsed);
-        Require(research.IsUnlocked(ResearchManager.GetNode("K05")) &&
-            research.StoredData == 2100 - ResearchManager.GetNode("K05").RequiredData && lab.OutputCount == 0,
-            "Boxed study failed to credit one transceiver to the queued project");
+        Require(lab.ProcessingDurationTicks == packedTicks && lab.ProcessingElapsedTicks == elapsed,
+            "Reloading the upgraded study changed its deadline or progress a second time");
+        lab.Machine!.AdvanceTicks(packedTicks - elapsed - 1);
+        Require(lab.IsProducing && research.StoredData == 0 && research.GetResearchValue(itemId) == 50,
+            "An upgraded packed job settled before its processing deadline");
+        world.AdvanceTicks(1);
+        Require(research.IsUnlocked(ResearchManager.GetNode("M29")) && research.Queue.Count == 0 && research.StoredDataCapacity == 5000 &&
+            research.StoredData == 4000 && research.GetResearchValue(itemId) == 40 && research.GetSampleYield(itemId, 1, 1) == 4000 &&
+            lab.InputCount == 0 && lab.OutputCount == 0, "The boxed package must pay 1000 for M29 and bank all remaining 4000 data exactly once");
+        var loose = ItemManager.Instance.Create(itemId);
+        box = world.At(box.Cell)!;
+        Require(world.FeedMachine(box, loose, 1) == 1, "Could not stage a second boxed study");
+        world.AdvanceTicks(12);
+        elapsed = lab.ProcessingElapsedTicks;
+        Require(lab.IsProducing && elapsed > 0 && elapsed < 80, "Boxed study did not progress before the bank filled");
+        research.ApplyData(1001);
+        world.AdvanceTicks(160);
+        Require(lab.Machine!.StudyPausedForStorage && !box.IsProducing && lab.ProcessingElapsedTicks == elapsed &&
+            lab.GetInputSlot(0) is { Count: 1, Occupied: 1 } && research.StoredData == 5000 && research.GetResearchValue(itemId) == 40,
+            "The boxed lab lost progress, its claim or the live capacity limit while full");
+        Require(research.TryEnqueue("L05") && research.StoredData == 3250, "A project at the boxed station did not reopen storage");
+        world.AdvanceTicks(80 - elapsed - 1);
+        Require(lab.ProcessingElapsedTicks == 79 && research.StoredData == 3250, "The boxed study resumed at the wrong deadline");
+        world.AdvanceTicks(1);
+        Require(lab.InputCount == 0 && research.StoredData == 3290 && research.GetResearchValue(itemId) == 30,
+            "The boxed study did not finish its remaining work exactly once");
         GameManager.Instance.EndSession();
     }
 

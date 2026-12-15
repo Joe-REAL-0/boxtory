@@ -32,11 +32,76 @@ internal sealed class PlayerInventory
 	internal Credits? SaleValue => Hand.Item is { PackingLevel: 0 } item && FoldingEngines.LevelOf(item.Id) == 0
 		? (Credits)ItemManager.Instance.GetInfo(item.Id).Value * Hand.Count : null;
 
-	internal int CountFoldingEngines()
+	internal EngineStock BagEngines
 	{
-		int total = Hand.Count * FoldingEngines.Count(Hand.Item);
-		foreach (var slot in _slots) total += slot.Count * FoldingEngines.Count(slot.Item);
-		return total;
+		get
+		{
+			int first = 0, second = 0;
+			foreach (var slot in _slots)
+				switch (slot.Item?.Id)
+				{
+					case FoldingEngines.Level1Id: first += slot.Count; break;
+					case FoldingEngines.Level2Id: second += slot.Count; break;
+				}
+			return new(first, second);
+		}
+	}
+
+	internal int LooseSmallEngines
+	{
+		get
+		{
+			int count = 0;
+			foreach (var slot in _slots)
+				if (slot.Item is { Id: InstallationParts.SmallEngineId, PackingLevel: 0 }) count += slot.Count;
+			return count;
+		}
+	}
+
+	// The world checks the complete installation bill before consuming any backpack parts.
+	internal void ConsumeBagParts(InstallationParts cost)
+	{
+		int first = cost.Engines.Level1, second = cost.Engines.Level2, small = cost.SmallEngines;
+		for (int i = 0; i < _slots.Length && (first != 0 || second != 0 || small != 0); i++)
+		{
+			var slot = _slots[i];
+			int used;
+			switch (slot.Item?.Id)
+			{
+				case FoldingEngines.Level1Id: used = Math.Min(first, slot.Count); first -= used; break;
+				case FoldingEngines.Level2Id: used = Math.Min(second, slot.Count); second -= used; break;
+				case InstallationParts.SmallEngineId when slot.Item!.PackingLevel == 0: used = Math.Min(small, slot.Count); small -= used; break;
+				default: continue;
+			}
+			_slots[i] = slot.Remove(used);
+		}
+		Changed?.Invoke();
+	}
+
+	// Automatic uploads never use the hand or the manual sale fallback.
+	internal bool TryUploadFrom(ProcessingStage source, int inputSlot, ItemDefinition item)
+	{
+		int slots = SlotCount, capacity = StackCapacity, destination = -1;
+		for (int i = 0; i < slots; i++)
+		{
+			var stack = Slot(i);
+			if (stack.Item == null)
+			{
+				if (destination < 0) destination = i;
+			}
+			else if (stack.Count < capacity && PlacedBuilding.SameItem(stack.Item, item))
+			{
+				destination = i;
+				break;
+			}
+		}
+		if (destination < 0) return false;
+		if (destination >= _slots.Length) Array.Resize(ref _slots, slots);
+		var existing = _slots[destination];
+		source.TakeStock(input: true, inputSlot, 1);
+		_slots[destination] = new(existing.Item ?? item, existing.Count + 1);
+		Changed?.Invoke();
+		return true;
 	}
 
 	private int PickupLimit(string id, int level, bool bulk)

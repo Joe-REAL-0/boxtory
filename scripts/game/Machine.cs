@@ -108,6 +108,7 @@ internal sealed class ProcessOption
 	internal readonly record struct Claim(int Slot, ItemDefinition Item, int Amount);
 
 	internal Recipe Recipe { get; }
+	internal bool IsStudy => Recipe.ResearchOutputMultiplier != 0;
 	internal int DurationTicks { get; set; }
 	internal int ElapsedTicks { get; set; }
 	internal bool Active { get; set; }
@@ -136,13 +137,15 @@ internal sealed class ProcessOption
 		ActiveOutputs = new Claim[recipe.Outputs.Count];
 		FundsCost = fundsCost;
 		FundsYield = fundsYield;
-		if (stage.Definition.Kind != BuildingKind.Uploader)
+		foreach (var input in recipe.Inputs)
 		{
-			foreach (var input in recipe.Inputs)
-				if (FoldingEngines.LevelOf(input.ResourceId) != 0) EngineDelta -= input.Amount;
-			foreach (var output in recipe.Outputs)
-				if (FoldingEngines.LevelOf(output.ResourceId) != 0) { EngineDelta += output.Amount; LooseOnly = true; }
+			if (FoldingEngines.LevelOf(input.ResourceId) != 0) EngineDelta -= input.Amount;
+			// Physical inputs share one packing level. Reject packs at admission, before they can block a slot.
+			for (int i = 0; i < input.WildcardIds.Count; i++)
+				if (input.WildcardIds[i] == RecipeManager.PackingLevelZeroWildcard) { LooseOnly = true; break; }
 		}
+		foreach (var output in recipe.Outputs)
+			if (FoldingEngines.LevelOf(output.ResourceId) != 0) { EngineDelta += output.Amount; LooseOnly = true; }
 	}
 }
 
@@ -177,7 +180,7 @@ internal sealed class ProcessingStage
 	private bool _blockedOnStart;
 	private Credits _pendingFunds;
 	internal bool IsPreview { get; set; }
-	private bool ResearchAvailable => IsPreview || ResearchManager.Instance.Queue.Count != 0;
+	internal bool StudyPausedForStorage => Definition.Kind == BuildingKind.ResearchLab && !IsPreview && ResearchManager.Instance.IsDataStorageFull;
 
 	internal BuildingDefinition Definition { get; }
 	internal IReadOnlyList<ProcessOption> Recipes => _recipes;
@@ -191,7 +194,8 @@ internal sealed class ProcessingStage
 		int total = 0;
 		foreach (ref readonly var slot in _inputs.AsSpan())
 			if (FoldingEngines.Count(slot.Item) != 0)
-				total += slot.Count - (Definition.Kind == BuildingKind.Uploader ? 0 : slot.Occupied);
+				// A study can lose its settlement race and return the engine, so it still uses capacity.
+				total += Definition.Kind == BuildingKind.ResearchLab ? slot.Count : slot.Count - slot.Occupied;
 		foreach (ref readonly var slot in _outputs.AsSpan())
 			total += slot.Count * FoldingEngines.Count(slot.Item) + slot.Occupied * FoldingEngines.Count(slot.ClaimedItem);
 		return total;
@@ -200,9 +204,8 @@ internal sealed class ProcessingStage
 	private int OutputStackLimit => Definition.OutputStackLimit;
 	internal int InputCapacity => InputSlotCount * InputStackLimit;
 	internal int OutputCapacity => OutputSlotCount * OutputStackLimit;
-	internal bool IsProducing => _runningJobs != 0 &&
-		(Definition.Kind != BuildingKind.ResearchLab || ResearchAvailable);
-	internal bool IsOutputBlocked => _blockedOnStart || (_activeJobs > _runningJobs && Definition.Kind != BuildingKind.ResearchLab);
+	internal bool IsProducing => _runningJobs != 0 && !StudyPausedForStorage;
+	internal bool IsOutputBlocked => _blockedOnStart || _activeJobs > _runningJobs;
 	internal bool HasCommittedStock
 	{
 		get
@@ -239,9 +242,7 @@ internal sealed class ProcessingStage
 		{
 			var recipe = selected ?? definition.Recipes[i];
 			var inputClaims = BindClaims(recipe.Inputs, inputs, InputStackLimit, out int fundsCost);
-			int fundsYield = 0;
-			var outputClaims = recipe.StudyItemId != null ? Array.Empty<ProcessOption.Claim>() :
-				BindClaims(recipe.Outputs, _outputDefinitions, OutputStackLimit, out fundsYield);
+			var outputClaims = BindClaims(recipe.Outputs, _outputDefinitions, OutputStackLimit, out int fundsYield);
 			_recipes[i] = new(this, recipe, inputClaims, outputClaims, fundsCost, fundsYield);
 		}
 	}
@@ -319,7 +320,33 @@ internal sealed class ProcessingStage
 		}
 		return any;
 	}
-	internal int InputSlotFor(ItemDefinition item) => InputSlotFor(item.Id);
+	// Recipe slots bind by resource ID. An uploader instead routes to a compatible physical stack.
+	internal int InputSlotFor(ItemDefinition item, int amount = 1)
+	{
+		if (Definition.Kind != BuildingKind.Uploader) return InputSlotFor(item.Id);
+		int empty = -1;
+		for (int i = 0; i < _inputs.Length; i++)
+		{
+			ref readonly var slot = ref _inputs[i];
+			if (!InputSlotAccepts(i, item.Id) || !CanFitInput(in slot, item, amount)) continue;
+			if (slot.Count + slot.Reserved > 0) return i;
+			if (empty < 0) empty = i;
+		}
+		return empty;
+	}
+
+	internal int ReservedInputSlot(ItemDefinition item, long? processArrival)
+	{
+		if (Definition.Kind != BuildingKind.Uploader) return InputSlotFor(item.Id);
+		for (int i = 0; i < _inputs.Length; i++)
+		{
+			ref readonly var slot = ref _inputs[i];
+			if (slot.Reserved == 0 || !SameItem(slot.Item, item)) continue;
+			if (processArrival is long tick ? slot.ProcessArrivalTicks?.BinarySearch(tick) >= 0 :
+				slot.Reserved > (slot.ProcessArrivalTicks?.Count ?? 0)) return i;
+		}
+		throw new InvalidOperationException("Uploader input reservation is missing.");
+	}
 	internal int OutputSlotFor(string resource) => SlotFor(resource, output: true);
 	internal int OutputSlotFor(ItemDefinition item) => SlotFor(item.Id, output: true);
 
@@ -354,6 +381,7 @@ internal sealed class ProcessingStage
 	internal bool IsEnabled(ProcessOption option)
 	{
 		if (!RecipeManager.Instance.IsUnlocked(option.Recipe.Id)) return false;
+		if (option.IsStudy) return true; // A physical sample need not have its manufacturing technology unlocked.
 		if (Definition.Kind == BuildingKind.Buyer)
 			return ItemManager.Instance.IsUnlocked(option.Recipe.Outputs[0].ResourceId) && _inputFilters[0] == option.Recipe.Outputs[0].ResourceId;
 		foreach (var output in option.Recipe.Outputs)
@@ -429,17 +457,17 @@ internal sealed class ProcessingStage
 		}
 	}
 
-	internal bool CanAccept(ItemDefinition item, long? arrivalTick = null)
+	internal bool CanAccept(ItemDefinition item, long? arrivalTick = null, int? destinationSlot = null)
 	{
-		int index = InputSlotFor(item.Id);
-		if (index < 0 || !AcceptsInputItem(index, item)) return false;
+		int index = destinationSlot ?? InputSlotFor(item);
+		if ((uint)index >= _inputs.Length || !AcceptsInputItem(index, item)) return false;
 		ref readonly var slot = ref _inputs[index];
 		return (arrivalTick is not long tick || IsTradeStation || CanSchedulePhysicalInput(in slot, tick)) &&
 			CanFitInput(in slot, item, 1);
 	}
 	internal bool Accept(ItemDefinition item, int amount = 1)
 	{
-		int index = InputSlotFor(item.Id);
+		int index = InputSlotFor(item, amount);
 		if (amount <= 0 || index < 0 || !AcceptsInputItem(index, item) || !CanFitInput(in _inputs[index], item, amount)) return false;
 		_inputs[index].Item = ItemManager.Instance.Copy(item);
 		_inputs[index].Count += amount;
@@ -463,11 +491,10 @@ internal sealed class ProcessingStage
 		return index;
 	}
 
-	private int FindProcessInputGap(ItemDefinition item, long arrivalTick, out int index)
+	private int FindProcessInputGap(ItemDefinition item, long arrivalTick, out int index, int? destinationSlot = null)
 	{
-		index = InputSlotFor(item.Id);
-		if (index < 0 || !InputSlotAccepts(index, item.Id) || !Definition.Accepts(item) ||
-			_recipes.Length == 1 && _recipes[0].LooseOnly && item.PackingLevel != 0) return -1;
+		index = destinationSlot ?? InputSlotFor(item);
+		if ((uint)index >= _inputs.Length || !AcceptsInputItem(index, item)) return -1;
 		ref readonly var slot = ref _inputs[index];
 		if (!CanFitInput(in slot, item, 1)) return -1;
 		if (IsTradeStation)
@@ -486,9 +513,9 @@ internal sealed class ProcessingStage
 	internal bool CanReserveProcessInput(ItemDefinition item, long arrivalTick) =>
 		FindProcessInputGap(item, arrivalTick, out _) >= 0;
 
-	internal void ReserveProcessInput(ItemDefinition item, long arrivalTick)
+	internal void ReserveProcessInput(ItemDefinition item, long arrivalTick, int? destinationSlot = null)
 	{
-		int gap = FindProcessInputGap(item, arrivalTick, out int index);
+		int gap = FindProcessInputGap(item, arrivalTick, out int index, destinationSlot);
 		if (gap < 0) throw new InvalidOperationException("Processing link input reservation no longer fits.");
 		ref var slot = ref _inputs[index];
 		if (slot.Count == 0 && slot.Reserved == 0) slot.Item = item;
@@ -499,7 +526,7 @@ internal sealed class ProcessingStage
 	// On demolition the promised stock is kept for undo, without advancing the logistics clock.
 	internal void ReleaseProcessInput(ItemDefinition item, bool arrived, long tick, bool settleEarly = false)
 	{
-		int index = InputSlotFor(item.Id);
+		int index = ReservedInputSlot(item, tick);
 		if (index < 0) throw new InvalidOperationException("Processing link input slot no longer exists.");
 		ref var slot = ref _inputs[index];
 		var arrivals = slot.ProcessArrivalTicks;
@@ -514,10 +541,10 @@ internal sealed class ProcessingStage
 		else if (slot.Count == 0 && slot.Reserved == 0) slot.Item = null;
 	}
 
-	internal void ReserveInput(ItemDefinition item, long? arrivalTick = null)
+	internal void ReserveInput(ItemDefinition item, long? arrivalTick = null, int? destinationSlot = null)
 	{
-		int index = InputSlotFor(item.Id);
-		if (index < 0 || !Definition.Accepts(item) || !CanFitInput(in _inputs[index], item, 1))
+		int index = destinationSlot ?? InputSlotFor(item);
+		if ((uint)index >= _inputs.Length || !AcceptsInputItem(index, item) || !CanFitInput(in _inputs[index], item, 1))
 			throw new InvalidOperationException("Processing input reservation no longer fits.");
 		ref var slot = ref _inputs[index];
 		int processCount = slot.ProcessArrivalTicks?.Count ?? 0;
@@ -531,7 +558,7 @@ internal sealed class ProcessingStage
 
 	internal void ReleaseInput(ItemDefinition item, bool arrived, long? tick = null)
 	{
-		ref var slot = ref _inputs[InputSlotFor(item.Id)];
+		ref var slot = ref _inputs[ReservedInputSlot(item, processArrival: null)];
 		if (slot.Reserved == (slot.ProcessArrivalTicks?.Count ?? 0))
 			throw new InvalidOperationException("Physical processing input reservation is missing.");
 		slot.PhysicalArrivalTick = null;
@@ -610,19 +637,26 @@ internal sealed class ProcessingStage
 
 	internal bool Start(ref Credits funds, FactoryWorld? world = null)
 	{
+		if (Definition.Kind == BuildingKind.Uploader) return false; // Upload once in AdvanceTicks, not on scheduling retries.
 		_blockedOnStart = false;
+		if (StudyPausedForStorage) return false; // Keep in-progress samples claimed until data space is available again.
+		if (Definition.Kind == BuildingKind.ResearchLab && FirstActive is { IsStudy: true } study && !CanStudy(study))
+		{
+			CancelStudy(study);
+			_blockedOnStart = true;
+			return true;
+		}
 		if (_activeJobs == _recipes.Length) return false;
 		bool started = false;
 		foreach (var option in _recipes)
 		{
-			while (option.Enabled && !option.Active && (option.Recipe.StudyItemId == null || ResearchAvailable) &&
+			while (option.Enabled && !option.Active &&
 				(IsPreview || option.FundsCost == 0 || option.FundsCost <= funds) &&
 				InputsReady(option) && (option.EngineDelta == 0 || world?.CanStartEngineJob(option.EngineDelta) == true) &&
 				PrepareClaims(option, out int duration) &&
-				(Definition.Kind != BuildingKind.Buyer || option.ActiveOutputCount > 0) &&
-				(Definition.Kind != BuildingKind.Uploader || world != null))
+				(Definition.Kind != BuildingKind.Buyer || option.ActiveOutputCount > 0))
 			{
-				if (!CanClaimOutputs(option, includeBuffered: true) ||
+				if (option.IsStudy && !CanStudy(option) || !CanClaimOutputs(option, includeBuffered: true) ||
 					(Definition.Kind == BuildingKind.Buyer && !OutputCanSettle(option)))
 				{
 					_blockedOnStart = true;
@@ -632,7 +666,7 @@ internal sealed class ProcessingStage
 				Claim(option, 0, duration);
 				started = true;
 				if (option.DurationTicks != 0 || !OutputCanSettle(option)) break;
-				Complete(option, world);
+				Settle(option);
 			}
 		}
 		return started;
@@ -651,7 +685,7 @@ internal sealed class ProcessingStage
 			{
 				ref readonly var slot = ref _inputs[candidateSlot];
 				if (slot.Item == null || (!allowLocked && !InputSlotAccepts(candidateSlot, slot.Item.Id)) ||
-					(!allowLocked && !ItemManager.Instance.IsUnlocked(slot.Item.Id)) ||
+					(!allowLocked && !option.IsStudy && !ItemManager.Instance.IsUnlocked(slot.Item.Id)) ||
 					(!string.IsNullOrEmpty(resource.ResourceId) && slot.Item.Id != resource.ResourceId) ||
 					(string.IsNullOrEmpty(resource.ResourceId) && expectedItemId != null && slot.Item.Id != expectedItemId)) continue;
 				var actual = slot.Item;
@@ -680,13 +714,7 @@ internal sealed class ProcessingStage
 
 	private bool PrepareClaims(ProcessOption option, out int duration)
 	{
-		duration = option.Recipe.DurationTicks;
-		if (duration != 0 && option.Recipe.PackingLevelDelta == 0)
-			for (int i = 0; i < option.PackingLevel; i++)
-			{
-				if (duration > int.MaxValue / 80) return false;
-				duration *= 80;
-			}
+		if (!option.Recipe.TryGetDurationTicks(option.PackingLevel, out duration)) return false;
 		int outputIndex = 0;
 		foreach (var resource in option.Recipe.Outputs)
 		{
@@ -762,10 +790,27 @@ internal sealed class ProcessingStage
 		return true;
 	}
 
-	private void Complete(ProcessOption option, FactoryWorld? world)
+	private bool CanStudy(ProcessOption study) => IsPreview ||
+		ResearchManager.Instance.CanApplySample(ResearchManager.Instance.GetSampleYield(study.ActiveItemId!, study.PackingLevel, study.Recipe.ResearchOutputMultiplier));
+
+	// No physical input is consumed until its data is accepted. Release the claim for hand pickup.
+	private void CancelStudy(ProcessOption study)
 	{
-		if (Definition.Kind == BuildingKind.Uploader && !IsPreview && option.ActiveItemId is { } engine)
-			world!.UploadEngine(engine);
+		var sample = study.ActiveInputs[0];
+		_inputs[sample.Slot].Occupied -= sample.Amount;
+		if (study.ElapsedTicks < study.DurationTicks) _runningJobs--;
+		FinishJob(study);
+	}
+
+	private void Settle(ProcessOption option)
+	{
+		if (option.IsStudy && !IsPreview && !ResearchManager.Instance.TryApplySample(option.ActiveInputs[0].Item, option.Recipe.ResearchOutputMultiplier))
+			CancelStudy(option);
+		else Complete(option);
+	}
+
+	private void Complete(ProcessOption option)
+	{
 		for (int i = 0; i < option.ActiveInputCount; i++)
 		{
 			var claim = option.ActiveInputs[i];
@@ -785,38 +830,53 @@ internal sealed class ProcessingStage
 			OutputCount += claim.Amount;
 		}
 		_pendingFunds += option.FundsYield;
+		FinishJob(option);
+	}
+
+	private void FinishJob(ProcessOption option)
+	{
 		option.Active = false;
 		option.ElapsedTicks = 0;
 		_activeJobs--;
 	}
-	internal bool AdvanceTicks(int ticks) => AdvanceTicks(ticks, ResearchManager.Instance.Queue.Count != 0);
 
-	internal bool AdvanceTicks(int ticks, bool researchWasQueued, FactoryWorld? world = null)
+	private bool UploadOne(PlayerInventory inventory)
+	{
+		bool wasBlocked = _blockedOnStart;
+		if (InputCount == 0)
+		{
+			_blockedOnStart = false;
+			return wasBlocked;
+		}
+		for (int i = 0; i < _inputs.Length; i++)
+		{
+			ref var slot = ref _inputs[i];
+			if (slot.Count == 0 || !inventory.TryUploadFrom(this, i, slot.Item!)) continue;
+			_blockedOnStart = false;
+			return true;
+		}
+		_blockedOnStart = true;
+		return wasBlocked != _blockedOnStart;
+	}
+
+	internal bool AdvanceTicks(int ticks, FactoryWorld? world = null)
 	{
 		if (ticks < 0) throw new ArgumentOutOfRangeException(nameof(ticks));
-		if (_activeJobs == 0) return false;
+		if (Definition.Kind == BuildingKind.Uploader)
+			return ticks != 0 && !IsPreview && world is { FreeBuild: false } && UploadOne(world.Inventory);
+		if (_activeJobs == 0 || StudyPausedForStorage) return false;
 		bool completed = false;
 		foreach (var option in _recipes)
 		{
-			if (!option.Active || (option.Recipe.StudyItemId != null && !IsPreview && !researchWasQueued)) continue;
+			if (!option.Active) continue;
 			bool wasRunning = option.ElapsedTicks < option.DurationTicks;
 			option.ElapsedTicks += Math.Min(ticks, option.DurationTicks - option.ElapsedTicks);
 			if (option.ElapsedTicks < option.DurationTicks) continue;
 			if (wasRunning) _runningJobs--;
 			if (!OutputCanSettle(option)) continue;
-			if (!IsPreview && option.Recipe.StudyItemId is string studyItem)
-			{
-				var research = ResearchManager.Instance;
-				if (research.Queue.Count == 0) continue;
-				int data = option.Recipe.Outputs[0].Amount;
-				if (data > 0)
-				{
-					research.ApplyData(data);
-					research.SetResearchValue(studyItem, Math.Max(1, data - 1));
-				}
-			}
-			Complete(option, world);
+			Settle(option);
 			completed = true;
+			if (StudyPausedForStorage) break;
 		}
 		return completed;
 	}
@@ -900,16 +960,24 @@ internal sealed class ProcessingStage
 			if (duration < 0 || elapsed < 0 || ((job.DurationTicks.HasValue || job.DurationSeconds.HasValue) && elapsed > duration))
 				throw InvalidState();
 			bool inputsReady = InputsReady(option, string.IsNullOrEmpty(job.ItemId) ? null : job.ItemId, allowLocked: true);
-			bool claimsReady = inputsReady && PrepareClaims(option, out _);
-			bool identityMatches = string.IsNullOrEmpty(job.ItemId) || option.ActiveItemId == job.ItemId;
+			int batchDuration = 0;
+			bool claimsReady = inputsReady && PrepareClaims(option, out batchDuration);
+			bool identityMatches = (string.IsNullOrEmpty(job.ItemId) || option.ActiveItemId == job.ItemId) &&
+				(!option.IsStudy || option.PackingLevel == job.PackingLevel);
 			bool outputsFit = claimsReady && CanClaimOutputs(option, includeBuffered: false);
+			// Older labs accepted any grade at loose speed. Leave an unprocessable legacy batch unclaimed.
+			if (inputsReady && identityMatches && option.IsStudy && option.PackingLevel > 0 && !claimsReady) continue;
 			if (!inputsReady || !claimsReady || !identityMatches || !outputsFit)
 				throw new ArgumentException($"Invalid saved recipe '{job.RecipeId}': inputs={inputsReady}, claims={claimsReady}, identity={identityMatches}, outputs={outputsFit}.", "state");
 			if (IsTradeStation) duration = 0; // Already paid: settle on the next tick without charging again.
+			// Packed studies saved under the flat-duration rule keep their elapsed work, not the shorter deadline.
+			if (option.IsStudy && option.PackingLevel > 0 && duration == option.Recipe.DurationTicks) duration = batchDuration;
 			Claim(option, Math.Min(elapsed, duration), duration);
 		}
+		// An old uploader slot can include its ten buffered engines plus the engine held by its retired job.
 		foreach (ref readonly var slot in _inputs.AsSpan())
-			if (slot.Count - slot.Occupied > InputStackLimit) throw InvalidState();
+			if (slot.Count - slot.Occupied > InputStackLimit &&
+				!(Definition.Kind == BuildingKind.Uploader && FoldingEngines.Count(slot.Item) != 0 && slot.Count == InputStackLimit + 1)) throw InvalidState();
 	}
 
 
@@ -983,7 +1051,9 @@ internal sealed class ProcessingStage
 			var option = job.RecipeId != null ? FindRecipe(job.RecipeId)
 				: (uint)job.RecipeIndex < _recipes.Length ? _recipes[job.RecipeIndex] : null;
 			if (option == null) throw InvalidState();
-			state.Jobs.Add(new() { RecipeId = option.Recipe.Id, ItemId = option.Inputs.Length > 0 ? option.Inputs[0].Item.Id : "", ElapsedSeconds = job.ElapsedSeconds });
+			// A migrated wildcard study binds its single saved sample, not the first catalog input candidate.
+			string expectedItem = !option.IsStudy && option.Inputs.Length > 0 ? option.Inputs[0].Item.Id : "";
+			state.Jobs.Add(new() { RecipeId = option.Recipe.Id, ItemId = expectedItem, ElapsedSeconds = job.ElapsedSeconds });
 			if (legacy.KeepsActiveInputs || option.Inputs.Length == 0) continue;
 			if (ReferenceEquals(inputs, legacy.Inputs)) inputs = new(legacy.Inputs, StringComparer.Ordinal);
 			foreach (var claim in option.Inputs)

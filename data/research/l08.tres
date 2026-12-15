@@ -11,4 +11,4 @@ Category = 2
 Column = 14
 RequiredData = 1500
 Buildings = Array[int]([10])
-Prerequisites = PackedStringArray("K04", "L01")
+Prerequisites = PackedStringArray("K04")

@@ -10,5 +10,4 @@ DisplayName = "金锭"
 Value = 6
 ProcessingDifficulty = 1
 PackingLevel = 0
-ResearchValue = 0
 Icon = ExtResource("Icon")

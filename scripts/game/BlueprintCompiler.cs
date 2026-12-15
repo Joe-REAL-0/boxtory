@@ -141,11 +141,31 @@ public static class BlueprintCompiler
 		{
 			foreach (var (id, building) in graph.Buildings)
 			{
-				if (building.Machine is { } machine)
+				if (building.Kind == BuildingKind.Uploader)
+				{
+					// Upload is a logistics sink: each item is independently admissible, not a recipe ingredient.
+					foreach (string item in itemIds)
+					{
+						var step = AddStep(id, [item], []);
+						Bind(Inputs, step, 0, step.Inputs);
+					}
+				}
+				else if (building.Machine is { } machine)
 				{
 					foreach (var option in machine.Recipes)
 					{
 						if (!option.Enabled) continue;
+						if (option.IsStudy)
+						{
+							// Each wildcard sample is a complete input, not one member of a many-input recipe.
+							foreach (var claim in option.Inputs)
+							{
+								if (machine.GetInputSlotFilter(claim.Slot) is string filter && filter != claim.Item.Id) continue;
+								var sample = AddStep(id, [claim.Item.Id], []);
+								for (int port = 0; port < building.InputPorts.Count; port++) Bind(Inputs, sample, port, sample.Inputs);
+							}
+							continue;
+						}
 						var step = AddStep(id, ItemResources(option.Inputs), ItemResources(option.Outputs));
 						for (int input = 0; input < building.InputPorts.Count; input++) Bind(Inputs, step, input, step.Inputs);
 						for (int output = 0; output < building.OutputPorts.Count; output++) Bind(Outputs, step, output, step.Outputs);
@@ -390,8 +410,8 @@ public static class BlueprintCompiler
 			ChildLevel2Engines = childEngines.Level2,
 			Summary = $"连通 {connected}/{total} 建筑 · {inputs.Count} 入口 / {outputs.Count} 出口 · {cores.Count} 加工核心 · 安装 ¥{installationCost}",
 		};
-		if (compiled.InstallationEngines is { Total: > 0 } engines)
-			compiled.Summary += " · " + WorkshopHud.EngineCostText(engines);
+		if (!compiled.InstallationParts.IsEmpty)
+			compiled.Summary += " · " + WorkshopHud.PartsCostText(compiled.InstallationParts);
 		compiled.Revision = ComputeRevision(compiled);
 		return compiled;
 

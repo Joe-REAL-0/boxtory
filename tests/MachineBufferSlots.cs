@@ -22,6 +22,7 @@ public partial class MachineBufferSlots : Node
             FullSpeedTrade();
             IndependentInputSlots();
             OutputLogisticsCooldown();
+            ResearchEngineReservation();
             GD.Print("Machine logistics: exact 20-tick spacing, independent slots, reload and production during cooldown passed.");
             GD.Print("Machine buffers: explicit recipe selection, reservation safety, scalar filters, assembly slots and legacy restoration passed.");
             GetTree().Quit();
@@ -127,6 +128,32 @@ public partial class MachineBufferSlots : Node
         var restored = FactoryWorld.Deserialize(world.Serialize()).At(FurnaceCell)!;
         Require(restored.SelectedRecipeId == RecipeManager.CopperSmeltingId && restored.GetInputSlot(0).Count == 1,
             "Reload lost the selected recipe or stock");
+    }
+
+    private static void ResearchEngineReservation()
+    {
+        var research = ResearchManager.Instance;
+        research.ImportQueue(null, 0);
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 100, UploadedEnginesLv1 = 9 });
+        Require(world.TryPlace(BuildingKind.ResearchLab, FurnaceCell, 0), "Could not place the engine study fixture");
+        var lab = world.At(FurnaceCell)!;
+        var engine = ItemManager.Instance.Create(FoldingEngines.Level1Id);
+        int value = research.GetResearchValue(engine);
+        Require(world.FeedMachine(lab, engine, 1) == 1, "Research lab refused an engine");
+        world.AdvanceTicks(1);
+        Require(lab.IsProducing && lab.GetInputSlot(0).Occupied == 1 && !world.CanStartEngineJob(1),
+            "A claimed research engine freed production capacity before settlement");
+        world.AdvanceTicks(7);
+        research.ApplyData(research.StoredDataCapacity);
+        world.AdvanceTicks(lab.ProcessingDurationTicks);
+        Require(lab.Machine!.StudyPausedForStorage && !lab.IsProducing && lab.ProcessingElapsedTicks == 7 && !world.CanStartEngineJob(1) &&
+            lab.GetInputSlot(0) is { Count: 1, Occupied: 1 } && research.GetResearchValue(engine) == value &&
+            world.TryTakeStock(new(lab, lab, StockArea.Input, 0), engine.Id, 0).Count == 0,
+            "A paused study released its claimed engine or stopped counting it towards capacity");
+        research.ImportQueue(null, 0);
+        world.AdvanceTicks(lab.ProcessingDurationTicks - 7);
+        Require(world.CanStartEngineJob(1) && lab.InputCount == 0 && research.StoredData == value &&
+            research.GetResearchValue(engine) == value - 10, "Engine study failed to consume and settle one engine");
     }
 
     private static void OutputBlockage()

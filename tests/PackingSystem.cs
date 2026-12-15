@@ -20,7 +20,7 @@ public partial class PackingSystem : Node
             DeploymentGroups();
             BoxedDeploymentCosts();
             BoxedRebindAndReload();
-            GD.Print("Packing: conversion boundaries, timing, saves, atomic engine-funded deployment, rotation, groups, nested installation and rebind passed.");
+            GD.Print("Packing: conversion boundaries, timing, saves, backpack-funded deployment, rotation, groups, nested installation and rebind passed.");
             GetTree().Quit();
         }
         catch (Exception error)
@@ -61,16 +61,17 @@ public partial class PackingSystem : Node
         Require(levelZero.Matches(oreP0) && !levelZero.Matches(oreP1), "Grade-zero wildcard returned the wrong result");
         var researchWildcard = new ResourceAmount("", 1, [RecipeManager.ResearchValueNonzeroWildcard]);
         var transceiver = ItemManager.Instance.Create("gravity_wave_transceiver");
-        Require(researchWildcard.Matches(transceiver) && !researchWildcard.Matches(oreP0),
-            "Research-value wildcard did not distinguish a transceiver from copper ore");
+        Require(researchWildcard.Matches(transceiver) && researchWildcard.Matches(oreP0),
+            "Raw ore and assembled transceivers must both begin with research value");
         var catalogPack = manager.Create(RecipeManager.PackId);
         var genericOutput = catalogPack.Outputs.Single();
         Require(catalogPack.Inputs.Single().WildcardIds.Contains(RecipeManager.CanPackWildcard) &&
             genericOutput.InputIndex == 0 && genericOutput.Matches(Ore(1)),
             "Generic pack recipe failed wildcard matching or input-bound output selection");
-        var study = manager.GetInfo(RecipeManager.StudyId(transceiver.Id)).Inputs.Single();
+        var study = manager.GetInfo(RecipeManager.StudyRecipeId).Inputs.Single();
         var packed = ItemManager.Instance.Create(transceiver.Id, 1);
-        Require(study.Matches(transceiver) && !study.Matches(packed), "Packed transceiver qualified for study");
+        Require(study.Matches(transceiver) && study.Matches(packed) && study.Matches(oreP1) &&
+            study.Matches(ItemManager.Instance.Create(FoldingEngines.Level1Id)), "Study did not accept every cargo type");
         var sale = manager.GetInfo(RecipeManager.SaleId(transceiver.Id)).Inputs.Single();
         Require(sale.Matches(transceiver) && !sale.Matches(packed), "Packed transceiver qualified for sale");
 	}
@@ -229,37 +230,51 @@ public partial class PackingSystem : Node
 			"Box reload lost unpacked output stock");
     }
 
-    private static FactoryWorld Funded(int money, int level1, int level2 = 0) =>
-        FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = money, UploadedEnginesLv1 = level1, UploadedEnginesLv2 = level2 });
+    private static BufferSlotSaveData SmallEngines(int count, int packingLevel = 0) =>
+        new() { ItemId = InstallationParts.SmallEngineId, Count = count, PackingLevel = packingLevel };
+
+    private static FactoryWorld Funded(int money, int small = 0, int level1 = 0, int level2 = 0) =>
+        FactoryWorld.Deserialize(new FactoryWorldSaveData
+        {
+            Money = money, UploadedEnginesLv1 = level1, UploadedEnginesLv2 = level2,
+            Inventory = small == 0 ? null : new() { Slots = [SmallEngines(small)] },
+        });
 
     private static void DeploymentCosts()
     {
         var cell = new Vector2I(1, 1);
         var definition = MachineManager.Instance.GetInfo(BuildingKind.Packer);
         Require(definition.PlacementPrice == 30, "Packer construction price changed");
-        foreach (var world in new[] { Funded(30, 0), Funded(29, 1), Funded(30, 0, 1) })
+        var wrongStock = FactoryWorld.Deserialize(new FactoryWorldSaveData
+        {
+            Money = 30, Inventory = new() { Hand = SmallEngines(1), Slots = [SmallEngines(1, 1)] },
+        });
+        foreach (var world in new[] { Funded(30), Funded(29, small: 1), Funded(30, level1: 1, level2: 1), wrongStock })
         {
             Credits money = world.Money;
             var engines = world.UploadedEngines;
+            var small = world.Inventory.LooseSmallEngines;
             Require(!world.CanPlace(BuildingKind.Packer, cell, 0) &&
                 !world.TryPlace(BuildingKind.Packer, cell, 0) &&
                 !world.EditPlace(new BlueprintBuildingData { Kind = BuildingKind.Packer }, cell),
-                "Packer accepted missing funds, missing engine, or the wrong engine level");
-            Require(world.Buildings.Count == 0 && world.Money == money && world.UploadedEngines == engines,
+                "Packer accepted missing funds or a substitute for a loose backpack part");
+            Require(world.Buildings.Count == 0 && world.Money == money && world.UploadedEngines == engines && world.Inventory.LooseSmallEngines == small,
                 "Failed packer placement created a ghost or consumed payment");
         }
-        var funded = Funded(30, 1);
-        Require(!funded.TryPlace(BuildingKind.Packer, new(4, 4), 0) && funded.Money == 30 && funded.UploadedEngines.Level1 == 1,
+        Require(wrongStock.Inventory.Hand.Count == 1 && wrongStock.Inventory.Slot(0) is { Count: 1, Item.PackingLevel: 1 },
+            "Failed placement consumed held or packed stock");
+        var funded = Funded(30, small: 1);
+        Require(!funded.TryPlace(BuildingKind.Packer, new(4, 4), 0) && funded.Money == 30 && funded.Inventory.LooseSmallEngines == 1,
             "Out-of-bounds placement consumed packer payment");
         Require(funded.TryPlace(BuildingKind.Packer, cell, 0), "Exact-balance packer placement failed");
         var packer = funded.At(cell)!;
-        Require(!packer.PendingPurchase && funded.Money == 0 && funded.UploadedEngines.Total == 0,
-            "Successful placement did not pay one level-one engine and 30 funds");
+        Require(!packer.PendingPurchase && funded.Money == 0 && funded.Inventory.LooseSmallEngines == 0,
+            "Successful placement did not pay one loose small engine and 30 credits");
         for (int rotation = 1; rotation <= 4; rotation++)
         {
             Require(funded.TryPlace(BuildingKind.Packer, cell, rotation, mirrored: true) && funded.At(cell) == packer,
-                "Rotating a paid packer required another engine or replaced its instance");
-            Require(packer.Size == definition.RotatedSize(rotation) && funded.Money == 0 && funded.UploadedEngines.Total == 0,
+                "Rotating a paid packer required another part or replaced its instance");
+            Require(packer.Size == definition.RotatedSize(rotation) && funded.Money == 0 && funded.Inventory.LooseSmallEngines == 0,
                 "Packer rotation changed its price or footprint");
         }
         Require(funded.TryPlace(BuildingKind.Belt, new(2, 1), 0), "Could not place a rotation blocker");
@@ -276,12 +291,12 @@ public partial class PackingSystem : Node
             packer.Machine.TakeOutput(item);
             packer.Machine.CompleteOutput(item);
         }
-        Require(funded.Money == 0 && funded.UploadedEngines.Total == 0, "Running the packer consumed more payment");
+        Require(funded.Money == 0 && funded.Inventory.LooseSmallEngines == 0, "Running the packer consumed more payment");
         var restored = FactoryWorld.Deserialize(funded.Serialize());
-        Require(restored.At(cell)?.Kind == BuildingKind.Packer && restored.Money == 0 && restored.UploadedEngines.Total == 0,
+        Require(restored.At(cell)?.Kind == BuildingKind.Packer && restored.Money == 0 && restored.Inventory.LooseSmallEngines == 0,
             "Loading a paid packer charged it again");
-        Require(funded.TryRemove(cell) && funded.Money == 15 && funded.UploadedEngines.Total == 0,
-            "Packer demolition refunded an engine");
+        Require(funded.TryRemove(cell) && funded.Money == 15 && funded.Inventory.LooseSmallEngines == 0 && funded.EngineUsage == 0,
+            "Packer demolition refunded an installation part");
         var legacy = FactoryWorld.Deserialize(new FactoryWorldSaveData
         {
             Money = 0, Buildings = [new() { Kind = BuildingKind.Packer, CellX = 1, CellY = 1 }]
@@ -290,24 +305,25 @@ public partial class PackingSystem : Node
             "Legacy packer load required a retroactive engine");
         var unpaid = FactoryWorld.Deserialize(new FactoryWorldSaveData
         {
-            Money = 30, UploadedEnginesLv1 = 1,
+            Money = 30, UploadedEnginesLv1 = 1, Inventory = new() { Slots = [SmallEngines(1)] },
             Buildings = [new() { Kind = BuildingKind.Packer, CellX = 1, CellY = 1, PendingPurchase = true, PendingPurchasePrice = 30 }]
         });
         Require(unpaid.At(cell) == null && unpaid.LoadWarnings.Count == 1 && unpaid.Money == 30 && unpaid.UploadedEngines.Level1 == 1 &&
-            unpaid.TryPlace(BuildingKind.Packer, cell, 0) && unpaid.Money == 0 && unpaid.UploadedEngines.Total == 0,
+            unpaid.Inventory.LooseSmallEngines == 1 && unpaid.TryPlace(BuildingKind.Packer, cell, 0) && unpaid.Money == 0 &&
+            unpaid.Inventory.LooseSmallEngines == 0 && unpaid.UploadedEngines.Level1 == 1,
             "Saved unpaid packer bypassed the new deployment rule or charged during load");
         var unpacker = Funded(30, 0);
         Require(unpacker.TryPlace(BuildingKind.Unpacker, cell, 0) && unpacker.Money == 0,
             "Unpacker started requiring an engine");
-        var shared = Funded(60, 1);
-        Require(shared.TryPlace(BuildingKind.Packer, cell, 0) && !shared.TryPlace(BuildingKind.BoxLv1, new(4, 4), 0),
-            "Packer and factory box spent the same uploaded engine");
-        shared = Funded(60, 1);
-        Require(shared.TryPlace(BuildingKind.BoxLv1, new(4, 4), 0) && !shared.TryPlace(BuildingKind.Packer, cell, 0),
-            "Factory box failed to reserve the last engine against packer deployment");
+        var shared = Funded(30, small: 1, level1: 1);
+        Require(shared.EngineUsage == 1 && shared.TryPlace(BuildingKind.Packer, cell, 0) && shared.EngineUsage == 1 &&
+            shared.TryPlace(BuildingKind.BoxLv1, new(4, 4), 0), "Packer spent or counted a factory-box engine");
+        var onlySmall = Funded(30, small: 1);
+        Require(!onlySmall.TryPlace(BuildingKind.BoxLv1, new(4, 4), 0) && onlySmall.TryPlace(BuildingKind.Packer, cell, 0),
+            "A small engine deployed a factory box instead of a packer");
         var card = new BuildCard { Kind = BuildingKind.Packer };
-        Require(card.RequiredEngines == new EngineStock(1, 0) && card.PlacementCostText.Contains("30") &&
-            card.PlacementCostText.Contains("引擎 I ×1"), "Packer card omitted an upfront cost");
+        Require(card.RequiredParts == new InstallationParts(default, 1) && card.PlacementCostText.Contains("30") &&
+            card.PlacementCostText.Contains("小型折叠引擎 ×1"), "Packer card omitted an upfront cost");
         card.Free();
     }
 
@@ -321,33 +337,36 @@ public partial class PackingSystem : Node
         foreach (var world in new[] { Funded(60, 1), Funded(59, 2) })
         {
             Credits money = world.Money;
-            var engines = world.UploadedEngines;
+            int small = world.Inventory.LooseSmallEngines;
             Require(!world.CanEditPlace(group, Vector2I.Zero) && !world.EditPlaceGroup(group, Vector2I.Zero) &&
-                world.Buildings.Count == 0 && world.Money == money && world.UploadedEngines == engines,
+                world.Buildings.Count == 0 && world.Money == money && world.Inventory.LooseSmallEngines == small,
                 "Unaffordable group created partial packers or consumed payment");
         }
-        var funded = Funded(60, 2);
+        var funded = FactoryWorld.Deserialize(new FactoryWorldSaveData
+        {
+            Money = 60, Inventory = new() { Slots = [SmallEngines(1, 1), SmallEngines(1), SmallEngines(1)] },
+        });
         Require(funded.EditPlaceGroup(group, Vector2I.Zero) && funded.Buildings.Count == 2 && funded.Money == 0 &&
-            funded.UploadedEngines.Total == 0, "Group did not pay for each new packer");
-        Require(funded.EditPlaceGroup(group, Vector2I.Zero) && funded.Money == 0 && funded.UploadedEngines.Total == 0,
+            funded.Inventory.LooseSmallEngines == 0 && funded.Inventory.Slot(0).Count == 1, "Group did not pay once per packer from loose stacks");
+        Require(funded.EditPlaceGroup(group, Vector2I.Zero) && funded.Money == 0 && funded.Inventory.LooseSmallEngines == 0,
             "Identical group paste charged existing packers");
-        Require(funded.EditRemove(funded.Buildings.ToArray()) && funded.UploadedEngines.Total == 0,
-            "Cut returned packer engines");
+        Require(funded.EditRemove(funded.Buildings.ToArray()) && funded.Inventory.LooseSmallEngines == 0,
+            "Cut returned installation parts");
         Require(!funded.EditPlaceGroup(group, Vector2I.Zero) && funded.Buildings.Count == 0,
             "Cut/paste bypassed new packer payment");
-        Require(funded.UndoEdit() && funded.Buildings.Count == 2 && funded.UploadedEngines.Total == 0,
+        Require(funded.UndoEdit() && funded.Buildings.Count == 2 && funded.Inventory.LooseSmallEngines == 0,
             "Undo cut failed to restore paid packers");
-        Require(funded.UndoEdit() && funded.Buildings.Count == 0 && funded.Money == 60 && funded.UploadedEngines.Total == 0,
-            "Undo placement refunded engine consumables");
+        Require(funded.UndoEdit() && funded.Buildings.Count == 0 && funded.Money == 60 && funded.Inventory.LooseSmallEngines == 0,
+            "Undo placement refunded installation parts");
         funded = Funded(60, 2);
         Require(funded.TryPlace(BuildingKind.Packer, Vector2I.Zero, 0), "Could not seed overlapping group");
         var original = funded.At(Vector2I.Zero);
         Require(funded.EditPlaceGroup(group, Vector2I.Zero) && funded.At(Vector2I.Zero) == original &&
-            funded.Money == 0 && funded.UploadedEngines.Total == 0, "Partial overlap paid for the existing packer twice");
+            funded.Money == 0 && funded.Inventory.LooseSmallEngines == 0, "Partial overlap paid for the existing packer twice");
         BlueprintBuildingData[] mixed = [new() { Kind = BuildingKind.Packer }, new() { Kind = BuildingKind.Processor, X = 2 }];
         var insufficientGroupFunds = Funded(30, 1);
         Require(!insufficientGroupFunds.EditPlaceGroup(mixed, Vector2I.Zero) && insufficientGroupFunds.Buildings.Count == 0 &&
-            insufficientGroupFunds.UploadedEngines.Level1 == 1, "Mixed group left a paid packer with an unpaid machine ghost");
+            insufficientGroupFunds.Inventory.LooseSmallEngines == 1, "Mixed group left a paid packer with an unpaid machine ghost");
     }
 
     private static BoxBlueprint CompilePackerLayout(FactoryWorld layout, string id, int level = 1)
@@ -377,24 +396,31 @@ public partial class PackingSystem : Node
     private static void BoxedDeploymentCosts()
     {
         var child = PackerBlueprint("packer-child");
-        Require(child.Compiled.InstallationCost == 30 && child.Compiled.InstallationEngines == new EngineStock(1, 0),
+        Require(child.Compiled.InstallationCost == 30 && child.Compiled.InstallationParts == new InstallationParts(default, 1),
             "Compiled packer omitted its installation payment");
         var parentLayout = new FactoryWorld(5, 5, freeBuild: true);
         Require(parentLayout.TryPlace(BuildingKind.BoxLv1, new(0, 1), 0) &&
             parentLayout.AssignBoxBlueprint(parentLayout.At(new(0, 1))!, child), "Could not preview a nested packer");
         var parent = CompilePackerLayout(parentLayout, "packer-parent", 2);
         Require(parent.Compiled.InstallationCost == 30 && parent.Compiled.ChildLevel1Engines == 1 &&
-            parent.Compiled.InstallationEngines == new EngineStock(2, 0), "Nested compilation omitted or doubled a packer engine");
+            parent.Compiled.InstallationParts == new InstallationParts(new EngineStock(1, 0), 1), "Nested compilation omitted or doubled an installation part");
         var stamp = BoxStamp(parent);
-        foreach (var world in new[] { Funded(30, 1, 1), Funded(29, 2, 1), Funded(30, 2) })
+        foreach (var world in new[] { Funded(30, level1: 2, level2: 1), Funded(29, small: 1, level1: 1, level2: 1),
+            Funded(30, small: 1, level2: 1), Funded(30, small: 1, level1: 1) })
         {
             Credits money = world.Money;
             var engines = world.UploadedEngines;
+            int small = world.Inventory.LooseSmallEngines;
             Require(!world.EditPlace(stamp, Vector2I.Zero) && world.Buildings.Count == 0 && world.Money == money &&
-                world.UploadedEngines == engines, "Nested packer deployment partially consumed payment");
+                world.UploadedEngines == engines && world.Inventory.LooseSmallEngines == small, "Nested packer deployment partially consumed payment");
         }
-        var funded = Funded(30, 2, 1);
-        Require(funded.EditPlace(stamp, Vector2I.Zero) && funded.Money == 0 && funded.UploadedEngines.Total == 0 &&
+        // Mix an old upload with two different loose backpack parts in the same transaction.
+        var funded = FactoryWorld.Deserialize(new FactoryWorldSaveData
+        {
+            Money = 30, UploadedEnginesLv2 = 1, Inventory = new() { Slots =
+                [SmallEngines(1), new() { ItemId = FoldingEngines.Level1Id, Count = 1 }] },
+        });
+        Require(funded.EditPlace(stamp, Vector2I.Zero) && funded.Money == 0 && funded.AvailableEngines.Total == 0 && funded.Inventory.LooseSmallEngines == 0 &&
             funded.At(Vector2I.Zero)!.Box!.Devices.Values.Count(device => device.Kind == BuildingKind.Packer) == 1,
             "Nested packer deployment failed to charge every new device once");
         Require(funded.EditPlace(stamp, Vector2I.Zero) && funded.UploadedEngines.Total == 0,
@@ -402,31 +428,35 @@ public partial class PackingSystem : Node
         var loaded = FactoryWorld.Deserialize(funded.Serialize(), blueprintResolver: _ => parent);
         Require(loaded.LoadWarnings.Count == 0 && loaded.Money == 0 && loaded.UploadedEngines.Total == 0 &&
             loaded.At(Vector2I.Zero)!.Box!.Devices.Count == 1, "Nested reload charged or lost a paid packer");
-        var full = Funded(300, 10);
+        var full = FactoryWorld.Deserialize(new FactoryWorldSaveData
+        {
+            Money = 330, UploadedEnginesLv1 = 10, Inventory = new() { Slots = [SmallEngines(10), SmallEngines(1)] },
+        });
         for (int i = 0; i < 10; i++)
-            Require(full.TryPlace(BuildingKind.Packer, new(i % 5, i / 5 * 2), 0), "Ten uploaded engines did not permit ten packers");
-        Require(!full.TryPlace(BuildingKind.Packer, new(0, 4), 1) && full.EngineUsage == 0,
-            "An eleventh packer appeared after uploaded stock was consumed");
+            Require(full.TryPlace(BuildingKind.Packer, new(i % 5, i / 5 * 2), 0), "Engine cap blocked packer placement");
+        Require(full.TryPlace(BuildingKind.Packer, new(0, 4), 1) && full.EngineUsage == 10 &&
+            full.UploadedEngines.Level1 == 10 && full.Inventory.LooseSmallEngines == 0 && full.Money == 0,
+            "The small engines shared stock or capacity with factory-box engines");
     }
 
     private static void BoxedRebindAndReload()
     {
         var original = PackerBlueprint("packer-rebind");
         var stamp = BoxStamp(original);
-        var world = Funded(90, 3);
+        var world = Funded(90, small: 2, level1: 1);
         Require(world.EditPlace(stamp, Vector2I.Zero), "Could not install original packer");
         var shell = world.At(Vector2I.Zero)!;
         var runtime = shell.Box;
         Credits money = world.Money;
-        var engines = world.UploadedEngines;
+        int small = world.Inventory.LooseSmallEngines;
         Require(world.AssignBoxBlueprint(shell, original) && shell.Box == runtime && world.Money == money &&
-            world.UploadedEngines == engines, "Same blueprint selection charged packer construction");
+            small == 1 && world.Inventory.LooseSmallEngines == small, "Same blueprint selection charged packer construction");
         var updatedLayout = new FactoryWorld(3, 3, freeBuild: true);
         Require(updatedLayout.TryPlace(BuildingKind.Packer, new(0, 1), 0) &&
             updatedLayout.TryPlace(BuildingKind.Belt, new(2, 0), 0), "Could not build changed packer layout");
         var updated = CompilePackerLayout(updatedLayout, original.Id);
         Require(world.AssignBoxBlueprint(shell, updated) && shell.Box != runtime && world.Money == money - 35 &&
-            world.UploadedEngines.Level1 == engines.Level1 - 1, "Changed blueprint reused a consumed packer engine");
+            world.Inventory.LooseSmallEngines == small - 1, "Changed blueprint reused a consumed small engine");
         runtime = shell.Box;
         Require(!world.AssignBoxBlueprint(shell, original) && shell.Box == runtime,
             "Packer rebind without another engine replaced the installed runtime");
@@ -435,13 +465,13 @@ public partial class PackingSystem : Node
         Require(loaded.LoadWarnings.Count == 0 && loaded.At(Vector2I.Zero)!.Box!.Definition.Revision == updated.Compiled.Revision &&
             loaded.Money == world.Money && loaded.UploadedEngines.Total == 0,
             "Reload replaced a paid packer graph with an unpurchased library update");
-        Require(loaded.AssignBoxBlueprint(loaded.At(Vector2I.Zero)!, null) && loaded.UploadedEngines.Total == 0 &&
-            !loaded.AssignBoxBlueprint(loaded.At(Vector2I.Zero)!, original), "Clearing and rebinding refunded the packer engine");
-        var empty = Funded(30, 1);
+        Require(loaded.AssignBoxBlueprint(loaded.At(Vector2I.Zero)!, null) && loaded.Inventory.LooseSmallEngines == 0 &&
+            !loaded.AssignBoxBlueprint(loaded.At(Vector2I.Zero)!, original), "Clearing and rebinding refunded the small engine");
+        var empty = Funded(30, level1: 2);
         Require(empty.TryPlace(BuildingKind.BoxLv1, Vector2I.Zero, 0), "Could not buy empty shell");
         Require(!empty.AssignBoxBlueprint(empty.At(Vector2I.Zero)!, original) && empty.At(Vector2I.Zero)!.Box == null && empty.Money == 30,
-            "Empty shell installation bypassed the packer engine");
-        var legacy = Funded(30, 2);
+            "Empty shell installation substituted a spare box engine for the small engine");
+        var legacy = Funded(30, small: 1, level1: 1);
         Require(legacy.EditPlace(stamp, Vector2I.Zero), "Could not seed legacy box");
         var legacySave = legacy.Serialize();
         legacySave.Buildings.Single().Box!.Definition = null;
@@ -454,7 +484,7 @@ public partial class PackingSystem : Node
         var transport = new FactoryWorld(3, 3, freeBuild: true);
         Require(transport.TryPlace(BuildingKind.Belt, new(0, 1), 0), "Could not seed unpacked blueprint");
         var beltOnly = CompilePackerLayout(transport, original.Id);
-        var previouslyInstalled = Funded(60, 1);
+        var previouslyInstalled = Funded(60, level1: 1);
         Require(previouslyInstalled.EditPlace(BoxStamp(beltOnly), Vector2I.Zero), "Could not install original belt-only box");
         Require(!previouslyInstalled.AssignBoxBlueprint(previouslyInstalled.At(Vector2I.Zero)!, original),
             "Unaffordable library revision installed a packer");
