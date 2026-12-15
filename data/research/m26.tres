@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "M26"
+DisplayName = "工业金刚石"
+Description = "石墨压成金刚石后可以做频率基准，给两台折叠引擎提供同一个节拍。"
+Category = 4
+Column = 20
+RequiredData = 1000
+Prerequisites = PackedStringArray("K05")
+Items = PackedStringArray("industrial_diamond")
+Recipes = PackedStringArray("industrial_diamond")

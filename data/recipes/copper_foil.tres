@@ -11,13 +11,12 @@ Amount = 1
 [sub_resource type="Resource" id="Amount_1"]
 script = ExtResource("2")
 ResourceId = "copper_foil"
-Amount = 1
+Amount = 4
 
 [resource]
 script = ExtResource("1")
 Id = "copper_foil"
 Inputs = Array[ExtResource("2")]([SubResource("Amount_0")])
 Outputs = Array[ExtResource("2")]([SubResource("Amount_1")])
-DurationTicks = 30
-StudyItemId = ""
+DurationTicks = 120
 PackingLevelDelta = 0

@@ -12,6 +12,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 	private readonly Action<BlueprintDeletion>? _delete;
 	private readonly Func<BoxBlueprint, bool>? _filter;
 	private readonly bool _showPrice;
+	private PlacedBuilding? _shell;
 	private bool CanManage => _filter == null && !_showAll;
 	private ScrollContainer _scroll = null!;
 	private GridContainer _grid = null!;
@@ -167,11 +168,12 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		_deleteDialog.VisibilityChanged += UpdateModalFocus;
 	}
 
-	internal void Open(string? selectedId = null)
+	internal void Open(PlacedBuilding? shell = null)
 	{
+		_shell = shell;
 		Show();
 		_showAll = false;
-		var selected = BlueprintManager.Instance.Get(selectedId);
+		var selected = BlueprintManager.Instance.Get(shell?.BlueprintId);
 		Navigate(selected?.FolderId);
 		if (selected != null && (_filter?.Invoke(selected) ?? true)) Select(selected.Id, null);
 	}
@@ -181,6 +183,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		_folderDialog.Hide();
 		CancelDelete();
 		Hide();
+		_shell = null;
 	}
 
 	public override void _Input(InputEvent @event)
@@ -274,14 +277,17 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		foreach (var blueprint in manager.GetAll())
 		{
 			if ((!_showAll && blueprint.FolderId != _folderId) || _filter?.Invoke(blueprint) == false) continue;
-			var card = new BlueprintLibraryCard(blueprint, _showPrice);
+			bool installed = IsInstalled(blueprint);
+			var parts = _showPrice && !installed ? InstallParts(blueprint) : default;
+			var card = new BlueprintLibraryCard(blueprint, _showPrice, installed, parts);
 			card.Pressed += () => Select(blueprint.Id, null);
 			if (CanManage) card.ModifiedClick += range => SelectModified(blueprint.Id, range);
 			card.Opened += () =>
 			{
 				if (manager.Get(blueprint.Id) is not { } bp || _filter?.Invoke(bp) == false || (_showPrice && ResearchManager.Instance.IsBlueprintLocked(bp))) return;
+				bool alreadyInstalled = IsInstalled(bp);
 				Close();
-				_open(bp);
+				if (!alreadyInstalled) _open(bp);
 			};
 			if (CanManage) card.SetDragForwarding(Callable.From<Vector2, Variant>(_ => StartDrag(card, blueprint)), default, default);
 			_grid.AddChild(card);
@@ -415,6 +421,11 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		}
 	}
 
+	private bool IsInstalled(BoxBlueprint bp) => _shell?.BlueprintId == bp.Id && _shell.Box?.Definition.Revision == bp.Compiled.Revision;
+
+	private InstallationParts InstallParts(BoxBlueprint bp) => _shell == null ? bp.Compiled.InstallationParts :
+		FactoryWorld.BlueprintRebindParts(_shell.Box?.Definition, bp.Compiled);
+
 	private void RefreshDetails()
 	{
 		var bp = SelectedBlueprint();
@@ -428,7 +439,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 			_metadata.Text = $"Lv.{bp.Level}  ·  {FolderPath(bp.FolderId, "根目录")}\n\n" +
 				$"建筑 {bp.Buildings.Count}  ·  加工核心 {bp.Compiled.Cores.Count}\n" +
 				$"入口 {bp.Compiled.ActiveInputPorts.Count}  ·  出口 {bp.Compiled.ActiveOutputPorts.Count}\n" +
-				$"安装费用 ¥{bp.Compiled.InstallationCost}";
+				(IsInstalled(bp) ? "当前蓝图已安装" : $"安装费用 {WorkshopHud.PlacementCostText(bp.Compiled.InstallationCost, InstallParts(bp))}");
 			_mosaicPreview.QueueRedraw();
 		}
 		UpdateActions();

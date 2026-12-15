@@ -25,44 +25,25 @@ public partial class GameManager : Node
 	private static GameManager? _instance;
 	public static GameManager Instance => _instance ??= CreateFallbackInstance();
 
-	public event Action<int, int>? EconomyChanged;
+	public event Action<Credits, Credits>? EconomyChanged;
 	public event Action<long>? PlayTimeChanged;
 	public event Action<bool>? PauseChanged;
 	public event Action? SettingsChanged;
 
-	private int _funds = DefaultStartingFunds;
-	private int _totalEarned;
+	private Credits _funds = DefaultStartingFunds;
+	private Credits _totalEarned;
 	private long _playTimeTicks;
 	private bool _isPaused;
 	private bool _isInSession;
 	private int _currentSaveSlot = 1;
 	private string _currentSaveName = "存档 01";
 
-	public int StartingFunds { get; set; } = DefaultStartingFunds;
+	public Credits StartingFunds { get; set; } = DefaultStartingFunds;
 	public int BoardWidth => ActiveWorld?.Width ?? FactoryWorld.DefaultWidth;
 	public int BoardHeight => ActiveWorld?.Height ?? FactoryWorld.DefaultHeight;
 
-	public int Funds
-	{
-		get => _funds;
-		private set
-		{
-			if (_funds == value) return;
-			_funds = value;
-			EconomyChanged?.Invoke(_funds, _totalEarned);
-		}
-	}
-
-	public int TotalEarned
-	{
-		get => _totalEarned;
-		private set
-		{
-			if (_totalEarned == value) return;
-			_totalEarned = value;
-			EconomyChanged?.Invoke(_funds, _totalEarned);
-		}
-	}
+	public Credits Funds => _funds;
+	public Credits TotalEarned => _totalEarned;
 
 	public long PlayTimeTicks => _playTimeTicks;
 
@@ -107,7 +88,7 @@ public partial class GameManager : Node
 		if (_instance == this) _instance = null;
 	}
 
-	public void SetEconomyState(int funds, int totalEarned)
+	internal void SetEconomyState(Credits funds, Credits totalEarned)
 	{
 		bool changed = _funds != funds || _totalEarned != totalEarned;
 		_funds = funds;
@@ -115,30 +96,6 @@ public partial class GameManager : Node
 		if (changed) EconomyChanged?.Invoke(_funds, _totalEarned);
 	}
 
-	public bool TrySpendFunds(int amount)
-	{
-		if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
-		if (_funds < amount) return false;
-		Funds -= amount;
-		return true;
-	}
-
-	public void AddFunds(int amount, bool countAsEarned = false)
-	{
-		if (amount == 0) return;
-		bool changed = false;
-		if (amount != 0)
-		{
-			_funds += amount;
-			changed = true;
-		}
-		if (countAsEarned && amount > 0)
-		{
-			_totalEarned += amount;
-			changed = true;
-		}
-		if (changed) EconomyChanged?.Invoke(_funds, _totalEarned);
-	}
 
 	public void AdvancePlayTime(int ticks)
 	{
@@ -147,7 +104,15 @@ public partial class GameManager : Node
 		PlayTimeChanged?.Invoke(_playTimeTicks);
 	}
 
-	public static string FormatPlayTime(long totalTicks) => $"{totalTicks} 刻";
+	public static string FormatPlayTime(long totalTicks)
+	{
+		long seconds = totalTicks / BuildingManager.TicksPerSecond;
+		return $"{seconds / 3600:00}:{seconds / 60 % 60:00}:{seconds % 60:00}";
+	}
+
+	internal static string FormatDuration(int ticks, int? maxTicks = null) => maxTicks is int max && max != ticks
+		? $"{ticks * BuildingManager.TickSeconds:0.##}–{max * BuildingManager.TickSeconds:0.##} 秒"
+		: $"{ticks * BuildingManager.TickSeconds:0.##} 秒";
 
 	internal void SetSaveIdentity(int slotIndex, string saveName)
 	{

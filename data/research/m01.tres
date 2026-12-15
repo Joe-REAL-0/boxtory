@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1")
 Id = "M01"
-DisplayName = "初始资源"
+DisplayName = "基础资源"
 Description = "远辰矿业集团提供的矿石，装箱与配送都不要钱，但是箱子用完后会自动传送回收。据说在你所在的星域刚通了高精度虫洞之前，最小的采购单位是500，现在也是可以选购10枚装的小盒装了 。"
 Category = 1
 Column = 0

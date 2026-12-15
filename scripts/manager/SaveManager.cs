@@ -38,8 +38,6 @@ public sealed class BuildingSaveData
 
 	public int RemainingStock { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-	public long SourceOutputReadyTick { get; set; }
-	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double ProcessingElapsedSeconds { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double ProcessingDurationSeconds { get; set; }
@@ -85,6 +83,8 @@ public sealed class BuildingSaveData
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public string[]?[]? OutputAllowlists { get; set; }
 	public string? SelectedRecipeId { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public int? UploadTargetSlot { get; set; }
 	public string?[]? InputSlotFilters { get; set; }
 	public string? PurchaseItemId { get; set; }
 	public string? BlueprintId { get; set; }
@@ -96,7 +96,13 @@ public sealed class BuildingSaveData
 	public int PendingBoxSaleIncome { get; set; }
 	public bool PendingPurchase { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-	public int? PendingPurchasePrice { get; set; }
+	public Credits? PendingPurchasePrice { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int DeliveredEnginesLv1 { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int DeliveredEnginesLv2 { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int DeliveredSmallEngines { get; set; }
 }
 
 public sealed record JunctionMotionSaveData(ItemSaveData Item, long ReadyTick);
@@ -105,6 +111,8 @@ public sealed class BoxInstanceSaveData
 {
 	public int Version { get; set; }
 	public string Revision { get; set; } = "";
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public CompiledBoxData? Definition { get; set; }
 	public Dictionary<string, BuildingSaveData> Devices { get; set; } = new(StringComparer.Ordinal);
 }
 
@@ -123,6 +131,10 @@ public sealed class InFlightDeliverySaveData
 	public int? WarehouseSourceSlot { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public int? WarehouseDestinationSlot { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public int? UploaderDestinationSlot { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public bool ProcessTransfer { get; set; }
 	public ItemSaveData Item { get; set; } = new();
 	public int? RemainingArrivalTicks { get; set; }
 	public int? TravelTicks { get; set; }
@@ -152,8 +164,17 @@ public sealed class FactoryWorldSaveData
 {
 	public int Width { get; set; } = FactoryWorld.DefaultWidth;
 	public int Height { get; set; } = FactoryWorld.DefaultHeight;
-	public int Money { get; set; } = FactoryWorld.StartingMoney;
-	public int Earned { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public byte? PurchasedPlots { get; set; }
+	public Credits Money { get; set; } = FactoryWorld.StartingMoney;
+	public Credits Earned { get; set; }
+	// Pre-backpack construction stock remains spendable without taking inventory slots.
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int UploadedEnginesLv1 { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int UploadedEnginesLv2 { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public PlayerInventorySaveData? Inventory { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public long? WorldTick { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -179,7 +200,6 @@ public sealed class GameSaveDocument
 		get => _playTimeTicks ?? checked((long)Math.Round(Math.Max(0, PlayTimeSeconds) * BuildingManager.TicksPerSecond));
 		set => _playTimeTicks = Math.Max(0, value);
 	}
-	public Dictionary<string, int> ResearchValues { get; set; } = new();
 	public List<string>? UnlockedResearch { get; set; }
 	public List<string>? ResearchQueue { get; set; }
 	public int CurrentResearchData { get; set; }
@@ -194,8 +214,8 @@ public sealed record SaveSlotSummary(
 	bool Exists,
 	string SaveName,
 	string SavedAtDisplay,
-	int Funds,
-	int TotalEarned,
+	Credits Funds,
+	Credits TotalEarned,
 	long PlayTimeTicks,
 	int BuildingCount,
 	bool IsCorrupted = false, bool IsIncompatible = false);
@@ -207,7 +227,12 @@ public partial class SaveManager : Node
 {
 	public const int MaxSlots = 3;
 	internal const int LegacyResearchSaveVersion = 11;
-	public const int CurrentSaveVersion = 12;
+	internal const int PreEngineSaveVersion = 12;
+	internal const int PreCrateVariantsSaveVersion = 13;
+	internal const int PreIrisSaveVersion = 14;
+	internal const int PrePlotSaveVersion = 15;
+	public const int CurrentSaveVersion = 23;
+	private static bool SupportsVersion(int version) => version is >= LegacyResearchSaveVersion and <= CurrentSaveVersion;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
 	{
@@ -260,18 +285,15 @@ public partial class SaveManager : Node
 		return Path.Combine(SaveDirectoryPath, $"save_slot_{slotIndex}.json");
 	}
 
-	// Loading an in-flight study needs the incoming research values before its world is built.
-	// Keep the previous session intact if reconstruction or a new-slot write fails.
-	private readonly record struct ResearchState(Dictionary<string, int> Values, List<string>? Unlocks,
-		List<string>? Queue, int CurrentData, int StoredData)
+	// Item values and grants live in the prototype snapshot; restore the queue alongside it on rollback.
+	private readonly record struct ResearchState(List<string> Unlocks, List<string> Queue, int CurrentData, int StoredData)
 	{
 		internal static ResearchState Capture(ResearchManager research) =>
-			new(research.ExportValues(), research.ExportUnlocks(), new(research.Queue), research.CurrentData, research.StoredData);
+			new(research.ExportUnlocks(), new(research.Queue), research.CurrentData, research.StoredData);
 
-		internal void Restore(ResearchManager research, bool applyGrants = true)
+		internal void Restore(ResearchManager research)
 		{
-			if (applyGrants) research.ImportValues(Values);
-			research.ImportUnlocks(Unlocks, applyGrants);
+			research.ImportUnlocks(Unlocks, applyGrants: false);
 			research.ImportQueue(Queue, CurrentData, StoredData);
 		}
 	}
@@ -289,7 +311,7 @@ public partial class SaveManager : Node
 		if (!TryWriteWorld(slotIndex, world, saveName, 0))
 		{
 			PrototypeCatalog.Restore(previousPrototypes);
-			previous.Restore(research, applyGrants: false);
+			previous.Restore(research);
 			return false;
 		}
 
@@ -344,12 +366,11 @@ public partial class SaveManager : Node
 			SaveName = string.IsNullOrWhiteSpace(saveName) ? $"存档 {slotIndex:00}" : saveName.Trim(),
 			SavedAtIso = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss"),
 			PlayTimeTicks = Math.Max(0, playTimeTicks),
-			ResearchValues = research.Values,
 			UnlockedResearch = research.Unlocks,
 			ResearchQueue = research.Queue,
 			CurrentResearchData = research.CurrentData,
 			StoredResearchData = research.StoredData,
-			Prototypes = PrototypeCatalog.Capture(),
+			Prototypes = PrototypeCatalog.CaptureFactory(),
 			World = world.Serialize()
 		};
 
@@ -407,19 +428,37 @@ public partial class SaveManager : Node
 		{
 			var doc = ReadSaveDocument(slotIndex);
 			if (doc?.World == null) return false;
-			if (doc.Version is not (LegacyResearchSaveVersion or CurrentSaveVersion) || doc.Prototypes == null)
+			if (!SupportsVersion(doc.Version) || doc.Prototypes == null)
 				return false;
 
 			var research = ResearchManager.Instance;
 			previous = ResearchState.Capture(research);
 			previousPrototypes = PrototypeCatalog.Capture();
-			if (doc.Version == LegacyResearchSaveVersion)
+			PrototypeCatalog.BeginChange();
+			try
 			{
-				PrototypeCatalog.ResetToResources();
-				ResearchSaveMigration.Apply(doc, PrototypeCatalog.Capture());
+				if (doc.Version < CurrentSaveVersion)
+				{
+					// Only pre-plot worlds need their original five-by-five floor moved to the center.
+					if (doc.Version < 19 && !doc.World.PurchasedPlots.HasValue && !doc.Prototypes.Research.Exists(node => ResearchManager.LandExpansionTechnologies.Contains(node.Id)))
+						CenterLegacyFloor(doc.World);
+					PrototypeCatalog.ResetToResources();
+					ResearchSaveMigration.Apply(doc, PrototypeCatalog.Capture());
+				}
+				var catalog = CatalogLoader.Load();
+				PrototypeCatalog.RestoreFactory(doc.Prototypes, catalog);
+				research.LoadDefinitions(catalog);
+				var unlocks = doc.UnlockedResearch;
+				if (unlocks == null && doc.Version <= 21)
+				{
+					unlocks = [];
+					foreach (var node in doc.Prototypes.Research) if (node.Unlocked) unlocks.Add(node.Id);
+				}
+				research.RestoreSavedUnlocks(unlocks ?? throw new InvalidDataException("Missing research unlock state."));
+				research.ImportQueue(doc.ResearchQueue, doc.CurrentResearchData, doc.StoredResearchData);
 			}
-			PrototypeCatalog.Restore(doc.Prototypes);
-			research.ImportQueue(doc.ResearchQueue, doc.CurrentResearchData, doc.StoredResearchData);
+			finally { PrototypeCatalog.EndChange(); }
+			BlueprintManager.Instance?.RefreshMigratedLayouts();
 			world = FactoryWorld.Deserialize(doc.World);
 			GameManager.Instance.AttachSession(slotIndex, doc.SaveName, doc.PlayTimeTicks, world);
 			return true;
@@ -427,11 +466,30 @@ public partial class SaveManager : Node
 		catch (Exception ex)
 		{
 			if (previousPrototypes != null) PrototypeCatalog.Restore(previousPrototypes);
-			previous?.Restore(ResearchManager.Instance, applyGrants: false);
+			previous?.Restore(ResearchManager.Instance);
+			if (previousPrototypes != null) BlueprintManager.Instance?.RefreshMigratedLayouts();
 			GD.PushError($"Failed to load save slot {slotIndex}: {ex}");
 			world = null;
 			return false;
 		}
+	}
+
+	private static void CenterLegacyFloor(FactoryWorldSaveData world)
+	{
+		const int offset = FactoryWorld.PlotSize;
+		if (world.Width != offset || world.Height != offset)
+			throw new InvalidDataException("Unexpected legacy factory dimensions.");
+		world.Width = world.Height = FactoryWorld.MapSize;
+		world.PurchasedPlots = 0;
+		// Only outer-world addresses move. Nested box layouts use local coordinates.
+		foreach (var building in world.Buildings) { building.CellX += offset; building.CellY += offset; }
+		foreach (var shipment in world.InFlightDeliveries)
+		{
+			shipment.SenderX += offset; shipment.SenderY += offset;
+			shipment.ReceiverX += offset; shipment.ReceiverY += offset;
+		}
+		if (world.WaitingDocks != null)
+			foreach (var dock in world.WaitingDocks) { dock.SenderX += offset; dock.SenderY += offset; }
 	}
 
 	public bool DeleteSave(int slotIndex)
@@ -466,7 +524,7 @@ public partial class SaveManager : Node
 				doc.World.Money,
 				doc.World.Earned,
 				doc.PlayTimeTicks,
-				doc.World.Buildings.Count, IsIncompatible: doc.Version is not (LegacyResearchSaveVersion or CurrentSaveVersion));
+				doc.World.Buildings.Count, IsIncompatible: !SupportsVersion(doc.Version));
 		}
 		catch
 		{

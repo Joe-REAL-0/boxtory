@@ -145,7 +145,20 @@ public static class BlueprintCompiler
 				{
 					foreach (var option in machine.Recipes)
 					{
-						if (!option.Enabled) continue;
+						bool upload = building.Kind == BuildingKind.Uploader;
+						if (!upload && !option.Enabled) continue;
+						if (upload || option.IsStudy)
+						{
+							// Each accepted wildcard item is a complete input, not one of many required ingredients.
+							foreach (var claim in option.Inputs)
+							{
+								string item = claim.Item.Id;
+								if (machine.InputSlotFor(item) < 0) continue;
+								var arrival = AddStep(id, [item], []);
+								for (int port = 0; port < building.InputPorts.Count; port++) Bind(Inputs, arrival, port, arrival.Inputs);
+							}
+							continue;
+						}
 						var step = AddStep(id, ItemResources(option.Inputs), ItemResources(option.Outputs));
 						for (int input = 0; input < building.InputPorts.Count; input++) Bind(Inputs, step, input, step.Inputs);
 						for (int output = 0; output < building.OutputPorts.Count; output++) Bind(Outputs, step, output, step.Outputs);
@@ -214,11 +227,11 @@ public static class BlueprintCompiler
 		context.Compiled = compiled;
 		diagnostics.AddRange(BlueprintDiagnostics.Evaluate(context));
 		var error = diagnostics.FirstOrDefault(diagnostic => diagnostic.Severity == BlueprintDiagnosticSeverity.Error);
-		if (error == null) return new(true, $"扫描成功：{compiled!.Summary}", compiled, diagnostics);
+		if (error == null) return new(true, $"蓝图可用：{compiled!.Summary}", compiled, diagnostics);
 		return new(false, error.Message, new()
 		{
 			TotalBuildingCount = world.Buildings.Count,
-			Summary = $"已放置 {world.Buildings.Count} 个建筑，蓝图未通过扫描",
+			Summary = $"已放置 {world.Buildings.Count} 个建筑，蓝图暂不可用",
 		}, diagnostics);
 	}
 
@@ -232,7 +245,8 @@ public static class BlueprintCompiler
 		if (world.Buildings.Count == 0) return Fail("蓝图为空，请先放置建筑。");
 
 		var graph = new LayoutGraph();
-		int installationCost = 0;
+		Credits installationCost = 0;
+		var childEngines = default(EngineStock);
 		var checkedReferences = new HashSet<string>(StringComparer.Ordinal);
 		// Preserve placement order for same-tick arbitration, while IDs depend only on positions.
 		foreach (var building in world.Buildings)
@@ -243,7 +257,7 @@ public static class BlueprintCompiler
 			{
 				if (building.Definition.RequiresRecipeSelection && building.SelectedRecipeId == null)
 				{
-					Fail($"请为 {BlueprintDiagnostics.Location(id)} 的{building.Definition.Name}选择配方。", building.Cell);
+					Fail($"请为 {world.MapCoordinate(building.Cell)} 的{building.Definition.Name}选择配方。", building.Cell);
 					continue;
 				}
 				graph.AddNative(id, building);
@@ -251,20 +265,24 @@ public static class BlueprintCompiler
 			}
 			if (building.Blueprint is not { } child)
 			{
-				Fail($"盒子 {BlueprintDiagnostics.Location(id)} 未绑定有效蓝图。", building.Cell);
+				Fail($"{world.MapCoordinate(building.Cell)} 的盒子没有可用蓝图，请为它选择蓝图。", building.Cell);
 				continue;
 			}
 			int before = diagnostics.Count;
-			CheckChildReferences(child, BlueprintDiagnostics.Location(id), building.Cell, blueprintResolver, selfBlueprintId,
+			string location = world.MapCoordinate(building.Cell).ToString();
+			CheckChildReferences(child, location, building.Cell, blueprintResolver, selfBlueprintId,
 				new HashSet<string>(StringComparer.Ordinal), checkedReferences, blueprintResolver?.Invoke(child.Id) != null, diagnostics);
 			if (before != diagnostics.Count) continue;
 			if (child.Level != building.Definition.BoxLevel || !TryLoadChild(child, out var devices))
 			{
-				Fail($"盒子 {BlueprintDiagnostics.Location(id)} 的子蓝图「{child.Name}」没有有效的编译产线。", building.Cell);
+				Fail(child.Level != building.Definition.BoxLevel
+					? $"{location} 的盒子需要 Lv.{building.Definition.BoxLevel} 蓝图，「{child.Name}」为 Lv.{child.Level}。"
+					: $"{location} 的盒子无法使用「{child.Name}」的产线，请打开这张蓝图并重新保存。", building.Cell);
 				continue;
 			}
 			graph.AddChild(id, building, child.Compiled, devices);
 			installationCost += child.Compiled.InstallationCost;
+			childEngines += EngineStock.OfLevel(building.Definition.BoxLevel) + child.Compiled.ChildEngines;
 		}
 		graph.ConnectPorts();
 
@@ -354,7 +372,7 @@ public static class BlueprintCompiler
 		if (inputs.Count == 0 && outputs.Count == 0 && diagnostics.Count == 0)
 			Fail(DescribeBoundaryFailure(world, boxLevel, boundary, graph, candidatesIn, candidatesOut), boundary.Select(port => port.Cell).ToArray());
 		var cores = BuildCores(graph, flow, inputs, outputs);
-		if (cores.Count > 1) context.LogisticsConflicts = FindLogisticsConflicts(graph, flow, activeInputs, activeOutputs, available, boxLevel);
+		if (cores.Count > 1) context.LogisticsConflicts = FindLogisticsConflicts(graph, flow, activeInputs, activeOutputs, available, context);
 		if (diagnostics.Count != 0) return null;
 		var stageCores = new Dictionary<string, string>(StringComparer.Ordinal);
 		foreach (var core in cores)
@@ -372,6 +390,7 @@ public static class BlueprintCompiler
 			Devices = graph.Devices,
 			Edges = graph.Edges,
 			Cores = cores,
+			CoreLinks = cores.Count > 1 ? BuildCoreLinks(flow, stageCores) : new(),
 			EntryRoutes = BuildEntryRoutes(graph, flow.Inputs, inputs, stageCores),
 			ExitRoutes = BuildExitRoutes(graph, flow.Outputs, activeOutputs, stageCores, exitAvailable),
 			Inputs = inputs,
@@ -381,8 +400,12 @@ public static class BlueprintCompiler
 			ConnectedBuildingCount = connected,
 			TotalBuildingCount = total,
 			InstallationCost = installationCost,
+			ChildLevel1Engines = childEngines.Level1,
+			ChildLevel2Engines = childEngines.Level2,
 			Summary = $"连通 {connected}/{total} 建筑 · {inputs.Count} 入口 / {outputs.Count} 出口 · {cores.Count} 加工核心 · 安装 ¥{installationCost}",
 		};
+		if (!compiled.InstallationParts.IsEmpty)
+			compiled.Summary += " · " + WorkshopHud.PartsCostText(compiled.InstallationParts);
 		compiled.Revision = ComputeRevision(compiled);
 		return compiled;
 
@@ -397,16 +420,19 @@ public static class BlueprintCompiler
 	// belt never forms a valid route *to* that furnace. Trace both actual cargo arrivals
 	// and item-specific drains, stopping at every recipe (which changes the cargo).
 	private static IEnumerable<LogisticsConflict> FindLogisticsConflicts(LayoutGraph graph, AvailabilityGraph flow,
-		List<BoundaryResource> inputs, List<BoundaryResource> outputs, HashSet<Step> available, int level)
+		List<BoundaryResource> inputs, List<BoundaryResource> outputs, HashSet<Step> available, BlueprintDiagnosticContext context)
 	{
 		var origins = new Dictionary<Step, List<(string Label, Vector2I Cell)>>();
+		int level = context.BoxLevel;
 		var ports = BoxGeometry.InteriorPorts(level);
 		foreach (var inlet in inputs.GroupBy(input => input.Index))
 			Trace(inlet.SelectMany(input => input.Steps), forward: true, step =>
 				Add(origins, step, (BoxGeometry.PortLabel(level, inlet.Key), ports[inlet.Key].Cell)));
 		foreach (var producer in available.Where(step => !IsTransit(step) && step.Outputs.Length != 0).GroupBy(step => step.DeviceId))
-			Trace(producer.SelectMany(step => step.Next.Select(link => link.Step)), forward: true, step =>
-				Add(origins, step, (BlueprintDiagnostics.Location(producer.Key), BoardCell(producer.Key))));
+		{
+			var origin = (Location(producer.Key), BoardCell(producer.Key));
+			Trace(producer.SelectMany(step => step.Next.Select(link => link.Step)), forward: true, step => Add(origins, step, origin));
+		}
 
 		var targets = new Dictionary<Step, List<string>>();
 		foreach (var stage in flow.Steps.Where(step => !IsTransit(step) && step.Inputs.Length != 0).GroupBy(step => step.DeviceId))
@@ -445,11 +471,19 @@ public static class BlueprintCompiler
 					atDivergence |= step.Previous.Any(link => drains.Contains(link.Step) && origins.ContainsKey(link.Step));
 				}
 			if (blocked.Count == 0 || consumers.Count == 0 || usedInputs.Count < 2 && !atDivergence) continue;
-			string location = BlueprintDiagnostics.Location(lane.Key.DeviceId);
+			string location = Location(lane.Key.DeviceId);
 			if (lane.Key.Port >= 0) location += $"（通道 {lane.Key.Port + 1}）";
 			yield return new(location, string.Join("、", blockedOrigins), string.Join("、", blocked),
-				string.Join("、", consumers.Select(BlueprintDiagnostics.Location)),
+				string.Join("、", consumers.Select(Location)),
 				consumers.Select(BoardCell).Concat(originCells).Prepend(BoardCell(lane.Key.DeviceId)).Distinct().ToArray());
+		}
+
+		string Location(string id)
+		{
+			var cell = BoardCell(id);
+			string position = context.World.MapCoordinate(cell).ToString();
+			int slash = id.IndexOf('/');
+			return slash < 0 ? position : position + "/" + context.World.At(cell)!.Blueprint!.DeviceLocation(id.AsSpan(slash + 1), context.BlueprintResolver);
 		}
 
 		// The first component of a compiled device ID is always the placement on this board.
@@ -487,7 +521,7 @@ public static class BlueprintCompiler
 	{
 		if (child.Id == selfId || !stack.Add(child.Id))
 		{
-			Error(location, "检测到循环嵌套蓝图，无法保存。");
+			Error(location, $"不能在蓝图「{child.Name}」里再使用它自己，请更换盒子的蓝图。");
 			return;
 		}
 		if (!validated.Contains(child.Id))
@@ -497,8 +531,7 @@ public static class BlueprintCompiler
 			{
 				var definition = MachineManager.Instance.GetInfo(building.Kind, building.Variant);
 				if (!definition.IsBox && (!definition.RequiresRecipeSelection || building.SelectedRecipeId != null)) continue;
-				string cell = string.Create(CultureInfo.InvariantCulture, $"{building.X},{building.Y}");
-				string path = $"{location}/{BlueprintDiagnostics.Location(cell)}";
+				string path = $"{location}/{BoxGeometry.MapCoordinate(new(building.X, building.Y), child.Level)}";
 				if (definition.RequiresRecipeSelection)
 				{
 					Error(path, $"请为{definition.Name}选择配方。");
@@ -507,28 +540,30 @@ public static class BlueprintCompiler
 				string? id = building.BlueprintId;
 				if (id != null && (id == selfId || stack.Contains(id)))
 				{
-					Error(path, "检测到循环嵌套蓝图，无法保存。");
+					Error(path, "这个盒子使用了外层的蓝图，请为盒子选择另一张蓝图。");
 					continue;
 				}
 				var next = string.IsNullOrEmpty(id) ? null : resolver?.Invoke(id);
 				if (next == null)
 				{
 					// A directly assigned graph can stand alone if it already contains this nested placement.
-					string prefix = cell + "/";
+					string prefix = string.Create(CultureInfo.InvariantCulture, $"{building.X},{building.Y}/");
 					if (checkMissing || string.IsNullOrEmpty(id) || !child.Compiled.Devices.Any(device => device.Id.StartsWith(prefix, StringComparison.Ordinal)))
-						Error(path, $"引用的蓝图「{id ?? "未绑定"}」不存在。");
+						Error(path, string.IsNullOrEmpty(id) ? "请为盒子选择蓝图。" : "原先选择的蓝图已不存在，请为盒子选择另一张蓝图。");
 					continue;
 				}
-				if (next.Id != id) Error(path, $"引用「{id}」返回了不匹配的蓝图标识。");
+				if (next.Id != id) Error(path, "盒子的蓝图与原先选择的不符，请重新选择。");
 				else if (next.Level != (building.Kind == BuildingKind.BoxLv1 ? 1 : 2) || next.Compiled.Version != CompiledBoxData.CurrentVersion)
-					Error(path, $"蓝图「{next.Name}」未有效编译或与盒子等级不符。");
+					Error(path, next.Level != definition.BoxLevel
+						? $"盒子需要 Lv.{definition.BoxLevel} 蓝图，「{next.Name}」为 Lv.{next.Level}。"
+						: $"蓝图「{next.Name}」无法使用，请打开这张蓝图并重新保存。");
 				else CheckChildReferences(next, path, boardCell, resolver, selfId, stack, validated, checkMissing: true, diagnostics);
 			}
 			if (checkMissing && diagnostics.Count == before) validated.Add(child.Id);
 		}
 		stack.Remove(child.Id);
 
-		void Error(string path, string message) => diagnostics.Add(new(BlueprintDiagnosticSeverity.Error, $"盒子 {path}：{message}") { Cells = [boardCell] });
+		void Error(string path, string message) => diagnostics.Add(new(BlueprintDiagnosticSeverity.Error, $"{path}：{message}") { Cells = [boardCell] });
 	}
 
 	private static bool TryLoadChild(BoxBlueprint child, out Dictionary<string, PlacedBuilding> devices)
@@ -545,6 +580,7 @@ public static class BlueprintCompiler
 				(uint)device.Layout.Variant >= MachineManager.Instance.VariantCount(device.Layout.Kind) ||
 				device.Layout.Kind == BuildingKind.Splitter && device.Layout.PriorityOutputPort is int priority &&
 					(uint)priority >= MachineManager.Instance.GetInfo(BuildingKind.Splitter).OutputPorts.Count ||
+				!PlacedBuilding.IsValidUploadTarget(device.Layout.Kind, device.Layout.UploadTargetSlot) ||
 				!ValidTransportSettings(device.Layout) ||
 				!devices.TryAdd(device.Id, device.Layout.Instantiate())) return false;
 		}
@@ -696,6 +732,33 @@ public static class BlueprintCompiler
 			int delimiter = id.IndexOf('/');
 			return delimiter < 0 ? id : id[..delimiter];
 		}
+	}
+
+	// Follow one cargo through logistics, stopping at the first processing stage. A missing
+	// second ingredient prevents that stage from running, not the first ingredient from arriving.
+	private static List<CoreLink> BuildCoreLinks(AvailabilityGraph flow, Dictionary<string, string> stageCores)
+	{
+		var links = new HashSet<CoreLink>();
+		var visited = new HashSet<Step>(); // Each transit step is specific to one inlet and item.
+		var pending = new Stack<Link>();
+		foreach (var source in flow.Steps.Where(step => step.Next.Count != 0 && stageCores.ContainsKey(step.DeviceId))
+			.GroupBy(step => stageCores[step.DeviceId], StringComparer.Ordinal))
+		{
+			visited.Clear();
+			foreach (var producer in source)
+				foreach (var hop in producer.Next) pending.Push(hop);
+			while (pending.TryPop(out var hop))
+			{
+				if (stageCores.TryGetValue(hop.Step.DeviceId, out var target))
+				{
+					if (target != source.Key) links.Add(new(source.Key, target, hop.ResourceId));
+				}
+				else if (visited.Add(hop.Step))
+					foreach (var next in hop.Step.Next) pending.Push(next);
+			}
+		}
+		return links.OrderBy(link => link.FromCoreId, StringComparer.Ordinal).ThenBy(link => link.ToCoreId, StringComparer.Ordinal)
+			.ThenBy(link => link.ResourceId, StringComparer.Ordinal).ToList();
 	}
 
 	private sealed class CoreNode
@@ -905,17 +968,20 @@ public static class BlueprintCompiler
 				if (graph.Inputs.ContainsKey(port)) details.Add(inputs.Any(input => input.Index == i)
 					? "入口未通向可运行的出售站、研究站或其他出口" : "入口无可接收物品");
 				if (graph.Outputs.ContainsKey(port)) details.Add(outputs.Any(output => output.Index == i)
-					? "出口缺少可达供料或配方原料" : "出口未配置可供货的物品");
+					? "产线缺少供货来源或配方原料" : "出口没有可供货的物品");
 				reason = details.Count != 0 ? string.Join("、", details) : building.Definition.IsBox
 					? "子蓝图未开放这一侧端口" : "没有朝向边界的端口";
 			}
-			reasons.Add($"{BoxGeometry.PortLabel(level, i)} ({port.Cell.X},{port.Cell.Y})：{reason}");
+			reasons.Add($"{BoxGeometry.PortLabel(level, i)} {world.MapCoordinate(port.Cell)}：{reason}");
 		}
-		return $"未扫描到有效连通产线。{string.Join("；", reasons)}。";
+		return $"没有连通的产线，请检查边界端口。{string.Join("；", reasons)}。";
 	}
 
+	private enum CatalogEra { Current, BeforeCargoDrive, BeforeIris, BeforeEngines }
+
 	// Exit routes are a derived readout: adding them must not invalidate running box instances.
-	private static string ComputeRevision(CompiledBoxData data, bool previousSlotLists = false, bool legacyPurchaseSelection = false)
+	private static string ComputeRevision(CompiledBoxData data, bool previousSlotLists = false, bool legacyPurchaseSelection = false,
+		CatalogEra era = CatalogEra.Current, bool copperPlateCatalog = false)
 	{
 		var payload = JsonSerializer.SerializeToNode(new
 		{
@@ -951,10 +1017,139 @@ public static class BlueprintCompiler
 				else if (filters is { Count: > 0 } && layout["Kind"]!.GetValue<int>() == (int)BuildingKind.Buyer)
 					layout["PurchaseItemId"] = filters[0]?.DeepClone();
 			}
-		return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(payload)));
+		if (era != CatalogEra.Current) RemoveNewResources(payload, era);
+
+		var bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
+		if (!copperPlateCatalog) return Convert.ToHexString(SHA256.HashData(bytes));
+		// v19 hashed the same ordered graph with copper_plate in its item and sale IDs.
+		// Hash the replacement tokens directly: no second graph or expanded JSON buffer.
+		ReadOnlySpan<byte> remaining = bytes;
+		ReadOnlySpan<byte> suffix = "copper_wire\""u8;
+		int at = remaining.IndexOf(suffix);
+		if (at < 0) return Convert.ToHexString(SHA256.HashData(bytes));
+		using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+		do
+		{
+			bool isId = remaining[..at].EndsWith("\""u8) || remaining[..at].EndsWith("\"sale:"u8);
+			hash.AppendData(remaining[..at]);
+			hash.AppendData(isId ? "copper_plate\""u8 : suffix);
+			remaining = remaining[(at + suffix.Length)..];
+			at = remaining.IndexOf(suffix);
+		} while (at >= 0);
+		hash.AppendData(remaining);
+		return Convert.ToHexString(hash.GetHashAndReset());
+	}
+
+	// Widening a transport lane to accept new resources does not change the saved legacy cargo.
+	private static void RemoveNewResources(System.Text.Json.Nodes.JsonNode payload, CatalogEra era)
+	{
+		foreach (var name in new[] { "Inputs", "Outputs" })
+			foreach (var port in payload[name]!.AsArray()) RemoveIds(port!["ResourceIds"]);
+		foreach (var edge in payload["Edges"]!.AsArray()) RemoveIds(edge!["ResourceIds"]);
+		var routes = payload["EntryRoutes"]!.AsArray();
+		for (int i = routes.Count - 1; i >= 0; i--)
+		{
+			var route = routes[i]!;
+			if (IsNewResource(route["ResourceId"])) routes.RemoveAt(i);
+			else foreach (var edge in route["Edges"]!.AsArray()) RemoveIds(edge!["ResourceIds"]);
+		}
+
+		void RemoveIds(System.Text.Json.Nodes.JsonNode? ids)
+		{
+			if (ids == null) return;
+			var list = ids.AsArray();
+			for (int i = list.Count - 1; i >= 0; i--)
+				if (IsNewResource(list[i])) list.RemoveAt(i);
+		}
+
+		bool IsNewResource(System.Text.Json.Nodes.JsonNode? id) => id?.GetValue<string>() switch
+		{
+			"opposed_crystal_core" or InstallationParts.SmallEngineId => true,
+			"folding_iris" => era is CatalogEra.BeforeIris or CatalogEra.BeforeEngines,
+			FoldingEngines.Level1Id or FoldingEngines.Level2Id or "industrial_diamond" or "array_tuner" => era == CatalogEra.BeforeEngines,
+			_ => false,
+		};
+	}
+
+	internal static void UpgradeInstalledUploader(CompiledBoxData data)
+	{
+		var graph = new LayoutGraph();
+		foreach (var device in data.Devices)
+		{
+			if (device.Layout.HasLegacyUploaderSlots) device.Layout.InputSlotFilters = [null, null];
+			graph.Buildings.Add(device.Id, device.Layout.Instantiate());
+		}
+		graph.Edges.AddRange(data.Edges); // Retain installed restrictions, especially at nested boundaries.
+		var items = ItemManager.Instance.ItemIds.Order(StringComparer.Ordinal).ToArray();
+		var flow = new AvailabilityGraph(graph, items);
+		var cores = data.Cores.SelectMany(core => core.StageIds.Select(id => (id, core.Id))).ToDictionary(p => p.id, p => p.Id);
+		// Only widen implicit admission where the new cargo can actually reach an uploader.
+		var candidates = data.Inputs.Select(p => new MachinePortBinding { PortIndex = p.PortIndex, Endpoint = p.Endpoint,
+			ResourceIds = p.ExplicitAdmission ? p.ResourceIds : items.ToList() }).ToList();
+		var routes = BuildEntryRoutes(graph, flow.Inputs, candidates, cores);
+		foreach (var port in data.Inputs)
+		{
+			if (port.ExplicitAdmission) continue;
+			var allowed = port.ResourceIds.ToHashSet(StringComparer.Ordinal);
+			foreach (var route in routes)
+				if (route.PortIndex == port.PortIndex && graph.Buildings[route.StageId].Kind == BuildingKind.Uploader) allowed.Add(route.ResourceId);
+			port.ResourceIds = items.Where(allowed.Contains).ToList();
+		}
+		data.EntryRoutes = routes.Where(route => data.Inputs.Exists(p => p.PortIndex == route.PortIndex && p.ResourceIds.Contains(route.ResourceId))).ToList();
+		data.Revision = ComputeRevision(data);
+	}
+
+	// Reuse an old uploader instance only if its saved layout still matches the
+	// rebuilt library graph. Implicit cargo admission may widen, not move or narrow a link.
+	internal static void PreserveUploaderRevision(CompiledBoxData old, CompiledBoxData current)
+	{
+		if (old.Version != CompiledBoxData.CurrentVersion || old.Version != current.Version ||
+			old.Devices.Count != current.Devices.Count || old.Edges.Count != current.Edges.Count ||
+			!old.Devices.Any(d => d.Layout.HasLegacyUploaderSlots) ||
+			(old.Revision != ComputeRevision(old) && old.Revision != ComputeRevision(old, copperPlateCatalog: true))) return;
+		for (int i = 0; i < old.Devices.Count; i++)
+		{
+			var previous = old.Devices[i];
+			var next = current.Devices[i];
+			if (previous.Id != next.Id) return;
+			var layout = previous.Layout.Copy();
+			if (layout.HasLegacyUploaderSlots) layout.InputSlotFilters = [null, null];
+			if (JsonSerializer.Serialize(layout) != JsonSerializer.Serialize(next.Layout)) return;
+		}
+		for (int i = 0; i < old.Edges.Count; i++)
+		{
+			var before = old.Edges[i];
+			var after = current.Edges[i];
+			if (before.From != after.From || before.To != after.To || after.ResourceIds != null &&
+				(before.ResourceIds == null || before.ResourceIds.Any(id => !after.ResourceIds.Contains(id)))) return;
+		}
+		if (PortsCompatible(old.Inputs, current.Inputs) && PortsCompatible(old.Outputs, current.Outputs))
+			current.LegacyUploaderRevision = old.Revision;
+
+		static bool PortsCompatible(List<MachinePortBinding> before, List<MachinePortBinding> after)
+		{
+			foreach (var port in before)
+			{
+				var next = after.Find(p => p.PortIndex == port.PortIndex);
+				if (next == null || next.Endpoint != port.Endpoint || next.ExplicitAdmission != port.ExplicitAdmission ||
+					(port.ExplicitAdmission ? !next.ResourceIds.SequenceEqual(port.ResourceIds) : port.ResourceIds.Any(id => !next.ResourceIds.Contains(id)))) return false;
+			}
+			return after.All(port => !port.ExplicitAdmission || before.Exists(p => p.PortIndex == port.PortIndex));
+		}
 	}
 
 	internal static bool MatchesPreviousRevision(CompiledBoxData data, string revision) =>
-		!string.IsNullOrEmpty(revision) && (ComputeRevision(data, previousSlotLists: true) == revision ||
-		ComputeRevision(data, legacyPurchaseSelection: true) == revision);
+		!string.IsNullOrEmpty(revision) && (data.LegacyUploaderRevision == revision || data.PreTargetedUploadRevision == revision ||
+		data.PreBackpackUploadRevision == revision || data.PreWildcardStudyRevision == revision || data.PreCargoDriveRevision == revision ||
+		ComputeRevision(data, copperPlateCatalog: true) == revision ||
+		ComputeRevision(data, era: CatalogEra.BeforeCargoDrive, copperPlateCatalog: true) == revision ||
+		ComputeRevision(data, era: CatalogEra.BeforeCargoDrive) == revision ||
+		ComputeRevision(data, era: CatalogEra.BeforeIris) == revision || ComputeRevision(data, era: CatalogEra.BeforeEngines) == revision ||
+		ComputeRevision(data, previousSlotLists: true) == revision || ComputeRevision(data, legacyPurchaseSelection: true) == revision ||
+		ComputeRevision(data, previousSlotLists: true, era: CatalogEra.BeforeCargoDrive) == revision ||
+		ComputeRevision(data, legacyPurchaseSelection: true, era: CatalogEra.BeforeCargoDrive) == revision ||
+		ComputeRevision(data, previousSlotLists: true, era: CatalogEra.BeforeIris) == revision ||
+		ComputeRevision(data, legacyPurchaseSelection: true, era: CatalogEra.BeforeIris) == revision ||
+		ComputeRevision(data, previousSlotLists: true, era: CatalogEra.BeforeEngines) == revision ||
+		ComputeRevision(data, legacyPurchaseSelection: true, era: CatalogEra.BeforeEngines) == revision);
 }

@@ -12,14 +12,15 @@ public sealed record ItemDefinition
 	public int BaseProcessingDifficulty { get; }
 	public int PackingLevel { get; }
 	public int ProcessingDifficulty => BaseProcessingDifficulty + PackingLevel;
-	public int MaxPackingLevel => int.MaxValue - BaseProcessingDifficulty;
+	public int MaxPackingLevel => FoldingEngines.LevelOf(Id) != 0 ? 0 : int.MaxValue - BaseProcessingDifficulty;
 	public int ResearchValue { get; internal init; }
 	public bool Unlocked { get; internal set; }
 
 	internal ItemDefinition(string id, string name, int value, int processingDifficulty, int researchValue, int packingLevel = 0, bool unlocked = true)
 	{
 		if (processingDifficulty is < 1 or > MaxLevel) throw new ArgumentOutOfRangeException(nameof(processingDifficulty));
-		if (packingLevel < 0 || packingLevel > int.MaxValue - processingDifficulty) throw new ArgumentOutOfRangeException(nameof(packingLevel));
+		if (packingLevel < 0 || packingLevel > (FoldingEngines.LevelOf(id) != 0 ? 0 : int.MaxValue - processingDifficulty))
+			throw new ArgumentOutOfRangeException(nameof(packingLevel));
 		if (researchValue < 0) throw new ArgumentOutOfRangeException(nameof(researchValue));
 		Id = id;
 		Name = name;
@@ -111,18 +112,60 @@ public partial class ItemManager : Node
 	private void LoadPrototypes()
 	{
 		_prototypes.Clear();
-		var resources = CatalogLoader.Load().Items;
+		var catalog = CatalogLoader.Load();
+		var resources = catalog.Items;
+		var researchValues = InitialResearchValues(catalog);
 		var ids = new string[resources.Count];
 		for (int i = 0; i < resources.Count; i++)
 		{
 			var item = resources[i];
-			_prototypes.Add(item.Id, new(item.Id, item.DisplayName, item.Value, item.ProcessingDifficulty, item.ResearchValue, item.PackingLevel, item.Unlocked));
+			_prototypes.Add(item.Id, new(item.Id, item.DisplayName, item.Value, item.ProcessingDifficulty, researchValues[item.Id], item.PackingLevel, item.Unlocked));
 			_icons[item.Id] = item.Icon;
 			ids[i] = item.Id;
 		}
 		ItemIds = Array.AsReadOnly(ids);
 		PrototypeCatalog.NotifyChanged();
 	}
+
+	// Depth is the number of successive manufacturing steps, not machine difficulty or packing level.
+	// For alternative recipes use the shallowest route; assembly waits for its deepest ingredient.
+	private static Dictionary<string, int> InitialResearchValues(CatalogResource catalog)
+	{
+		const int step = ResearchManager.InitialResearchValuePerStep;
+		var values = new Dictionary<string, int>(catalog.Items.Count, StringComparer.Ordinal);
+		foreach (var item in catalog.Items) values.Add(item.Id, step);
+		var processingIds = new HashSet<string>(StringComparer.Ordinal);
+		foreach (var machine in catalog.Machines)
+			if (machine.Kind is BuildingKind.Furnace or BuildingKind.Processor or BuildingKind.Assembler)
+				processingIds.UnionWith(machine.RecipeIds);
+		var processing = new List<RecipeResource>(processingIds.Count);
+		foreach (var recipe in catalog.Recipes)
+		{
+			if (!processingIds.Contains(recipe.Id)) continue;
+			processing.Add(recipe);
+			foreach (var output in recipe.Outputs) values[output.ResourceId] = int.MaxValue;
+		}
+		bool changed;
+		do
+		{
+			changed = false;
+			foreach (var recipe in processing)
+			{
+				int deepest = 0;
+				foreach (var input in recipe.Inputs) deepest = Math.Max(deepest, values[input.ResourceId]);
+				if (deepest == int.MaxValue) continue;
+				foreach (var output in recipe.Outputs)
+				{
+					if (deepest + step >= values[output.ResourceId]) continue;
+					values[output.ResourceId] = deepest + step;
+					changed = true;
+				}
+			}
+		} while (changed);
+		if (values.ContainsValue(int.MaxValue)) throw new InvalidOperationException("A manufactured item has no route from raw materials.");
+		return values;
+	}
+
 	public ItemSaveData SerializeItem(ItemDefinition item) => item.Serialize();
 	public ItemDefinition DeserializeItem(ItemSaveData data) => ItemDefinition.Deserialize(data);
 }

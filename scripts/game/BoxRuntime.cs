@@ -10,6 +10,8 @@ internal sealed class BoxRuntime
 	internal Dictionary<string, PlacedBuilding> Devices => _devices;
 	internal ProcessingCore[] Cores { get; }
 	internal CompiledBoxData Definition { get; }
+	// A refused library revision may add a packer to an otherwise ordinary graph.
+	internal bool PreserveInstalledDefinition { get; set; }
 	private static string[]? SplitterAllowlist(string[]?[]? lists, string?[]? legacy, int port) =>
 		lists != null && port < lists.Length ? lists[port] :
 		legacy != null && port < legacy.Length && legacy[port] is string id ? [id] : null;
@@ -32,7 +34,7 @@ internal sealed class BoxRuntime
 				if (!state.Devices.TryGetValue(id, out var saved) || saved.Kind != layout.Kind || saved.Variant != layout.Variant ||
 					saved.CellX != layout.X || saved.CellY != layout.Y || saved.Rotation != layout.Rotation || saved.Mirrored != layout.Mirrored ||
 					saved.PriorityOutputPort != layout.PriorityOutputPort || saved.DisabledOutputMask != layout.DisabledOutputMask ||
-					saved.SelectedRecipeId != layout.SelectedRecipeId ||
+					saved.SelectedRecipeId != layout.SelectedRecipeId || saved.UploadTargetSlot != layout.UploadTargetSlot ||
 					saved.LogisticsInputOnly != layout.LogisticsInputOnly ||
 					(layout.WarehouseFilters != null && !layout.WarehouseFilters.SequenceEqual(saved.OutputFilters)))
 					throw new ArgumentException($"Box device binding changed: {id}.");
@@ -163,7 +165,12 @@ internal sealed class BoxRuntime
 
 	internal BoxInstanceSaveData Serialize()
 	{
-		var data = new BoxInstanceSaveData { Version = Definition.Version, Revision = Definition.Revision };
+		var data = new BoxInstanceSaveData
+		{
+			Version = Definition.Version,
+			Revision = Definition.Revision,
+			Definition = PreserveInstalledDefinition || Definition.PackerCount > 0 ? Definition : null,
+		};
 		foreach (var (id, device) in _devices) data.Devices.Add(id, device.Serialize());
 		return data;
 	}

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "L06"
+DisplayName = "物资上传"
+Description = "使用上传器将送达的物品直接放入im.OS，你可以指定上传器绑定的im.OS槽位"
+Category = 2
+Column = 2
+RequiredData = 200
+Buildings = Array[int]([22])
+Recipes = PackedStringArray("upload")
+Prerequisites = PackedStringArray("L02","K03")

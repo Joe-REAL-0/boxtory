@@ -114,7 +114,9 @@ public partial class MachineManager : Node
 	public BuildingDefinition GetInfo(BuildingKind kind, int variant = 0) => Create(kind, variant);
 
 	public int VariantCount(BuildingKind kind) => _variantCounts[kind];
-	internal int DemoVariantCount(BuildingKind kind) => kind == BuildingKind.Crossing ? 3 : 1;
+	internal int DemoVariantCount(BuildingKind kind) => BuildingDefinition.IsTransportKind(kind)
+		? kind == BuildingKind.Crossing ? 3 : 1
+		: VariantCount(kind);
 
 	internal static int RestoreWarehouseDirection(int legacyPort, int rotation, bool mirrored)
 	{

@@ -10,5 +10,4 @@ DisplayName = "奇点薄片"
 Value = 7
 ProcessingDifficulty = 1
 PackingLevel = 0
-ResearchValue = 0
 Icon = ExtResource("Icon")

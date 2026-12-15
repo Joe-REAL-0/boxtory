@@ -201,7 +201,7 @@ public partial class BlueprintWorkbench : Node2D
 		actionRow.AddThemeConstantOverride("separation", 6);
 		col.AddChild(actionRow);
 
-		_saveBtn = new TactileTabButton { Name = "SaveBlueprint", LabelText = "扫描并保存", Active = true, CustomMinimumSize = new Vector2(110, 30), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+		_saveBtn = new TactileTabButton { Name = "SaveBlueprint", LabelText = "保存蓝图", Active = true, CustomMinimumSize = new Vector2(110, 30), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
 		_saveBtn.Pressed += SaveCurrentBlueprint;
 		actionRow.AddChild(_saveBtn);
 
@@ -215,7 +215,7 @@ public partial class BlueprintWorkbench : Node2D
 
 		// Live scan status
 		col.AddChild(MakeDivider());
-		col.AddChild(MakeLabel("边界扫描", style.UiBoldFont, style.SizeLabelControl, style.InkPrimary));
+		col.AddChild(MakeLabel("产线概况", style.UiBoldFont, style.SizeLabelControl, style.InkPrimary));
 		_compileStatusLabel = MakeLabel("请放置建筑并连接至边界端口", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
 		_compileStatusLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
 		_compileStatusLabel.CustomMinimumSize = new Vector2(0, 36);
@@ -309,6 +309,7 @@ public partial class BlueprintWorkbench : Node2D
 		_board.BlueprintBoxLevel = _boxLevel;
 		_board.World = _world;
 		_editor = new MapEditor(_board, CellAt, () => SetMode(Mode.Inspect), RefreshLayout);
+		_editor.GroupRotationChanged += steps => { _hud.SetGroupRotation(steps); RefreshPlacementCost(); };
 		_camera.Position = _viewAnchor.Position = ClampViewPosition(_board.Position + _board.Size * 0.5f);
 		_camera.ForceUpdateScroll();
 		SetMode(Mode.Inspect);
@@ -373,7 +374,7 @@ public partial class BlueprintWorkbench : Node2D
 		else if (!preview.Ok)
 			SetStatusMessage("无法保存 · 请先修正下列错误", StyleManager.Instance.SignalCoral);
 		else
-			SetStatusMessage($"扫描预览：{preview.Compiled.Summary}", StyleManager.Instance.SignalCyan);
+			SetStatusMessage(preview.Compiled.Summary, StyleManager.Instance.SignalCyan);
 	}
 
 	private bool AcceptsPreviewItem(int port, string id)
@@ -459,8 +460,8 @@ public partial class BlueprintWorkbench : Node2D
 		row.AddChild(_inspectorPlayback);
 		RefreshPlayback(port);
 		col.AddChild(MakeDivider());
-		col.AddChild(MakeLabel("入口准入规则", style.UiBoldFont, style.SizeLabelControl, style.InkPrimary));
-		var button = new TactileTabButton { Name = "AdmissionItems", LabelText = "选择准入物品", CustomMinimumSize = new Vector2(230, 30) };
+		col.AddChild(MakeLabel("入口收料", style.UiBoldFont, style.SizeLabelControl, style.InkPrimary));
+		var button = new TactileTabButton { Name = "AdmissionItems", LabelText = "选择接收物品", CustomMinimumSize = new Vector2(230, 30) };
 		var summary = MakeLabel("", style.UiFont, style.SizeBodyMeta, style.InkSecondary);
 		summary.AutowrapMode = TextServer.AutowrapMode.WordSmart;
 		col.AddChild(summary);
@@ -478,16 +479,16 @@ public partial class BlueprintWorkbench : Node2D
 			}
 			UpdateSummary();
 			UpdateCompilePreview();
-		}, "恢复机器自动推断", id => _admissionOverrides.TryGetValue(port, out var items) && Array.IndexOf(items, id) >= 0, closeOnSelect: false);
+		}, "恢复按需收料", id => _admissionOverrides.TryGetValue(port, out var items) && Array.IndexOf(items, id) >= 0, closeOnSelect: false);
 		_hud.TrackPicker(picker);
 		button.AddChild(picker);
 		UpdateSummary();
-		_hud.ShowBlueprintInlet(BoxGeometry.PortLabel(_boxLevel, port), col);
+		_hud.ShowInspectionPanel("蓝图输入口", BoxGeometry.PortLabel(_boxLevel, port), col);
 
 		void UpdateSummary()
 		{
 			_admissionOverrides.TryGetValue(port, out var ids);
-			summary.Text = ids == null ? "由内部设备推断" : ids.Length == 0 ? "拒绝所有物品" : "仅接收";
+			summary.Text = ids == null ? "按产线需要收料" : ids.Length == 0 ? "拒绝所有物品" : "仅接收以下物品";
 			foreach (var child in admitted.GetChildren())
 			{
 				admitted.RemoveChild(child);
@@ -635,7 +636,11 @@ public partial class BlueprintWorkbench : Node2D
 			float top = Mathf.Max(GlobalSessionUI.HeaderHeight, session.QueueBottom) + 8f;
 			if (_panel.OffsetTop != top) _panel.OffsetTop = top;
 		}
-		UpdateHover(CellAt(GetViewport().GetMousePosition()));
+		var pointer = GetViewport().GetMousePosition();
+		UpdateHover(CellAt(pointer));
+		if ((_selected.HasValue || _board.PlacementGroup != null) && _hover != Outside && !IsLibraryOpen)
+			_hud.ShowPlacementCursorAt(pointer);
+		else _hud.HidePlacementCursor();
 	}
 
 	private static float FollowAxis(float camera, float start, float end, float velocity, double delta, double decay)
@@ -817,7 +822,18 @@ public partial class BlueprintWorkbench : Node2D
 		RefreshPlacement();
 	}
 
-	private void RefreshPlacement() => _hud.SetSelection(_selected, _rotation, _board.PlacementVariant, _board.PlacementMirrored, _board.PlacementBlueprint);
+	private void RefreshPlacement()
+	{
+		_hud.SetSelection(_board.PlacementDefinition, _rotation, _board.PlacementMirrored);
+		RefreshPlacementCost();
+	}
+
+	private void RefreshPlacementCost()
+	{
+		if (!_selected.HasValue && _board.PlacementGroup == null) return;
+		var quote = _board.PlacementQuote();
+		_hud.SetPlacementCost(quote.Cost, quote.Materials);
+	}
 
 	private void ClearBuildSelection()
 	{
@@ -878,7 +894,8 @@ public partial class BlueprintWorkbench : Node2D
 	private void RefreshReadout()
 	{
 		var building = _world.At(_hover);
-		_hud.SetCursorTelemetry(_hover, building, _world.Buildings.Count);
+		_hud.SetCursorTelemetry(_hover == Outside ? null : _world.MapCoordinate(_hover), building, _world.Buildings.Count);
+		RefreshPlacementCost();
 	}
 
 	private void RefreshWorld()

@@ -68,8 +68,7 @@ public sealed class BuildingManager
 			changed |= world.SettleArrivals();
 			var research = ResearchManager.Instance;
 			int unlocks = research.UnlockCount;
-			bool queued = research.Queue.Count != 0;
-			changed |= world.AdvanceMachines(queued);
+			changed |= world.AdvanceMachines();
 			foreach (var building in _production)
 			{
 				if (building.Definition.SourceItemId == null) continue;

@@ -5,10 +5,10 @@
 [resource]
 script = ExtResource("1")
 Id = "L05"
-DisplayName = "按件供货"
+DisplayName = "自动采购"
 Description = "虽然按照周期订购矿石的套餐远辰集团原则上是不提供的，不过你可以写个脚本自动下单嘛"
 Category = 3
-Column = 13
-RequiredData = 1750
+Column = 12
+RequiredData = 800
 Buildings = Array[int]([5])
-Prerequisites = PackedStringArray("K04", "L03")
+Prerequisites = PackedStringArray("K03","L03")

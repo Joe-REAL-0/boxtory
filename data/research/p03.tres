@@ -6,11 +6,11 @@
 script = ExtResource("1")
 Id = "P03"
 DisplayName = "机电装配"
-Description = "组装机拥有的机台上，是不是曾摆放过数不尽的伟大发明？"
+Description = "组装机的机台上，曾摆放过世界上一切的伟大发明"
 Category = 4
-Column = 3
-RequiredFunds = 210
+Column = 2
+RequiredFunds = 150
 Buildings = Array[int]([17])
-Prerequisites = PackedStringArray("P02", "K01")
+Prerequisites = PackedStringArray("P01")
 Items = PackedStringArray("iron_rotor", "copper_coil")
 Recipes = PackedStringArray("iron_rotor", "sale:iron_rotor", "copper_coil", "sale:copper_coil")

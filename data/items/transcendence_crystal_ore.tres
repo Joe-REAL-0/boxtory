@@ -11,5 +11,4 @@ Value = 0
 ProcessingDifficulty = 1
 PackingLevel = 0
 Unlocked = false
-ResearchValue = 0
 Icon = ExtResource("Icon")

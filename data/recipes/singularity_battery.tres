@@ -28,6 +28,5 @@ script = ExtResource("1")
 Id = "singularity_battery"
 Inputs = Array[ExtResource("2")]([SubResource("Amount_0"), SubResource("Amount_1"), SubResource("Amount_2")])
 Outputs = Array[ExtResource("2")]([SubResource("Amount_3")])
-DurationTicks = 60
-StudyItemId = ""
+DurationTicks = 80
 PackingLevelDelta = 0

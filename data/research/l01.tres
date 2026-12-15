@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1")
 Id = "L01"
-DisplayName = "基础运输"
+DisplayName = "基础物流"
 Description = "以前有人问，既然空间都能折，为什么还得铺传送带？开玩笑，高精度的空间操纵哪有传送带便宜"
 Category = 2
 Column = 0

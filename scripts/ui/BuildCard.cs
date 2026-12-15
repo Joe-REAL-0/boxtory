@@ -1,27 +1,24 @@
 #nullable enable
 using Godot;
 
-/// <summary>
-/// 92x110 Tactile Blueprint building module card:
-/// - Raised keycap body with top-right 4px 45-degree chamfer, 2px top bevel highlight, 2px bottom dark thickness
-/// - Hover micro-float (-2px) and SignalCyan rim; Pressed physical sink (+2px)
-/// - Top micro tags: footprint size (e.g. 1x1) and numeric shortcut key
-/// - Recessed blueprint preview well with a center crosshair and undimmed machine art
-/// - Centered building title, reduced to fit the card width when needed
-/// - Bottom 20px semantic price slot: affordable SignalAmber vs. unaffordable SignalCoral + 45-degree hazard stripes
-/// </summary>
+/// <summary>Building or favorite blueprint with a fixed preview, name, materials row and funds bar.</summary>
 public partial class BuildCard : Button
 {
-	public const int CardWidth = 92;
-	public const int CardHeight = 110;
+	public const int CardWidth = 104;
+	public const int CardHeight = 126;
 	private const int TitleWidth = CardWidth - 8;
+	private const int MaterialsTop = 70;
 
 	public BuildingKind Kind { get; init; }
 	internal BoxBlueprint? Blueprint { get; init; }
-	internal int PlacementPrice => Definition.PlacementPrice + (Blueprint?.Compiled.InstallationCost ?? 0);
+	internal Credits PlacementPrice => Definition.PlacementPrice + (Blueprint?.Compiled.InstallationCost ?? 0);
+	internal InstallationParts RequiredParts => FactoryWorld.PlacementParts(Definition, Blueprint);
+	internal string PlacementCostText => WorkshopHud.PlacementCostText(PlacementPrice, RequiredParts);
 	public int SlotNumber { get; init; }
 
-	private bool _affordable = true;
+	private bool _hasFunds = true;
+	private InstallationParts _available;
+	private ConstructionMaterials? _materials;
 	private BuildingDefinition? _definition;
 	private long _definitionRevision = -1;
 	private int _titleFontSize;
@@ -44,15 +41,13 @@ public partial class BuildCard : Button
 			return _definition;
 		}
 	}
-	public bool Affordable
+	internal void SetResources(bool hasFunds, InstallationParts available)
 	{
-		get => _affordable;
-		set
-		{
-			if (_affordable == value) return;
-			_affordable = value;
-			QueueRedraw();
-		}
+		_available = available;
+		_materials?.Display(RequiredParts, available);
+		if (_hasFunds == hasFunds) return;
+		_hasFunds = hasFunds;
+		QueueRedraw();
 	}
 
 	public override void _Ready()
@@ -62,6 +57,17 @@ public partial class BuildCard : Button
 		CustomMinimumSize = new Vector2(CardWidth, CardHeight + 4);
 		FocusMode = FocusModeEnum.None;
 		MouseDefaultCursorShape = Disabled ? CursorShape.Arrow : CursorShape.PointingHand;
+		if (!RequiredParts.IsEmpty)
+		{
+			_materials = new ConstructionMaterials
+			{
+				Name = "RequiredItems",
+				Alignment = BoxContainer.AlignmentMode.Center,
+				CustomMinimumSize = new Vector2(CardWidth, ConstructionMaterials.SlotSide),
+			};
+			AddChild(_materials);
+			_materials.Display(RequiredParts, _available);
+		}
 
 		MouseEntered += QueueRedraw;
 		MouseExited += QueueRedraw;
@@ -96,18 +102,8 @@ public partial class BuildCard : Button
 		float contentShift = pressed ? 2f : 0f;
 		float topY = cardRect.Position.Y + contentShift;
 
-		// 1. Top micro header: footprint size on left, slot index badge on right
-		string footprintText = $"{def.Size.X}×{def.Size.Y}";
-		DrawString(
-			StyleManager.Instance.MonoBoldFont,
-			new Vector2(6, topY + 13),
-			footprintText,
-			HorizontalAlignment.Left,
-			36,
-			10,
-			StyleManager.Instance.InkSecondary);
-
-		if (SlotNumber > 0)
+		// The shortcut sits beside the art; it does not get a separate header row.
+		if (SlotNumber is > 0 and <= 10)
 		{
 			string slotTag = $"[{SlotNumber % 10}]";
 			DrawString(
@@ -121,7 +117,7 @@ public partial class BuildCard : Button
 		}
 
 		// Recessed blueprint preview well.
-		var wellRect = new Rect2((CardWidth - 56) * 0.5f, topY + 16, 56, 54);
+		var wellRect = new Rect2((CardWidth - 46) * 0.5f, topY + 5, 46, 44);
 		StyleManager.Instance.DrawRecessedWell(this, wellRect);
 
 		// Subtle center blueprint crosshair inside preview well
@@ -141,29 +137,23 @@ public partial class BuildCard : Button
 		// Use the catalog name so resource variants remain distinguishable.
 		DrawString(
 			StyleManager.Instance.UiBoldFont,
-			new Vector2(4, topY + 84),
+			new Vector2(4, topY + 65),
 			Title,
 			HorizontalAlignment.Center,
 			TitleWidth,
 			_titleFontSize,
 			StyleManager.Instance.InkPrimary);
 
-		// 4. Bottom 20px price slot inside card bottom
-		float priceHeight = 18f;
-		float priceBottomMargin = pressed ? 2f : 4f;
-		var priceRect = new Rect2(
-			4f,
-			cardRect.End.Y - priceHeight - priceBottomMargin,
-			CardWidth - 8f,
-			priceHeight);
+		if (_materials != null) _materials.Position = new Vector2(0, topY + MaterialsTop);
+		var priceRect = new Rect2(4, topY + MaterialsTop + ConstructionMaterials.SlotSide + 2, CardWidth - 8, 18);
 
 		var style = StyleManager.Instance;
-		style.DrawRecessedWell(this, priceRect, _affordable ? null : style.SignalCoralBacking,
-			_affordable ? null : style.SignalCoral.Darkened(0.4f));
-		if (!_affordable)
+		style.DrawRecessedWell(this, priceRect, _hasFunds ? null : style.SignalCoralBacking,
+			_hasFunds ? null : style.SignalCoral.Darkened(0.4f));
+		if (!_hasFunds)
 			style.DrawHazardHatching(this, priceRect.Grow(-2f), new Color(style.SignalCoral, 0.18f), 8f, 2f);
 		DrawString(style.MonoBoldFont, new Vector2(priceRect.Position.X, priceRect.Position.Y + 13f),
-			Disabled ? "不可放置" : $"¥{PlacementPrice}", HorizontalAlignment.Center, priceRect.Size.X,
-			style.SizeMicroTag, Disabled ? style.InkMuted : _affordable ? style.SignalAmber : style.SignalCoral);
+			Disabled ? "不可放置" : $"¥{PlacementPrice}", HorizontalAlignment.Center, priceRect.Size.X, style.SizeMicroTag,
+			Disabled ? style.InkMuted : _hasFunds ? style.SignalAmber : style.SignalCoral);
 	}
 }

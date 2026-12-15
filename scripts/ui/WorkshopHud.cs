@@ -34,13 +34,13 @@ public partial class WorkshopHud : Control
 	{
 		("资源", [BuildingKind.IronSource, BuildingKind.CopperSource, BuildingKind.SingularityOreSource, BuildingKind.CarbonSource, BuildingKind.GoldSource, BuildingKind.SiliconSource, BuildingKind.Market, BuildingKind.Buyer]),
 		("生产", [BuildingKind.Furnace, BuildingKind.Processor, BuildingKind.Assembler, BuildingKind.BoxLv1, BuildingKind.BoxLv2]),
-		("物流", [BuildingKind.Belt, BuildingKind.Crossing, BuildingKind.Splitter, BuildingKind.Warehouse, BuildingKind.Packer, BuildingKind.Unpacker]),
+		("物流", [BuildingKind.Belt, BuildingKind.Crossing, BuildingKind.Splitter, BuildingKind.Warehouse, BuildingKind.Packer, BuildingKind.Unpacker, BuildingKind.Uploader]),
 		("科研", [BuildingKind.ResearchLab]),
 		("蓝图", [])
 	};
 	private static readonly string[] RotationNames = { "朝右 →", "朝下 ↓", "朝左 ←", "朝上 ↑" };
 	private static string FacingLabel(int rotation, bool mirrored) => mirrored
-		? $"{RotationNames[(rotation + 2) & 3]} · 镜像" : RotationNames[rotation & 3];
+		? $"{RotationNames[(rotation + 2) & 3]} · 镜像" : $"{RotationNames[rotation & 3]} · 未镜像";
 
 	private readonly List<BuildCard> _cards = new();
 	private readonly List<TactileTabButton> _categoryButtons = new();
@@ -64,15 +64,16 @@ public partial class WorkshopHud : Control
 	// Module C: Placement Strip
 	private HBoxContainer _placementStripAnchor = null!;
 	private ChamferPanelContainer _placementStrip = null!;
-	private MachineThumbControl _placementIcon = null!;
-	private Label _placementTitleLabel = null!;
 	private KeycapActionChip _variantChip = null!;
-	private Label _placementCostLabel = null!;
-	private (int Cost, bool Affordable) _displayedPrice = (-1, false);
+	private PanelContainer _placementCostPanel = null!;
+	private Label _placementFunds = null!, _placementFacing = null!;
+	private ConstructionMaterials _placementMaterials = null!;
+	private (Credits Cost, bool Affordable)? _displayedFunds;
 
 	// Module D: Contextual Inspector
 	private HBoxContainer _inspectorAnchor = null!;
 	private ChamferPanelContainer _inspector = null!;
+	private InspectorSubPanel _subInfo = null!;
 	private VBoxContainer _inspectorContent = null!;
 	private ScrollContainer _inspectorScroll = null!;
 	private VBoxContainer _inspectorBody = null!;
@@ -81,18 +82,19 @@ public partial class WorkshopHud : Control
 	private StatusDotControl _inspectStatusDot = null!;
 	private SearchDropdown? _openPicker;
 	private BlueprintLibraryWindow? _boxBrowser;
-	private StockSalePanel _stockSale = null!;
 	private Label _notice = null!;
 	private Tween? _noticeTimer;
 	internal FactoryWorld? StockWorld { get; set; }
-	internal event Action? StockSold;
-	public bool IsPickerOpen => _openPicker != null || _boxBrowser?.Visible == true || _splitterView?.MenuVisible == true || (_stockSale?.Visible ?? false);
+	internal event Action? StockChanged;
+	public bool IsPickerOpen => _openPicker != null || _boxBrowser?.Visible == true;
 	private InspectorStockView? _stockView;
 	private Label? _stockHeading;
 	private ProductionStockView? _productionView;
+	private int _inspectionData = -1, _inspectionCapacity = -1;
 	private BoxPortInspector? _boxPortInspector;
 	private WarehouseView? _warehouseView;
 	private SplitterView? _splitterView;
+	private UploaderTargetPicker? _uploaderTargetPicker;
 	private int _warehouseInputMask;
 
 	// Module E: Bottom-Right Telemetry & Keybind Legend
@@ -107,9 +109,8 @@ public partial class WorkshopHud : Control
 	// State
 	private HudMode _mode = HudMode.Inspect;
 	private BuildingKind? _selectedKind;
-	private int _rotationSteps;
 	private int _category;
-	private int _money = -1;
+	private Credits _money = -1;
 	private PlacedBuilding? _inspected;
 	private string? _inspectedRecipeId;
 	private BoxBlueprint? _inspectedBlueprint;
@@ -117,6 +118,10 @@ public partial class WorkshopHud : Control
 	private BoxRuntime? _inspectedBox;
 	private bool _boxBlueprintOptionsDirty;
 	private bool _freeBuildMode;
+	private HBoxContainer _engineRow = null!;
+	private Label _engineUsage = null!;
+	private readonly Button[] _discardEngine = new Button[2];
+	private (int Usage, EngineStock Stock)? _displayedEngines;
 	public Func<BoxBlueprint, bool>? BlueprintFilter { get; set; }
 	private long _lastPlayTimeSeconds = -1;
 	private bool _timePaused;
@@ -128,7 +133,7 @@ public partial class WorkshopHud : Control
 		set
 		{
 			_freeBuildMode = value;
-			foreach (var card in _cards) card.Affordable = value || FactoryWorld.CanAffordPlacement(_money, card.PlacementPrice);
+			RefreshCardAffordability();
 		}
 	}
 	private Tween? _dockTween;
@@ -167,6 +172,7 @@ public partial class WorkshopHud : Control
 			DefaultFontSize = StyleManager.Instance.SizeBodyMeta
 		};
 
+		BuildEngineInventory();
 		BuildFloatingDock();
 		BuildPlacementStrip();
 		BuildContextualInspector();
@@ -174,14 +180,8 @@ public partial class WorkshopHud : Control
 		_bottomRightAnchor.ItemRectChanged += FitInspector;
 		_inspector.MinimumSizeChanged += FitInspector;
 		_inspectorBody.MinimumSizeChanged += FitInspector;
-		_stockSale = new StockSalePanel { Name = "StockSale" };
-		AddChild(_stockSale);
 		var style = StyleManager.Instance;
-		_placementCostLabel = MakeLabel("", style.UiFont, style.SizeBodyMeta, style.SignalAmber);
-		_placementCostLabel.Name = "PlacementCost";
-		_placementCostLabel.Visible = false;
-		_placementCostLabel.AddThemeStyleboxOverride("normal", style.MakeFlatBox(style.SurfacePanelSolid, style.BorderStruct, 1, 6, 2));
-		AddChild(_placementCostLabel);
+		BuildPlacementCursor();
 		_notice = MakeLabel("", style.UiBoldFont, style.SizeBodyMeta, style.SignalCyan);
 		_notice.Name = "WorkshopNotice";
 		_notice.MouseFilter = MouseFilterEnum.Ignore;
@@ -192,7 +192,7 @@ public partial class WorkshopHud : Control
 		SetEconomy(GameManager.Instance.Funds);
 		SetPlayTime(GameManager.Instance.PlayTimeTicks);
 		SetTimePaused(GameManager.Instance.IsPaused);
-		SetCursorTelemetry(new Vector2I(-1, -1), null, 0);
+		SetCursorTelemetry(null, null, 0);
 		SetHudMode(HudMode.Inspect, animate: false);
 	}
 
@@ -224,28 +224,21 @@ public partial class WorkshopHud : Control
 	public void SetDemolishMode(bool enabled) =>
 		SetHudMode(enabled ? HudMode.Demolish : HudMode.Inspect);
 
-	public void SetSelection(BuildingKind? kind, int rotationSteps = 0, int variant = 0, bool mirrored = false, BoxBlueprint? blueprint = null)
+	internal void SetSelection(BuildingDefinition? definition, int rotationSteps = 0, bool mirrored = false)
 	{
-		bool changed = _selectedKind != kind;
-		_selectedKind = kind;
-		_rotationSteps = rotationSteps & 3;
+		bool changed = _selectedKind != definition?.Kind;
+		_selectedKind = definition?.Kind;
 
-		if (kind is BuildingKind k)
+		if (definition != null)
 		{
-			var def = MachineManager.Instance.Create(k, variant);
-			int variantCount = MachineManager.Instance.DemoVariantCount(k);
-			_placementIcon.Configure(def.Kind, _rotationSteps, def.Variant, mirrored);
-			_variantChip.Visible = variantCount > 1;
-			_variantChip.ActionText = "换线";
-			var size = def.RotatedSize(_rotationSteps);
-			string facing = FacingLabel(_rotationSteps, mirrored);
-			_placementTitleLabel.Text = blueprint != null ? $"{blueprint.Name} · Lv.{blueprint.Level} ({size.X}×{size.Y}) · {facing}" : k switch
-			{
-				_ when def.RequiresRecipeSelection => $"{def.Name} ({size.X}×{size.Y}) · {def.ProcessingLevel} 级 · ¥{def.PlacementPrice} · {facing}",
-				BuildingKind.Crossing => $"{def.Name} ({size.X}×{size.Y}) · {facing} · 线路 {variant % 3 + 1}/3",
-				_ => $"{def.Name} ({size.X}×{size.Y}) · {facing}"
-			};
+			_variantChip.Visible = MachineManager.Instance.DemoVariantCount(definition.Kind) > 1;
+			_variantChip.ActionText = definition.Kind == BuildingKind.Crossing ? "换线" : "换规格";
+			string facing = FacingLabel(rotationSteps, mirrored);
+			_placementFacing.Text = definition.SourceItemId != null && definition.InitialItems.Count > 0
+				? $"（{definition.InitialItems[0].Amount} 件） · {facing}" : facing;
+			_placementFacing.ResetSize();
 		}
+		else HidePlacementCursor();
 
 		UpdateBottomModules(animate: changed);
 	}
@@ -257,44 +250,128 @@ public partial class WorkshopHud : Control
 			SelectCard(_cards[zeroBasedIndex]);
 	}
 
-	internal void SetPlacementCost(int cost)
+	private void BuildPlacementCursor()
 	{
-		bool affordable = FactoryWorld.CanAffordPlacement(_money, cost);
-		if (_displayedPrice == (cost, affordable)) return;
-		_displayedPrice = (cost, affordable);
-		_placementCostLabel.Text = affordable ? $"¥{cost}" : $"¥{cost} · 放置待购虚影";
-		_placementCostLabel.AddThemeColorOverride("font_color", affordable ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan);
-		_placementCostLabel.ResetSize();
+		var style = StyleManager.Instance;
+		var panelStyle = style.MakeFlatBox(style.SurfacePanelSolid, style.BorderStruct, 1, 6, 2);
+		_placementCostPanel = new PanelContainer { Name = "PlacementCost", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
+		_placementCostPanel.AddThemeStyleboxOverride("panel", panelStyle);
+		var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+		_placementCostPanel.AddChild(row);
+		_placementMaterials = new ConstructionMaterials();
+		row.AddChild(_placementMaterials);
+		_placementFunds = MakeLabel("", style.MonoBoldFont, style.SizeBodyMeta, style.SignalAmber);
+		_placementFunds.Name = "PlacementFunds";
+		row.AddChild(_placementFunds);
+		AddChild(_placementCostPanel);
+		_placementFacing = MakeLabel("", style.UiFont, style.SizeBodyMeta, style.InkPrimary);
+		_placementFacing.Name = "PlacementFacing";
+		_placementFacing.AddThemeStyleboxOverride("normal", panelStyle);
+		_placementFacing.Hide();
+		AddChild(_placementFacing);
 	}
 
-	internal void ShowPlacementCostAt(Vector2 viewportPointer)
+	internal void SetGroupRotation(int? steps)
+	{
+		if (!steps.HasValue) { HidePlacementCursor(); return; }
+		_placementFacing.Text = $"建筑组 · {steps.Value * 90}°　[R] 旋转";
+		_placementFacing.ResetSize();
+	}
+
+	internal void SetPlacementCost(Credits cost, InstallationParts parts)
+	{
+		bool affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(_money, cost);
+		_placementMaterials.Display(parts, _freeBuildMode ? parts : StockWorld?.AvailableParts ?? default);
+		if (_displayedFunds != (cost, affordable))
+		{
+			_displayedFunds = (cost, affordable);
+			_placementFunds.Text = _freeBuildMode ? "工作台免费" : $"¥{cost}";
+			_placementFunds.AddThemeColorOverride("font_color", affordable ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCoral);
+		}
+		_placementCostPanel.ResetSize();
+	}
+
+	private static string EngineCostText(EngineStock engines) => engines switch
+	{
+		{ Level1: 0 } => $"引擎 II ×{engines.Level2}",
+		{ Level2: 0 } => $"引擎 I ×{engines.Level1}",
+		_ => $"引擎 I ×{engines.Level1} / II ×{engines.Level2}",
+	};
+
+	internal static string PartsCostText(InstallationParts parts)
+	{
+		if (parts.SmallEngines == 0) return parts.Engines.Total == 0 ? "" : EngineCostText(parts.Engines);
+		string small = $"小型折叠引擎 ×{parts.SmallEngines}";
+		return parts.Engines.Total == 0 ? small : $"{EngineCostText(parts.Engines)} + {small}";
+	}
+
+	internal static string PlacementCostText(Credits cost, InstallationParts parts) =>
+		parts.IsEmpty ? $"¥{cost}" : $"¥{cost} + {PartsCostText(parts)}";
+
+	private void UpdateCardResources(BuildCard card, InstallationParts available) => card.SetResources(
+		_freeBuildMode || FactoryWorld.CanAffordPlacement(_money, card.PlacementPrice),
+		_freeBuildMode ? card.RequiredParts : available);
+
+	private void RefreshCardAffordability()
+	{
+		var available = StockWorld?.AvailableParts ?? default;
+		foreach (var card in _cards) UpdateCardResources(card, available);
+	}
+
+	internal void RefreshEngineUsage()
+	{
+		_engineRow.Visible = StockWorld is { FreeBuild: false } stockWorld &&
+			(ItemManager.Instance.IsUnlocked(FoldingEngines.Level1Id) || stockWorld.UploadedEngines.Total != 0);
+		if (!_engineRow.Visible || StockWorld is not { } world) return;
+		var stock = world.AvailableEngines;
+		var usage = world.EngineUsage;
+		if (_displayedEngines == (usage, stock)) return;
+		_displayedEngines = (usage, stock);
+		_engineUsage.Text = $"折叠引擎 {usage}/{FoldingEngines.Capacity}";
+		for (int i = 0; i < _discardEngine.Length; i++)
+		{
+			int available = i == 0 ? stock.Level1 : stock.Level2;
+			_discardEngine[i].Text = i == 0 ? $"I {available} · 废弃" : $"II {available} · 废弃";
+			_discardEngine[i].Disabled = available == 0;
+		}
+	}
+
+	internal void ShowPlacementCursorAt(Vector2 viewportPointer)
 	{
 		var pointer = GetGlobalTransformWithCanvas().AffineInverse() * viewportPointer;
-		var size = _placementCostLabel.Size;
-		var position = pointer + new Vector2(14, -size.Y - 10);
-		if (position.X + size.X > Size.X) position.X = pointer.X - size.X - 14;
-		if (position.Y < 0) position.Y = pointer.Y + 10;
-		_placementCostLabel.Position = position.Round().Clamp(Vector2.Zero, (Size - size).Max(Vector2.Zero));
-		_placementCostLabel.Visible = true;
+		_placementCostPanel.Show();
+		_placementFacing.Show();
+		var costSize = _placementCostPanel.Size;
+		var facingSize = _placementFacing.Size;
+		float width = Mathf.Max(costSize.X, facingSize.X);
+		float x = pointer.X + 14 + width > Size.X ? pointer.X - width - 14 : pointer.X + 14;
+		// Keep both readouts on the same side and separated even at viewport corners.
+		x = Mathf.Clamp(x, 0, Mathf.Max(0, Size.X - width));
+		float costY = Mathf.Clamp(pointer.Y - costSize.Y - 8, 0, Mathf.Max(0, Size.Y - costSize.Y - facingSize.Y - 4));
+		float facingY = Mathf.Clamp(pointer.Y + 8, costY + costSize.Y + 4, Size.Y - facingSize.Y);
+		_placementCostPanel.Position = new Vector2(x, costY).Round();
+		_placementFacing.Position = new Vector2(x, facingY).Round();
 	}
 
-	internal void HidePlacementCost() => _placementCostLabel.Visible = false;
+	internal void HidePlacementCursor()
+	{
+		_placementCostPanel.Hide();
+		_placementFacing.Hide();
+	}
 
-	internal void SetEconomy(int money)
+	internal void SetEconomy(Credits money)
 	{
 		_money = money;
 		if (!_freeBuildMode && _catalogUnlockCount != ResearchManager.Instance.UnlockCount) RebuildCategoryCards();
-		foreach (var card in _cards)
-			card.Affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(money, card.PlacementPrice);
+		RefreshCardAffordability();
 	}
 
 
-	public void SetCursorTelemetry(Vector2I cell, PlacedBuilding? building, int totalBuildings)
+	internal void SetCursorTelemetry(Vector2I? coordinate, PlacedBuilding? building, int totalBuildings)
 	{
-		if (cell.X >= 0 && cell.Y >= 0)
+		if (coordinate is { } position)
 		{
-			string coord = $"{(char)('A' + cell.X)}{cell.Y + 1:00}";
-			_cursorCoordLabel.Text = coord;
+			_cursorCoordLabel.Text = position.ToString();
 			_cursorCoordLabel.Visible = true;
 			_cursorTargetLabel.Text = $"· {(building != null ? building.Definition.Name : "空地")}";
 			_cursorTargetLabel.AddThemeColorOverride(
@@ -371,13 +448,12 @@ public partial class WorkshopHud : Control
 
 		_openPicker?.Close(restoreFocus: false);
 		_boxBrowser?.Close();
-		_stockSale.Hide();
-		_splitterView?.CloseMenu();
 		bool wasVisible = _inspectorAnchor.Visible;
 		_inspected = building;
 
 		if (building == null)
 		{
+			ClearInspectorContent();
 			HideAnchorFast(_inspectorAnchor, ref _inspectorTween);
 			return;
 		}
@@ -388,12 +464,13 @@ public partial class WorkshopHud : Control
 			AnimateAnchorIn(_inspectorAnchor, ref _inspectorTween, -280f, GlobalSessionUI.HeaderHeight + 4f, -16f, GlobalSessionUI.HeaderHeight + 4f, new Vector2(8f, 0f));
 	}
 
-	internal void ShowBlueprintInlet(string portLabel, Control settings)
+	internal void ShowInspectionPanel(string title, string badge, Control settings)
 	{
 		SetInspection(null, 0);
 		ClearInspectorContent();
-		_inspectTitle.Text = "蓝图输入口";
-		_inspectStatusText.Text = portLabel;
+		_inspectTitle.Text = title;
+		_inspectTitle.TooltipText = "";
+		_inspectStatusText.Text = badge;
 		_inspectStatusText.Show();
 		_inspectStatusDot.Hide();
 		_inspectorBody.AddChild(settings);
@@ -406,10 +483,37 @@ public partial class WorkshopHud : Control
 		IsVisibleInTree() &&
 		ContainsPoint(this, viewportPosition) &&
 		(IsPickerOpen || SessionUI?.BlocksWorld(viewportPosition) == true ||
+		 ContainsPoint(_engineRow, viewportPosition) ||
 		 ContainsPoint(_cardPanel, viewportPosition) || ContainsPoint(_categoryPanel, viewportPosition) ||
 		 (_placementStripAnchor.Visible && ContainsPoint(_placementStrip, viewportPosition)) ||
-		 (_inspectorAnchor.Visible && ContainsPoint(_inspector, viewportPosition)) ||
+		 ContainsPoint(_inspector, viewportPosition) || ContainsPoint(_subInfo, viewportPosition) ||
 		 ContainsPoint(_bottomRightAnchor, viewportPosition));
+
+	private void BuildEngineInventory()
+	{
+		_engineRow = new HBoxContainer
+		{
+			Name = "EngineInventory", Visible = false,
+			AnchorLeft = 1f, AnchorRight = 1f, OffsetLeft = -16f, OffsetRight = -16f,
+			OffsetTop = 12f, GrowHorizontal = GrowDirection.Begin
+		};
+		AddChild(_engineRow);
+		_engineUsage = MakeLabel("", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+		_engineUsage.Name = "EngineUsage";
+		_engineRow.AddChild(_engineUsage);
+		for (int i = 0; i < _discardEngine.Length; i++)
+		{
+			int level = i + 1;
+			var discard = new Button { Name = $"DiscardEngine{level}", FocusMode = FocusModeEnum.None,
+				TooltipText = "永久废弃一个可用于建造的引擎，不返还物料或信用点。" };
+			discard.Pressed += () =>
+			{
+				if (StockWorld?.TryDiscardEngine(level) == true) ConfigurationChanged?.Invoke();
+			};
+			_discardEngine[i] = discard;
+			_engineRow.AddChild(discard);
+		}
+	}
 
 	// -------------------------------------------------------------------------
 	// Module B: Floating Build Dock
@@ -537,14 +641,6 @@ public partial class WorkshopHud : Control
 		row.AddThemeConstantOverride("separation", 10);
 		margin.AddChild(row);
 
-		_placementIcon = new MachineThumbControl();
-		row.AddChild(_placementIcon);
-
-		_placementTitleLabel = MakeLabel("切割机 (1×1) · 朝右 →", StyleManager.Instance.UiBoldFont, StyleManager.Instance.SizeLabelControl, StyleManager.Instance.InkPrimary);
-		row.AddChild(_placementTitleLabel);
-
-		row.AddChild(MakeVerticalDivider());
-
 		row.AddChild(new KeycapActionChip("LMB", "放置", clickable: false));
 		row.AddChild(new KeycapActionChip("R", "旋转", clickable: false));
 		row.AddChild(new KeycapActionChip("F", "镜像", clickable: false));
@@ -580,6 +676,9 @@ public partial class WorkshopHud : Control
 			MouseFilter = MouseFilterEnum.Ignore
 		};
 		AddChild(_inspectorAnchor);
+		_inspectorAnchor.AddThemeConstantOverride("separation", 8);
+		_subInfo = new InspectorSubPanel();
+		_inspectorAnchor.AddChild(_subInfo);
 
 		_inspector = new ChamferPanelContainer
 		{
@@ -643,16 +742,26 @@ public partial class WorkshopHud : Control
 		// Reserve a gutter when the body overflows so the scrollbar cannot cover slots.
 		float gutter = size.Y > available ? _inspectorScroll.GetVScrollBar().GetCombinedMinimumSize().X + 4 : 0;
 		var minimum = new Vector2(Mathf.Max(236, size.X + gutter), Mathf.Min(size.Y, available));
-		if (_inspectorScroll.CustomMinimumSize == minimum) return;
-		_inspectorScroll.CustomMinimumSize = minimum;
-		_inspector.ResetSize();
+		if (_inspectorScroll.CustomMinimumSize != minimum)
+		{
+			_inspectorScroll.CustomMinimumSize = minimum;
+			_inspector.ResetSize();
+		}
+		if (_boxPortInspector != null)
+		{
+			var frame = _subInfo.GetThemeStylebox("panel").GetMinimumSize();
+			float width = Size.X - 32 - _inspector.GetCombinedMinimumSize().X - _inspectorAnchor.GetThemeConstant("separation") - frame.X;
+			float height = Size.Y - GlobalSessionUI.HeaderHeight - 20 - _subInfo.GetTabBar().GetCombinedMinimumSize().Y - frame.Y;
+			_boxPortInspector.FitGraphPage(Mathf.Clamp(width, 1, 480), height);
+		}
 	}
 
 	private void ClearInspectorContent()
 	{
+		_subInfo.ClearPages();
 		foreach (var node in _inspectorDynamic)
 		{
-			_inspectorBody.RemoveChild(node);
+			node.GetParent().RemoveChild(node);
 			node.QueueFree();
 		}
 		_inspectorDynamic.Clear();
@@ -663,11 +772,12 @@ public partial class WorkshopHud : Control
 		_boxPortInspector = null;
 		_warehouseView = null;
 		_splitterView = null;
+		_uploaderTargetPicker = null;
 	}
 
 	private void RebuildInspectorContent(PlacedBuilding building)
 	{
-		_stockSale.Hide();
+		ItemInfo.StockInteraction? interact = !_freeBuildMode && StockWorld is { FreeBuild: false } ? InteractWithStock : null;
 		_inspectTitle.Text = building.Definition.Name;
 		_inspectTitle.TooltipText = building.Kind == BuildingKind.Belt ? "" : building.Definition.HoverDescription;
 		RefreshProductionLight();
@@ -693,9 +803,18 @@ public partial class WorkshopHud : Control
 			_inspectorDynamic.Add(selector);
 		}
 
+		if (building.Kind == BuildingKind.Uploader)
+		{
+			// A blueprint configures destinations in the player's real backpack, not in the preview world.
+			var inventory = (_freeBuildMode ? GameManager.Instance.ActiveWorld : StockWorld)?.Inventory;
+			_uploaderTargetPicker = new UploaderTargetPicker(building.Machine!, inventory, () => ConfigurationChanged?.Invoke());
+			_inspectorBody.AddChild(_uploaderTargetPicker);
+			_inspectorDynamic.Add(_uploaderTargetPicker);
+		}
+
 		if (building.Definition.IsBox && building.Blueprint != null)
 		{
-			_boxPortInspector = new BoxPortInspector(building, OpenStockSale);
+			_boxPortInspector = new BoxPortInspector(building, interact, _subInfo);
 			_productionView = _boxPortInspector.Production;
 			_inspectorBody.AddChild(_boxPortInspector);
 			_inspectorDynamic.Add(_boxPortInspector);
@@ -715,20 +834,20 @@ public partial class WorkshopHud : Control
 		{
 			var rate = MakeLabel($"物流上限：{ProcessingStage.LogisticsItemsPerMinute:G4}物品/min", StyleManager.Instance.UiFont,
 				StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
-			_inspectorContent.AddChild(rate);
+			_inspectorBody.AddChild(rate);
 			_inspectorDynamic.Add(rate);
 		}
 
 		Control stock;
 		if (building.Definition.ProcessingLevel.HasValue || building.Definition.IsBox)
-			stock = _productionView = new ProductionStockView(building, OpenStockSale);
+			stock = _productionView = new ProductionStockView(building, interact);
 		else if (building.Kind == BuildingKind.Warehouse)
-			stock = _warehouseView = new WarehouseView(building, TrackPicker, OpenStockSale, () => ConfigurationChanged?.Invoke());
+			stock = _warehouseView = new WarehouseView(building, TrackPicker, interact, () => ConfigurationChanged?.Invoke());
 		else if (building.Kind == BuildingKind.Splitter)
-			stock = _splitterView = new SplitterView(building, TrackPicker, OpenStockSale, StockWorld,
+			stock = _splitterView = new SplitterView(building, TrackPicker, interact,
 				() => ConfigurationChanged?.Invoke());
 		else
-			stock = _stockView = new InspectorStockView(building, OpenStockSale);
+			stock = _stockView = new InspectorStockView(building, interact);
 		_inspectorBody.AddChild(stock);
 		_inspectorDynamic.Add(stock);
 		_warehouseView?.Refresh(building, _warehouseInputMask);
@@ -756,27 +875,13 @@ public partial class WorkshopHud : Control
 		}
 	}
 
-	private void OpenStockSale(ItemInfo slot, StockLocation location)
+	private void InteractWithStock(StockLocation location, InputEventMouseButton click, string? displayedId, int packingLevel)
 	{
-		if (slot.ItemId is { } item) OpenStockSale(slot, location, item, checkDisplayedItem: true);
-	}
-
-	private void OpenStockSale(ItemInfo slot, StockLocation location, string itemId) =>
-		OpenStockSale(slot, location, itemId, checkDisplayedItem: false);
-
-	private void OpenStockSale(ItemInfo slot, StockLocation location, string itemId, bool checkDisplayedItem)
-	{
-		if (StockWorld is not { FreeBuild: false } world) return;
-		_openPicker?.Close(restoreFocus: false);
-		_stockSale.Open(slot, itemId,
-			() => _inspected == location.Owner && (!checkDisplayedItem || slot.ItemId == itemId)
-				? world.AvailableForSale(location, itemId) : 0,
-			quantity =>
-			{
-				if (!world.TrySell(location, itemId, quantity)) return false;
-				StockSold?.Invoke();
-				return true;
-			});
+		if (_freeBuildMode || StockWorld is not { FreeBuild: false } world || _inspected != location.Owner || IsPickerOpen) return;
+		bool changed = click.ButtonIndex == MouseButton.Right
+			? displayedId != null && world.Inventory.TakeStock(world, location, displayedId, packingLevel, bulk: click.ShiftPressed)
+			: world.Inventory.ReturnOrSell(world, location);
+		if (changed) StockChanged?.Invoke();
 	}
 
 	private void BuildBoxBlueprintSelector(PlacedBuilding building)
@@ -815,7 +920,7 @@ public partial class WorkshopHud : Control
 		{
 			_boxBrowser = new BlueprintLibraryWindow(candidate =>
 			{
-				if (_inspected is { } target && target.BlueprintId != candidate.Id)
+				if (_inspected is { } target)
 					BoxBlueprintSelected?.Invoke(target, candidate);
 			}, candidate => _inspected is { } target && target.Definition.BoxLevel == candidate.Level &&
 				(BlueprintFilter?.Invoke(candidate) ?? true), showPrice: !_freeBuildMode);
@@ -824,7 +929,7 @@ public partial class WorkshopHud : Control
 			layer.AddChild(_boxBrowser);
 			VisibilityChanged += () => { if (!IsVisibleInTree()) _boxBrowser.Close(); };
 		}
-		_boxBrowser.Open(box.BlueprintId);
+		_boxBrowser.Open(box);
 	}
 
 	internal void ShowLoadWarnings(IReadOnlyList<string> warnings)
@@ -869,6 +974,7 @@ public partial class WorkshopHud : Control
 		_stockView?.Refresh(building);
 		_warehouseView?.Refresh(building, _warehouseInputMask);
 		_splitterView?.Refresh();
+		_uploaderTargetPicker?.RefreshTarget();
 	}
 
 	private static string StockHeading(PlacedBuilding building)
@@ -882,18 +988,29 @@ public partial class WorkshopHud : Control
 			var item = ItemManager.Instance.GetInfo(id);
 			return $"{item.Name}储量 ({building.RemainingStock}/{building.InputCapacity}) · 难度 {item.ProcessingDifficulty}";
 		}
-		if (building.Kind == BuildingKind.ResearchLab)
-			return $"输入缓存 ({building.InputCount}/{building.InputCapacity})";
+		if (building.Kind is BuildingKind.ResearchLab or BuildingKind.Uploader)
+			return $"进料 ({building.InputCount}/{building.InputCapacity})";
 		if (building.Definition.ProcessingLevel is int level)
 			return $"加工等级 {level} · 输入 {building.InputCount}/{building.InputCapacity} · 输出 {building.OutputCount}/{building.OutputCapacity}";
 		return building.Kind switch
 		{
-			BuildingKind.Warehouse => $"仓库缓存 ({building.InputCount}/{building.InputCapacity})",
+			BuildingKind.Warehouse => $"库存 ({building.InputCount}/{building.InputCapacity})",
 			BuildingKind.Market => "交易状态",
-			BuildingKind.Crossing => $"线路 {building.Definition.Variant % 3 + 1}/3 · {building.Definition.TransportRate} · 独立缓存",
+			BuildingKind.Crossing => $"线路 {building.Definition.Variant % 3 + 1}/3 · {building.Definition.TransportRate}",
 			BuildingKind.Belt => $"运力 {building.Definition.ItemsPerMinute} 物品/min",
-			_ => "运行缓存槽"
+			_ => "货物"
 		};
+	}
+
+	public override void _Process(double delta)
+	{
+		if (_inspected == null || _productionView == null || !IsVisibleInTree()) return;
+		var research = ResearchManager.Instance;
+		int stored = research.StoredData, capacity = research.StoredDataCapacity;
+		if (_inspectionData == stored && _inspectionCapacity == capacity) return;
+		(_inspectionData, _inspectionCapacity) = (stored, capacity);
+		RefreshProductionLight();
+		_productionView.RefreshProgress();
 	}
 
 	public void RefreshProcessingProgress()
@@ -909,16 +1026,27 @@ public partial class WorkshopHud : Control
 		_inspectStatusDot.Visible = !cores.IsEmpty && GameManager.Instance.Settings.ShowsProductionLight(building);
 		if (cores.IsEmpty) return;
 		bool running = building.IsProducing;
-		_inspectStatusText.Text = running ? "运行中" : HasBlockedOutput(cores) ? "输出堵塞" : "等待原料";
+		if (building.Kind == BuildingKind.Uploader)
+		{
+			var uploader = building.Machine!;
+			_inspectStatusText.Text = _freeBuildMode ? "仅在工厂中上传" : uploader.UploadTargetSlot == null ? "等待选择目标格"
+				: uploader.IsOutputBlocked ? "等待目标格可用" : "等待物品";
+		}
+		else _inspectStatusText.Text = running ? "运行中" : building.Machine is { } machine && ProductionStockView.HasStudyRecipe(machine)
+			? ProductionStockView.ResearchWaitingStatus(machine) : IdleCoreStatus(cores);
 		_inspectStatusDot.StatusColor = StyleManager.Instance.ProductionLightColor(running);
 	}
 
-	private static bool HasBlockedOutput(ReadOnlySpan<ProcessingCore> cores)
+	private static string IdleCoreStatus(ReadOnlySpan<ProcessingCore> cores)
 	{
+		bool blocked = false;
 		foreach (var core in cores)
 			foreach (var (_, stage) in core.Stages)
-				if (stage.IsOutputBlocked) return true;
-		return false;
+			{
+				if (stage.StudyPausedForStorage) return ProductionStockView.StudyStoragePause;
+				blocked |= stage.IsOutputBlocked;
+			}
+		return blocked ? "输出堵塞" : "等待原料";
 	}
 
 	// -------------------------------------------------------------------------
@@ -961,7 +1089,7 @@ public partial class WorkshopHud : Control
 		telemetryRow.AddThemeConstantOverride("separation", 8);
 		telemetryMargin.AddChild(telemetryRow);
 
-		_cursorCoordLabel = MakeLabel("A01", StyleManager.Instance.MonoBoldFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.SignalCyan);
+		_cursorCoordLabel = MakeLabel("", StyleManager.Instance.MonoBoldFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.SignalCyan);
 		telemetryRow.AddChild(_cursorCoordLabel);
 
 		_cursorTargetLabel = MakeLabel("设备 0", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
@@ -1084,11 +1212,11 @@ public partial class WorkshopHud : Control
 			Kind = kind,
 			Blueprint = blueprint,
 			Disabled = locked,
-			SlotNumber = slotNumber,
-			Affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(_money, def.PlacementPrice + (blueprint?.Compiled.InstallationCost ?? 0))
+			SlotNumber = slotNumber
 		};
-		string description = blueprint?.Compiled.Summary ?? def.HoverDescription;
-		if (locked) description = !blueprint!.CanInstall ? "蓝图未通过扫描" : "包含未解锁的建筑 · " + description;
+		UpdateCardResources(card, StockWorld?.AvailableParts ?? default);
+		string description = def.HoverDescription;
+		if (locked) description += blueprint!.CanInstall ? "\n包含未解锁的建筑" : "\n蓝图未通过扫描";
 		InfoManager.Instance.Register(card, blueprint == null ? def.Name : $"{blueprint.Name} (Lv.{blueprint.Level})", description);
 		card.Pressed += () => SelectCard(card);
 		_cardRow.AddChild(card);
@@ -1217,8 +1345,13 @@ public partial class WorkshopHud : Control
 		{
 			var content = new HBoxContainer();
 			section.AddChild(content);
-			content.AddChild(MakeLabel("正在生产：", StyleManager.Instance.UiBoldFont, StyleManager.Instance.SizeLabelControl, StyleManager.Instance.InkPrimary));
-			foreach (var product in current.Outputs) content.AddChild(ProductTile(product));
+			if (current.ResearchOutputMultiplier > 0)
+				content.AddChild(MakeLabel($"研究配方：{RecipeInfo.ProductName(current)}", StyleManager.Instance.UiBoldFont, StyleManager.Instance.SizeLabelControl, StyleManager.Instance.InkPrimary));
+			else
+			{
+				content.AddChild(MakeLabel("正在生产：", StyleManager.Instance.UiBoldFont, StyleManager.Instance.SizeLabelControl, StyleManager.Instance.InkPrimary));
+				foreach (var product in current.Outputs) content.AddChild(ProductTile(product));
+			}
 		}
 		section.AddChild(anchor);
 		void Select(string? id)
@@ -1226,7 +1359,7 @@ public partial class WorkshopHud : Control
 			if (_inspected != building || id == building.SelectedRecipeId) return;
 			if (!building.TrySelectRecipe(id))
 			{
-				var dialog = new AcceptDialog { Title = "无法更换加工配方", DialogText = "配方必须可执行；请先等待当前加工结束并清空缓存与在途物品。" };
+				var dialog = new AcceptDialog { Title = "无法更换加工配方", DialogText = "请等当前批次完成、在途货物到达，再清空设备。" };
 				dialog.Confirmed += dialog.QueueFree;
 				dialog.Canceled += dialog.QueueFree;
 				AddChild(dialog);
@@ -1245,6 +1378,8 @@ public partial class WorkshopHud : Control
 				var row = new BlueprintActionButton("", selected == recipe.Id ? BlueprintActionButton.AccentKind.Primary : BlueprintActionButton.AccentKind.Neutral)
 					{ Name = recipe.Id, SizeFlagsHorizontal = SizeFlags.ExpandFill };
 				var strip = RecipeInfo.Create(recipe);
+				strip.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
+				row.TooltipText = $"{RecipeInfo.ProductName(recipe)} · 基础用时 {GameManager.FormatDuration(recipe.DurationTicks)}";
 				row.AddChild(strip);
 				strip.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 				strip.OffsetLeft = strip.OffsetTop = 2;
@@ -1252,13 +1387,13 @@ public partial class WorkshopHud : Control
 				string names = "";
 				foreach (var product in recipe.Outputs)
 				{
-					string name = ItemManager.Instance.GetInfo(product.ResourceId).Name;
+					string name = product.ResourceId == RecipeManager.ResearchDataId ? "研究数据" : ItemManager.Instance.GetInfo(product.ResourceId).Name;
 					names = names.Length == 0 ? name : $"{names} {name}";
 				}
 				menu.AddOption(row, () => Select(recipe.Id), names, recipe.Id);
 				row.CustomMinimumSize = row.CustomMinimumSize.Max(strip.GetCombinedMinimumSize() + new Vector2(4, 4));
 			}
-		}, 1, "搜索产物名称或配方 ID", refreshOnCatalogChange: true, heading: "选择配方");
+		}, 1, "搜索产物名称", refreshOnCatalogChange: true, heading: "选择配方");
 		TrackPicker(picker);
 		anchor.AddChild(picker);
 		return section;
@@ -1270,7 +1405,7 @@ public partial class WorkshopHud : Control
 		{
 			if (id == null) return "选择采购配方";
 			var product = ItemManager.Instance.GetInfo(id);
-			return $"¥{product.Value} >>> {product.Name}";
+			return $"¥{(Credits)product.Value} >>> {product.Name}";
 		}
 		var choices = new Dictionary<string, Button>(StringComparer.Ordinal);
 		var anchor = new BlueprintActionButton(Caption(building.GetInputSlotFilter(0)), shortcutTag: "▾") { Name = "BuyerPurchaseRecipe" };
@@ -1307,7 +1442,7 @@ public partial class WorkshopHud : Control
 				flow.AddChild(MakeLabel(product.Name, StyleManager.Instance.UiFont, StyleManager.Instance.SizeLabelControl, StyleManager.Instance.InkPrimary));
 				menu.AddOption(row, () => Select(recipe), product.Name, recipe.Id);
 			}
-		}, 1, "搜索品名、物品或配方 ID", refreshOnCatalogChange: true);
+		}, 1, "搜索采购品名称", refreshOnCatalogChange: true);
 		TrackPicker(picker);
 		anchor.AddChild(picker);
 		return anchor;
@@ -1361,6 +1496,56 @@ public partial class WorkshopHud : Control
 			CustomMinimumSize = new Vector2(0, 1),
 			MouseFilter = MouseFilterEnum.Ignore
 		};
+	}
+}
+
+// Auxiliary pages share the inspector's anchor, not its vertical scroll container.
+internal sealed partial class InspectorSubPanel : TabContainer
+{
+	internal InspectorSubPanel()
+	{
+		Name = "SubInfoPanel";
+		Visible = false;
+		SizeFlagsVertical = SizeFlags.ShrinkBegin;
+		MouseFilter = MouseFilterEnum.Stop;
+		var style = StyleManager.Instance;
+		AddThemeStyleboxOverride("panel", style.MakeFlatBox(style.SurfacePanelSolid, style.BorderStruct, 1, 6, 6));
+		var tabs = GetTabBar();
+		tabs.AddThemeFontOverride("font", style.UiBoldFont);
+		tabs.AddThemeFontSizeOverride("font_size", style.SizeLabelControl);
+		tabs.AddThemeStyleboxOverride("tab_selected", style.MakeFlatBox(style.SurfaceActive, style.BorderStruct, 1, 10, 5));
+	}
+
+	internal void AddPage(Control page, string title)
+	{
+		AddChild(page);
+		int index = GetTabIdxFromControl(page);
+		SetTabTitle(index, title);
+		SetTabHidden(index, true);
+	}
+
+	internal void ShowPage(Control page, bool show)
+	{
+		int index = GetTabIdxFromControl(page);
+		SetTabHidden(index, !show);
+		if (show) { CurrentTab = index; Show(); }
+		else
+		{
+			for (int i = 0; i < GetTabCount(); i++)
+				if (!IsTabHidden(i)) return;
+			Hide();
+		}
+	}
+
+	internal void ClearPages()
+	{
+		Hide();
+		for (int i = GetTabCount() - 1; i >= 0; i--)
+		{
+			var page = GetTabControl(i);
+			RemoveChild(page);
+			page.QueueFree();
+		}
 	}
 }
 
@@ -1631,7 +1816,7 @@ internal sealed partial class KeycapActionChip : Control
 	}
 }
 
-/// <summary>24x24 recessed machine thumbnail inside the Placement Strip.</summary>
+/// <summary>Recessed machine thumbnail for inspector diagrams and research cards.</summary>
 internal sealed partial class MachineThumbControl : Control
 {
 	private BuildingKind _kind;

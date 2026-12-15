@@ -6,16 +6,20 @@ internal sealed partial class BlueprintLibraryCard : Button
 	private readonly BoxBlueprint? _blueprint;
 	private readonly BlueprintFolder? _folder;
 	private readonly bool _showPrice;
+	private readonly bool _installed;
+	private readonly InstallationParts _parts;
 	private bool _active;
 	internal string EntryId => _blueprint?.Id ?? _folder!.Id;
 	internal bool IsFolder => _folder != null;
 	internal event System.Action? Opened;
 	internal event System.Action<bool>? ModifiedClick;
 
-	internal BlueprintLibraryCard(BoxBlueprint blueprint, bool showPrice = false)
+	internal BlueprintLibraryCard(BoxBlueprint blueprint, bool showPrice, bool installed, InstallationParts parts)
 	{
 		_blueprint = blueprint;
 		_showPrice = showPrice;
+		_installed = installed;
+		_parts = parts;
 		Configure("Bp_" + blueprint.Id);
 	}
 
@@ -30,7 +34,7 @@ internal sealed partial class BlueprintLibraryCard : Button
 		Name = name;
 		Flat = true;
 		FocusMode = FocusModeEnum.None;
-		CustomMinimumSize = new Vector2(100, 102);
+		CustomMinimumSize = new Vector2(100, _showPrice && !_parts.IsEmpty ? 112 : 102);
 		SizeFlagsHorizontal = SizeFlags.ExpandFill;
 	}
 
@@ -41,8 +45,12 @@ internal sealed partial class BlueprintLibraryCard : Button
 		Disabled = missing.Length != 0;
 		MouseDefaultCursorShape = Disabled ? CursorShape.Arrow : CursorShape.PointingHand;
 		if (_blueprint is { } blueprint)
-			InfoManager.Instance.Register(this, $"{blueprint.Name} (Lv.{blueprint.Level})",
-				Disabled ? $"包含未解锁科技的建筑，需先解锁：{missing}" : blueprint.Compiled.Summary);
+		{
+			string description = Disabled ? $"包含未解锁科技的建筑，需先解锁：{missing}" : _showPrice
+				? _installed ? "当前蓝图已安装" : "本次安装：" + WorkshopHud.PlacementCostText(blueprint.Compiled.InstallationCost, _parts)
+				: blueprint.Compiled.Summary;
+			InfoManager.Instance.Register(this, $"{blueprint.Name} (Lv.{blueprint.Level})", description);
+		}
 		else TooltipText = _folder!.Name;
 		MouseEntered += QueueRedraw;
 		MouseExited += QueueRedraw;
@@ -51,8 +59,11 @@ internal sealed partial class BlueprintLibraryCard : Button
 
 		const int top = 65;
 		AddCaption(_blueprint?.Name ?? _folder!.Name, top, 17, style.SizeBodyMeta, Disabled ? style.InkMuted : style.InkPrimary);
-		var caption = _folder != null ? "文件夹" : _showPrice ? $"¥{_blueprint!.Compiled.InstallationCost}" : $"Lv.{_blueprint!.Level}";
+		string caption = _folder != null ? "文件夹" : !_showPrice ? $"Lv.{_blueprint!.Level}" :
+			_installed ? "已安装" : $"¥{_blueprint!.Compiled.InstallationCost}";
 		AddCaption(caption, top + 16, 13, style.SizeMicroTag, Disabled ? style.InkMuted : _showPrice ? style.SignalAmber : style.InkSecondary);
+		if (_showPrice && !_parts.IsEmpty)
+			AddCaption(WorkshopHud.PartsCostText(_parts), top + 29, 13, 10, Disabled ? style.InkMuted : style.SignalAmber);
 	}
 
 	public override void _GuiInput(InputEvent @event)

@@ -2,6 +2,9 @@ using Godot;
 
 public enum ResearchCategory { Main, Resource, Logistics, Trade, Industry }
 
+// Stable enum values are serialized in research assets and prototype snapshots.
+public enum ResearchFeature { PlotPurchases = 1, Backpack = 2, BackpackSlots = 3, BackpackStack = 4, DataStorage = 5 }
+
 [GlobalClass]
 public partial class ResearchResource : Resource
 {
@@ -17,4 +20,5 @@ public partial class ResearchResource : Resource
 	[Export] public string[] Prerequisites { get; set; } = [];
 	[Export] public string[] Items { get; set; } = [];
 	[Export] public string[] Recipes { get; set; } = [];
+	[Export] public Godot.Collections.Array<ResearchFeature> Features { get; set; } = new();
 }

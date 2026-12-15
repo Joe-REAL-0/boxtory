@@ -19,6 +19,7 @@ public partial class InfoManager : Node
 	private ColorRect _divider = null!;
 	private ulong _hoveredId;
 	private bool _refreshText;
+	internal bool HandCursorVisible { get; set; }
 
 	public override void _EnterTree() => Instance = this;
 	public override void _Ready() => SetProcess(false);
@@ -114,9 +115,9 @@ public partial class InfoManager : Node
 		var pointer = _canvas!.GetLocalMousePosition();
 		var bounds = _canvas.Size;
 		var size = _tip.Size;
-		var position = pointer + new Vector2(14, 16);
+		var position = pointer + new Vector2(14, HandCursorVisible ? 64 : 16);
 		if (position.X + size.X > bounds.X) position.X = pointer.X - size.X - 14;
-		if (position.Y + size.Y > bounds.Y) position.Y = pointer.Y - size.Y - 16;
+		if (position.Y + size.Y > bounds.Y) position.Y = pointer.Y - size.Y - (HandCursorVisible ? 40 : 16);
 		_tip.Position = position.Round().Clamp(Vector2.Zero, (bounds - size).Max(Vector2.Zero));
 	}
 

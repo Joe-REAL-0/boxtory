@@ -29,36 +29,36 @@ public sealed class Recipe
 	public string Id { get; }
 	public IReadOnlyList<ResourceAmount> Inputs { get; }
 	public IReadOnlyList<ResourceAmount> Outputs { get; }
-	internal IReadOnlyList<ResourceAmount> DefinedOutputs { get; }
-	internal string? StudyItemId { get; }
 	public int DurationTicks { get; }
 	public int PackingLevelDelta { get; }
+	internal int ResearchOutputMultiplier { get; }
 	public bool Unlocked { get; internal set; }
-
-	private sealed class StudyOutput(string itemId) : IReadOnlyList<ResourceAmount>
-	{
-		public int Count => 1;
-		public ResourceAmount this[int index] => index == 0
-			? new(RecipeManager.ResearchDataId, ResearchManager.Instance.GetResearchValue(itemId))
-			: throw new ArgumentOutOfRangeException(nameof(index));
-		public IEnumerator<ResourceAmount> GetEnumerator() { yield return this[0]; }
-		System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
-	}
 
 	internal Recipe(RecipeResource resource)
 	{
-		if (resource.DurationTicks < 0 || (resource.Inputs.Count == 0 && resource.Outputs.Count == 0) ||
-			(resource.DurationTicks == 0 && !HasItemInput(resource.Inputs)))
-			throw new ArgumentException($"Recipe '{resource.Id}' needs a nonnegative duration and a zero-duration recipe must consume an item.");
 		Id = resource.Id;
-		DurationTicks = resource.DurationTicks;
+		bool purchase = Id.StartsWith("purchase:", StringComparison.Ordinal);
+		// Trade is instantaneous even when an older prototype snapshot contains a delivery time.
+		DurationTicks = purchase || Id.StartsWith("sale:", StringComparison.Ordinal) ? 0 : resource.DurationTicks;
+		if (purchase && (resource.Inputs.Count != 1 || resource.Inputs[0].ResourceId != RecipeManager.FundsId ||
+			resource.Outputs.Count != 1 || string.IsNullOrEmpty(resource.Outputs[0].ResourceId) ||
+			resource.Outputs[0].ResourceId is RecipeManager.FundsId or RecipeManager.ResearchDataId))
+			throw new ArgumentException($"Purchase '{Id}' must exchange funds for a physical product.");
+		if (resource.DurationTicks < 0 || (resource.Inputs.Count == 0 && resource.Outputs.Count == 0) ||
+			(DurationTicks == 0 && !purchase && !HasItemInput(resource.Inputs)))
+			throw new ArgumentException($"Recipe '{Id}' needs a nonnegative duration and an input that limits instantaneous execution.");
 		PackingLevelDelta = resource.PackingLevelDelta;
 		Unlocked = resource.Unlocked;
-		StudyItemId = string.IsNullOrEmpty(resource.StudyItemId) ? null : resource.StudyItemId;
 		Inputs = Array.AsReadOnly(ReadAmounts(resource.Inputs));
-		var outputs = ReadAmounts(resource.Outputs);
-		DefinedOutputs = Array.AsReadOnly(outputs);
-		Outputs = StudyItemId == null ? Array.AsReadOnly(outputs) : new StudyOutput(StudyItemId);
+		Outputs = Array.AsReadOnly(ReadAmounts(resource.Outputs));
+		foreach (var output in Outputs)
+		{
+			if (output.ResourceId != RecipeManager.ResearchDataId) continue;
+			if (Outputs.Count != 1 || Inputs.Count != 1 || Inputs[0].Amount != 1 ||
+				Inputs[0].ResourceId is RecipeManager.FundsId or RecipeManager.ResearchDataId || PackingLevelDelta != 0)
+				throw new ArgumentException($"Research recipe '{Id}' must turn one physical sample into data.");
+			ResearchOutputMultiplier = output.Amount;
+		}
 	}
 
 	private Recipe(Recipe prototype)
@@ -67,21 +67,24 @@ public sealed class Recipe
 		Unlocked = prototype.Unlocked;
 		DurationTicks = prototype.DurationTicks;
 		PackingLevelDelta = prototype.PackingLevelDelta;
-		StudyItemId = prototype.StudyItemId;
-		DefinedOutputs = Array.AsReadOnly(System.Linq.Enumerable.ToArray(prototype.DefinedOutputs));
-		var inputs = new ResourceAmount[prototype.Inputs.Count];
-		for (int i = 0; i < inputs.Length; i++) inputs[i] = prototype.Inputs[i];
-		Inputs = Array.AsReadOnly(inputs);
-		if (StudyItemId != null) Outputs = new StudyOutput(StudyItemId);
-		else
-		{
-			var outputs = new ResourceAmount[prototype.Outputs.Count];
-			for (int i = 0; i < outputs.Length; i++) outputs[i] = prototype.Outputs[i];
-			Outputs = Array.AsReadOnly(outputs);
-		}
+		ResearchOutputMultiplier = prototype.ResearchOutputMultiplier;
+		Inputs = prototype.Inputs;
+		Outputs = prototype.Outputs;
 	}
 
 	internal Recipe Copy() => new(this);
+
+	internal bool TryGetDurationTicks(int packingLevel, out int duration)
+	{
+		duration = DurationTicks;
+		if (duration == 0 || PackingLevelDelta != 0) return true;
+		for (int i = 0; i < packingLevel; i++)
+		{
+			if (duration > int.MaxValue / 80) return false;
+			duration *= 80;
+		}
+		return true;
+	}
 
 	private static bool HasItemInput(Godot.Collections.Array<AmountResource> inputs)
 	{
@@ -169,7 +172,9 @@ public partial class RecipeManager : Node
 	public static string PurchaseId(string itemId) => "purchase:" + itemId;
 	public static string SaleId(string itemId) => "sale:" + itemId;
 	public static string SourceId(string itemId) => "source:" + itemId;
-	public static string StudyId(string itemId) => "study:" + itemId;
+	public const string StudyRecipeId = "study";
+	internal Recipe StudyRecipe => _recipes[StudyRecipeId];
+	internal int UnitsPerPack => _recipes[UnpackId].Outputs[0].Amount;
 
 	public Recipe GetInfo(string id) => Create(id);
 	public bool TryGetInfo(string id, out Recipe? recipe)
@@ -185,8 +190,8 @@ public partial class RecipeManager : Node
 	{
 		var result = new List<RecipePrototypeSnapshot>();
 		foreach (var recipe in _recipes.Values) result.Add(new() { Id = recipe.Id, DurationTicks = recipe.DurationTicks,
-			PackingLevelDelta = recipe.PackingLevelDelta, StudyItemId = recipe.StudyItemId ?? "", Unlocked = recipe.Unlocked,
-			Inputs = AmountPrototypeSnapshot.Capture(recipe.Inputs), Outputs = AmountPrototypeSnapshot.Capture(recipe.DefinedOutputs) });
+			PackingLevelDelta = recipe.PackingLevelDelta, Unlocked = recipe.Unlocked,
+			Inputs = AmountPrototypeSnapshot.Capture(recipe.Inputs), Outputs = AmountPrototypeSnapshot.Capture(recipe.Outputs) });
 		return result;
 	}
 	public void ImportPrototypeSnapshot(IReadOnlyList<RecipePrototypeSnapshot> snapshot)

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "P06"
+DisplayName = "折叠光圈装配"
+Description = "以奇点薄片制成能一起闭合的光圈叶片，由电机带动叶片收拢。电机与光圈可直接装成一级折叠引擎，不必另造电池、盒芯和盒壳。"
+Category = 4
+Column = 16
+RequiredData = 500
+Prerequisites = PackedStringArray("M19", "P07")
+Items = PackedStringArray("folding_iris")
+Recipes = PackedStringArray("folding_iris", "folding_engine_iris")

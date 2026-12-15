@@ -3,23 +3,21 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using static ResearchMapLayout;
 
 public sealed partial class ResearchTree : Control
 {
 	private const float PanSpeed = 440f;
+	private const float PanThreshold = 6f; // Viewport pixels, independent of map zoom.
 	private const float ZoomStep = 1.2f;
 	private const float MinZoom = 0.45f;
 	private const float MaxZoom = 2.5f;
 	private const float Gutter = 16;
 	private const float DetailWidth = 300;
-	private const float ColumnStep = 228;
-	private const float TrackStep = 92;
 	private const float LaneLabelWidth = 56;
 	private const float FramePadding = 10;
 	private const float LockSize = 24;
 	private const string WelcomeTechnology = "K00";
-	private const string ResearchSample = "gravity_wave_transceiver";
-	private static readonly Vector2 CardSize = new(192, 72);
 	private static readonly (ResearchCategory Category, string Name)[] Lanes =
 	[
 		(ResearchCategory.Main, "主线"), (ResearchCategory.Industry, "工业"),
@@ -33,8 +31,6 @@ public sealed partial class ResearchTree : Control
 		internal NodeState State = NodeState.Locked;
 	}
 	private sealed record Route(Card Source, Card Target, Vector2[] Points, bool Main);
-	private readonly record struct Cell(int Column, int Track);
-	private readonly record struct RouteTrack(int Gap, int Slot, float Start, float End);
 	private readonly Dictionary<string, Card> _cards = new(StringComparer.Ordinal);
 	private readonly List<Route> _routes = new();
 	private readonly List<string> _shownQueue = new();
@@ -43,17 +39,20 @@ public sealed partial class ResearchTree : Control
 	private IReadOnlyList<ResearchNode> _nodes = Array.Empty<ResearchNode>();
 	private ResearchNode? _focus;
 	private int _shownStoredData;
+	private int _shownCapacity;
 	private int _shownData = -1;
 	private int _shownUnlocks = -1;
 	private bool _cameraMoved;
-	private int _shownFunds;
+	private Vector2? _lastPointer;
+	private bool _dragging, _doubleClick;
+	private Credits _shownFunds;
 	private int _shownZoom = -1;
 	private ChamferPanelContainer _mapFrame = null!;
 	private Label _mapSummary = null!;
 	private Label _zoomReadout = null!;
 	private Control _mapViewport = null!;
 	private readonly Label[] _laneLabels = new Label[Lanes.Length];
-	private readonly int[] _laneStarts = new int[Lanes.Length + 1];
+	private float[] _laneBounds = null!;
 	private GlobalSessionUI _sessionUi = null!;
 	private Control _map = null!;
 	private Vector2 _center;
@@ -73,13 +72,13 @@ public sealed partial class ResearchTree : Control
 	private TextureRect _costIcon = null!;
 	private Label _buildBudget = null!;
 	private Label _placementEstimate = null!;
-	private Label _sample = null!;
+	private Label _dataBalance = null!;
 	private ColorRect _progress = null!;
 	private GridContainer _buildings = null!;
 	private Label _buildingNames = null!;
 	private GridContainer _items = null!;
 	private VBoxContainer _recipes = null!;
-	private Label _capabilities = null!;
+	private Label _features = null!;
 	private BlueprintActionButton _enqueue = null!;
 	private Texture2D _dataIcon = null!;
 	private Texture2D _fundsIcon = null!;
@@ -118,7 +117,7 @@ public sealed partial class ResearchTree : Control
 		_focus ??= lastMain;
 		FrameCamera();
 		GameManager.Instance.PauseChanged += OnPauseChanged;
-		Select(_focus != null && research.HasPrerequisites(_focus) ? _focus : null);
+		Select(_focus != null && research.IsRevealed(_focus) ? _focus : null);
 	}
 
 	public override void _ExitTree()
@@ -145,7 +144,7 @@ public sealed partial class ResearchTree : Control
 		AddInset(_mapFrame, body, 12);
 		var heading = Row(12);
 		body.AddChild(heading);
-		var title = Caption("研究拓扑", 20, style.InkPrimary, bold: true);
+		var title = Caption("科技树", 20, style.InkPrimary, bold: true);
 		title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
 		heading.AddChild(title);
 		_mapSummary = Caption("", 13, style.InkSecondary);
@@ -174,11 +173,12 @@ public sealed partial class ResearchTree : Control
 
 		_mapViewport = new Control
 		{
-			Name = "MapViewport", ClipContents = true, MouseFilter = MouseFilterEnum.Ignore,
-			SizeFlagsHorizontal = SizeFlags.ExpandFill
+			Name = "MapViewport", ClipContents = true, MouseFilter = MouseFilterEnum.Stop,
+			MouseDefaultCursorShape = CursorShape.Move, SizeFlagsHorizontal = SizeFlags.ExpandFill
 		};
 		chart.AddChild(_mapViewport);
-		_mapViewport.Draw += DrawGrid;
+		_mapViewport.Draw += DrawMapBackground;
+		_mapViewport.GuiInput += e => HandleMapPointer(e, _mapViewport, null);
 		_map = new Control { Name = "ResearchMap", MouseFilter = MouseFilterEnum.Ignore };
 		_mapViewport.AddChild(_map);
 		_map.Draw += DrawRoutes;
@@ -201,54 +201,12 @@ public sealed partial class ResearchTree : Control
 
 	private void BuildMap()
 	{
-		var byId = _nodes.ToDictionary(node => node.Id, StringComparer.Ordinal);
-		var depths = new Dictionary<string, int>(_nodes.Count, StringComparer.Ordinal);
-		int columnCount = 0;
-		foreach (var node in _nodes) columnCount = Math.Max(columnCount, Depth(node) + 1);
-
-		var counts = new int[Lanes.Length, columnCount];
-		var machines = MachineManager.Instance;
-		var industrialRecipes = new HashSet<string>(StringComparer.Ordinal);
-		foreach (var kind in new[] { BuildingKind.Processor, BuildingKind.Assembler })
-			foreach (var recipe in machines.GetInfo(kind).Recipes) industrialRecipes.Add(recipe.Id);
-		var lanes = new Dictionary<string, int>(_nodes.Count, StringComparer.Ordinal);
-		foreach (var node in _nodes)
-		{
-			var category = node.Category != ResearchCategory.Main && node.Recipes.Any(industrialRecipes.Contains)
-				? ResearchCategory.Industry : node.Category;
-			int lane = LaneByCategory[category];
-			lanes.Add(node.Id, lane);
-			counts[lane, depths[node.Id]]++;
-		}
-		for (int lane = 0; lane < Lanes.Length; lane++)
-		{
-			int height = 1;
-			for (int column = 0; column < columnCount; column++) height = Math.Max(height, counts[lane, column]);
-			_laneStarts[lane + 1] = _laneStarts[lane] + height;
-		}
-
-		Array.Clear(counts);
-		var cells = new Dictionary<string, Cell>(_nodes.Count, StringComparer.Ordinal);
-		// Independent nodes share a dependency column, including within a category.
-		foreach (var node in _nodes.OrderBy(node => depths[node.Id]).ThenBy(node => node.Column))
-		{
-			int lane = lanes[node.Id];
-			int column = depths[node.Id];
-			int track = _laneStarts[lane] + counts[lane, column]++;
-			cells.Add(node.Id, new(column, track));
-			AddNodeCard(node, new Vector2(column * ColumnStep, track * TrackStep));
-		}
-		_map.Size = new Vector2((columnCount - 1) * ColumnStep + CardSize.X, (_laneStarts[^1] - 1) * TrackStep + CardSize.Y);
-		BuildRoutes(cells, columnCount);
-
-		int Depth(ResearchNode node)
-		{
-			if (depths.TryGetValue(node.Id, out int depth)) return depth;
-			foreach (string prerequisite in node.Prerequisites)
-				depth = Math.Max(depth, Depth(byId[prerequisite]) + 1);
-			depths.Add(node.Id, depth);
-			return depth;
-		}
+		var layout = new ResearchMapLayout(_nodes, LaneByCategory);
+		_laneBounds = layout.LaneBounds;
+		_map.Size = layout.Size;
+		foreach (var node in _nodes) AddNodeCard(node, layout.Positions[node.Id]);
+		foreach (var (source, target, points, main) in layout.Routes)
+			_routes.Add(new Route(_cards[source], _cards[target], points, main));
 	}
 
 	private void AddNodeCard(ResearchNode node, Vector2 position)
@@ -317,13 +275,7 @@ public sealed partial class ResearchTree : Control
 		};
 		button.MouseEntered += button.QueueRedraw;
 		button.MouseExited += button.QueueRedraw;
-		button.GuiInput += e =>
-		{
-			if (!ResearchManager.Instance.HasPrerequisites(node)) return;
-			if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click) return;
-			if (click.DoubleClick && node.RequiredData > 0) ResearchManager.Instance.TryEnqueue(node.Id);
-			Select(node);
-		};
+		button.GuiInput += e => HandleMapPointer(e, button, node);
 		_cards.Add(node.Id, new(node, panel, text, button, lockIcon, status, data, lamp));
 	}
 
@@ -401,11 +353,14 @@ public sealed partial class ResearchTree : Control
 		dataBlock.AddChild(_buildBudget);
 		_placementEstimate = Wrapped("", 13, style.InkSecondary);
 		dataBlock.AddChild(_placementEstimate);
-		_sample = Wrapped("", 13, style.InkSecondary);
-		dataBlock.AddChild(_sample);
+		_dataBalance = Wrapped("", 13, style.InkSecondary);
+		dataBlock.AddChild(_dataBalance);
 
 		_prerequisites = Wrapped("", 14, style.InkSecondary);
 		Section(sheet, "前置科技").AddChild(_prerequisites);
+		_features = Wrapped("", 14, style.InkSecondary);
+		_features.Name = "UnlockedFeatures";
+		Section(sheet, "解锁功能").AddChild(_features);
 		var unlocks = Section(sheet, "解锁建筑");
 		_buildingNames = Wrapped("", 14, style.InkSecondary);
 		unlocks.AddChild(_buildingNames);
@@ -420,8 +375,6 @@ public sealed partial class ResearchTree : Control
 		_recipes = Column(4);
 		_recipes.Name = "UnlockedRecipes";
 		Section(sheet, "解锁配方").AddChild(_recipes);
-		_capabilities = Wrapped("", 14, style.InkSecondary);
-		Section(sheet, "解锁功能").AddChild(_capabilities);
 
 		_enqueue = new BlueprintActionButton("加入研究队列", BlueprintActionButton.AccentKind.Primary, new Vector2(0, 38)) { Name = "Enqueue" };
 		_enqueue.Pressed += Enqueue;
@@ -437,7 +390,7 @@ public sealed partial class ResearchTree : Control
 
 	private void Select(ResearchNode? node)
 	{
-		if (node != null && !ResearchManager.Instance.HasPrerequisites(node)) return;
+		if (node != null && !ResearchManager.Instance.IsRevealed(node)) return;
 		if (node == _selected) { RefreshMap(); return; }
 		if (_selected != null) _cards[_selected.Id].Button.QueueRedraw();
 		_selected = node;
@@ -454,8 +407,9 @@ public sealed partial class ResearchTree : Control
 			_detailScroll.ScrollVertical = 0;
 			ClearChildren(_buildings);
 			var buildings = new List<string>(node.Buildings.Count);
-			var capabilities = new List<string>();
-			int placementEstimate = 0;
+			_features.Text = string.Join("\n", node.Features.Select(FeatureText));
+			((Control)_features.GetParent()).Visible = node.Features.Count != 0;
+			Credits placementEstimate = 0;
 			bool hasSupply = false;
 			foreach (var kind in node.Buildings)
 			{
@@ -468,15 +422,16 @@ public sealed partial class ResearchTree : Control
 				buildings.Add(definition.Name);
 				placementEstimate += definition.PlacementPrice;
 				hasSupply |= definition.InitialItems.Count > 0;
+				string hint = definition.HoverDescription;
 				if (definition.IsBox)
 				{
 					int size = BoxGeometry.InteriorSize(definition.BoxLevel);
-					capabilities.Add($"Lv.{definition.BoxLevel} 蓝图 · {size}×{size}");
-					if (definition.BoxLevel > 1) capabilities.Add("可嵌套低级工厂盒");
+					hint += $"\nLv.{definition.BoxLevel} 蓝图 · {size}×{size}";
+					if (definition.BoxLevel > 1) hint += "\n可嵌套低级工厂盒";
 				}
-				else if (kind == BuildingKind.Market) capabilities.Add("散件结算");
-				else if (kind == BuildingKind.Buyer) capabilities.Add("按件采购已开放原料");
-				InfoManager.Instance.Register(icon, definition.Name, definition.HoverDescription);
+				else if (kind == BuildingKind.Market) hint += "\n散件结算";
+				else if (kind == BuildingKind.Buyer) hint += "\n按件采购已开放原料";
+				InfoManager.Instance.Register(icon, definition.Name, hint);
 				_buildings.AddChild(icon);
 			}
 			_buildingNames.Text = string.Join("、", buildings);
@@ -503,8 +458,6 @@ public sealed partial class ResearchTree : Control
 				_recipes.AddChild(recipe);
 			}
 			((Control)_recipes.GetParent()).Visible = node.Recipes.Count != 0;
-			_capabilities.Text = string.Join("\n", capabilities);
-			((Control)_capabilities.GetParent()).Visible = capabilities.Count != 0;
 		}
 		RefreshMap();
 	}
@@ -519,11 +472,22 @@ public sealed partial class ResearchTree : Control
 		}
 	}
 
+	private static string FeatureText(ResearchFeature feature) => feature switch
+	{
+		ResearchFeature.PlotPurchases => $"地块购买额度 +{ResearchManager.PlotPurchasesPerGrant} 次（可累积，地价另付）",
+		ResearchFeature.Backpack => $"启用背包：{ResearchManager.InitialBackpackSlots} 格，每格 {ResearchManager.InitialBackpackStack} 件",
+		ResearchFeature.BackpackSlots => $"背包格数：{ResearchManager.InitialBackpackSlots} → {ResearchManager.ExpandedBackpackSlots} 格",
+		ResearchFeature.BackpackStack => $"背包堆叠：每格 {ResearchManager.InitialBackpackStack} → {ResearchManager.ExpandedBackpackStack} 件",
+		ResearchFeature.DataStorage => $"科研数据容量：{ResearchManager.BaseStoredDataCapacity} → {ResearchManager.ExpandedStoredDataCapacity}",
+		_ => throw new ArgumentOutOfRangeException(nameof(feature), feature, "Unknown research feature.")
+	};
+
 	private static string RewardSummary(ResearchNode node)
 	{
-		int count = node.Buildings.Count + node.Items.Count + node.Recipes.Count;
+		int count = node.Features.Count + node.Buildings.Count + node.Items.Count + node.Recipes.Count;
 		if (count == 0) return "";
-		string first = node.Buildings.Count > 0 ? MachineManager.Instance.GetInfo(node.Buildings[0]).Name
+		string first = node.Features.Count > 0 ? FeatureText(node.Features[0])
+			: node.Buildings.Count > 0 ? MachineManager.Instance.GetInfo(node.Buildings[0]).Name
 			: node.Items.Count > 0 ? ItemName(node.Items[0]) : RecipeName(node.Recipes[0]);
 		return count == 1 ? first : $"{first} · 等 {count} 项";
 	}
@@ -534,8 +498,9 @@ public sealed partial class ResearchTree : Control
 	{
 		if (id == RecipeManager.PackId) return "货物打包";
 		if (id == RecipeManager.UnpackId) return "货物解包";
+		if (id == "upload") return "货物上传到背包";
 		int separator = id.IndexOf(':');
-		if (separator >= 0)
+		if (separator >= 0 && id[..separator] is "source" or "purchase" or "sale")
 		{
 			string item = ItemName(id[(separator + 1)..]);
 			return id[..separator] switch
@@ -543,13 +508,11 @@ public sealed partial class ResearchTree : Control
 				"source" => $"箱装供货 · {item}",
 				"purchase" => $"按件供货资格 · {item}",
 				"sale" => $"出售 · {item}",
-				"study" => $"样品检测 · {item}",
 				_ => id
 			};
 		}
 		var recipe = RecipeManager.Instance.GetInfo(id);
-		return recipe.DefinedOutputs.Count > 0 && recipe.DefinedOutputs[0].ResourceId is { Length: > 0 } output
-			&& ItemManager.Instance.TryGetInfo(output, out var product) && product != null ? $"制造 · {product.Name}" : id;
+		return recipe.ResearchOutputMultiplier > 0 ? RecipeInfo.ProductName(recipe) : $"制造 · {RecipeInfo.ProductName(recipe)}";
 	}
 
 	private void Enqueue()
@@ -564,11 +527,11 @@ public sealed partial class ResearchTree : Control
 		var research = ResearchManager.Instance;
 		_shownData = research.CurrentData;
 		_shownStoredData = research.StoredData;
+		_shownCapacity = research.StoredDataCapacity;
 		_shownUnlocks = research.UnlockCount;
 		var world = GameManager.Instance.ActiveWorld;
 		_shownFunds = world?.Money ?? 0;
 		bool hasStation = research.HasResearchStation;
-		bool dataOnly = _cards.TryGetValue(ResearchManager.ResearchStationTechnology, out var station) && research.IsUnlocked(station.Node);
 		_shownQueue.Clear();
 		_shownQueue.AddRange(research.Queue);
 		LayoutPanes();
@@ -577,7 +540,7 @@ public sealed partial class ResearchTree : Control
 		{
 			var node = card.Node;
 			int position = _shownQueue.IndexOf(node.Id) + 1;
-			bool revealed = research.HasPrerequisites(node);
+			bool revealed = research.IsRevealed(node);
 			string? unavailable = null;
 			if (research.IsUnlocked(node)) card.State = NodeState.Unlocked;
 			else if (!revealed) card.State = NodeState.Locked;
@@ -585,8 +548,7 @@ public sealed partial class ResearchTree : Control
 			else
 			{
 				unavailable = node.RequiredFunds > 0
-					? dataOnly ? "已转入数据科研"
-						: node.RequiredFunds < ResearchManager.MinimumTechPrice ? "暂不可购买"
+					? node.RequiredFunds < ResearchManager.MinimumTechPrice ? "暂不可购买"
 						: world == null || research.GetPurchaseShortfall(node) > 0 ? "信用点不足" : null
 					: hasStation ? null : "尚未建造研究站";
 				card.State = unavailable == null ? NodeState.Ready : NodeState.Unavailable;
@@ -608,7 +570,8 @@ public sealed partial class ResearchTree : Control
 			card.Panel.QueueRedraw();
 			if (!revealed || card.Status == null || card.Lamp == null) continue;
 			card.Lamp.StatusColor = LampColor(card.State);
-			card.Status.Text = unavailable ?? (card.State == NodeState.Ready && node.RequiredFunds > 0 ? "可购买" : StateText(card.State, position));
+			card.Status.Text = unavailable ?? (card.State == NodeState.Running && research.IsDataStorageFull ? "满库暂停" :
+				card.State == NodeState.Ready && node.RequiredFunds > 0 ? "可购买" : StateText(card.State, position));
 			card.Status.AddThemeColorOverride("font_color", color);
 			if (card.Data != null) card.Data.Text = DataText(card);
 		}
@@ -635,22 +598,17 @@ public sealed partial class ResearchTree : Control
 		_costLabel.Text = paid ? "信用点" : selected.IsStartingTechnology ? "初始科技" : "研究数据";
 		bool buying = paid && (current.State is NodeState.Ready or NodeState.Unavailable);
 		((Control)_progress.GetParent()).Visible = selected.RequiredData > 0;
-		long shortfall = buying ? research.GetPurchaseShortfall(selected) : 0;
+		Credits shortfall = buying ? research.GetPurchaseShortfall(selected) : 0;
 		string shortfallText = shortfall > 0 ? $"\n距离可购买还差 {shortfall} 信用点" : "";
 		_buildBudget.Visible = buying;
 		_buildBudget.Text = buying
-			? $"当前余额：{_shownFunds}\n购买后余额：{(long)_shownFunds - selected.RequiredFunds}\n最低周转金：{ResearchManager.RequiredWorkingFunds}{shortfallText}"
+			? $"当前余额：{_shownFunds}\n购买后余额：{_shownFunds - selected.RequiredFunds}\n最低周转金：{(Credits)ResearchManager.RequiredWorkingFunds}{shortfallText}"
 			: "";
-		_sample.Visible = selected.RequiredData > 0 || selected.Id == ResearchManager.ResearchStationTechnology;
-		UpdateSampleReadout(research);
+		_dataBalance.Visible = selected.RequiredData > 0 || selected.Id == ResearchManager.ResearchStationTechnology;
+		if (_dataBalance.Visible)
+			_dataBalance.Text = $"未分配数据：{_shownStoredData} / {_shownCapacity}{(research.IsDataStorageFull ? " · 满库暂停" : "")}";
 		_enqueue.LabelText = current.State != NodeState.Ready ? _detailStatus.Text : paid ? "购买科技" : "加入研究队列";
 		_enqueue.SetDisabledState(current.State != NodeState.Ready);
-	}
-
-	private void UpdateSampleReadout(ResearchManager research)
-	{
-		if (_sample.Visible)
-			_sample.Text = $"样品：{ItemName(ResearchSample)}（未打包）\n下一件样品：{research.GetResearchValue(ResearchSample)} 数据\n可用余量：{_shownStoredData} 数据";
 	}
 
 	private void UpdateDataReadout(Card card)
@@ -694,7 +652,7 @@ public sealed partial class ResearchTree : Control
 	};
 
 	private string DataText(Card card) => card.Node.RequiredFunds > 0
-		? $"{card.Node.RequiredFunds}" : card.State == NodeState.Running
+		? $"{(Credits)card.Node.RequiredFunds}" : card.State == NodeState.Running
 			? $"{_shownData}/{card.Node.RequiredData}" : $"{card.Node.RequiredData}";
 
 	private void OnPauseChanged(bool paused) => LayoutPanes();
@@ -708,7 +666,7 @@ public sealed partial class ResearchTree : Control
 	{
 		var research = ResearchManager.Instance;
 		bool changed = _shownUnlocks != research.UnlockCount || _shownQueue.Count != research.Queue.Count ||
-			_shownFunds != (GameManager.Instance.ActiveWorld?.Money ?? 0) || _shownStoredData != research.StoredData;
+			_shownFunds != (GameManager.Instance.ActiveWorld?.Money ?? 0) || _shownStoredData != research.StoredData || _shownCapacity != research.StoredDataCapacity;
 		for (int i = 0; !changed && i < _shownQueue.Count; i++) changed = _shownQueue[i] != research.Queue[i];
 		if (changed) RefreshMap();
 		else if (_shownData != research.CurrentData && _shownQueue.Count > 0)
@@ -716,11 +674,7 @@ public sealed partial class ResearchTree : Control
 			_shownData = research.CurrentData;
 			var running = _cards[_shownQueue[0]];
 			if (running.Data != null) running.Data.Text = DataText(running);
-			if (_selected is { Id: not WelcomeTechnology })
-			{
-				if (running.Node == _selected) UpdateDataReadout(running);
-				UpdateSampleReadout(research);
-			}
+			if (running.Node == _selected) UpdateDataReadout(running);
 		}
 		var direction = new Vector2(
 			(Input.IsPhysicalKeyPressed(Key.D) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.A) ? 1 : 0),
@@ -729,6 +683,54 @@ public sealed partial class ResearchTree : Control
 		_cameraMoved = true;
 		_center += direction.Normalized() * (PanSpeed * (float)delta / _zoom);
 		ApplyCamera();
+	}
+
+	// Godot delivers the gesture to the control that received the press, even if the pointer leaves it.
+	private void HandleMapPointer(InputEvent e, Control target, ResearchNode? node)
+	{
+		if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } click)
+		{
+			var pointer = target.GetGlobalTransform() * click.Position;
+			if (click.Pressed)
+			{
+				_lastPointer = pointer;
+				_dragging = false;
+				_doubleClick = click.DoubleClick;
+			}
+			else if (_lastPointer.HasValue)
+			{
+				PanToPointer(pointer);
+				_lastPointer = null;
+				if (!_dragging && node != null && _mapViewport.GetGlobalRect().HasPoint(pointer) &&
+					target.GetGlobalRect().HasPoint(pointer) && ResearchManager.Instance.IsRevealed(node))
+				{
+					if (_doubleClick && node.RequiredData > 0) ResearchManager.Instance.TryEnqueue(node.Id);
+					Select(node);
+				}
+			}
+			target.AcceptEvent();
+		}
+		else if (e is InputEventMouseMotion motion && _lastPointer.HasValue)
+		{
+			if ((motion.ButtonMask & MouseButtonMask.Left) == 0) { _lastPointer = null; return; }
+			PanToPointer(target.GetGlobalTransform() * motion.Position);
+			target.AcceptEvent();
+		}
+	}
+
+	private void PanToPointer(Vector2 pointer)
+	{
+		var movement = pointer - _lastPointer!.Value;
+		if (!_dragging && movement.LengthSquared() < PanThreshold * PanThreshold) return;
+		_dragging = _cameraMoved = true;
+		_lastPointer = pointer;
+		_center -= movement / _zoom;
+		ApplyCamera();
+	}
+
+	public override void _Notification(int what)
+	{
+		if (what == NotificationWMWindowFocusOut) _lastPointer = null;
 	}
 
 	public override void _Input(InputEvent e)
@@ -792,7 +794,7 @@ public sealed partial class ResearchTree : Control
 		for (int i = 0; i < _laneLabels.Length; i++)
 		{
 			var label = _laneLabels[i];
-			float trackCenter = (_laneStarts[i] + _laneStarts[i + 1] - 1) * TrackStep / 2 + CardSize.Y / 2;
+			float trackCenter = (_laneBounds[i] + _laneBounds[i + 1]) / 2;
 			float rowCenter = _map.Position.Y + trackCenter * _zoom;
 			label.Position = new Vector2(0, rowCenter - label.Size.Y / 2);
 		}
@@ -808,116 +810,19 @@ public sealed partial class ResearchTree : Control
 	private static float ClampAxis(float center, float half, float extent, float padding) =>
 		half * 2 >= extent + padding * 2 ? extent / 2 : Mathf.Clamp(center, half - padding, extent - half + padding);
 
-	private void DrawGrid()
+	private void DrawMapBackground()
 	{
 		var style = StyleManager.Instance;
-		var color = new Color(style.BoardGridLine, 0.55f);
-		float step = 24 * _zoom;
 		var well = new Rect2(Vector2.Zero, _mapViewport.Size);
 		style.DrawRecessedWell(_mapViewport, well);
 		var size = _mapViewport.Size;
-		for (float x = Mathf.PosMod(_map.Position.X, step); x < size.X; x += step)
-			_mapViewport.DrawLine(new Vector2(x, 0), new Vector2(x, size.Y), color, 1);
-		for (float y = Mathf.PosMod(_map.Position.Y, step); y < size.Y; y += step)
-			_mapViewport.DrawLine(new Vector2(0, y), new Vector2(size.X, y), color, 1);
 		style.DrawCornerBrackets(_mapViewport, well.Grow(-5), style.BevelLight, 12, 1);
-		// Band boundaries are distinct from the ordinary background grid.
 		var divider = new Color(style.InkSecondary, 0.35f);
 		for (int lane = 1; lane < Lanes.Length; lane++)
 		{
-			float y = _map.Position.Y + (_laneStarts[lane] * TrackStep - (TrackStep - CardSize.Y) / 2) * _zoom;
+			float y = _map.Position.Y + _laneBounds[lane] * _zoom;
 			if (y > 0 && y < size.Y) _mapViewport.DrawLine(new(0, y), new(size.X, y), divider, 1);
 		}
-	}
-
-	private void BuildRoutes(Dictionary<string, Cell> cells, int columnCount)
-	{
-		int trackCount = _laneStarts[^1];
-		var occupied = new bool[trackCount, columnCount];
-		var ancestors = new Dictionary<string, HashSet<string>>(_cards.Count, StringComparer.Ordinal);
-		var verticalTracks = new List<RouteTrack>();
-		var horizontalTracks = new List<RouteTrack>();
-		foreach (var cell in cells.Values) occupied[cell.Track, cell.Column] = true;
-
-		Card? previousMilestone = null;
-		foreach (var target in _cards.Values.OrderBy(card => cells[card.Node.Id].Column))
-		{
-			// The milestone row is a continuous visual path, independent of branch reduction.
-			bool milestone = target.Node.Category == ResearchCategory.Main;
-			var previous = milestone ? previousMilestone : null;
-			if (previous != null)
-				_routes.Add(new Route(previous, target, [RightEdge(previous), LeftEdge(target)], Main: true));
-			if (milestone) previousMilestone = target;
-			var prerequisites = target.Node.Prerequisites;
-			var inherited = new HashSet<string>(StringComparer.Ordinal);
-			foreach (string id in prerequisites) inherited.UnionWith(ancestors[id]);
-			foreach (string id in prerequisites)
-			{
-				if (id == previous?.Node.Id || inherited.Contains(id)) continue;
-				var source = _cards[id];
-				_routes.Add(new Route(source, target, RoutePoints(source, target), Main: false));
-			}
-			inherited.UnionWith(prerequisites);
-			ancestors.Add(target.Node.Id, inherited);
-		}
-
-		Vector2[] RoutePoints(Card source, Card target)
-		{
-			var (left, sourceRow) = cells[source.Node.Id];
-			var (right, targetRow) = cells[target.Node.Id];
-			var start = RightEdge(source);
-			var end = LeftEdge(target);
-			if (sourceRow == targetRow && Clear(sourceRow, left + 1, right)) return [start, end];
-
-			float GapX(int gap) => gap * ColumnStep + (CardSize.X + ColumnStep) / 2;
-			// A single column gutter is enough if both horizontal leads are clear.
-			if (sourceRow != targetRow)
-			{
-				for (int gap = right - 1; gap >= left; gap--)
-				{
-					if (!Clear(sourceRow, left + 1, gap + 1) || !Clear(targetRow, gap + 1, right)) continue;
-					float x = GapX(gap) + TrackOffset(verticalTracks, gap, start.Y, end.Y);
-					return [start, new(x, start.Y), new(x, end.Y), end];
-				}
-			}
-
-			// Bypass intervening cards in a row gutter between the two column gutters.
-			int rowGap = targetRow > sourceRow || targetRow == trackCount - 1 ? targetRow - 1 : targetRow;
-			float y = rowGap * TrackStep + (CardSize.Y + TrackStep) / 2
-				+ TrackOffset(horizontalTracks, rowGap, start.X, end.X, spacing: 2.5f);
-			float exit = GapX(left) + TrackOffset(verticalTracks, left, start.Y, y);
-			float entry = GapX(right - 1) + TrackOffset(verticalTracks, right - 1, y, end.Y);
-			return [start, new(exit, start.Y), new(exit, y), new(entry, y), new(entry, end.Y), end];
-		}
-
-		bool Clear(int row, int first, int pastLast)
-		{
-			for (int column = first; column < pastLast; column++)
-				if (occupied[row, column]) return false;
-			return true;
-		}
-	}
-
-	private static Vector2 RightEdge(Card card) => card.Panel.Position + new Vector2(CardSize.X, CardSize.Y / 2);
-	private static Vector2 LeftEdge(Card card) => card.Panel.Position + new Vector2(0, CardSize.Y / 2);
-
-	private static float TrackOffset(List<RouteTrack> tracks, int gap, float a, float b, float spacing = 4)
-	{
-		float start = Math.Min(a, b), end = Math.Max(a, b);
-		int bestSlot = 0, fewestOverlaps = int.MaxValue;
-		for (int i = 0; i < 7; i++)
-		{
-			int slot = (i + 1) / 2 * (i % 2 == 0 ? 1 : -1);
-			int overlaps = 0;
-			foreach (var track in tracks)
-				if (track.Gap == gap && track.Slot == slot && track.Start < end && start < track.End) overlaps++;
-			if (overlaps >= fewestOverlaps) continue;
-			bestSlot = slot;
-			fewestOverlaps = overlaps;
-			if (overlaps == 0) break;
-		}
-		tracks.Add(new(gap, bestSlot, start, end));
-		return bestSlot * spacing;
 	}
 
 	private void DrawRoutes()

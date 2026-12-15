@@ -26,8 +26,9 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 	private Label _funds = null!;
 	private Label _researchData = null!;
 	private Tween? _fundsFeedback;
-	private int? _shownFunds;
+	private Credits? _shownFunds;
 	private int _shownResearchData = -1;
+	private int _shownResearchCapacity = -1;
 	private TactileTabButton _factoryTab = null!;
 	private TactileTabButton _blueprintTab = null!;
 	private TactileTabButton _researchTab = null!;
@@ -82,12 +83,20 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 		GameManager.Instance.EconomyChanged -= UpdateFunds;
 	}
 
-	public override void _Process(double delta)
+	public override void _Process(double delta) => UpdateResearchBalance();
+
+	private void UpdateResearchBalance()
 	{
-		int stored = ResearchManager.Instance.StoredData;
-		if (stored == _shownResearchData) return;
-		_shownResearchData = stored;
-		_researchData.Text = stored.ToString();
+		var research = ResearchManager.Instance;
+		int stored = research.StoredData, capacity = research.StoredDataCapacity;
+		if (stored == _shownResearchData && capacity == _shownResearchCapacity) return;
+		(_shownResearchData, _shownResearchCapacity) = (stored, capacity);
+		_researchData.Text = $"{stored} / {capacity}";
+		var style = StyleManager.Instance;
+		_researchData.AddThemeColorOverride("font_color", research.IsDataStorageFull ? style.SignalAmber : style.SignalCyan);
+		string hint = research.IsDataStorageFull ? "库存已满，工厂研究暂停。请将科研项目加入队列。"
+			: "将科研项目加入队列，即可使用库存中的数据。";
+		InfoManager.Instance.Register((Control)_researchData.GetParent(), "研究数据（库存 / 容量）", hint);
 	}
 
 	internal void SetSessionVisible(bool visible)
@@ -98,8 +107,7 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 		if (visible)
 		{
 			UpdateFunds(GameManager.Instance.Funds, GameManager.Instance.TotalEarned);
-			_shownResearchData = ResearchManager.Instance.StoredData;
-			_researchData.Text = _shownResearchData.ToString();
+			UpdateResearchBalance();
 		}
 		else
 		{
@@ -202,7 +210,7 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 		_overlay.AddChild(_resources);
 		var style = StyleManager.Instance;
 		(_fundsWell, _funds) = AddResource("Funds", "信用点", "res://assets/funds.svg", style.SignalAmber);
-		(_, _researchData) = AddResource("ResearchData", "研究数据", "res://assets/research_data.svg", style.SignalCyan);
+		(_, _researchData) = AddResource("ResearchData", "研究数据（库存 / 容量）", "res://assets/research_data.svg", style.SignalCyan);
 
 		(RecessedSlotContainer, Label) AddResource(string name, string title, string asset, Color color)
 		{
@@ -234,10 +242,10 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 		}
 	}
 
-	private void UpdateFunds(int funds, int _)
+	private void UpdateFunds(Credits funds, Credits _)
 	{
 		if (!_overlay.Visible || _shownFunds == funds) return;
-		int? previous = _shownFunds;
+		Credits? previous = _shownFunds;
 		_shownFunds = funds;
 		_funds.Text = funds.ToString();
 		if (previous.HasValue)

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 
-public enum BuildingKind { Belt = 1, Processor, Market, Warehouse, Buyer, CopperSource, IronSource, Furnace, Crossing = 10, Splitter, BoxLv1, BoxLv2, ResearchLab, Packer, Unpacker, Assembler, SingularityOreSource, CarbonSource, GoldSource, SiliconSource }
+public enum BuildingKind { Belt = 1, Processor, Market, Warehouse, Buyer, CopperSource, IronSource, Furnace, Crossing = 10, Splitter, BoxLv1, BoxLv2, ResearchLab, Packer, Unpacker, Assembler, SingularityOreSource, CarbonSource, GoldSource, SiliconSource, Uploader }
 
 // Facing points out of the building on both input and output ports.
 public readonly record struct BuildingPort(Vector2I Cell, Vector2I Facing)
@@ -53,18 +53,16 @@ public sealed class BuildingDefinition
     internal int HalfTransferTicks => HalfTransferTicksFor(Kind, Variant);
     internal int TravelTicksTo(BuildingDefinition receiver) => TravelTicksBetween(Kind, Variant, receiver.Kind, receiver.Variant);
     internal int ItemsPerMinute => BuildingManager.TicksPerSecond * 60 / HalfTransferTicks;
-    internal string TransportRate => $"{ItemsPerMinute} 件/min · 整格用时 {TransferTicks} tick";
+    internal string TransportRate => $"{ItemsPerMinute} 件/min · 每格 {GameManager.FormatDuration(TransferTicks)}";
     internal bool IsBox => Kind is BuildingKind.BoxLv1 or BuildingKind.BoxLv2;
     public int BoxLevel => Kind switch { BuildingKind.BoxLv1 => 1, BuildingKind.BoxLv2 => 2, _ => 0 };
     internal string BaseName { get; }
     public string Name { get; }
     public int Price { get; }
     internal IReadOnlyList<ResourceAmount> InitialItems { get; }
-    internal int PlacementPrice { get; }
+    internal Credits PlacementPrice { get; }
     public bool Locked => !MachineManager.Instance.IsUnlocked(Kind, Variant);
-    internal string HoverDescription => IsTransport
-        ? $"Lv.{TransportLevel} · {TransportRate} · {Size.X}×{Size.Y} · ¥{PlacementPrice}\n{Description}"
-        : $"{Size.X}×{Size.Y} · ¥{PlacementPrice}\n{Description}";
+    internal string HoverDescription => Description;
 
     internal string Description { get; }
     public Vector2I Size { get; }
@@ -101,9 +99,9 @@ public sealed class BuildingDefinition
         InitialItems = initialItems == null ? Array.Empty<ResourceAmount>() : Array.AsReadOnly(initialItems);
         PlacementPrice = price;
         foreach (var item in InitialItems)
-            PlacementPrice = checked(PlacementPrice + ItemManager.Instance.GetInfo(item.ResourceId).Value * item.Amount);
+            PlacementPrice += (Credits)ItemManager.Instance.GetInfo(item.ResourceId).Value * item.Amount;
 #if BOXTORY_DEBUG
-        if (DebugMode.Enabled) Price = PlacementPrice = 0;
+        if (DebugMode.Enabled) PlacementPrice = Price = 0;
 #endif
         Size = size;
         InputPorts = Array.AsReadOnly(inputs);
@@ -150,8 +148,7 @@ public sealed class BuildingDefinition
                 if (!string.IsNullOrEmpty(input.ResourceId) && input.ResourceId != RecipeManager.FundsId &&
                     Math.Abs(ItemManager.Instance.GetInfo(input.ResourceId).ProcessingDifficulty - level) > MaxAcceptedLevelGap)
                     eligible = false;
-            // Study outputs are data, not transportable items; no output slots are needed.
-            if (!eligible || (outputs && recipe.StudyItemId != null)) continue;
+            if (!eligible) continue;
             foreach (var resource in outputs ? recipe.Outputs : recipe.Inputs)
             {
                 if (resource.ResourceId is RecipeManager.FundsId or RecipeManager.ResearchDataId) continue;
@@ -170,8 +167,9 @@ public sealed class BuildingDefinition
 
     public bool Accepts(ItemDefinition item)
     {
-        if (Kind == BuildingKind.Market && item.PackingLevel != 0) return false;
-        if (Kind == BuildingKind.ResearchLab && (item.PackingLevel != 0 || ItemManager.Instance.GetResearchValue(item.Id) <= 0)) return false;
+        if (Kind == BuildingKind.Market && (item.PackingLevel != 0 || FoldingEngines.LevelOf(item.Id) != 0)) return false;
+        if (Kind is BuildingKind.Uploader or BuildingKind.ResearchLab)
+            return true; // These sinks accept existing cargo regardless of grade or processing difficulty.
         if (Kind == BuildingKind.Packer) return item.PackingLevel < item.MaxPackingLevel && AcceptsSlot(item.Id);
         if (Kind == BuildingKind.Unpacker) return item.PackingLevel > 0 && AcceptsSlot(item.Id);
         if (Kind != BuildingKind.Market && ProcessingLevel is int level && Math.Abs(item.ProcessingDifficulty - level) > MaxAcceptedLevelGap)

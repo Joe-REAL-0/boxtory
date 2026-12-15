@@ -14,6 +14,9 @@ public static class BoxGeometry
 	public static int InteriorSize(int level) => level * 2 + 1;
 	public static int ExteriorSize(int level) => level;
 
+	// The interior is (2 * level + 1) cells across on both axes.
+	internal static Vector2I MapCoordinate(Vector2I cell, int level) => FactoryWorld.MapCoordinate(cell, new(level, level));
+
 	/// <summary>
 	/// Returns all 4*n exterior perimeter ports in deterministic side order:
 	/// Left (top-to-bottom), Up (left-to-right), Right (top-to-bottom), Down (left-to-right).
@@ -66,7 +69,10 @@ public sealed class BlueprintBuildingData : IJsonOnDeserialized
 	public bool Mirrored { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public string? SelectedRecipeId { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public int? UploadTargetSlot { get; set; }
 	public string?[]? InputSlotFilters { get; set; }
+	internal bool HasLegacyUploaderSlots => Kind == BuildingKind.Uploader && InputSlotFilters is [FoldingEngines.Level1Id, FoldingEngines.Level2Id];
 	public string? PurchaseItemId { get; set; }
 	// Legacy blueprints stored the buyer's purchase choice in its virtual input slot.
 	[JsonInclude, JsonPropertyName("InputSlotAcceptedItemIds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -101,6 +107,7 @@ public sealed class BlueprintBuildingData : IJsonOnDeserialized
 		Variant = building.Definition.Variant,
 		Mirrored = building.Mirrored,
 		SelectedRecipeId = building.SelectedRecipeId,
+		UploadTargetSlot = building.Machine?.UploadTargetSlot,
 		InputSlotFilters = building.SerializeInputSlotFilters(),
 		WarehouseFilters = building.Kind == BuildingKind.Warehouse
 			? Enumerable.Range(0, building.OutputPorts.Count).Select(building.GetOutputFilter).ToArray() : null,
@@ -129,7 +136,7 @@ public sealed class BlueprintBuildingData : IJsonOnDeserialized
 	{
 		if (building.Cell != cell || building.Kind != Kind || building.Definition.Variant != Variant ||
 			building.Rotation != Rotation || building.Mirrored != Mirrored || building.BlueprintId != BlueprintId ||
-			building.SelectedRecipeId != SelectedRecipeId)
+			building.SelectedRecipeId != SelectedRecipeId || building.Machine?.UploadTargetSlot != UploadTargetSlot)
 			return false;
 		if (Kind == BuildingKind.Splitter && building.PriorityOutputPort != PriorityOutputPort) return false;
 		if (Kind == BuildingKind.Belt && building.LogisticsInputOnly != LogisticsInputOnly) return false;
@@ -181,6 +188,7 @@ public sealed class BlueprintBuildingData : IJsonOnDeserialized
 	{
 		if (SelectedRecipeId != null) building.RestoreRecipeSelection(SelectedRecipeId);
 		building.RestoreInputSlotFilters(InputSlotFilters, Kind == BuildingKind.Buyer ? BuyerItem : null);
+		building.RestoreUploadTargetSlot(UploadTargetSlot);
 		if (Kind == BuildingKind.Warehouse && WarehouseFilters != null)
 			for (int port = 0; port < System.Math.Min(building.OutputPorts.Count, WarehouseFilters.Length); port++)
 				building.SetOutputFilter(WarehouseFiltersUseWorldDirections ? port :
@@ -214,6 +222,8 @@ public readonly record struct CompiledEndpoint(string DeviceId, int Port);
 /// <summary>A physical hop. Null means unrestricted; an empty resource list means a blocked box boundary.</summary>
 public sealed record CompiledEdge(CompiledEndpoint From, CompiledEndpoint To, IReadOnlyList<string>? ResourceIds = null);
 
+public readonly record struct CoreLink(string FromCoreId, string ToCoreId, string ResourceId);
+
 public sealed record CompiledCore(string Id, List<string> StageIds)
 {
 	public bool HasInternalSupply { get; init; }
@@ -232,13 +242,25 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 	// DTO collections remain the save format and revision source. Published compiled definitions
 	// are replaced on recompilation; runtime routing uses this shared, nonserialized snapshot only.
 	private BlueprintTransportGraph? _transportGraph;
+	private int? _packerCount;
 	[JsonIgnore]
 	internal BlueprintTransportGraph TransportGraph => _transportGraph ??= new(this);
 	public int Version { get; set; }
 	public string Revision { get; set; } = "";
+	internal string? LegacyUploaderRevision { get; set; }
+	// A catalog-only recompile may change routes without changing the saved equipment/layout.
+	[JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	internal string? PreBackpackUploadRevision { get; set; }
+	[JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	internal string? PreTargetedUploadRevision { get; set; }
+	[JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	internal string? PreWildcardStudyRevision { get; set; }
+	[JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	internal string? PreCargoDriveRevision { get; set; }
 	public List<CompiledDevice> Devices { get; set; } = new();
 	public List<CompiledEdge> Edges { get; set; } = new();
 	public List<CompiledCore> Cores { get; set; } = new();
+	public List<CoreLink> CoreLinks { get; set; } = new();
 	public List<CoreBoundaryRoute> EntryRoutes { get; set; } = new();
 	public List<CoreBoundaryRoute> ExitRoutes { get; set; } = new();
 	public List<int> ActiveInputPorts { get; set; } = new();
@@ -247,7 +269,15 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 	public List<MachinePortBinding> Outputs { get; set; } = new();
 	public int ConnectedBuildingCount { get; set; }
 	public int TotalBuildingCount { get; set; }
-	public int InstallationCost { get; set; }
+	public Credits InstallationCost { get; set; }
+	public int ChildLevel1Engines { get; set; }
+	public int ChildLevel2Engines { get; set; }
+	[JsonIgnore]
+	internal int PackerCount => _packerCount ??= Devices.Count(device => device.Layout.Kind == BuildingKind.Packer);
+	[JsonIgnore]
+	internal EngineStock ChildEngines => new(ChildLevel1Engines, ChildLevel2Engines);
+	[JsonIgnore]
+	internal InstallationParts InstallationParts => new(ChildEngines, PackerCount);
 	public string Summary { get; set; } = "";
 
 	void IJsonOnDeserialized.OnDeserialized()
@@ -295,7 +325,35 @@ public sealed class BoxBlueprint
 	internal bool CanInstall => Level is 1 or 2 && Compiled.Version == CompiledBoxData.CurrentVersion && Compiled.ActiveInputPorts.Count + Compiled.ActiveOutputPorts.Count > 0;
 	public int Level { get; set; } = 1; // 1 => 3x3 -> 1x1; 2 => 5x5 -> 2x2
 	public List<BlueprintBuildingData> Buildings { get; set; } = new();
+
+	// Compiled IDs keep their top-left indices. Each component is displayed in its own box's frame.
+	internal string DeviceLocation(ReadOnlySpan<char> id, Func<string, BoxBlueprint?>? resolve) => Format(id, Level, this, resolve);
+
+	private static string Format(ReadOnlySpan<char> id, int level, BoxBlueprint? layout, Func<string, BoxBlueprint?>? resolve)
+	{
+		int slash = id.IndexOf('/');
+		var head = slash < 0 ? id : id[..slash];
+		int comma = head.IndexOf(',');
+		if (comma < 0 || !int.TryParse(head[..comma], out int x) || !int.TryParse(head[(comma + 1)..], out int y))
+			return "未知位置";
+		string position = BoxGeometry.MapCoordinate(new(x, y), level).ToString();
+		if (slash < 0) return position;
+		if (layout != null)
+			foreach (var box in layout.Buildings)
+				if (box.X == x && box.Y == y && box.Kind is BuildingKind.BoxLv1 or BuildingKind.BoxLv2)
+				{
+					var tail = id[(slash + 1)..];
+					var child = tail.Contains('/') && box.BlueprintId is { } key ? resolve?.Invoke(key) ?? box.StampBlueprint : null;
+					return position + "/" + Format(tail, box.Kind == BuildingKind.BoxLv1 ? 1 : 2, child, resolve);
+				}
+		// A standalone compiled box can outlive its nested layout. Do not guess its grid size.
+		return position + "（盒内设备）";
+	}
+
 	/// <summary>Explicit accepted resource IDs by interior input boundary index; absent indexes use inference.</summary>
 	public Dictionary<int, string[]> AdmissionOverrides { get; set; } = new();
 	public CompiledBoxData Compiled { get; set; } = new();
+	// Other save slots can still reference this engine-era revision after the shared library is resaved.
+	[JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	internal CompiledBoxData? LegacyUploaderDefinition { get; set; }
 }
