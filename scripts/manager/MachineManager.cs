@@ -73,10 +73,13 @@ public partial class MachineManager : Node
 		for (int i = 0; i < result.Length; i++) result[i] = new(string.IsNullOrEmpty(slots[i].FilterItemId) ? null : slots[i].FilterItemId);
 		return result;
 	}
-	public bool IsUnlocked(BuildingKind kind, int variant = 0) => _unlocked[(kind, variant)];
+	private static (BuildingKind, int) PrototypeKey(BuildingKind kind, int variant) =>
+		(kind, variant == 1 && BuildingDefinition.HasCornerLayout(kind) ? 0 : variant);
+
+	public bool IsUnlocked(BuildingKind kind, int variant = 0) => _unlocked[PrototypeKey(kind, variant)];
 	public void SetUnlocked(BuildingKind kind, bool unlocked, int variant = 0)
 	{
-		var key = (kind, variant);
+		var key = PrototypeKey(kind, variant);
 		if (!_prototypes.ContainsKey(key)) throw new KeyNotFoundException($"Unknown machine '{kind}:{variant}'.");
 		_unlocked[key] = unlocked;
 		PrototypeCatalog.NotifyChanged();
@@ -108,12 +111,12 @@ public partial class MachineManager : Node
 		PrototypeCatalog.NotifyChanged();
 	}
 
-	public BuildingDefinition Create(BuildingKind kind, int variant = 0) => _prototypes[(kind, variant)].Copy();
-	internal Vector2I GetRotatedSize(BuildingKind kind, int variant, int rotation) => _prototypes[(kind, variant)].RotatedSize(rotation);
+	public BuildingDefinition Create(BuildingKind kind, int variant = 0) => _prototypes[PrototypeKey(kind, variant)].Copy(variant);
+	internal Vector2I GetRotatedSize(BuildingKind kind, int variant, int rotation) => _prototypes[PrototypeKey(kind, variant)].RotatedSize(rotation);
 
 	public BuildingDefinition GetInfo(BuildingKind kind, int variant = 0) => Create(kind, variant);
 
-	public int VariantCount(BuildingKind kind) => _variantCounts[kind];
+	public int VariantCount(BuildingKind kind) => BuildingDefinition.HasCornerLayout(kind) ? 2 : _variantCounts[kind];
 	internal int DemoVariantCount(BuildingKind kind) => BuildingDefinition.IsTransportKind(kind)
 		? kind == BuildingKind.Crossing ? 3 : 1
 		: VariantCount(kind);

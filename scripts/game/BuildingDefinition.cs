@@ -35,6 +35,8 @@ public sealed class BuildingDefinition
     public BuildingKind Kind { get; }
     public bool RequiresRecipeSelection => Kind is BuildingKind.Furnace or BuildingKind.Processor or BuildingKind.Assembler;
     public int Variant { get; }
+    // Corner routing is a placement shape, not a separately priced or unlocked prototype.
+    internal static bool HasCornerLayout(BuildingKind kind) => kind is BuildingKind.Furnace or BuildingKind.Processor;
     internal bool IsTransport => IsTransportKind(Kind);
     internal static bool IsTransportKind(BuildingKind kind) => kind is BuildingKind.Belt or BuildingKind.Crossing or BuildingKind.Splitter;
     public int TransportLevel => TransportLevelFor(Kind, Variant);
@@ -194,13 +196,21 @@ public sealed class BuildingDefinition
         return false;
     }
 
-    internal BuildingDefinition Copy()
+    internal BuildingDefinition Copy(int? placementVariant = null)
     {
         var recipes = new Recipe[Recipes.Count];
         for (int i = 0; i < recipes.Length; i++) recipes[i] = Recipes[i].Copy();
-        return new(Kind, BaseName, Price, Size, CopyArray(InputPorts), CopyArray(OutputPorts),
+        int variant = placementVariant ?? Variant;
+        var outputs = CopyArray(OutputPorts);
+        if (HasCornerLayout(Kind) && variant == 1 && Variant == 0)
+            for (int i = 0; i < outputs.Length; i++)
+            {
+                var facing = outputs[i].Facing;
+                outputs[i] = outputs[i] with { Facing = new(-facing.Y, facing.X) };
+            }
+        return new(Kind, BaseName, Price, Size, CopyArray(InputPorts), outputs,
             Array.AsReadOnly(CopyArray(_acceptedItemIds)), SourceItemId, ProcessingLevel,
-            Array.AsReadOnly(recipes), AllowsConcurrentInputs, Variant,
+            Array.AsReadOnly(recipes), AllowsConcurrentInputs, variant,
             CopyArray(InputBufferSlots), CopyArray(OutputBufferSlots), CopyArray(InitialItems),
             InputStackLimit, OutputStackLimit, Description);
     }

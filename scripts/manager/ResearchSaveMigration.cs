@@ -114,7 +114,7 @@ internal static class ResearchSaveMigration
 		}
 		if (!saved.Items.Exists(item => item.Id == InstallationParts.SmallEngineId)) RefundSupersededDeposits(doc.World);
 		bool hadExcessStoredData = doc.StoredResearchData > ResearchManager.BaseStoredDataCapacity;
-		// The plan-building branch reached v20 with the older study and research tree.
+		// The target-slot uploader branch shipped the older study and research tree as v17 and v20.
 		UpgradeStudy(doc, baseline);
 		if (doc.Version < 18 || !saved.Research.Exists(node => node.Id == UploaderTechnology))
 		{
@@ -480,7 +480,8 @@ internal static class ResearchSaveMigration
 		uploader.RecipeIds = model.RecipeIds;
 		uploader.InputBufferSlots = model.InputBufferSlots;
 		uploader.AcceptedItemIds = model.AcceptedItemIds;
-		if (uploader.Description == "接收已解锁的一级或二级折叠引擎散件，按等级计入全局库存。") uploader.Description = model.Description;
+		if (uploader.Description is "接收已解锁的一级或二级折叠引擎散件，按等级计入全局库存。" or "将散件或打包货物原样送到选中的背包格。未选格、格子已满或货物不匹配时，货物留在上传器中。")
+			uploader.Description = model.Description;
 		doc.UnlockedResearch = saved.Research.Where(node => node.Unlocked).Select(node => node.Id).ToList();
 
 		void UpgradeDevice(BuildingSaveData building)

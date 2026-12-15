@@ -231,9 +231,17 @@ public partial class WorkshopHud : Control
 
 		if (definition != null)
 		{
+			bool cornerLayout = BuildingDefinition.HasCornerLayout(definition.Kind);
 			_variantChip.Visible = MachineManager.Instance.DemoVariantCount(definition.Kind) > 1;
-			_variantChip.ActionText = definition.Kind == BuildingKind.Crossing ? "换线" : "换规格";
-			string facing = FacingLabel(rotationSteps, mirrored);
+			_variantChip.ActionText = cornerLayout ? "换走向" : definition.Kind == BuildingKind.Crossing ? "换线" : "换规格";
+			string facing;
+			if (cornerLayout && definition.InputPorts.Count == 1 && definition.OutputPorts.Count == 1)
+			{
+				var input = definition.InputPorts[0].InWorld(Vector2I.Zero, definition.Size, rotationSteps, mirrored);
+				var output = definition.OutputPorts[0].InWorld(Vector2I.Zero, definition.Size, rotationSteps, mirrored);
+				facing = $"{PortSide(input.Facing)}进{PortSide(output.Facing)}出 · {(mirrored ? "镜像" : "未镜像")}";
+			}
+			else facing = FacingLabel(rotationSteps, mirrored);
 			_placementFacing.Text = definition.SourceItemId != null && definition.InitialItems.Count > 0
 				? $"（{definition.InitialItems[0].Amount} 件） · {facing}" : facing;
 			_placementFacing.ResetSize();

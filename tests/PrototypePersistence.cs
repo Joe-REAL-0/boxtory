@@ -184,6 +184,7 @@ public partial class PrototypePersistence : Node
             MigrateWildcardStudy(saves);
             MigrateBoxedStudy(saves);
             MigrateBackpackUploader(saves);
+            MigrateTargetSlotUploader(saves);
             MigrateMainV22(saves);
             MigratePlanBranch(saves);
             MigratePreBackpackSave(saves);
@@ -541,7 +542,7 @@ public partial class PrototypePersistence : Node
         old.Version = 18;
         var saved = old.Prototypes!;
         saved.Research.RemoveAll(node => node.Id == ResearchManager.DataStorageTechnology);
-        const int twiceStudied = 250 - 2 * ResearchManager.ResearchValueStep; // New default yield, two historical samples.
+        const int twiceStudied = ResearchSystem.SampleYield - 2 * ResearchManager.ResearchValueStep;
         SetLegacyStudy(saved, 2098);
         SetCompleted(saved, HistoricalStationTechnologies);
         old.ResearchQueue = ["M18"];
@@ -688,6 +689,43 @@ public partial class PrototypePersistence : Node
             "Migration did not deliver buffered engines and finish the in-progress sample under the new catalog");
         Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out world) && world!.Inventory.BagEngines == new EngineStock(2, 1),
             "Resaving a migrated uploader lost or duplicated backpack engines");
+    }
+
+    private static void MigrateTargetSlotUploader(SaveManager saves)
+    {
+        const string upload = "upload", cargo = ItemManager.CopperOreId;
+        var old = HistoricalProgressionDocument(saves);
+        var saved = old.Prototypes!;
+        SetLegacyStudy(saved, 2098);
+        saved.Research.RemoveAll(node => node.Id is "L06" or "M29" or "M30" or "P07");
+        string[] newParts = ["opposed_crystal_core", InstallationParts.SmallEngineId];
+        RemoveContent(old, newParts, newParts);
+        saved.Recipes.Single(recipe => recipe.Id == upload).Unlocked = true;
+        var model = saved.Machines.Single(machine => machine.Kind == BuildingKind.Uploader);
+        model.RecipeIds = [upload];
+        model.Unlocked = true;
+        var unlock = saved.Research.Single(node => node.Id == "P04");
+        unlock.Recipes.Add(upload);
+        unlock.Buildings.Add(BuildingKind.Uploader);
+        old.StoredResearchData = 1700;
+        old.World.Buildings.Add(new() { Kind = BuildingKind.Uploader, CellX = 5, CellY = 5, InputSlotFilters = [null, cargo],
+            Processing = new() { Inputs = [new() { SlotIndex = 1, ItemId = cargo, PackingLevel = 1, Count = 2 }] } });
+
+        foreach (int version in new[] { 17, 20 })
+        {
+            old.Version = version;
+            string path = saves.GetSlotFilePath(2);
+            byte[] original = LegacyBytes(old);
+            File.WriteAllBytes(path, original);
+            Require(saves.TryLoadGame(2, out var world) && world!.Money == old.World.Money &&
+                File.ReadAllBytes(path).AsSpan().SequenceEqual(original) && Unlocked("L06") &&
+                ResearchManager.Instance.StoredData == 1700 && ResearchManager.Instance.GetResearchValue(Transceiver) == ResearchSystem.SampleYield - 2 * ResearchManager.ResearchValueStep &&
+                RecipeManager.Instance.IsUnlocked(upload) && RecipeManager.Instance.TryGetInfo(RecipeManager.StudyRecipeId, out _),
+                $"Target-slot v{version} failed to migrate research, funds or upload rights without rewriting the slot");
+            Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out world) && world!.At(new(5, 5)) is { } uploader &&
+                uploader.GetInputSlotFilter(1) == cargo && uploader.GetInputSlot(1) is { Count: 2, Item.PackingLevel: 1, Item.Id: cargo },
+                $"Migrating target-slot v{version} lost the packed cargo or its input filter");
+        }
     }
 
     private static void MigratePreBackpackSave(SaveManager saves)
@@ -974,6 +1012,7 @@ public partial class PrototypePersistence : Node
         var saved = document.Prototypes!;
         SetCompleted(saved, ["L02", "P02"]);
         document.UnlockedResearch = saved.Research.Where(node => node.Unlocked).Select(node => node.Id).ToList();
+        saved.Recipes.Single(recipe => recipe.Id == "copper_wire").DurationTicks = 20; // Shipped in v18 and v19; keep the saved timing.
         if (version == 18)
         {
             foreach (string id in new[] { "iron_plate", "copper_foil" })
@@ -1359,7 +1398,7 @@ public partial class PrototypePersistence : Node
                 Jobs = [new() { RecipeId = "upload", ItemId = ItemManager.CopperOreId, PackingLevel = 1, DurationTicks = 0 }] } });
         File.WriteAllBytes(saves.GetSlotFilePath(2), LegacyBytes(doc));
         Require(saves.TryLoadGame(2, out var world) && Unlocked("L06") && Unlocked("P07") && ItemManager.Instance.IsUnlocked(InstallationParts.SmallEngineId) &&
-            ResearchManager.Instance.GetResearchValue(Transceiver) == 250 - ResearchManager.ResearchValueStep && world!.Money == 0 &&
+            ResearchManager.Instance.GetResearchValue(Transceiver) == ResearchSystem.SampleYield - ResearchManager.ResearchValueStep && world!.Money == 0 &&
             world.UploadedEngines == new EngineStock(1, 0) && world.At(new(5, 5)) is { PendingPurchase: true } plan && plan.PendingPurchasePrice == 47 &&
             plan.DeliveredParts.IsEmpty && plan.PendingPartsDemand == new InstallationParts(default, 1) && world.At(new(7, 5))!.Machine!.UploadTargetSlot == 2,
             "A plan-branch v20 slot lost its paid unlocks, engine deposit, quoted price, uploader target or research decay");
