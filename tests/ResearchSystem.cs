@@ -38,7 +38,7 @@ public partial class ResearchSystem : Node
 	}
 
 	private const string SampleId = "gravity_wave_transceiver";
-	private const int SampleYield = 250; // Transceiver: four manufacturing steps from ore.
+	internal const int SampleYield = 300; // Transceiver: five manufacturing steps from ore.
 	private const int StudyTicks = 80;
 	internal static readonly string[] StationTechnologies =
 		["K01", "P02", "P03", "M12", "M25", "K03"];
@@ -155,7 +155,7 @@ public partial class ResearchSystem : Node
 			"The station must have one wildcard study that produces research data, not cargo");
 		foreach (var (id, expected) in new (string, int)[] {
 			(ItemManager.CopperOreId, 50), (reservedOre, 50), (ItemManager.CopperIngotId, 100), ("copper_wire", 150),
-			("copper_coil", 150), ("electric_motor", 200), (SampleId, SampleYield), (FoldingEngines.Level1Id, 250), (FoldingEngines.Level2Id, 300) })
+			("copper_coil", 200), ("electric_motor", 250), (SampleId, SampleYield), (FoldingEngines.Level1Id, 300), (FoldingEngines.Level2Id, 350) })
 			Require(items.GetInfo(id).ResearchValue == expected && research.GetResearchValue(id) == expected, $"Wrong initial research value for {id}: expected {expected}");
 		Require(research.AdjustResearchValue(SampleId, -10) == SampleYield - 10, "AdjustResearchValue failed");
 		research.SetResearchValue(SampleId, 5000);
@@ -248,16 +248,17 @@ public partial class ResearchSystem : Node
 				"Could not reconfigure the starter machines");
 			Place(world, BuildingKind.IronSource, new(6, 9), 3);
 			Require(Place(world, BuildingKind.Furnace, new(6, 8), 3).TrySelectRecipe(RecipeManager.IronSmeltingId), "Cannot smelt iron");
-			Place(world, BuildingKind.CopperSource, new(8, 5), 2);
-			Place(world, BuildingKind.Furnace, new(7, 5), 2);
+			Place(world, BuildingKind.CopperSource, new(9, 5), 2);
+			Place(world, BuildingKind.Furnace, new(8, 5), 2);
+			Require(Place(world, BuildingKind.Processor, new(7, 5), 2).TrySelectRecipe("copper_wire"), "Cannot draw copper wire");
 			var coiler = Place(world, BuildingKind.Assembler, new(6, 5), 1);
-			Require(coiler.TrySelectRecipe("copper_coil") && !coiler.CanAcceptAt(0, ItemManager.Instance.Create("copper_wire")),
-				"The coil assembler still required wire");
+			Require(coiler.TrySelectRecipe("copper_coil") && !coiler.CanAcceptAt(0, ItemManager.Instance.Create(ItemManager.CopperIngotId)),
+				"The coil assembler must take wire, not ingots");
 			for (int tick = 0; tick < 200 && !coiler.IsProducing; tick++) world.AdvanceTicks(1);
-			Require(coiler.GetInputSlot(0) is { Count: 1, Occupied: 1, Item.Id: "copper_ingot" } && coiler.ProcessingDurationTicks == 60,
-				"One copper ingot must start one 60-tick coil batch");
+			Require(coiler.GetInputSlot(0) is { Occupied: 2, Item.Id: "copper_wire" } && coiler.ProcessingDurationTicks == 60,
+				"Two copper wires must start one 60-tick coil batch");
 			world.AdvanceTicks(60);
-			Require(coiler.GetOutputSlot(0) is { Count: 2, Item.Id: "copper_coil" }, "The first copper batch did not yield two coils");
+			Require(coiler.GetOutputSlot(0) is { Count: 1, Item.Id: "copper_coil" }, "The first wire batch did not yield one coil");
 			Require(Place(world, BuildingKind.Assembler, new(6, 6)).TrySelectRecipe("electric_motor"), "Could not build the motor line");
 			Place(world, BuildingKind.SingularityOreSource, new(7, 8), 3);
 			var assembly = Place(world, BuildingKind.Assembler, new(7, 6));
@@ -266,12 +267,12 @@ public partial class ResearchSystem : Node
 			Require(assembly.GetOutputSlot(0) is { Count: 1, Item.Id: SampleId } && !Unlocked("K03") && !Unlocked("L02") &&
 				!Unlocked("M08") && !Unlocked("M09") && !Unlocked("M23") && research.StoredData == 0,
 				"Three ores must yield a sample without starting research or unlocking later technologies");
-			Require(research.TryPurchase("K03") && world.Money == 190 && !research.TryEnqueue("M08"),
+			Require(research.TryPurchase("K03") && world.Money == 160 && !research.TryEnqueue("M08"),
 				"Buying the sixth technology did not leave enough to build the station or enabled the queue early");
 			var lab = Place(world, BuildingKind.ResearchLab, new(8, 6));
 			AdvanceUntilStudying(world, lab);
 			world.AdvanceTicks(StudyTicks);
-			Require(world.Money == 145 && research.Queue.Count == 0 && research.StoredData == SampleYield && research.GetResearchValue(SampleId) == SampleYield - 10,
+			Require(world.Money == 115 && research.Queue.Count == 0 && research.StoredData == SampleYield && research.GetResearchValue(SampleId) == SampleYield - 10,
 				"The first assembled sample did not feed the empty station and bank its full yield");
 		}
 		finally { manager.EndSession(); research.Reset(); }
