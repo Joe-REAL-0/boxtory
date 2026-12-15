@@ -972,9 +972,11 @@ public static class BlueprintCompiler
 		return $"没有连通的产线，请检查边界端口。{string.Join("；", reasons)}。";
 	}
 
+	private enum CatalogEra { Current, BeforeCargoDrive, BeforeIris, BeforeEngines }
+
 	// Exit routes are a derived readout: adding them must not invalidate running box instances.
 	private static string ComputeRevision(CompiledBoxData data, bool previousSlotLists = false, bool legacyPurchaseSelection = false,
-		bool preEngineCatalog = false, bool preIrisCatalog = false)
+		CatalogEra era = CatalogEra.Current)
 	{
 		var payload = JsonSerializer.SerializeToNode(new
 		{
@@ -1010,13 +1012,13 @@ public static class BlueprintCompiler
 				else if (filters is { Count: > 0 } && layout["Kind"]!.GetValue<int>() == (int)BuildingKind.Buyer)
 					layout["PurchaseItemId"] = filters[0]?.DeepClone();
 			}
-		if (preEngineCatalog || preIrisCatalog) RemoveNewResources(payload, preEngineCatalog);
+		if (era != CatalogEra.Current) RemoveNewResources(payload, era);
 
 		return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(payload)));
 	}
 
 	// Widening a transport lane to accept new resources does not change the saved legacy cargo.
-	private static void RemoveNewResources(System.Text.Json.Nodes.JsonNode payload, bool preEngineCatalog)
+	private static void RemoveNewResources(System.Text.Json.Nodes.JsonNode payload, CatalogEra era)
 	{
 		foreach (var name in new[] { "Inputs", "Outputs" })
 			foreach (var port in payload[name]!.AsArray()) RemoveIds(port!["ResourceIds"]);
@@ -1037,16 +1039,24 @@ public static class BlueprintCompiler
 				if (IsNewResource(list[i])) list.RemoveAt(i);
 		}
 
-		bool IsNewResource(System.Text.Json.Nodes.JsonNode? id) => id?.GetValue<string>() == "folding_iris" ||
-			preEngineCatalog && (id?.GetValue<string>() is FoldingEngines.Level1Id or FoldingEngines.Level2Id or "industrial_diamond" or "array_tuner");
+		bool IsNewResource(System.Text.Json.Nodes.JsonNode? id) => id?.GetValue<string>() switch
+		{
+			"opposed_crystal_core" or InstallationParts.SmallEngineId => true,
+			"folding_iris" => era is CatalogEra.BeforeIris or CatalogEra.BeforeEngines,
+			FoldingEngines.Level1Id or FoldingEngines.Level2Id or "industrial_diamond" or "array_tuner" => era == CatalogEra.BeforeEngines,
+			_ => false,
+		};
 	}
 
 	internal static bool MatchesPreviousRevision(CompiledBoxData data, string revision) =>
-		!string.IsNullOrEmpty(revision) && (ComputeRevision(data, preIrisCatalog: true) == revision ||
-		ComputeRevision(data, preEngineCatalog: true) == revision ||
+		!string.IsNullOrEmpty(revision) && (data.PreBackpackUploadRevision == revision || data.PreWildcardStudyRevision == revision ||
+		data.PreCargoDriveRevision == revision || ComputeRevision(data, era: CatalogEra.BeforeCargoDrive) == revision ||
+		ComputeRevision(data, era: CatalogEra.BeforeIris) == revision || ComputeRevision(data, era: CatalogEra.BeforeEngines) == revision ||
 		ComputeRevision(data, previousSlotLists: true) == revision || ComputeRevision(data, legacyPurchaseSelection: true) == revision ||
-		ComputeRevision(data, previousSlotLists: true, preIrisCatalog: true) == revision ||
-		ComputeRevision(data, legacyPurchaseSelection: true, preIrisCatalog: true) == revision ||
-		ComputeRevision(data, previousSlotLists: true, preEngineCatalog: true) == revision ||
-		ComputeRevision(data, legacyPurchaseSelection: true, preEngineCatalog: true) == revision);
+		ComputeRevision(data, previousSlotLists: true, era: CatalogEra.BeforeCargoDrive) == revision ||
+		ComputeRevision(data, legacyPurchaseSelection: true, era: CatalogEra.BeforeCargoDrive) == revision ||
+		ComputeRevision(data, previousSlotLists: true, era: CatalogEra.BeforeIris) == revision ||
+		ComputeRevision(data, legacyPurchaseSelection: true, era: CatalogEra.BeforeIris) == revision ||
+		ComputeRevision(data, previousSlotLists: true, era: CatalogEra.BeforeEngines) == revision ||
+		ComputeRevision(data, legacyPurchaseSelection: true, era: CatalogEra.BeforeEngines) == revision);
 }

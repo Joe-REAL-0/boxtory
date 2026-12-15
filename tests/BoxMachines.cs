@@ -28,7 +28,8 @@ public partial class BoxMachines : Node
             LegacyBoxMigration();
             RevisionRebind();
             PreEngineTransportRevision();
-            PreIrisTransportRevision();
+            PackerCatalogRevision(beforeIris: true);
+            PackerCatalogRevision(beforeIris: false);
             InventorySettlement();
             InstallationPricing();
             WarehouseRoundTrip();
@@ -650,7 +651,8 @@ public partial class BoxMachines : Node
         var legacy = JsonSerializer.Deserialize<BoxBlueprint>(JsonSerializer.Serialize(current))!;
         var old = legacy.Compiled;
         foreach (var port in old.Inputs.Concat(old.Outputs))
-            port.ResourceIds.RemoveAll(id => id is "folding_engine" or "folding_engine_mk2" or "industrial_diamond" or "array_tuner" or "folding_iris");
+            port.ResourceIds.RemoveAll(id => id is "folding_engine" or "folding_engine_mk2" or "industrial_diamond" or "array_tuner" or
+                "folding_iris" or "opposed_crystal_core" or InstallationParts.SmallEngineId);
         old.Revision = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
             old.Version, old.Devices, old.Edges, old.Inputs, old.Outputs, old.Cores, old.EntryRoutes,
@@ -671,36 +673,39 @@ public partial class BoxMachines : Node
             "Old cargo was lost or duplicated after loading the expanded admission catalog");
     }
 
-    private static void PreIrisTransportRevision()
+    private static void PackerCatalogRevision(bool beforeIris)
     {
         var layout = new FactoryWorld(3, 3, freeBuild: true);
         Require(layout.TryPlace(BuildingKind.Warehouse, new(0, 1), 0), "Could not place legacy transport storage");
         layout.At(new(0, 1))!.SetOutputFilter(1, ItemManager.CopperOreId);
         Require(layout.TryPlace(BuildingKind.Packer, new(2, 1), 0), "Could not place legacy transport packer");
-        var current = Compile(layout, "pre-iris-transport");
-        Require(current.Compiled.Inputs.Any(port => port.ResourceIds.Contains("folding_iris")) &&
-            current.Compiled.EntryRoutes.Any(route => route.ResourceId == "folding_iris"),
-            "Iris did not widen both boundary admission and packer routes");
+        var current = Compile(layout, "packer-catalog-upgrade");
+        static bool CargoPart(string id) => id is "opposed_crystal_core" or InstallationParts.SmallEngineId;
+        bool AddedLater(string id) => CargoPart(id) || beforeIris && id == "folding_iris";
+        foreach (var id in new[] { "folding_iris", "opposed_crystal_core", InstallationParts.SmallEngineId })
+            Require(current.Compiled.Inputs.Any(port => port.ResourceIds.Contains(id)) &&
+                current.Compiled.EntryRoutes.Any(route => route.ResourceId == id), $"Missing packer boundary admission or route for {id}");
         var legacy = JsonSerializer.Deserialize<BoxBlueprint>(JsonSerializer.Serialize(current))!;
         var old = legacy.Compiled;
-        foreach (var port in old.Inputs.Concat(old.Outputs)) port.ResourceIds.RemoveAll(id => id == "folding_iris");
-        old.EntryRoutes.RemoveAll(route => route.ResourceId == "folding_iris");
+        foreach (var port in old.Inputs.Concat(old.Outputs)) port.ResourceIds.RemoveAll(AddedLater);
+        old.EntryRoutes.RemoveAll(route => AddedLater(route.ResourceId));
         old.Revision = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
             old.Version, old.Devices, old.Edges, old.Inputs, old.Outputs, old.Cores, old.EntryRoutes,
         })));
-        Require(old.Revision != current.Compiled.Revision, "Iris compatibility fixture did not change the revision");
+        Require(old.Revision != current.Compiled.Revision, "Catalog compatibility fixture did not change the revision");
         var world = new FactoryWorld(3, 3, freeBuild: true);
         var box = Place(world, BuildingKind.BoxLv1, 1, 1);
-        Require(world.AssignBoxBlueprint(box, legacy), "Could not install pre-iris transport");
+        Require(world.AssignBoxBlueprint(box, legacy), "Could not install old transport layout");
         Require(box.Box!.Devices["2,1"].Machine!.Accept(ItemManager.Instance.Create(ItemManager.CopperOreId), 37),
-            "Could not seed pre-iris packer stock");
+            "Could not seed legacy packer stock");
         var saved = world.Serialize();
         saved.Buildings.Single().Box!.Definition = null;
         var loaded = FactoryWorld.Deserialize(saved, blueprintResolver: _ => current);
-        Require(loaded.LoadWarnings.Count == 0 && loaded.At(box.Cell)!.Box!.Devices["2,1"].InputCount == 37 &&
-            loaded.UploadedEngines.Total == 0 && loaded.Money == world.Money,
-            "Iris admission upgrade lost legacy packer state or charged its engine again");
+        var restored = loaded.At(box.Cell)!.Box!;
+        Require(loaded.LoadWarnings.Count == 0 && restored.Definition.Revision == current.Compiled.Revision &&
+            restored.Devices["2,1"].InputCount == 37 && loaded.UploadedEngines.Total == 0 && loaded.Money == world.Money,
+            "Catalog upgrade lost legacy packer state, left stale admissions or charged for reinstallation");
     }
 
     private static void InventorySettlement()

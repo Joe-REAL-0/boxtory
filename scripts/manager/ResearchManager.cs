@@ -125,7 +125,6 @@ public partial class ResearchManager : Node
 	public int CurrentData { get; private set; }
 	internal int StoredData { get; private set; }
 	public int UnlockCount => _unlocked.Count;
-	public IReadOnlyDictionary<string, int> ResearchValues => ExportValues();
 
 	public ResearchManager()
 	{
@@ -137,8 +136,8 @@ public partial class ResearchManager : Node
 		PrototypeCatalog.BeginChange();
 		try
 		{
-			LoadDefinitions();
-			_queue.Clear(); _currentProject = null; CurrentData = StoredData = 0;
+			LoadDefinitions(CatalogLoader.Load());
+			_queue.Clear(); CurrentData = StoredData = 0;
 			ItemManager.Instance.ResetToResources();
 			RecipeManager.Instance.ResetToResources();
 			MachineManager.Instance.ResetToResources();
@@ -147,10 +146,10 @@ public partial class ResearchManager : Node
 		finally { PrototypeCatalog.EndChange(); }
 	}
 
-	private void LoadDefinitions()
+	internal void LoadDefinitions(CatalogResource catalog)
 	{
 		_nodes.Clear(); NodesById.Clear(); NodeByBuilding.Clear(); _resourceUnlocks.Clear();
-		var catalog = CatalogLoader.Load();
+		_currentProject = null;
 		foreach (var resource in catalog.Research)
 		{
 			var node = new ResearchNode(resource.Id, resource.DisplayName, resource.Description, resource.Category, resource.Column, resource.RequiredData, resource.RequiredFunds,
@@ -364,6 +363,25 @@ public partial class ResearchManager : Node
 
 	internal List<string> ExportUnlocks() => new(_unlocked);
 
+	// Completion is historical fact, not a new purchase under today's prerequisites.
+	internal void RestoreSavedUnlocks(IReadOnlyList<string> ids)
+	{
+		ClearUnlocked();
+		foreach (string id in ids)
+			if (NodesById.TryGetValue(id, out var node)) Unlock(node);
+		foreach (var node in _nodes)
+		{
+			bool enabled = node.IsStartingTechnology || _resourceUnlocks.Contains(node.Id);
+#if BOXTORY_DEBUG
+			if (DebugMode.Enabled) { Unlock(node); Grant(node); continue; }
+#endif
+			// Saved factory prototype flags are independent overrides. Grant defaults
+			// only for newly enabled nodes, not for research already represented in the slot.
+			if (enabled && Unlock(node)) Grant(node);
+		}
+		PrototypeCatalog.NotifyChanged();
+	}
+
 	internal void ImportUnlocks(IReadOnlyList<string>? ids, bool applyGrants = true)
 	{
 		ClearUnlocked();
@@ -408,22 +426,5 @@ public partial class ResearchManager : Node
 		int next = (int)Math.Clamp((long)current + delta, 0, int.MaxValue);
 		SetResearchValue(itemId, next);
 		return next;
-	}
-
-	/// <summary>Snapshot of every item's current research value for serialization.</summary>
-	public Dictionary<string, int> ExportValues()
-	{
-		var result = new Dictionary<string, int>(StringComparer.Ordinal);
-		foreach (string id in ItemManager.Instance.ItemIds) result.Add(id, GetResearchValue(id));
-		return result;
-	}
-
-	/// <summary>Restores a snapshot; missing or negative entries fall back to the prototype values.</summary>
-	public void ImportValues(IReadOnlyDictionary<string, int>? values)
-	{
-		foreach (var item in CatalogLoader.Load().Items) ItemManager.Instance.SetResearchValue(item.Id, item.ResearchValue);
-		if (values != null)
-			foreach (var (id, value) in values)
-				if (ItemManager.Instance.TryGetInfo(id, out _) && value >= 0) ItemManager.Instance.SetResearchValue(id, value);
 	}
 }

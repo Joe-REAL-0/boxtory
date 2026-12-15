@@ -239,6 +239,13 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 	internal BlueprintTransportGraph TransportGraph => _transportGraph ??= new(this);
 	public int Version { get; set; }
 	public string Revision { get; set; } = "";
+	// A catalog-only recompile may change routes without changing the saved equipment/layout.
+	[JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	internal string? PreBackpackUploadRevision { get; set; }
+	[JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	internal string? PreWildcardStudyRevision { get; set; }
+	[JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	internal string? PreCargoDriveRevision { get; set; }
 	public List<CompiledDevice> Devices { get; set; } = new();
 	public List<CompiledEdge> Edges { get; set; } = new();
 	public List<CompiledCore> Cores { get; set; } = new();

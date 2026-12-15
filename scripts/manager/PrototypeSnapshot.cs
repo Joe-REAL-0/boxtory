@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 using Godot;
 
 // Save data deliberately contains no Godot resources or engine vector structs.
@@ -10,7 +11,11 @@ public sealed class PrototypeSnapshot
 	public List<ItemPrototypeSnapshot> Items { get; set; } = new();
 	public List<RecipePrototypeSnapshot> Recipes { get; set; } = new();
 	public List<MachinePrototypeSnapshot> Machines { get; set; } = new();
-	public List<ResearchPrototypeSnapshot> Research { get; set; } = new();
+	// The backing list exists only for full in-memory snapshots and pre-v22 save migrations.
+	[JsonInclude, JsonPropertyName("research"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	private List<ResearchPrototypeSnapshot>? _research;
+	[JsonIgnore]
+	public List<ResearchPrototypeSnapshot> Research { get => _research ??= []; set => _research = value; }
 }
 public sealed class ItemPrototypeSnapshot
 {
@@ -120,25 +125,41 @@ public static class PrototypeCatalog
 	internal static void BeginChange() => _changeDepth++;
 	internal static void EndChange() { if (--_changeDepth == 0) NotifyChanged(); }
 	internal static void NotifyChanged() { if (_changeDepth != 0) return; Revision++; Changed?.Invoke(); }
-	public static PrototypeSnapshot Capture() => new()
+	internal static PrototypeSnapshot CaptureFactory() => new()
 	{
 		Items = ItemManager.Instance.ExportPrototypeSnapshot(), Recipes = RecipeManager.Instance.ExportPrototypeSnapshot(),
-		Machines = MachineManager.Instance.ExportPrototypeSnapshot(), Research = ResearchManager.Instance.ExportPrototypeSnapshot(),
+		Machines = MachineManager.Instance.ExportPrototypeSnapshot(),
 	};
+
+	// Full, in-memory snapshots are used for rollback and historical migrations, never for new slots.
+	public static PrototypeSnapshot Capture()
+	{
+		var snapshot = CaptureFactory();
+		snapshot.Research = ResearchManager.Instance.ExportPrototypeSnapshot();
+		return snapshot;
+	}
 	public static void Restore(PrototypeSnapshot snapshot)
 	{
 		ArgumentNullException.ThrowIfNull(snapshot);
 		var baseline = CatalogLoader.Load();
-		Validate(snapshot, snapshot.Machines, baseline);
+		if (!Unique(snapshot.Research.Select(r => r.Id)).SetEquals(baseline.Research.Select(r => r.Id)))
+			throw new ArgumentException("Incomplete in-memory research catalog.");
+		ValidateResearch(snapshot.Research, baseline.Items.Select(i => i.Id).ToHashSet(), baseline.Recipes.Select(r => r.Id).ToHashSet(),
+			baseline.Machines.Select(m => m.Kind).ToHashSet());
 		BeginChange();
 		try
 		{
-			ItemManager.Instance.ImportPrototypeSnapshot(snapshot.Items);
-			RecipeManager.Instance.ImportPrototypeSnapshot(snapshot.Recipes);
-			MachineManager.Instance.ImportPrototypeSnapshot(snapshot.Machines);
+			RestoreFactory(snapshot, baseline);
 			ResearchManager.Instance.ImportPrototypeSnapshot(snapshot.Research);
 		}
 		finally { EndChange(); }
+	}
+	internal static void RestoreFactory(PrototypeSnapshot snapshot, CatalogResource baseline)
+	{
+		Validate(snapshot, snapshot.Machines, baseline);
+		ItemManager.Instance.ImportPrototypeSnapshot(snapshot.Items);
+		RecipeManager.Instance.ImportPrototypeSnapshot(snapshot.Recipes);
+		MachineManager.Instance.ImportPrototypeSnapshot(snapshot.Machines);
 	}
 	public static void ResetToResources()
 	{
@@ -158,11 +179,10 @@ public static class PrototypeCatalog
 	private static void Validate(PrototypeSnapshot s, List<MachinePrototypeSnapshot> machineSnapshots, CatalogResource baseline)
 	{
 		var items = Unique(s.Items.Select(x => x.Id)); var recipes = Unique(s.Recipes.Select(x => x.Id));
-		var machines = Unique(machineSnapshots.Select(x => (x.Kind, x.Variant))); var research = Unique(s.Research.Select(x => x.Id));
+		var machines = Unique(machineSnapshots.Select(x => (x.Kind, x.Variant)));
 		if (!items.SetEquals(baseline.Items.Select(x => x.Id)) || !recipes.SetEquals(baseline.Recipes.Select(x => x.Id)) ||
-			!machines.SetEquals(baseline.Machines.Select(x => (x.Kind, x.Variant))) || !research.SetEquals(baseline.Research.Select(x => x.Id)))
+			!machines.SetEquals(baseline.Machines.Select(x => (x.Kind, x.Variant))))
 			throw new ArgumentException("Prototype snapshot must contain exactly the catalog definitions.");
-		var kinds = machines.Select(x => x.Kind).ToHashSet();
 		void Amounts(List<AmountPrototypeSnapshot> amounts, int inputCount)
 		{
 			Unique(amounts.Where(a => !string.IsNullOrEmpty(a.ResourceId)).Select(a => a.ResourceId));
@@ -188,7 +208,6 @@ public static class PrototypeCatalog
 			Amounts(m.InitialItems, 0);
 			if (m.SizeX < 1 || m.SizeY < 1 || m.Variant < 0) throw new ArgumentException("Invalid machine geometry.");
 		}
-		ValidateResearch(s.Research, items, recipes, kinds);
 	}
 
 	internal static void ValidateResearch(List<ResearchPrototypeSnapshot> nodes, HashSet<string> items,
