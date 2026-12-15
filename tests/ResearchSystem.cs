@@ -8,6 +8,7 @@ public partial class ResearchSystem : Node
 	{
 		try
 		{
+			TestResearchRouteGeometry();
 			TestCatalog();
 			TestStationStartup();
 			TestLandExpansionResearch();
@@ -73,6 +74,46 @@ public partial class ResearchSystem : Node
 		var building = world.At(cell)!;
 		if (kind == BuildingKind.Furnace) Require(building.TrySelectRecipe(RecipeManager.CopperSmeltingId), "Cannot configure furnace");
 		return building;
+	}
+
+	private static void TestResearchRouteGeometry()
+	{
+		var categories = new[] { ResearchCategory.Main, ResearchCategory.Industry, ResearchCategory.Resource, ResearchCategory.Logistics, ResearchCategory.Trade };
+		var lanes = categories.Select((category, i) => (category, i)).ToDictionary(p => p.category, p => p.i);
+		var layout = new ResearchMapLayout(ResearchManager.Nodes, lanes);
+		var size = ResearchMapLayout.CardSize;
+		const float rowStep = ResearchMapLayout.RowStep, columnStep = ResearchMapLayout.ColumnStep;
+		bool OnCenterline(float y) => y % rowStep == rowStep / 2;
+		foreach (var (id, pos) in layout.Positions)
+			Require(pos.X % columnStep == 0 && OnCenterline(pos.Y + size.Y / 2), $"{id} is off the research grid.");
+		foreach (var (source, target, points, _) in layout.Routes)
+		{
+			var start = layout.Positions[source] + new Vector2(size.X, size.Y / 2);
+			var end = layout.Positions[target] + new Vector2(0, size.Y / 2);
+			Require(points[0] == start && points[^1] == end && points.Length == (start.Y == end.Y ? 2 : 4),
+				$"Research route {source} → {target} must use the minimum bends between its side ports.");
+			for (int i = 1; i < points.Length; i++)
+			{
+				var a = points[i - 1]; var b = points[i];
+				bool horizontal = a.Y == b.Y;
+				Require(horizontal ? b.X > a.X && OnCenterline(a.Y) : a.X == b.X && a.X % columnStep > size.X,
+					$"Research route {source} → {target} left a cell centerline or turned outside the gutter.");
+				if (!horizontal) continue;
+				foreach (var (id, pos) in layout.Positions)
+					if (id != source && id != target)
+						Require(b.X < pos.X || a.X > pos.X + size.X || a.Y < pos.Y || a.Y > pos.Y + size.Y,
+							$"Research route {source} → {target} overlaps {id} instead of reserving its cell.");
+			}
+		}
+
+		ResearchNode Node(string id, int order, params string[] prerequisites) =>
+			new(id, id, id, ResearchCategory.Industry, order, 0, 0, [], prerequisites, [], [], []);
+		// A → D crosses the column of C. C must drop one cell; A → D must stay straight.
+		var branch = new ResearchMapLayout([Node("A", 0), Node("B", 1), Node("C", 2, "B"), Node("D", 3, "A", "C")], lanes);
+		var wire = branch.Routes.Single(e => e.Source == "A" && e.Target == "D");
+		Require(wire.Points.Length == 2 && branch.Positions["C"].Y == branch.Positions["A"].Y + rowStep &&
+			branch.Positions["C"].X > branch.Positions["A"].X && branch.Positions["C"].X < branch.Positions["D"].X,
+			"A long dependency must keep its centerline and displace the intervening card by one full cell.");
 	}
 
 	private static void TestCatalog()
@@ -1252,7 +1293,9 @@ public partial class ResearchSystem : Node
 			var funds = (Label)resources.GetNode("Funds").FindChild("Value", true, false);
 			var data = (Label)resources.GetNode("ResearchData").FindChild("Value", true, false);
 			var mode = overlay.GetNode<Label>("WorkspaceTabs/ModeStatus");
-			Require(mode.Text == "查看模式" && resources.IsVisibleInTree() && funds.Text == ((Credits)8000).ToString() && data.Text == "0",
+			bool ShowsResearchBalance(Label label, int value) => System.Text.RegularExpressions.Regex.Matches(label.Text, @"\d+")
+				.Take(2).Select(match => match.Value).SequenceEqual(new[] { value.ToString(), research.StoredDataCapacity.ToString() });
+			Require(mode.Text == "查看模式" && resources.IsVisibleInTree() && funds.Text == ((Credits)8000).ToString() && ShowsResearchBalance(data, 0),
 				"The world did not open with the session resources and inspection status");
 			workshop.SetMode(1);
 			Require(mode.Text == "建筑模式", "The global status did not switch to build mode");
@@ -1295,30 +1338,24 @@ public partial class ResearchSystem : Node
 			var cards = ResearchManager.Nodes.Select(node => Card(node.Id)).ToArray();
 			Control Frame(string id) => (Control)Card(id).GetParent();
 			var mainCards = MainTechnologies.Select(Card).ToArray();
-			var laneIds = new[] { "K00", "P01", "M01", "L01", "L03" };
 			var lanes = tree.FindChild("LaneLabels", true, false).GetChildren().OfType<Label>();
-			float mainY = Card("K00").GlobalPosition.Y;
-			float industryY = Card("P01").GlobalPosition.Y;
-			float resourcesY = Card("M01").GlobalPosition.Y;
-			var industrialRecipes = MachineManager.Instance.GetInfo(BuildingKind.Processor).Recipes
-				.Concat(MachineManager.Instance.GetInfo(BuildingKind.Assembler).Recipes).Select(recipe => recipe.Id).ToHashSet();
 			Require(cards.All(card => cards.All(other => card == other || !card.GetGlobalRect().Intersects(other.GetGlobalRect()))) &&
 				mainCards.Zip(mainCards.Skip(1), (a, b) => a.GlobalPosition.X < b.GlobalPosition.X &&
 					a.GlobalPosition.Y == b.GlobalPosition.Y).All(ordered => ordered) &&
-				lanes.Select(label => label.Text).SequenceEqual(new[] { "主线", "工业", "资源", "物流", "贸易" }) &&
-				laneIds.Zip(laneIds.Skip(1), (a, b) => Card(a).GlobalPosition.Y < Card(b).GlobalPosition.Y).All(ordered => ordered),
+				lanes.Select(label => label.Text).SequenceEqual(new[] { "主线", "工业", "资源", "物流", "贸易" }),
 				"Technology cards overlapped or did not preserve progression and category order");
-			float tradeY = Card("L03").GlobalPosition.Y;
-			foreach (string id in new[] { "T01", "T02", "T03", "T04" })
-				Require(ResearchManager.GetNode(id).Category == ResearchCategory.Trade && Card(id).GlobalPosition.Y >= tradeY,
-					$"{id} did not appear in the trade band");
-			foreach (var node in ResearchManager.Nodes)
+			float previousBottom = float.NegativeInfinity;
+			foreach (var label in lanes)
 			{
-				float y = Card(node.Id).GlobalPosition.Y;
-				if (node.Category == ResearchCategory.Main)
-					Require(y == mainY, $"{node.Id} did not remain on the main track");
-				else if (node.Recipes.Any(industrialRecipes.Contains))
-					Require(y >= industryY && y < resourcesY, $"{node.Id} did not appear in the industry band");
+				var category = Enum.Parse<ResearchCategory>(label.Name.ToString());
+				var frames = ResearchManager.Nodes.Where(node => node.Category == category)
+					.Select(node => Frame(node.Id).GetGlobalRect()).ToArray();
+				if (frames.Length == 0) continue;
+				float top = frames.Min(rect => rect.Position.Y), bottom = frames.Max(rect => rect.End.Y);
+				float labelY = label.GetGlobalRect().GetCenter().Y;
+				Require(top >= previousBottom && labelY >= top && labelY <= bottom,
+					$"Technology cards configured as {category} did not occupy their labeled band");
+				previousBottom = bottom;
 			}
 			var mapZoom = map.Scale;
 			var pointer = mapViewport.GetGlobalRect().GetCenter();
@@ -1347,12 +1384,19 @@ public partial class ResearchSystem : Node
 				await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 				Require(enqueue.IsVisibleInTree(), $"Clicking {id} did not open research details");
 			}
+			var features = (Label)tree.FindChild("UnlockedFeatures", true, false);
+			const string plots = "地块购买额度 +2 次（可累积，地价另付）";
+			const string backpackStack = "背包堆叠：每格 10 → 20 件";
+			void RequireFeatures(params string[] expected) => Require(features.IsVisibleInTree() == (expected.Length != 0) &&
+				features.Text == string.Join("\n", expected), $"Unexpected visible feature rewards: '{features.Text}'");
 
 			await Pick("L02");
+			RequireFeatures("启用背包：4 格，每格 10 件");
 			var backpackTech = ResearchManager.GetNode("L02");
 			Require(backpackTech.Category == ResearchCategory.Logistics && backpackTech.Prerequisites.SequenceEqual(["L01"]) &&
 				backpackTech.RequiredFunds == 150 && !enqueue.Disabled, "Backpack was not offered after basic logistics for 150 credits");
 			await Pick("P02");
+			RequireFeatures();
 			Require(!enqueue.Disabled && world.Money == 8000 && !Unlocked("P02"), "Selecting a fundable technology purchased it");
 			ClickMap(Card("P02"), doubleClick: true);
 			Require(world.Money == 8000 && !Unlocked("P02"), "Double-click bypassed explicit funding");
@@ -1367,70 +1411,115 @@ public partial class ResearchSystem : Node
 			Require(body.Size.Y <= body.GetMinimumSize().Y + 1 && body.GetRect().End.Y <= tip.Size.Y,
 				"Hover kept the height for a previous width or clipped the wrapped body");
 			Click(viewport, enqueue);
-			Require(Unlocked("P02") && !Unlocked("P03") && enqueue.Disabled && world.Money == 7890 && research.Queue.Count == 0,
+			Credits afterP02 = 8000 - FundsCost("P02");
+			Require(Unlocked("P02") && !Unlocked("P03") && enqueue.Disabled && world.Money == afterP02 && research.Queue.Count == 0,
 				"P02 did not unlock immediately and debit its funding without touching the queue");
-			Require(funds.Text == ((Credits)7890).ToString(), "Research spending did not update the shared funds balance");
+			Require(funds.Text == afterP02.ToString(), "Research spending did not update the shared funds balance");
 			Click(viewport, enqueue);
-			Require(world.Money == 7890, "Repeated click charged an already-owned technology");
-			var assembly = ResearchManager.GetNode("P03");
-			Require(assembly.Prerequisites.ToHashSet().SetEquals(new[] { "P02", "K01" }) && !research.HasPrerequisites(assembly) &&
-				!research.TryPurchase("P03"), "P03 did not require both prerequisite technologies");
-			var assemblyLock = map.GetNode<Control>("LockP03");
-			Require(Frame("P03").IsVisibleInTree() && assemblyLock.IsVisibleInTree() &&
-				assemblyLock.GetGlobalRect().GetCenter().IsEqualApprox(Frame("P03").GetGlobalRect().GetCenter()) &&
-				!Card("P03").IsVisibleInTree() && Card("P03").Disabled,
+			Require(world.Money == afterP02, "Repeated click charged an already-owned technology");
+			var sampleLock = map.GetNode<Control>("LockM25");
+			Require(Frame("M25").IsVisibleInTree() && sampleLock.IsVisibleInTree() &&
+				sampleLock.GetGlobalRect().GetCenter().IsEqualApprox(Frame("M25").GetGlobalRect().GetCenter()) &&
+				!Card("M25").IsVisibleInTree() && Card("M25").Disabled,
 				"A card with unmet prerequisites did not show a centered lock on an inactive frame");
-			ClickMap(assemblyLock);
-			ClickMap(assemblyLock, doubleClick: true);
+			ClickMap(sampleLock);
+			ClickMap(sampleLock, doubleClick: true);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			Require(tree.FindChild(nameof(BuildingKind.Processor), true, false) is MachineThumbControl && enqueue.Disabled && world.Money == 7890,
+			Require(tree.FindChild(nameof(BuildingKind.Processor), true, false) is MachineThumbControl && enqueue.Disabled && world.Money == afterP02,
 				"A card with an unmet prerequisite changed the selected details or charged funds");
-			Require(research.TryPurchase("K01"), "Could not fund the second assembly prerequisite");
-			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			Require(!assemblyLock.IsVisibleInTree() && Card("P03").IsVisibleInTree(),
-				"Completing both prerequisites did not replace the lock with the assembly card");
 			await Pick("P03");
-			Require(tree.FindChild(nameof(BuildingKind.Assembler), true, false) is MachineThumbControl && requiredLabel.Text.Contains("210") &&
-				!enqueue.Disabled, "Assembly did not become selectable and show its price and grant with both prerequisites met");
+			Require(!Unlocked("K01") && tree.FindChild(nameof(BuildingKind.Assembler), true, false) is MachineThumbControl &&
+				requiredLabel.Text.Contains(FundsCost("P03").ToString()) && !enqueue.Disabled, "Assembly was not offered after P02 alone");
 			Click(viewport, enqueue);
-			Require(Unlocked("P03") && world.Money == 7570 && StationTechnologies.Skip(3).All(research.TryPurchase),
-				"Could not complete the paid tree after buying assembly");
+			Require(Unlocked("P03") && world.Money == afterP02 - FundsCost("P03") && research.TryPurchase("M12") && !research.TryPurchase("M25"),
+				"Motor research did not depend only on assembly or admitted a transceiver without crystals");
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			await Pick("M18");
-			Require(enqueue.Disabled && requiredLabel.Text.Contains("750") && Frame("M18").Modulate.R < 1,
-				"M18 did not appear dimmed or show its station gate and data requirement");
-			ClickMap(Card("M18"), doubleClick: true);
+			Require(sampleLock.IsVisibleInTree() && research.TryPurchase("K01"), "One prerequisite revealed the transceiver card");
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Require(!sampleLock.IsVisibleInTree() && Card("M25").IsVisibleInTree() && research.TryPurchase("M25") && research.TryPurchase("K03"),
+				"Completing both prerequisites did not reveal the transceiver and let an empty factory buy the station");
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			await Pick("M08");
+			Require(enqueue.Disabled && requiredLabel.Text.Contains(DataCost("M08").ToString()) && Frame("M08").Modulate.R < 1,
+				"M08 did not appear dimmed or show its station gate and data requirement");
+			ClickMap(Card("M08"), doubleClick: true);
 			Require(research.Queue.Count == 0, "Double-click enqueued without a station");
 			await Pick("L05");
-			Require(Card("L05").GlobalPosition.X == Card("M18").GlobalPosition.X && enqueue.Disabled,
+			Require(Card("L05").GlobalPosition.X == Card("M08").GlobalPosition.X && enqueue.Disabled,
 				"Buyer research was not in the first post-station column or was available without a station");
 			var station = Place(world, BuildingKind.ResearchLab, new Vector2I(0, 2));
 			await Pick("L05");
 			Require(!Unlocked("K04") && !enqueue.Disabled && requiredLabel.Text.Contains("1750"),
 				"Buyer research could not be started as soon as the station was built");
-			await Pick("M18");
-			Require(!station.PendingPurchase && !enqueue.Disabled && Frame("M18").Modulate == Colors.White && research.Queue.Count == 0,
+			await Pick("T01");
+			RequireFeatures(plots);
+			await Pick("M29");
+			RequireFeatures("科研数据容量：1000 → 5000");
+			Click(viewport, enqueue);
+			research.ApplyData(999);
+			Require(!Unlocked("M29") && research.StoredDataCapacity == 1000 && research.CurrentData == 999,
+				"An unfinished storage technology changed capacity");
+			research.ApplyData(1);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Require(Unlocked("M29") && research.StoredDataCapacity == 5000 && ShowsResearchBalance(data, 0),
+				"Completing storage research did not update the global capacity while the data balance stayed at zero");
+			await Pick("M08");
+			Credits stationFunds = world.Money;
+			Require(!station.PendingPurchase && !enqueue.Disabled && Frame("M08").Modulate == Colors.White && research.Queue.Count == 0,
 				"A paid research station did not brighten and enable the selected technology");
 			Click(viewport, enqueue);
-			Require(research.CurrentProject?.Id == "M18" && enqueue.Disabled && !Unlocked("M18") && world.Money == 255,
+			Require(research.CurrentProject?.Id == "M08" && enqueue.Disabled && !Unlocked("M08") && world.Money == stationFunds,
 				"Enqueue charged cash or granted the project before study");
 			Click(viewport, enqueue);
-			ClickMap(map.GetNode<Control>("LockP04"), doubleClick: true);
-			Require(research.Queue.SequenceEqual(new[] { "M18" }) && enqueue.Disabled, "Queued prerequisite enabled a dependent project");
-			research.ApplyData(5001);
-			Require(research.TryEnqueue("P04") && research.TryEnqueue("K04") && research.TryEnqueue("M19") && research.TryEnqueue("P06"),
-				"Could not spend overflow on the route to packing");
+			ClickMap(map.GetNode<Control>("LockM15"), doubleClick: true);
+			Require(research.Queue.SequenceEqual(new[] { "M08" }) && enqueue.Disabled, "Queued prerequisite enabled a dependent project");
+			research.ApplyData(DataCost("M08"));
+			CompleteResearch("M09", "M15", "M16", "M17", "M18", "P04");
+			Require(research.TryEnqueue("K04"), "Could not begin basic compression");
+			research.ApplyData(DataCost("K04") + 1);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Require(!overlayQueue.IsVisibleInTree() && chart.OffsetTop == emptyMapTop,
 				"Completing the head did not clear the queue strip");
-			Require(data.Text == "1", "Banked research data did not appear in the global readout");
+			Require(ShowsResearchBalance(data, 1), "The global readout did not show the banked research data and its capacity");
+			Require(!Card("K05").IsVisibleInTree() && Card("M19").IsVisibleInTree(), "Compression revealed packing early or hid the optional branch");
+			CompleteResearch("M19");
+			Require(!research.TryEnqueue("P06"), "Heat sinks alone unlocked fast assembly without the cargo drive technology");
+			await Pick("M30");
+			Click(viewport, enqueue);
+			research.ApplyData(DataCost("M30") - research.CurrentData);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			await Pick("P07");
+			Click(viewport, enqueue);
+			research.ApplyData(DataCost("P07") + 1);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			await Pick("P06");
+			Require(!enqueue.Disabled && !Unlocked("K05"), "Fast assembly was gated on packing instead of cargo drive research");
 			await Pick("K05");
+			Require(tree.FindChildren("*", "Label", true, false).OfType<Label>().Any(label => label.IsVisibleInTree() && ShowsResearchBalance(label, 1)),
+				"The selected project did not show the same available research balance as the global HUD");
 			Require(!enqueue.Disabled, "Completing the head did not make its dependent selectable");
 			Click(viewport, enqueue);
 			ClickMap(Card("K04"), doubleClick: true);
 			Require(enqueue.Disabled && research.Queue.SequenceEqual(new[] { "K05" }), "Double-click on a completed project changed the queue");
 			await Pick("L05");
+			var dragFrom = Card("M23").GetGlobalRect().GetCenter();
+			var chartRect = mapViewport.GetGlobalRect();
+			if (!chartRect.HasPoint(dragFrom))
+			{
+				map.Position += chartRect.GetCenter() - dragFrom;
+				dragFrom = chartRect.GetCenter();
+			}
+			var dragTo = dragFrom + new Vector2(-48, 0);
+			var mapBeforeDrag = map.GlobalPosition;
+			var detailBeforeDrag = requiredLabel.GetGlobalRect();
+			viewport.PushInput(new InputEventMouseMotion { Position = dragFrom }, inLocalCoords: true);
+			viewport.PushInput(new InputEventMouseButton { Position = dragFrom, ButtonIndex = MouseButton.Left, Pressed = true, DoubleClick = true }, inLocalCoords: true);
+			viewport.PushInput(new InputEventMouseMotion { Position = dragTo, Relative = dragTo - dragFrom, ButtonMask = MouseButtonMask.Left }, inLocalCoords: true);
+			viewport.PushInput(new InputEventMouseButton { Position = dragTo, ButtonIndex = MouseButton.Left }, inLocalCoords: true);
+			Require(map.GlobalPosition != mapBeforeDrag && requiredLabel.GetGlobalRect() == detailBeforeDrag &&
+				requiredLabel.Text.Contains("1750") && research.Queue.SequenceEqual(new[] { "K05" }),
+				"Dragging a research card should move only the map, without selecting or enqueuing the card");
 			Require(research.Queue.Count == 1 && !enqueue.Disabled, "Selecting an available branch changed the queue");
 			ClickMap(Card("L05"), doubleClick: true);
 			ClickMap(Card("L05"), doubleClick: true);
@@ -1442,12 +1531,14 @@ public partial class ResearchSystem : Node
 				overlayQueue.Size.Y >= GlobalResearchQueue.TileHeight,
 				"Global queue did not show the running and waiting projects in the top-left strip");
 			Require(mapViewport.GetGlobalRect().Position.Y >= overlayQueue.GetGlobalRect().End.Y, "Research map overlapped the queue strip");
-			Require(!research.TryEnqueue("M20") && research.TryEnqueue("M26"), "Gold must wait for K05; diamonds can be researched earlier");
-			research.ApplyData(15000);
-			Require(!research.TryEnqueue("P05") && research.TryEnqueue("M20") && research.TryEnqueue("M22") && research.TryEnqueue("M28") &&
-				research.TryEnqueue("P05") && research.TryEnqueue("K06"), "Could not use banked data to begin advanced compression");
-			research.ApplyData(1000);
-			Require(Unlocked("K06"), "Advanced compression did not complete");
+			Require(!research.TryEnqueue("M20") && !research.TryEnqueue("M26") && research.TryEnqueue("M23"),
+				"Gold and diamonds must wait for K05; silicon does not");
+			int controlRouteCost = DataCost("M24") + DataCost("M20") + DataCost("M22") + DataCost("M28");
+			research.ApplyData(DataCost("K05") - research.CurrentData + DataCost("L05") + DataCost("M23") + controlRouteCost);
+			Require(research.StoredData == controlRouteCost && !research.TryEnqueue("P05") && research.TryEnqueue("M24") &&
+				research.TryEnqueue("M20") && research.TryEnqueue("M22") && research.TryEnqueue("M28") && Unlocked("M28"),
+				"Could not use banked data to unlock the control board route");
+			CompleteResearch("M26", "P05", "K06");
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			// Reapply the real camera after ClickMap temporarily positioned distant cards for input fixtures.
@@ -1472,7 +1563,24 @@ public partial class ResearchSystem : Node
 			Credits moneyBeforeBag = world.Money;
 			Click(viewport, enqueue);
 			Click(viewport, enqueue);
-			Require(world.Money == moneyBeforeBag - 150 && world.Inventory.SlotCount == 4, "Late backpack purchase was blocked or charged twice");
+			Require(world.Money == moneyBeforeBag - backpackTech.RequiredFunds && world.Inventory.SlotCount == 4, "Late backpack purchase was blocked or charged twice");
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			await Pick("L09");
+			RequireFeatures("背包格数：4 → 8 格");
+			Click(viewport, enqueue);
+			research.ApplyData(ResearchManager.GetNode("L09").RequiredData);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			await Pick("L10");
+			RequireFeatures(backpackStack);
+			await Pick("L06");
+			RequireFeatures(plots, backpackStack);
+			var itemRewards = (Control)tree.FindChild("UnlockedItems", true, false);
+			var recipeRewards = (Control)tree.FindChild("UnlockedRecipes", true, false);
+			Require(itemRewards.IsVisibleInTree() && itemRewards.GetChildCount() == 1 && itemRewards.GetChild(0) is ItemInfo &&
+				recipeRewards.IsVisibleInTree() && recipeRewards.GetChildCount() == 1 && recipeRewards.GetChild(0) is RecipeInfo,
+				"A mixed feature grant hid its item or recipe rewards");
+			Require(tree.FindChild(nameof(BuildingKind.Uploader), true, false) is MachineThumbControl && requiredLabel.Text.Contains("200") &&
+				!MachineManager.Instance.IsUnlocked(BuildingKind.Uploader), "The logistics node did not show the independently priced uploader");
 			Click(viewport, factoryTab);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Require(host.GetChild(0) == workshop && workshop.IsTimePaused && workshop.GetCameraPosition() == cameraPosition &&
@@ -1483,7 +1591,8 @@ public partial class ResearchSystem : Node
 				BuildingKind.CarbonSource, BuildingKind.GoldSource, BuildingKind.SiliconSource, BuildingKind.Market, BuildingKind.Buyer);
 			CheckCategory(hud, 1, BuildingKind.Furnace, BuildingKind.Processor, BuildingKind.Assembler, BuildingKind.BoxLv1, BuildingKind.BoxLv2);
 			PressE();
-			Require(backpack.IsVisibleInTree() && backpack.FindChild("BagSlot3", true, false) != null, "Purchased backpack did not open with four slots");
+			Require(backpack.IsVisibleInTree() && backpack.FindChild("BagSlot7", true, false) != null && world.Inventory.SlotCount == 8,
+				"Purchasing L09 did not expand the backpack view to eight slots");
 			PressE();
 			CheckCategory(hud, 3, BuildingKind.ResearchLab);
 			Require(world.TryPlace(BuildingKind.Furnace, Vector2I.Zero, 0), "Unlocked furnace cannot be placed");
@@ -1526,6 +1635,7 @@ public partial class ResearchSystem : Node
 			viewport.QueueFree();
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			manager.EndSession();
+			research.Reset();
 		}
 	}
 

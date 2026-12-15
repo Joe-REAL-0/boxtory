@@ -137,7 +137,8 @@ internal sealed partial class QueueEntry : Control
 			_icon = new TextureRect
 			{
 				Name = "Icon", MouseFilter = MouseFilterEnum.Ignore,
-				Texture = FactoryBoard.GetItemTexture(node.Items[0]), TextureFilter = TextureFilterEnum.Nearest,
+				Texture = node.Items.Count != 0 ? FactoryBoard.GetItemTexture(node.Items[0]) : GD.Load<Texture2D>("res://assets/research_data.svg"),
+				TextureFilter = TextureFilterEnum.Nearest,
 				ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered
 			};
 		}
