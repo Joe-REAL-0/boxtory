@@ -218,9 +218,10 @@ public static class PrototypeCatalog
 		}
 		foreach (string id in research) Visit(id);
 		var main = nodes.Where(r => r.Category == ResearchCategory.Main).OrderBy(r => r.Column).ToArray();
-		if (main.Length != 8) throw new ArgumentException("Expected eight main research milestones.");
+		string[] milestones = ["K00", "K01", "K03", "K04", "K05", "K06", "K07"];
+		if (main.Length != milestones.Length) throw new ArgumentException("Expected seven main research milestones.");
 		for (int i = 0; i < main.Length; i++)
-			if (main[i].Id != $"K{i:00}" || i > 0 && !main[i].Prerequisites.Contains(main[i - 1].Id))
+			if (main[i].Id != milestones[i] || i > 0 && !main[i].Prerequisites.Contains(main[i - 1].Id))
 				throw new ArgumentException("Invalid main research sequence.");
 		bool DependsOn(string node, string prerequisite) =>
 			node == prerequisite || byId[node].Prerequisites.Any(id => DependsOn(id, prerequisite));

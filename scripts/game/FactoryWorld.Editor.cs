@@ -19,28 +19,42 @@ public sealed partial class FactoryWorld
 	private readonly Stack<LayoutEdit> _editHistory = new();
 
 	internal bool CanEditPlace(BuildingDefinition definition, Vector2I cell, int rotation, BoxBlueprint? blueprint) =>
+		CanEditLayout(definition, cell, rotation, blueprint) && CanPayForPlacement(definition, cell, blueprint);
+
+	private bool CanPayForPlacement(BuildingDefinition definition, Vector2I cell, BoxBlueprint? blueprint)
+	{
+		if (FreeBuild || MatchingBuilding(definition, cell) != null) return true;
+		var engines = PlacementEngines(definition, blueprint);
+		return engines.Total == 0 || UploadedEngines.Covers(engines) &&
+			CanAffordPlacement(Money, definition.PlacementPrice + (blueprint?.Compiled.InstallationCost ?? 0));
+	}
+
+	private bool CanEditLayout(BuildingDefinition definition, Vector2I cell, int rotation, BoxBlueprint? blueprint) =>
 		CanPlace(definition, cell, rotation) &&
 		(blueprint == null || blueprint.CanInstall && blueprint.Level == definition.BoxLevel &&
 		 (FreeBuild || !ResearchManager.Instance.IsBlueprintLocked(blueprint)) &&
-		 (MatchingBuilding(definition, cell, rotation) is not { } existing || existing.BlueprintId == blueprint.Id));
+		 (MatchingBuilding(definition, cell) is not { } existing || existing.BlueprintId == blueprint.Id));
 
-	private bool CanEditPlace(BlueprintBuildingData layout, Vector2I cell, BuildingDefinition definition)
-	{
-		var blueprint = ResolveStampBlueprint(layout);
-		return (layout.BlueprintId == null || blueprint != null) && CanEditPlace(definition, cell, layout.Rotation, blueprint);
-	}
 
 	private static BoxBlueprint? ResolveStampBlueprint(BlueprintBuildingData layout) =>
 		BlueprintManager.Instance?.Get(layout.BlueprintId) ?? layout.StampBlueprint;
 
 	internal bool CanEditPlace(IReadOnlyList<BlueprintBuildingData> group, Vector2I anchor)
 	{
+		var engines = default(EngineStock);
+		int cost = 0;
 		for (int i = 0; i < group.Count; i++)
 		{
 			var layout = group[i];
 			var cell = anchor + new Vector2I(layout.X, layout.Y);
 			var definition = MachineManager.Instance.GetInfo(layout.Kind, layout.Variant);
-			if (!CanEditPlace(layout, cell, definition)) return false;
+			var blueprint = ResolveStampBlueprint(layout);
+			if (layout.BlueprintId != null && blueprint == null || !CanEditLayout(definition, cell, layout.Rotation, blueprint)) return false;
+			if (!FreeBuild && MatchingBuilding(definition, cell) == null)
+			{
+				engines += PlacementEngines(definition, blueprint);
+				cost += Math.Max(0, PlacementCost(definition, cell, out _) + (blueprint?.Compiled.InstallationCost ?? 0));
+			}
 			if (At(cell) is { } existing && existing.Kind == definition.Kind && !layout.MatchesPlacement(existing, cell)) return false;
 			var bounds = new Rect2I(cell, definition.RotatedSize(layout.Rotation));
 			for (int j = 0; j < i; j++)
@@ -50,14 +64,15 @@ public sealed partial class FactoryWorld
 					MachineManager.Instance.GetRotatedSize(other.Kind, other.Variant, other.Rotation)))) return false;
 			}
 		}
-		return group.Count != 0;
+		return group.Count != 0 && (engines.Total == 0 || UploadedEngines.Covers(engines) && CanAffordPlacement(Money, cost));
 	}
 
 	internal bool EditPlace(BlueprintBuildingData layout, Vector2I cell)
 	{
 		var definition = MachineManager.Instance.Create(layout.Kind, layout.Variant);
-		if (!CanEditPlace(layout, cell, definition)) return false;
-		if (MatchingBuilding(definition, cell, layout.Rotation) is { } existing)
+		var blueprint = ResolveStampBlueprint(layout);
+		if (layout.BlueprintId != null && blueprint == null || !CanEditPlace(definition, cell, layout.Rotation, blueprint)) return false;
+		if (MatchingBuilding(definition, cell) is { } existing)
 			return OrientBuilding(existing, layout.Rotation, layout.Mirrored, recordEdit: true);
 		var edit = new LayoutEdit();
 		ApplyPlacement(CreateFromLayout(layout, cell, definition), edit);
@@ -72,7 +87,9 @@ public sealed partial class FactoryWorld
 		if (recordEdit)
 			_editHistory.Push(new LayoutEdit { PreviousOrientation = (building, building.Rotation, building.Mirrored) });
 		CancelDeliveriesFor(building);
+		FillFootprint(building, null);
 		building.SetOrientation(rotation, mirrored);
+		FillFootprint(building, building);
 		_topologyDirty = true;
 		return true;
 	}
@@ -107,8 +124,9 @@ public sealed partial class FactoryWorld
 
 	private void ApplyPlacement(PlacedBuilding building, LayoutEdit? edit)
 	{
-		int cost = PlacementCost(building.Definition, building.Cell, building.Rotation, out var replaced);
+		int cost = PlacementCost(building.Definition, building.Cell, out var replaced);
 		if (!FreeBuild) cost += building.Box?.Definition.InstallationCost ?? 0;
+		ConsumeEngines(PlacementEngines(building.Definition, building.Blueprint));
 		if (replaced != null)
 		{
 			int sale = FreeBuild || replaced.PendingPurchase ? 0 : InventorySaleValue(replaced);
@@ -201,7 +219,8 @@ public sealed partial class FactoryWorld
 		if (!_editHistory.TryPeek(out var edit)) return false;
 		if (edit.PreviousOrientation is { } previous)
 		{
-			if (At(previous.Building.Cell) != previous.Building) return false;
+			if (At(previous.Building.Cell) != previous.Building ||
+				!CanPlace(previous.Building.Definition, previous.Building.Cell, previous.Rotation)) return false;
 			OrientBuilding(previous.Building, previous.Rotation, previous.Mirrored, recordEdit: false);
 			_editHistory.Pop();
 			return true;
@@ -228,6 +247,11 @@ public sealed partial class FactoryWorld
 				balance += Math.Max(0, refund);
 			}
 		}
+		// Cargo retained for undo is no longer in the workshop. Restoring it must not exceed the limit.
+		int restoredEngines = 0;
+		if (!FreeBuild)
+			foreach (var removed in edit.Removed) restoredEngines += removed.CountFoldingEngines();
+		if (restoredEngines != 0 && !CanStartEngineJob(restoredEngines)) return false;
 		foreach (var building in edit.Removed)
 		{
 			var end = building.Cell + building.Size;

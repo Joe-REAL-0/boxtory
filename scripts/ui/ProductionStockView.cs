@@ -450,8 +450,8 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		bool output = stage.OutputSlotCount != 0 && stage.Definition.OutputPorts.Count != 0;
 		if (!input && !output) return;
 		string direction = input && output ? "输入、输出各" : input ? "输入" : "输出";
-		string rate = FormatRate(ProcessingStage.LogisticsItemsPerMinute);
-		AddLine(content, $"物流上限 · {direction} {rate} 件/min/槽").Name = "SlotLogisticsRates";
+		string limit = stage.IsTradeStation ? "无冷却" : $"{FormatRate(ProcessingStage.LogisticsItemsPerMinute)} 件/min/槽";
+		AddLine(content, $"物流上限 · {direction} {limit}").Name = "SlotLogisticsRates";
 	}
 
 	private static ColorRect Divider(bool vertical = false) => new()
@@ -494,6 +494,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 				{
 					if (!option.Enabled && !option.Active) continue;
 					int durationTicks = option.Active ? option.DurationTicks : option.Recipe.DurationTicks;
+					if (stage.IsTradeStation) durationTicks = Math.Max(durationTicks, 1);
 					double duration = durationTicks * BuildingManager.TickSeconds;
 					if (duration <= 0) continue;
 					fundsConsumption += option.FundsCost / duration;
@@ -529,7 +530,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		{
 			if (!option.Enabled && !option.Active) continue;
 			int duration = option.Active ? option.DurationTicks : option.Recipe.DurationTicks;
-			duration = Math.Max(duration, ProcessingStage.LogisticsIntervalTicks);
+			duration = Math.Max(duration, 1);
 			double rate = (double)option.FundsYield * BuildingManager.TicksPerSecond / duration;
 			if (option == active || (active == null && itemId != null && option.Inputs.Length != 0 &&
 				option.Inputs[0].Item.Id == itemId)) return rate;
