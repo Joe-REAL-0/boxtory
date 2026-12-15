@@ -193,6 +193,7 @@ public partial class FactoryBoard : Control
 			var rect = Footprint(building.Cell, building.Size);
 			if (building.Kind == BuildingKind.Belt) DrawBelt(node, rect, BeltMask(building.Cell, building.Rotation, building.Mirrored), building.Rotation, building.Mirrored, building.Definition.Variant);
 			else DrawMachine(node, building.Kind, rect, building.Rotation, variant: building.Definition.Variant, mirrored: building.Mirrored);
+			if (building.Blueprint is { } blueprint) DrawBoxBlueprint(node, rect, blueprint);
 		};
 		_ghosts.Add(building, node);
 		AddChild(node);
@@ -550,23 +551,21 @@ public partial class FactoryBoard : Control
 				DrawMachine(canvas, building.Kind, rect, building.Rotation, producing, variant: building.Definition.Variant, mirrored: building.Mirrored);
 				if (building.Definition.SourceItemId != null)
 				{
-					var tagRect = new Rect2(rect.Position + new Vector2(3, 3), new Vector2(CellSize - 6, 9));
+					const int inset = 3, height = 9;
+					var tagRect = new Rect2(rect.Position.X + inset, rect.End.Y - inset - height, rect.Size.X - 2 * inset, height);
 					canvas.DrawRect(tagRect, new Color(StyleManager.Instance.OutlineHard, 0.82f));
 					canvas.DrawString(
 						StyleManager.Instance.MonoBoldFont,
 						tagRect.Position + new Vector2(0, 7),
-						$"{building.RemainingStock}/{building.InputCapacity}",
+						building.RemainingStock.ToString(),
 						HorizontalAlignment.Center,
 						tagRect.Size.X,
 						8,
 						StyleManager.Instance.InkPrimary);
 				}
-				if (GameManager.Instance.Settings.ShowsProductionLight(building))
-					DrawProductionLight(canvas, producing, rect);
-				if (building.Definition.IsBox)
-				{
-					DrawBoxOverlayOnMachinery(canvas, building, rect);
-				}
+				bool showLight = GameManager.Instance.Settings.ShowsProductionLight(building);
+				if (building.Blueprint is { } blueprint) DrawBoxBlueprint(canvas, rect, blueprint, showLight);
+				if (showLight) DrawProductionLight(canvas, producing, rect);
 			}
 		}
 	}
@@ -605,6 +604,8 @@ public partial class FactoryBoard : Control
 				var cell = _hover + new Vector2I(item.X, item.Y);
 				var rect = Footprint(cell, DrawDefinition(item.Kind, item.Variant).RotatedSize(item.Rotation));
 				DrawMachine(canvas, item.Kind, rect, item.Rotation, variant: item.Variant, mirrored: item.Mirrored);
+				if ((BlueprintManager.Instance?.Get(item.BlueprintId) ?? item.StampBlueprint) is { } groupBlueprint)
+					DrawBoxBlueprint(canvas, rect, groupBlueprint);
 				var color = groupValid ? StyleManager.Instance.SignalCyan : StyleManager.Instance.SignalCoral;
 				canvas.DrawRect(rect, new Color(color, 0.35f));
 				StyleManager.Instance.DrawCornerBrackets(canvas, rect.Grow(-2), color, 10f, 2f);
@@ -672,6 +673,7 @@ public partial class FactoryBoard : Control
 		{
 			if (kind == BuildingKind.Belt) DrawBelt(canvas, preview, BeltMask(_hover, _rotation, _mirrored), _rotation, _mirrored, definition.Variant);
 			else DrawMachine(canvas, definition.Kind, preview, _rotation, variant: definition.Variant, mirrored: _mirrored);
+			if (definition.IsBox && blueprint != null) DrawBoxBlueprint(canvas, preview, blueprint);
 			canvas.DrawRect(preview, new Color(StyleManager.Instance.BgCanvas, 0.36f));
 			canvas.DrawRect(preview, new Color(StyleManager.Instance.SignalCyan, 0.12f));
 		}
@@ -835,23 +837,23 @@ public partial class FactoryBoard : Control
 		}
 	}
 
-	private static void DrawBoxOverlayOnMachinery(CanvasItem canvas, PlacedBuilding box, Rect2 rect)
+	private static void DrawBoxBlueprint(CanvasItem canvas, Rect2 rect, BoxBlueprint blueprint, bool showLight = false)
 	{
-		if (box.Blueprint != null)
-		{
-			string tag = box.Blueprint.Name;
-			if (tag.Length > 6) tag = tag[..6];
-			var tagRect = new Rect2(rect.Position + new Vector2(2, 2), new Vector2(rect.Size.X - 4, 13));
-			canvas.DrawRect(tagRect, new Color(StyleManager.Instance.OutlineHard, 0.80f));
-			canvas.DrawString(
-				StyleManager.Instance.UiFont,
-				rect.Position + new Vector2(2, 12),
-				tag,
-				HorizontalAlignment.Center,
-				rect.Size.X - 4,
-				9,
-				StyleManager.Instance.InkPrimary);
-		}
+		var style = StyleManager.Instance;
+		bool compact = rect.Size.Y <= CellSize;
+		int iconSide = compact ? 12 : 28;
+		var center = rect.GetCenter();
+		var icon = new Rect2(center - Vector2.One * (iconSide / 2), Vector2.One * iconSide);
+		// Like the build card, keep the box artwork visible when no mosaic was chosen.
+		if (blueprint.Mosaic != default) MosaicArt.Draw(canvas, icon, blueprint.Mosaic);
+
+		int fontSize = compact ? 7 : 9;
+		float rightInset = compact && showLight ? 11 : 2;
+		var caption = new Rect2(rect.Position.X + 2, icon.End.Y, rect.Size.X - 2 - rightInset, fontSize + 1);
+		canvas.DrawRect(caption, new Color(style.OutlineHard, 0.82f));
+		float baseline = caption.GetCenter().Y + (style.UiFont.GetAscent(fontSize) - style.UiFont.GetDescent(fontSize)) * 0.5f;
+		canvas.DrawString(style.UiFont, new Vector2(caption.Position.X, Mathf.Round(baseline)), blueprint.Name,
+			HorizontalAlignment.Center, caption.Size.X, fontSize, style.InkPrimary);
 	}
 
 

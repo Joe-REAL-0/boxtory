@@ -14,6 +14,7 @@ public partial class MachineBufferSlots : Node
             NativeArrivalDeadline();
             PrimitiveRecipeSelection();
             RestoreLegacyFurnace();
+            OutputBlockage();
             NullableInputFilter();
             AssemblerRecipeSlots();
             BuyerInputSlotSelection();
@@ -83,6 +84,32 @@ public partial class MachineBufferSlots : Node
         var restored = FactoryWorld.Deserialize(world.Serialize()).At(FurnaceCell)!;
         Require(restored.SelectedRecipeId == RecipeManager.CopperSmeltingId && restored.GetInputSlot(0).Count == 1,
             "Reload lost the selected recipe or stock");
+    }
+
+    private static void OutputBlockage()
+    {
+        var world = new FactoryWorld(freeBuild: true);
+        Require(world.TryPlace(BuildingKind.Furnace, FurnaceCell, 0), "Could not place the output blockage fixture");
+        var furnace = world.At(FurnaceCell)!;
+        Require(furnace.TrySelectRecipe(RecipeManager.CopperSmeltingId), "Could not select the output blockage recipe");
+        var stage = furnace.Machine!;
+        world.AdvanceTicks(1);
+        var ore = ItemManager.Instance.Create(ItemManager.CopperOreId);
+        Require(stage.Accept(ore) && world.StartMachines() && stage.IsProducing, "The supplied furnace did not start");
+        int duration = stage.FirstActive!.DurationTicks;
+        Require(stage.AdvanceTicks(duration) && stage.Accept(ore), "Could not fill the output and reload the furnace");
+        Require(world.StartMachines() && stage.IsOutputBlocked && !stage.IsProducing && stage.InputCount == 1,
+            "A full output did not report blockage while preserving the next batch's ingredient");
+        Require(!world.StartMachines() && stage.IsOutputBlocked, "An unchanged blocked stage reported another state change");
+        var product = stage.GetOutputSlot(0).Item!;
+        stage.TakeOutput(product);
+        Require(world.StartMachines() && stage.IsProducing && !stage.IsOutputBlocked,
+            "Dispatching buffered output did not restart processing or clear the blocked status");
+        Require(!stage.AdvanceTicks(duration) && stage.IsOutputBlocked && !stage.IsProducing &&
+            stage.FirstActive!.ElapsedTicks == duration, "An in-flight output did not hold the completed job at full progress");
+        stage.CompleteOutput(product);
+        Require(stage.AdvanceTicks(1) && !stage.IsOutputBlocked && stage.InputCount == 0 && stage.OutputCount == 1,
+            "The completed job did not settle after the output shipment arrived");
     }
 
     private static void RestoreLegacyFurnace()
@@ -176,6 +203,15 @@ public partial class MachineBufferSlots : Node
         stage.Start(ref funds);
         Require(stage.OutputCount == 1 && funds == 100 - ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value, "Selected purchase did not settle immediately");
         Credits paidBalance = funds;
+        var product = stage.GetOutputSlot(0).Item!;
+        stage.TakeOutput(product);
+        Require(!stage.Start(ref funds) && stage.IsOutputBlocked && stage.FirstActive == null && funds == paidBalance,
+            "A buyer charged for another order while its output shipment still held the slot");
+        stage.CompleteOutput(product);
+        Require(stage.Start(ref funds) && stage.FirstActive == null && stage.OutputCount == 1 &&
+            funds == paidBalance - ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value,
+            "The buyer did not resume exactly one purchase after its shipment arrived");
+        paidBalance = funds;
         buyer.SetInputSlotFilter(0, null);
         foreach (var option in stage.Recipes) Require(!option.Enabled, "Clearing the purchase filter left a recipe enabled");
         Require(stage.GetOutputSlot(0).Item?.Id == ItemManager.CopperOreId, "Clearing selection discarded the paid product");

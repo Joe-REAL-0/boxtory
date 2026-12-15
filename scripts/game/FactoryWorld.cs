@@ -696,7 +696,11 @@ public sealed partial class FactoryWorld
 		Credits balance = Money;
 		foreach (var (core, _) in _processingCores)
 			foreach (var (_, stage) in core.Stages)
+			{
+				bool wasBlocked = stage.IsOutputBlocked;
 				changed |= stage.Start(ref balance, this);
+				changed |= wasBlocked != stage.IsOutputBlocked;
+			}
 		Money = balance;
 		// Zero-tick market recipes may settle as soon as they start.
 		foreach (var (core, owner) in _processingCores)
