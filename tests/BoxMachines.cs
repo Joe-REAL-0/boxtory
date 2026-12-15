@@ -93,6 +93,20 @@ public partial class BoxMachines : Node
             "Dispatch did not follow immutable graph adjacency at the physical arrival deadline");
         world.AdvanceTicks(200);
         Require(world.Earned > 0, "Graph-backed boundary output failed to deliver production");
+
+        var live = new FactoryWorld();
+        var liveBox = Place(live, BuildingKind.BoxLv1, 1, 1);
+        Require(live.AssignBoxBlueprint(liveBox, blueprint), "Could not install transfer fixture");
+        var ore = ItemManager.Instance.Create(ItemManager.CopperOreId);
+        var packed = ItemManager.Instance.Create(ore.Id, 1);
+        var inlet = liveBox.ResolveMachinePort(0, input: true)!;
+        Require(live.FeedMachine(liveBox, ItemManager.Instance.Create(ItemManager.IronOreId), 1) == 0 &&
+            live.FeedMachine(liveBox, packed, 10) == 1 && inlet.Device.InputCount == 1,
+            "Box feed bypassed its boundary filter or the physical entry belt");
+        var location = new StockLocation(liveBox, inlet.Device, StockArea.Input, inlet.Device.DirectionalPort(inlet.Port));
+        Require(live.TryTakeStock(location, ore.Id, 1).Item?.PackingLevel == 1 && live.PutStock(location, ore, 1) == 1 &&
+            live.AssignBoxBlueprint(liveBox, null) && live.TryTakeStock(location, ore.Id, 0).Count == 0 &&
+            live.PutStock(location, ore, 1) == 0, "Transfer failed to bind to the current box instance");
     }
 
     private static void EntryDelays()

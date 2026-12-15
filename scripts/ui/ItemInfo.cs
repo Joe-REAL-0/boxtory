@@ -26,15 +26,18 @@ public partial class ItemInfo : BaseButton
 	private double _ghostElapsed;
 	private int _researchValue = int.MinValue;
 	private long _prototypeRevision = -1;
-	private StockLocation? _stockLocation;
-	private System.Action<ItemInfo, StockLocation>? _sellRequested;
-	internal string? ItemId => _itemId;
+	internal delegate void StockInteraction(StockLocation location, InputEventMouseButton click, string? displayedId, int packingLevel);
 
-	internal void BindStock(StockLocation location, System.Action<ItemInfo, StockLocation> sellRequested)
+	private StockLocation _stockLocation;
+	private StockInteraction? _interact;
+	internal string? ItemId => _itemId;
+	internal bool ShowSlotBackground { get; set; } = true;
+
+	internal void BindStock(StockLocation location, StockInteraction? interact)
 	{
 		_stockLocation = location;
-		_sellRequested = sellRequested;
-		MouseDefaultCursorShape = CursorShape.PointingHand;
+		_interact = interact;
+		MouseDefaultCursorShape = interact == null ? CursorShape.Arrow : CursorShape.PointingHand;
 	}
 
 	internal void ShowCapacity(int capacity)
@@ -81,12 +84,17 @@ public partial class ItemInfo : BaseButton
 		Toggled += _ => QueueRedraw();
 		MouseEntered += RefreshTooltip;
 		PrototypeCatalog.Changed += OnPrototypeChanged;
-		Pressed += () =>
-		{
-			if (_itemId != null && _quantity > 0 && !_reserved && _stockLocation is { } location)
-				_sellRequested?.Invoke(this, location);
-		};
 	}
+
+	public override void _GuiInput(InputEvent @event)
+	{
+		if (_interact == null || @event is not InputEventMouseButton { ButtonIndex: MouseButton.Left or MouseButton.Right } click) return;
+		AcceptEvent();
+		if (!click.Pressed || Disabled || !IsVisibleInTree()) return;
+		if (click.ButtonIndex == MouseButton.Right && (_itemId == null || _reserved || _quantity <= 0)) return;
+		_interact(_stockLocation, click, _itemId, _packingLevel);
+	}
+
 	private void OnPrototypeChanged()
 	{
 		_researchValue = int.MinValue;
@@ -233,7 +241,7 @@ public partial class ItemInfo : BaseButton
 		RegisterTooltip(item.Name, $"价值 ¥{item.Value} · 加工难度 {item.ProcessingDifficulty} · 打包等级 {_packingLevel}\n当前科研价值 {current}：每件预计产出 {current} 研究数据");
 	}
 
-	public override void _Draw()
+	private void DrawSlotBackground()
 	{
 		var rect = new Rect2(Vector2.Zero, Size);
 		var style = StyleManager.Instance;
@@ -255,6 +263,11 @@ public partial class ItemInfo : BaseButton
 			DrawString(style.UiBoldFont, new Vector2(0, baseline), _emptyMark, HorizontalAlignment.Center, Size.X,
 				fontSize, highlighted ? style.InkPrimary : style.InkSecondary);
 		}
+	}
+
+	public override void _Draw()
+	{
+		if (ShowSlotBackground) DrawSlotBackground();
 		if (_itemId != null && _packingLevel > 0)
 		{
 			float boxSide = Mathf.Max(16f, Mathf.Min(Size.X, Size.Y) - (_capacity > 0 ? 12f : 6f));

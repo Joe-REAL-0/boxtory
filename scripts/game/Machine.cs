@@ -353,12 +353,37 @@ internal sealed class ProcessingStage
 	internal ItemDefinition? GetDispatchableOutput(int index, long tick) =>
 		_outputs[index].LogisticsReadyTick <= tick ? GetBufferedOutput(index) : null;
 
-	internal void RemoveSoldStock(bool input, int index, int quantity)
+	internal void TakeStock(bool input, int index, int count)
 	{
 		ref var slot = ref (input ? ref _inputs[index] : ref _outputs[index]);
-		slot.Count -= quantity;
-		if (input) InputCount -= quantity;
-		else OutputCount -= quantity;
+		slot.Count -= count;
+		if (input) InputCount -= count;
+		else OutputCount -= count;
+	}
+
+	internal int PutStock(bool input, int index, ItemDefinition item, int count)
+	{
+		ref var slot = ref (input ? ref _inputs[index] : ref _outputs[index]);
+		if (slot.Count + slot.Reserved != 0 && !SameItem(slot.Item, item)) return 0;
+		if (input)
+		{
+			// The buyer's input filter selects a purchase recipe; it isn't physical storage.
+			if (Definition.Kind == BuildingKind.Buyer || !InputSlotAccepts(index, item.Id) || !Definition.Accepts(item)) return 0;
+			count = Math.Min(count, InputStackLimit - slot.Count - slot.Reserved);
+		}
+		else
+		{
+			// Delivery settlement looks up a product's slot by ID. Never accept an unroutable output.
+			if (OutputSlotFor(item) != index || !_outputDefinitions[index].Accepts(item.Id) ||
+				slot.Occupied != 0 && !SameItem(slot.ClaimedItem, item)) return 0;
+			count = Math.Min(count, OutputStackLimit - slot.Count - slot.Reserved - slot.Occupied);
+		}
+		if (count <= 0) return 0;
+		slot.Item = item;
+		slot.Count += count;
+		if (input) InputCount += count;
+		else OutputCount += count;
+		return count;
 	}
 
 	private bool CanFitInput(in Slot slot, ItemDefinition item, int amount) =>

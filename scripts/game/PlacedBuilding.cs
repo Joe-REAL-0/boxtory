@@ -438,68 +438,106 @@ public sealed class PlacedBuilding
 	private static BufferSlot SourceSlot(List<ItemDefinition> buffer, int index) => index != 0
 		? throw new ArgumentOutOfRangeException(nameof(index)) : buffer.Count == 0 ? default : new(buffer[0], buffer.Count);
 
-	internal int AvailableForSale(StockArea area, int index, string itemId)
+	private bool HasStockSlot(StockArea area, int index) => area switch
 	{
-		var slot = SaleSlot(area, index);
-		return slot.Item is { PackingLevel: 0 } item && item.Id == itemId ?
-			Math.Max(0, slot.Count - (area == StockArea.Input ? slot.Occupied : 0)) : 0;
+		StockArea.Input => !Definition.IsBox && (uint)index < InputSlotCount,
+		StockArea.Output => !Definition.IsBox && Kind != BuildingKind.Warehouse && (uint)index < OutputSlotCount,
+		_ => false,
+	};
+
+	internal PlayerStack TryTakeStock(StockArea area, int index, string itemId, int packingLevel, int limit)
+	{
+		if (!HasStockSlot(area, index)) return default;
+		bool input = area == StockArea.Input;
+		var slot = input ? GetInputSlot(index) : GetOutputSlot(index);
+		if (slot.Item is not { } item || item.Id != itemId || item.PackingLevel != packingLevel) return default;
+		int count = Math.Min(limit, slot.Count - (input ? slot.Occupied : 0));
+		if (count <= 0) return default;
+		if (_machine != null) _machine.TakeStock(input, index, count);
+		else if (Kind == BuildingKind.Warehouse) _warehouseStock[index] = slot.WithCounts(slot.Count - count, slot.Reserved);
+		else if (_beltState is { } belt)
+		{
+			if (input) belt.Inputs[index] = null;
+			else belt.Output = null;
+		}
+		else if (Definition.IsTransport && !input) _junctionOutputs[index] = null;
+		else if (Kind == BuildingKind.Crossing) _crossingInputs[index] = null;
+		else
+		{
+			var buffer = input ? _input : _output;
+			// Restored resource boxes can contain different packing levels in the same buffer.
+			int matching = 1;
+			while (matching < count && SameItem(buffer[matching], item)) matching++;
+			count = matching;
+			buffer.RemoveRange(0, count);
+		}
+		return new(item, count);
 	}
 
-	private BufferSlot SaleSlot(StockArea area, int index)
+	internal int PutStock(StockArea area, int index, ItemDefinition item, int count)
 	{
-		if (index < 0 || Definition.IsBox) return default;
-		if (area != StockArea.Input && area != StockArea.Output) return default;
+		if (!HasStockSlot(area, index)) return 0;
 		bool input = area == StockArea.Input;
-		if (_machine is { } machine)
-			return index < (input ? machine.InputSlotCount : machine.OutputSlotCount)
-				? input ? machine.GetInputSlot(index) : machine.GetOutputSlot(index) : default;
+		if (_machine != null) return _machine.PutStock(input, index, item, count);
 		if (Kind == BuildingKind.Warehouse)
-			return input && index < _warehouseStock.Length ? _warehouseStock[index] : default;
-		if (Kind == BuildingKind.Belt)
 		{
-			if (input) return (uint)index < 3 && _beltState!.Inputs[index] is { } incoming ? new(incoming, 1) : default;
-			if (index != 0) return default;
-			return GetOutputSlot(0);
+			ref var stack = ref _warehouseStock[index];
+			if (stack.Item != null && !SameItem(stack.Item, item)) return 0;
+			count = Math.Min(count, Definition.InputStackLimit - stack.Count - stack.Reserved);
+			if (count > 0) stack = new(item, stack.Count + count, stack.Reserved);
+			return count;
 		}
-		if (Definition.IsTransport && !input)
-			return index < _junctionOutputs.Length ? GetOutputSlot(index) : default;
-		if (Kind == BuildingKind.Crossing)
-			return index < _crossingInputs.Length ? GetInputSlot(index) : default;
-		return index == 0 ? SourceSlot(input ? _input : _output, index) : default;
+		if (Definition.SourceItemId is string source)
+		{
+			var buffer = input ? _input : _output;
+			if (source != item.Id || buffer.Count != 0 && !SameItem(buffer[0], item)) return 0;
+			// Source capacity includes the staged output (also used by save restoration).
+			count = Math.Min(count, InputCapacity - RemainingStock);
+			if (!input) count = Math.Min(count, 1 - _output.Count);
+			for (int i = 0; i < count; i++) buffer.Add(item);
+			return count;
+		}
+		if (!Definition.IsTransport || !Definition.Accepts(item)) return 0;
+		if (input)
+		{
+			// Belt stock indices are directional; reservations use physical ports.
+			int port = DirectionalPort(index);
+			if (_reservedInputs[ReservationSlot(port)].Active ||
+				(_beltState is { } belt ? belt.HasWaitingItem : !TransportInputFree(port))) return 0;
+			PlaceTransportInput(port, item);
+		}
+		else
+		{
+			if (!IsOutputEnabled(index) || !AllowsOutputItem(index, item.Id) || (_sendingRoutes & (1 << index)) != 0) return 0;
+			if (_beltState is { } belt)
+			{
+				if (belt.MovingItem != null || belt.Output != null) return 0;
+				belt.Output = item;
+			}
+			else
+			{
+				if (!JunctionOutputFree(index)) return 0;
+				_junctionOutputs[index] = item;
+			}
+		}
+		return 1;
 	}
 
-	internal void RemoveSoldStock(StockArea area, int index, int quantity)
+	internal int FeedInput(int port, ItemDefinition item, int count)
 	{
-		bool input = area == StockArea.Input;
 		if (_machine is { } machine)
 		{
-			machine.RemoveSoldStock(input, index, quantity);
-			return;
+			int index = machine.InputSlotFor(item);
+			return index < 0 ? 0 : machine.PutStock(true, index, item, count);
 		}
 		if (Kind == BuildingKind.Warehouse)
 		{
-			ref var slot = ref _warehouseStock[index];
-			slot = slot.WithCounts(slot.Count - quantity, slot.Reserved);
-			return;
+			int moved = 0;
+			while (moved < count && FindWarehouseStorageSpace(item) is >= 0 and var index)
+				moved += PutStock(StockArea.Input, index, item, count - moved);
+			return moved;
 		}
-		if (Kind == BuildingKind.Belt)
-		{
-			if (input) _beltState!.Inputs[index] = null;
-			else _beltState!.Output = null;
-			return;
-		}
-		if (Definition.IsTransport && !input)
-		{
-			_junctionOutputs[index] = null;
-			return;
-		}
-		if (Kind == BuildingKind.Crossing)
-		{
-			_crossingInputs[index] = null;
-			return;
-		}
-		var buffer = input ? _input : _output;
-		buffer.RemoveRange(buffer.Count - quantity, quantity);
+		return Definition.IsTransport && !LogisticsInputOnly ? PutStock(StockArea.Input, DirectionalPort(port), item, count) : 0;
 	}
 
 	internal int NextSplitterOutputPort { get; private set; }
@@ -913,14 +951,20 @@ public sealed class PlacedBuilding
 	internal void AcceptDelivery(int inputPortIndex, ItemDefinition item, long tick)
 	{
 		ReleaseInput(inputPortIndex, arrived: true, tick);
+		if (Definition.IsTransport) PlaceTransportInput(inputPortIndex, item);
+		else if (_machine == null && Kind != BuildingKind.Warehouse) _input.Add(item);
+	}
+
+	private void PlaceTransportInput(int port, ItemDefinition item)
+	{
 		if (_beltState != null)
 		{
-			int slot = DirectionalPort(inputPortIndex);
+			int slot = DirectionalPort(port);
 			_beltState.Inputs[slot] = item;
 			_beltState.NextInput = (slot + 1) % _beltState.Inputs.Length;
 		}
-		else if (Kind == BuildingKind.Crossing) _crossingInputs[inputPortIndex] = item;
-		else if (_machine == null && Kind != BuildingKind.Warehouse) _input.Add(item);
+		else if (Kind == BuildingKind.Crossing) _crossingInputs[port] = item;
+		else _input.Add(item);
 	}
 
 	public BuildingSaveData Serialize()

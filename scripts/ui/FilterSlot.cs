@@ -32,9 +32,10 @@ internal sealed partial class FilterSlot : HBoxContainer
 		return slot;
 	}
 
-	internal void BindOutput(PlacedBuilding building, int port, Action<SearchDropdown> trackPicker, Action changed)
+	internal void BindOutput(PlacedBuilding building, int port, Action<SearchDropdown> trackPicker, Action changed, BaseButton? filterButton = null)
 	{
 		bool multi = building.Kind == BuildingKind.Splitter;
+		if (filterButton != null) _picker.Reparent(filterButton, keepGlobalTransform: false);
 		_picker.BindItemGrid(id =>
 		{
 			if (!multi) building.SetOutputFilter(port, id);
@@ -51,7 +52,7 @@ internal sealed partial class FilterSlot : HBoxContainer
 			id => multi ? building.GetOutputAllowlist(port)?.Contains(id) == true : building.GetOutputFilter(port) == id,
 			closeOnSelect: !multi);
 		trackPicker(_picker);
-		Item.SetEmptyMark("+");
+		if (!multi) Item.SetEmptyMark("+");
 		_toggle.TooltipText = WorkshopHud.PortSide(building.OutputPorts[port].Facing) + "侧出口开关";
 		_toggle.Toggled += enabled => { building.SetOutputEnabled(port, enabled); changed(); };
 		RefreshOutput(building, port);

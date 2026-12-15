@@ -172,7 +172,7 @@ public partial class LogisticsJunctions : Node
             Require(staleRestore.TryGetMachineBeltDock(staleRestore.At(warehouse.Cell)!, 1, out var stale, out _) && stale == null &&
                 staleRestore.At(warehouse.Cell)!.GetOutputSlot(1).Item?.PackingLevel == grade,
                 "A stale dock with the same item ID but a different packing grade claimed the staged item");
-            Require(world.TrySell(new(receiver, receiver, StockArea.Input, 0), ItemManager.IronOreId, 1), "Failed to clear blocked intake");
+            Require(world.TryTakeStock(new(receiver, receiver, StockArea.Input, 0), ItemManager.IronOreId, 0).Count == 1, "Failed to clear blocked intake");
             world.AdvanceTicks(1);
             Require(world.TryGetDelivery(warehouse, 1, out var moving, out var start) && moving.Id == ItemManager.CopperOreId && moving.PackingLevel == grade &&
                 start.IsEqualApprox(new Vector2(handoff, 0)) && !world.TryGetMachineBeltDock(warehouse, 1, out _, out _) &&
@@ -219,16 +219,16 @@ public partial class LogisticsJunctions : Node
         Require(!world.TryGetMachineBeltDock(warehouse, 1, out var disabled, out _) || disabled == null,
             "Disabled warehouse outlet still displayed its dock item");
 
-        var sale = FactoryWorld.Deserialize(new FactoryWorldSaveData
+        var pickup = FactoryWorld.Deserialize(new FactoryWorldSaveData
         {
             Buildings = [new() { Kind = BuildingKind.Furnace, CellX = Center.X - 1, CellY = Center.Y,
                 OutputSlots = [new() { ItemId = ItemManager.CopperIngotId, Count = 1 }] }, FullIntakeBelt(0)],
         });
-        var furnace = sale.At(Center + Vector2I.Left)!;
-        sale.AdvanceTicks(2);
-        Require(sale.TryGetMachineBeltDock(furnace, 0, out var staged, out _) && staged?.Id == ItemManager.CopperIngotId &&
-            sale.TrySell(new(furnace, furnace, StockArea.Output, 0), ItemManager.CopperIngotId, 1) &&
-            (!sale.TryGetMachineBeltDock(furnace, 0, out var sold, out _) || sold == null), "Sold machine output remained visible at the dock");
+        var furnace = pickup.At(Center + Vector2I.Left)!;
+        pickup.AdvanceTicks(2);
+        Require(pickup.TryGetMachineBeltDock(furnace, 0, out var staged, out _) && staged?.Id == ItemManager.CopperIngotId &&
+            pickup.TryTakeStock(new(furnace, furnace, StockArea.Output, 0), ItemManager.CopperIngotId, 0).Count == 1 &&
+            (!pickup.TryGetMachineBeltDock(furnace, 0, out var removed, out _) || removed == null), "Removed machine output remained visible at the dock");
     }
 
     private static void BeltInputsOpenOnDeparture()
@@ -759,15 +759,18 @@ public partial class LogisticsJunctions : Node
             world.AdvanceTicks(duration / 2);
             Require(sink.InputCount == 2 && belt.OutputCount == 0, "A/B cargo did not settle once each");
         }
-        var saleWorld = Filled(0);
-        var saleBelt = saleWorld.At(Center)!;
-        Place(saleWorld, BuildingKind.Market, Center + Vector2I.Right, 0);
-        saleWorld.AdvanceTicks(1);
-        Require(!saleWorld.TrySell(new(saleBelt, saleBelt, StockArea.Output, 0), ItemManager.IronOreId, 1), "Sold in-flight B");
-        Require(saleBelt.BeltMovingItem?.Id == ItemManager.CopperOreId &&
-            !saleWorld.TrySell(new(saleBelt, saleBelt, StockArea.Input, 0), ItemManager.CopperOreId, 1), "Moving A was sellable as waiting stock");
-        saleWorld.AdvanceTicks(saleBelt.Definition.HalfTransferTicks + 20);
-        Require(saleWorld.Earned == 4, "Sale of A duplicated or lost B");
+        var pickupWorld = Filled(0);
+        var pickupBelt = pickupWorld.At(Center)!;
+        Place(pickupWorld, BuildingKind.Market, Center + Vector2I.Right, 0);
+        pickupWorld.AdvanceTicks(1);
+        var output = new StockLocation(pickupBelt, pickupBelt, StockArea.Output, 0);
+        Require(pickupWorld.TryTakeStock(output, ItemManager.IronOreId, 0).Count == 0 &&
+            pickupWorld.PutStock(output, ItemManager.Instance.Create(ItemManager.IronOreId), 1) == 0, "Transferred in-flight B");
+        Require(pickupBelt.BeltMovingItem?.Id == ItemManager.CopperOreId &&
+            pickupWorld.TryTakeStock(new(pickupBelt, pickupBelt, StockArea.Input, 0), ItemManager.CopperOreId, 0).Count == 0,
+            "Moving A was available as waiting stock");
+        pickupWorld.AdvanceTicks(pickupBelt.Definition.HalfTransferTicks + 20);
+        Require(pickupWorld.Earned == 4, "Attempted pickup duplicated or lost cargo");
         var demolition = Filled(0);
         var retained = demolition.At(Center)!;
         var market = Place(demolition, BuildingKind.Market, Center + Vector2I.Right, 0);
@@ -1008,9 +1011,9 @@ public partial class LogisticsJunctions : Node
         world.AdvanceTicks(half);
         Require(splitter.OutputCount == 3 && splitter.InputCount == 1 && splitter.StoredItemValue == 8,
             "The splitter did not retain exactly four items after disconnect and reload");
-        Require(world.TrySell(new(splitter, splitter, StockArea.Output, 1), ItemManager.CopperOreId, 1) &&
+        Require(world.TryTakeStock(new(splitter, splitter, StockArea.Output, 1), ItemManager.CopperOreId, 0).Count == 1 &&
             splitter.GetOutputSlot(1).Item == null && splitter.OutputCount == 2 && splitter.InputCount == 1,
-            "Selling a splitter output removed the wrong item");
+            "Taking a splitter output removed the wrong item");
     }
 
     private static void ReopenedSplitters()

@@ -507,6 +507,10 @@ public partial class ResearchSystem : Node
 		{
 			workshop.SetTimePaused(true);
 			var hud = workshop.GetNode<WorkshopHud>("UI/WorkshopHud");
+			var backpack = workshop.GetNode<Control>("UI/Backpack/BackpackPanel");
+			void PressE() => viewport.PushInput(new InputEventKey { Keycode = Key.E, Pressed = true }, inLocalCoords: true);
+			PressE();
+			Require(!backpack.IsVisibleInTree() && world.Inventory.SlotCount == 0, "New factory opened an unpurchased backpack");
 			var factoryTab = (TactileTabButton)main.FindChild("FactoryTab", recursive: true, owned: false);
 			var blueprintTab = (TactileTabButton)main.FindChild("BlueprintTab", recursive: true, owned: false);
 			var researchTab = (TactileTabButton)main.FindChild("ResearchTab", recursive: true, owned: false);
@@ -706,6 +710,11 @@ public partial class ResearchSystem : Node
 			}
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Require(!Input.IsPhysicalKeyPressed(Key.D), "Pan input was still pressed before switching workspaces");
+			await Pick("L02");
+			int moneyBeforeBag = world.Money;
+			Click(viewport, enqueue);
+			Click(viewport, enqueue);
+			Require(world.Money == moneyBeforeBag - 150 && world.Inventory.SlotCount == 4, "Late backpack purchase was blocked or charged twice");
 			Click(viewport, factoryTab);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Require(host.GetChild(0) == workshop && workshop.IsTimePaused && workshop.GetCameraPosition() == cameraPosition &&
@@ -715,6 +724,9 @@ public partial class ResearchSystem : Node
 			CheckCategory(hud, 0, BuildingKind.IronSource, BuildingKind.CopperSource, BuildingKind.SingularityOreSource,
 				BuildingKind.CarbonSource, BuildingKind.GoldSource, BuildingKind.SiliconSource, BuildingKind.Market, BuildingKind.Buyer);
 			CheckCategory(hud, 1, BuildingKind.Furnace, BuildingKind.Processor, BuildingKind.Assembler, BuildingKind.BoxLv1, BuildingKind.BoxLv2);
+			PressE();
+			Require(backpack.IsVisibleInTree() && backpack.FindChild("BagSlot3", true, false) != null, "Purchased backpack did not open with four slots");
+			PressE();
 			CheckCategory(hud, 3, BuildingKind.ResearchLab);
 			Require(world.TryPlace(BuildingKind.Furnace, Vector2I.Zero, 0), "Unlocked furnace cannot be placed");
 			workshop.Select((int)BuildingKind.Assembler);

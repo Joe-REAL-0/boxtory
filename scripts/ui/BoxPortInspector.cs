@@ -21,7 +21,7 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 	private readonly int[] _portModes;
 	private readonly Label _coreHeading;
 
-	internal BoxPortInspector(PlacedBuilding building, Action<ItemInfo, StockLocation> sellRequested)
+	internal BoxPortInspector(PlacedBuilding building, ItemInfo.StockInteraction? interact)
 	{
 		Name = "BoxPortInspector";
 		_building = building;
@@ -64,7 +64,7 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 		_coreHeading.Name = "SelectedCoreHeading";
 		_coreHeading.Hide();
 		AddChild(_coreHeading);
-		Production = new ProductionStockView(building, sellRequested, graphSelection: true) { Visible = false };
+		Production = new ProductionStockView(building, interact, graphSelection: true) { Visible = false };
 		AddChild(Production);
 		Refresh();
 		if (building.BlueprintLocked) _hint.Text = "蓝图包含未解锁科技，端口暂不可用";

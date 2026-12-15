@@ -155,6 +155,8 @@ public sealed class FactoryWorldSaveData
 	public int Money { get; set; } = FactoryWorld.StartingMoney;
 	public int Earned { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public PlayerInventorySaveData? Inventory { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public long? WorldTick { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double WorldTime { get; set; }

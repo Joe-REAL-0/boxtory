@@ -18,6 +18,7 @@ public partial class Workshop : Node2D
 	private Camera2D _camera = null!;
 	private WorkshopHud _hud = null!;
 	private CanvasLayer _factoryUi = null!;
+	private BackpackView _backpack = null!;
 	private BlueprintWorkbench _blueprints = null!;
 	private GlobalSessionUI _sessionUi = null!;
 	private bool _editingBlueprint;
@@ -83,7 +84,9 @@ public partial class Workshop : Node2D
 			() => SetMode(Mode.Inspect), RefreshWorld);
 		_hud.RebuildCategoryCards();
 		_hud.StockWorld = _world;
-		_hud.StockSold += RefreshWorld;
+		_hud.StockChanged += RefreshWorld;
+		_backpack = new BackpackView(_world) { Name = "Backpack" };
+		_factoryUi.AddChild(_backpack);
 		_hud.ConfigurationChanged += RefreshWorld;
 		_hud.BuildSelected += Select;
 		_hud.FavoriteBlueprintSelected += blueprint => Select(blueprint.BoxKind, blueprint);
@@ -220,7 +223,7 @@ public partial class Workshop : Node2D
 		var pointer = GetViewport().GetMousePosition();
 		bool overWorld = IsWorldPointer(pointer);
 		UpdateHover(overWorld ? CellAt(pointer) : Outside);
-		if (_selected.HasValue && overWorld) _hud.ShowPlacementCostAt(pointer);
+		if (_selected.HasValue && overWorld && _world.Inventory.Hand.Item == null) _hud.ShowPlacementCostAt(pointer);
 		else _hud.HidePlacementCost();
 	}
 
@@ -253,7 +256,7 @@ public partial class Workshop : Node2D
 		_camera.ForceUpdateScroll();
 	}
 
-	private bool IsWorldPointer(Vector2 pointer) => GetViewportRect().HasPoint(pointer) && !_hud.BlocksWorld(pointer);
+	private bool IsWorldPointer(Vector2 pointer) => GetViewportRect().HasPoint(pointer) && !_hud.BlocksWorld(pointer) && !_backpack.BlocksWorld(pointer);
 
 	private Vector2I CellAt(Vector2 pointer)
 	{
@@ -281,6 +284,18 @@ public partial class Workshop : Node2D
 			return;
 		}
 		if (_editingBlueprint) return;
+		if (e is InputEventKey { Pressed: true, Echo: false } bagKey &&
+			(bagKey.Keycode == Key.E || bagKey.Keycode == Key.Escape && _backpack.IsOpen) &&
+			GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit))
+		{
+			if (_world.Inventory.SlotCount == 0) _hud.ShowNotice("背包未解锁：请在物流科技中购买「玩家背包」");
+			else _backpack.Toggle();
+			GetViewport().SetInputAsHandled();
+			return;
+		}
+		// Let GUI slots consume the click before handling held items on the factory floor.
+		if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left or MouseButton.Right } pointer &&
+			(_world.Inventory.Hand.Item != null || _backpack.BlocksWorld(pointer.Position))) return;
 		if (GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit) && _editor.Handle(e))
 		{
 			GetViewport().SetInputAsHandled();
@@ -337,6 +352,18 @@ public partial class Workshop : Node2D
 			}
 			var cell = CellAt(button.Position);
 			UpdateHover(cell);
+			if (_world.Inventory.Hand.Item != null && button.ButtonIndex is MouseButton.Left or MouseButton.Right)
+			{
+				var target = _world.At(cell);
+				if (button.ButtonIndex == MouseButton.Left)
+				{
+					if (target == null) _world.Inventory.Sell(_world);
+					else if (_world.Inventory.Feed(_world, target)) RefreshWorld();
+					else _hud.ShowNotice("当前机器无法接收手持物品");
+				}
+				GetViewport().SetInputAsHandled();
+				return;
+			}
 			if (button.ButtonIndex == MouseButton.Right)
 			{
 				SetMode(Mode.Inspect);
@@ -605,6 +632,7 @@ public partial class Workshop : Node2D
 	public void OpenEscapeMenu()
 	{
 		if (_escapeMenu.Visible) return;
+		_backpack.Hide();
 		_editor.Clear();
 		_focusBeforeMenu = GetViewport().GuiGetFocusOwner();
 		if (_editingBlueprint) _blueprints.SetInteractive(false);
@@ -618,6 +646,7 @@ public partial class Workshop : Node2D
 	{
 		if (!_escapeMenu.Visible) return;
 		_escapeMenu.CloseMenu();
+		_backpack.Show();
 		ActiveHud.FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Inherited;
 		if (_editingBlueprint) _blueprints.SetInteractive(true);
 		GameManager.Instance.IsPaused = _timePaused;
