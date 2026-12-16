@@ -100,7 +100,6 @@ public partial class FactoryBoard : Control
 
 	internal (Credits Cost, InstallationParts Materials) PlacementQuote()
 	{
-		if (World.FreeBuild) return default;
 		Credits cost = 0;
 		InstallationParts materials = default;
 		if (_placementGroup != null)
@@ -118,7 +117,7 @@ public partial class FactoryBoard : Control
 		void Add(BuildingDefinition definition, Vector2I cell, BoxBlueprint? blueprint)
 		{
 			if (World.MatchingBuilding(definition, cell) != null) return;
-			cost += World.PlacementCost(definition, cell, out _) + (blueprint?.Compiled.InstallationCost ?? 0);
+			cost += World.PlacementCost(definition, World.ReplaceableBelt(definition, cell)) + (blueprint?.Compiled.InstallationCost ?? 0);
 			materials += FactoryWorld.PlacementParts(definition, blueprint);
 		}
 	}
@@ -257,12 +256,12 @@ public partial class FactoryBoard : Control
 		if (demand.IsEmpty && node.Materials == null) return;
 		if (node.Materials == null)
 		{
-			node.Materials = ConstructionMaterials.Create();
+			node.Materials = ConstructionMaterials.CreateForBoard();
 			node.Materials.Name = "RequiredItems";
 			node.Materials.ZIndex = 3;
 			node.AddChild(node.Materials);
 		}
-		node.Materials.Display(demand, World.AvailableParts);
+		node.Materials.Display(demand);
 		if (demand.IsEmpty) return;
 		var area = Footprint(building.Cell, building.Size);
 		var size = node.Materials.GetCombinedMinimumSize();
@@ -742,7 +741,7 @@ public partial class FactoryBoard : Control
 				if (_world.CanPurchasePlot(plot))
 				{
 					var rect = Footprint(FactoryWorld.PlotOrigin(plot), Vector2I.One * FactoryWorld.PlotSize);
-					StyleManager.Instance.DrawCornerBrackets(canvas, rect.Grow(-3), StyleManager.Instance.SignalAmber, 16f, 2f);
+					StyleManager.Instance.DrawCornerBrackets(canvas, rect.Grow(-3), StyleManager.Instance.InkPrimary, 12f, 2f);
 				}
 				return;
 			}

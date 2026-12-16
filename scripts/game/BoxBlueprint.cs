@@ -293,9 +293,9 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 		get
 		{
 			if (Version == 0) return L10n.Format("已放置 {0} 个建筑，蓝图暂不可用", TotalBuildingCount);
-			string summary = L10n.Format("连通 {0}/{1} 建筑 · {2} 入口 / {3} 出口 · {4} 加工核心 · 安装 ¥{5}",
+			string summary = L10n.Format("连通 {0}/{1} 建筑\n{2} 入口 / {3} 出口\n{4} 加工核心\n安装 ¥{5}",
 				ConnectedBuildingCount, TotalBuildingCount, Inputs.Count, Outputs.Count, Cores.Count, InstallationCost);
-			return InstallationParts.IsEmpty ? summary : summary + " · " + WorkshopHud.PartsCostText(InstallationParts);
+			return InstallationParts.IsEmpty ? summary : summary + "\n" + WorkshopHud.PartsCostText(InstallationParts);
 		}
 	}
 

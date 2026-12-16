@@ -49,6 +49,7 @@ public partial class BlueprintWorkbench : Node2D
 	private LineEdit _nameInput = null!;
 	private BlueprintMosaicEditor _mosaicEditor = null!;
 	private Label _compileStatusLabel = null!;
+	private Label _installationQuote = null!;
 	private TactileTabButton _saveBtn = null!;
 	private Label _diagnosticsHeading = null!;
 	private ScrollContainer _diagnosticsScroll = null!;
@@ -151,6 +152,7 @@ public partial class BlueprintWorkbench : Node2D
 		_nameInput = _panel.GetNode<LineEdit>("%BlueprintNameInput");
 		_mosaicEditor = _panel.GetNode<BlueprintMosaicEditor>("%BlueprintMosaicEditor");
 		_compileStatusLabel = _panel.GetNode<Label>("%CompileStatus");
+		_installationQuote = _panel.GetNode<Label>("%InstallationQuote");
 		_diagnosticsHeading = _panel.GetNode<Label>("%DiagnosticsHeading");
 		_diagnosticsScroll = _panel.GetNode<ScrollContainer>("%BlueprintDiagnosticsScroll");
 		_diagnosticsList = _panel.GetNode<VBoxContainer>("%BlueprintDiagnosticsList");
@@ -281,6 +283,8 @@ public partial class BlueprintWorkbench : Node2D
 		RefreshInlets();
 		var preview = BlueprintCompiler.Compile(_world, _boxLevel, id => BlueprintManager.Instance?.Get(id), _editingBlueprintId, _admissionOverrides);
 		_compiledPreview = preview.Ok ? preview.Compiled : null;
+		var (cost, parts) = preview.InstallationQuote;
+		_installationQuote.Text = L10n.Format(_installationQuote.GetMeta("format").AsString(), WorkshopHud.PlacementCostText(cost, parts));
 		ShowDiagnostics(preview);
 		if (_world.Buildings.Count == 0)
 			SetStatusMessage(L10n.Format(_compileStatusLabel.GetMeta("blank").AsString(), _boxLevel), StyleManager.Instance.InkSecondary);
@@ -616,6 +620,11 @@ public partial class BlueprintWorkbench : Node2D
 			{
 				if (Place(kind, cell) && !button.ShiftPressed) ClearBuildSelection();
 			}
+			else if (_mode == Mode.Build && _board.PlacementGroup == null && _world.At(cell) is { } existing)
+			{
+				SetMode(Mode.Inspect);
+				Inspect(existing);
+			}
 			GetViewport().SetInputAsHandled();
 			return;
 		}
@@ -694,6 +703,7 @@ public partial class BlueprintWorkbench : Node2D
 	{
 		_editor.Clear();
 		_mode = mode;
+		_panel.Visible = mode != Mode.Build && !IsLocked;
 		foreach (var inlet in _inlets)
 			if (inlet != null) inlet.Visible = mode == Mode.Inspect;
 		ClearBuildSelection();

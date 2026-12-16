@@ -106,8 +106,8 @@ public sealed partial class FactoryWorld
 
 	private void ApplyPlacement(PlacedBuilding building, LayoutEdit? edit)
 	{
-		Credits cost = PlacementCost(building.Definition, building.Cell, out var replaced);
-		if (!FreeBuild) cost += building.Box?.Definition.InstallationCost ?? 0;
+		var replaced = ReplaceableBelt(building.Definition, building.Cell);
+		Credits cost = FreeBuild ? 0 : PlacementCost(building.Definition, replaced) + (building.Box?.Definition.InstallationCost ?? 0);
 		if (replaced != null)
 		{
 			Credits sale = FreeBuild || replaced.PendingPurchase ? 0 : InventorySaleValue(replaced);

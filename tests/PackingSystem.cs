@@ -430,6 +430,9 @@ public partial class PackingSystem : Node
         var parent = CompilePackerLayout(parentLayout, "packer-parent", 2);
         Require(parent.Compiled.InstallationCost == 30 && parent.Compiled.ChildLevel1Engines == 1 &&
             parent.Compiled.InstallationParts == new InstallationParts(new EngineStock(1, 0), 1), "Nested compilation omitted or doubled an installation part");
+        var nestedQuote = BlueprintCompiler.Compile(parentLayout, 2, null).InstallationQuote;
+        Require(nestedQuote == (parent.Compiled.InstallationCost, parent.Compiled.InstallationParts),
+            "The nested draft quote disagrees with its actual installation payment");
         var stamp = BoxStamp(parent);
         foreach (var world in new[] { Funded(30, level1: 2, level2: 1), Funded(29, small: 1, level1: 1, level2: 1),
             Funded(30, small: 1, level2: 1), Funded(30, small: 1, level1: 1) })

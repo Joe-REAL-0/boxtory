@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/prefab/hud/hud_inspector_readout.tscn" id="readout"]
+[ext_resource type="PackedScene" path="res://scene/prefab/hud/construction_materials.tscn" id="materials"]
+
+[node name="ConstructionSite" type="VBoxContainer"]
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Funds" parent="." instance=ExtResource("readout")]
+
+[node name="MaterialsHeading" parent="." instance=ExtResource("readout")]
+text = "缺少材料"
+
+[node name="MissingParts" parent="." instance=ExtResource("materials")]
+
+[node name="Notice" parent="." instance=ExtResource("readout")]
+autowrap_mode = 3

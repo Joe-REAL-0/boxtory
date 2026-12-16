@@ -218,6 +218,7 @@ public partial class Workshop : Node2D
 			if (_shownMoney != _world.Money)
 			{
 				_hud.SetEconomy(_shownMoney = _world.Money);
+				if (_inspected is { PendingPurchase: true } site) _hud.SetInspection(site, _world.WarehouseInputMask(site));
 				RefreshPlacementCost();
 			}
 			_hud.RefreshProcessingProgress();
@@ -363,8 +364,16 @@ public partial class Workshop : Node2D
 				if (button.ButtonIndex == MouseButton.Left)
 				{
 					if (target == null) _world.Inventory.Sell(_world);
-					else if (_world.Inventory.Feed(_world, target)) RefreshWorld();
-					else _hud.ShowNotice(target.PendingPurchase ? "此虚影不需要手中的物品" : "当前机器无法接收手持物品");
+					else
+					{
+						if (target.PendingPurchase && (_mode == Mode.Inspect || _mode == Mode.Build && !_selected.HasValue && _board.PlacementGroup == null))
+						{
+							if (_mode == Mode.Build) SetMode(Mode.Inspect);
+							Inspect(target);
+						}
+						if (_world.Inventory.Feed(_world, target)) RefreshWorld();
+						else _hud.ShowNotice(target.PendingPurchase ? "此虚影不需要手中的物品" : "当前机器无法接收手持物品");
+					}
 				}
 				GetViewport().SetInputAsHandled();
 				return;
@@ -394,6 +403,11 @@ public partial class Workshop : Node2D
 			else if (cell != Outside && _selected is BuildingKind kind)
 			{
 				if (Place(kind, cell) && !button.ShiftPressed) ClearBuildSelection();
+			}
+			else if (_mode == Mode.Build && _board.PlacementGroup == null && _world.At(cell) is { } existing)
+			{
+				SetMode(Mode.Inspect);
+				Inspect(existing);
 			}
 			GetViewport().SetInputAsHandled();
 			return;
