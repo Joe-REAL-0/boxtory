@@ -5,11 +5,11 @@
 [resource]
 script = ExtResource("1")
 Id = "M25"
-DisplayName = "引力波收发器"
+DisplayName = "引力波通信"
 Description = "由奇点中继设备组成的引力波通信网络如今已经横跨整个银河系，拥有引力波收发器，你就可以开始上网啦，不过这玩意太简陋了，似乎是一次性的......"
 Category = 4
 Column = 10
-RequiredFunds = 500
+RequiredFunds = 600
 Prerequisites = PackedStringArray("M12", "K01")
 Items = PackedStringArray("gravity_wave_transceiver")
 Recipes = PackedStringArray("gravity_wave_transceiver", "sale:gravity_wave_transceiver")

@@ -51,13 +51,13 @@ public partial class SessionPersistence : Node
             Require(!research.IsUnlocked(ResearchManager.GetNode(ResearchManager.DataStorageTechnology)) && research.StoredDataCapacity == 1000 &&
                 research.TryEnqueue(ResearchManager.DataStorageTechnology), "New session inherited expanded storage or could not research it");
             ResearchSystem.FundAndAdvance(1000);
-            Require(research.StoredDataCapacity == 5000, "Completed storage research did not expand the session's bank");
-            Require(research.TryEnqueue("M08"), "Could not start the first box's research chain");
-            ResearchSystem.FundAndAdvance(5250); // Pay for M08 and bank the rest of the first box's research budget.
-            foreach (string id in new[] { "M09", "M15", "M16", "M17", "M18", "P04", "K04" })
+            Require(research.StoredDataCapacity == 3000, "Completed storage research did not expand the session's bank to tier I");
+            foreach (string id in new[] { "M08", "M09", "M15", "M16", "M17", "M18", "P04", "K04" })
             {
                 Require(research.TryEnqueue(id), $"Could not enqueue {id}");
-                ResearchSystem.SpendBank(ResearchManager.GetNode(id).RequiredData);
+                int cost = ResearchManager.GetNode(id).RequiredData;
+                Require(research.ApplyData(cost) == cost, $"Could not bank the cost of {id}");
+                ResearchSystem.SpendBank(cost);
                 Require(research.IsUnlocked(ResearchManager.GetNode(id)), $"Could not fund {id} from stored data");
             }
             Require(research.TryEnqueue("L05"), "Could not queue buyer research");
@@ -66,12 +66,19 @@ public partial class SessionPersistence : Node
             Credits beforePause = world.Money;
             world.AdvanceTicks(17);
             Require(research.TryWithdraw("L02") && research.CurrentProgress == 0 && world.Money == beforePause - 17 &&
-                saves.SaveCurrentGame() && saves.TryLoadGame(1, out _), "Could not round-trip a withdrawn project with an empty queue");
+                saves.SaveCurrentGame(), "Could not save a withdrawn project with an empty queue");
+            // Existing M29 slots could save up to 5,000 data without any higher storage technology.
+            var oldStorage = saves.ReadSaveDocument(1)!;
+            oldStorage.StoredResearchData = 4123;
+            File.WriteAllBytes(saves.GetSlotFilePath(1), JsonSerializer.SerializeToUtf8Bytes(oldStorage, SaveManager.JsonOptions));
+            Require(saves.TryLoadGame(1, out _) && research.StoredData == 4123 && research.IsDataStorageFull &&
+                research.ApplyData(2) == 0 && !research.IsUnlocked(ResearchManager.GetNode("M31")) && !research.IsUnlocked(ResearchManager.GetNode("M32")),
+                "Loading an old M29 bank lost data, accepted a deposit or granted a higher tier");
             world = gm.ActiveWorld!;
             Require(research.GetProgress(ResearchManager.GetNode("L02")) == 17 && research.Queue.Count == 0 && world.Money == beforePause - 17,
                 "An empty queue lost the saved credit progress or refunded its cost");
             Require(research.TryEnqueue("L04") && research.TryEnqueue("M30"), "Could not queue rollback fixture");
-            ResearchSystem.FundAndAdvance(123);
+            ResearchSystem.SpendBank(123);
             research.SetResearchValue("gravity_wave_transceiver", 91);
             Require(world.TryPlace(BuildingKind.Buyer, new(5, 5), 0), "Could not place buyer");
             gm.AdvancePlayTime(350);
@@ -87,7 +94,7 @@ public partial class SessionPersistence : Node
             Require(gm.CurrentSaveSlot == 1 && gm.CurrentSaveName == "Original" && gm.ActiveWorld == world && gm.Funds == world.Money && gm.PlayTimeTicks == 350 && gm.IsPaused, "Write failure changed the active session");
             Require(!MachineManager.Instance.Create(BuildingKind.Buyer).Locked && research.CurrentProject?.Id == "L04" &&
                 research.Queue.Count == 2 && research.Queue[1] == "M30" && research.CurrentProgress == 123 && research.GetProgress(ResearchManager.GetNode("L02")) == 17 &&
-                research.StoredDataCapacity == 5000 && research.GetResearchValue("gravity_wave_transceiver") == 91,
+                research.StoredDataCapacity == 3000 && research.StoredData == 4000 && research.GetResearchValue("gravity_wave_transceiver") == 91,
                 "Failed restart lost the active session's research state");
             Require(File.ReadAllBytes(saves.GetSlotFilePath(1)).AsSpan().SequenceEqual(oldBytes), "Write failure changed the original slot");
             Directory.Delete(blockedTarget);
@@ -107,7 +114,7 @@ public partial class SessionPersistence : Node
                 crateStock.Definition.Recipes.Count == 0, "Retiring the supply recipe lost saved stock or left the crate with a recipe");
             gm.ActiveWorld!.AdvanceTicks(1);
             Require(research.CurrentProgress == 18 && gm.Funds == world.Money - 1, "Resuming a credit project recharged old work");
-            Require(saves.TryLoadGame(2, out _), "Could not restore the original queue for the next fixture");
+            Require(saves.TryLoadGame(2, out _) && research.StoredData == 4000, "Resaving or reloading lost the remaining legacy surplus");
             world = gm.ActiveWorld!;
             gm.IsPaused = true;
 
@@ -164,6 +171,11 @@ public partial class SessionPersistence : Node
                 gm.PlayTimeTicks == 350 && research.CurrentProject?.Id == "L04" && research.CurrentProgress == 123,
                 "Rejecting a v4 session changed the active session");
             Require(File.ReadAllBytes(legacyPath).AsSpan().SequenceEqual(legacyBytes), "Rejecting a v4 session rewrote its slot");
+            ResearchSystem.SpendBank(1000);
+            Require(research.StoredData == 3000 && research.ApplyData(2) == 0, "A tier-I bank accepted new data at its limit");
+            ResearchSystem.SpendBank(1);
+            Require(research.StoredData == 2999 && research.ApplyData(2) == 1 && research.StoredData == 3000,
+                "Spending below the tier-I limit did not release exactly the freed space");
             var inFlightWorld = new FactoryWorld(3, 3, freeBuild: true);
             Require(inFlightWorld.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place in-flight buyer");
             Require(inFlightWorld.TryPlace(BuildingKind.Belt, Vector2I.Right, 0), "Could not place purchase receiver");

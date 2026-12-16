@@ -346,9 +346,13 @@ public sealed partial class ResearchTree : Control
 		ResearchFeature.Backpack => L10n.Format("启用背包：{0} 格，每格 {1} 件", ResearchManager.InitialBackpackSlots, ResearchManager.InitialBackpackStack),
 		ResearchFeature.BackpackSlots => L10n.Format("背包格数：{0} → {1} 格", ResearchManager.InitialBackpackSlots, ResearchManager.ExpandedBackpackSlots),
 		ResearchFeature.BackpackStack => L10n.Format("背包堆叠：每格 {0} → {1} 件", ResearchManager.InitialBackpackStack, ResearchManager.ExpandedBackpackStack),
-		ResearchFeature.DataStorage => L10n.Format("科研数据容量：{0} → {1}", ResearchManager.BaseStoredDataCapacity, ResearchManager.ExpandedStoredDataCapacity),
+		ResearchFeature.DataStorage => StorageUpgradeText(ResearchManager.BaseStoredDataCapacity, ResearchManager.Tier1StoredDataCapacity),
+		ResearchFeature.DataStorageII => StorageUpgradeText(ResearchManager.Tier1StoredDataCapacity, ResearchManager.Tier2StoredDataCapacity),
+		ResearchFeature.DataStorageIII => StorageUpgradeText(ResearchManager.Tier2StoredDataCapacity, ResearchManager.Tier3StoredDataCapacity),
 		_ => throw new ArgumentOutOfRangeException(nameof(feature), feature, "Unknown research feature.")
 	};
+
+	private static string StorageUpgradeText(int from, int to) => L10n.Format("科研数据容量：{0} → {1}", (Credits)from, (Credits)to);
 
 	private static string RewardSummary(ResearchNode node)
 	{

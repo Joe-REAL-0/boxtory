@@ -1499,10 +1499,17 @@ public partial class BoxMachines : Node
             Require(world.LoadWarnings.Count == 0 && lab.ProcessingElapsedTicks == 7 && lab.ProcessingDurationTicks == 5000 &&
                 lab.GetInputSlot(0) is { Count: 1, Occupied: 1, Item.PackingLevel: 1 }, "Reload lost boxed stream progress or its claim");
             world.AdvanceTicks(4992);
-            Require(lab.IsProducing && lab.ProcessingElapsedTicks == 4999 && research.StoredData == 3999 && research.GetResearchValue(itemId) == 50,
+            Require(research.StoredDataCapacity == 3000 && research.StoredData == 3000 && lab.ProcessingElapsedTicks == 4000 &&
+                lab.Machine!.StudyPausedForStorage && lab.GetInputSlot(0).Occupied == 1 && research.GetResearchValue(itemId) == 50,
+                "Tier-I storage did not pause the boxed stream while retaining its packed sample");
+            Require(research.TryEnqueue("L04"), "Could not queue research to make room for the rest of the package");
+            ResearchSystem.SpendBank(1000);
+            Require(research.TryWithdraw("L04"), "Could not pause research after making room for the package");
+            world.AdvanceTicks(999);
+            Require(lab.IsProducing && lab.ProcessingElapsedTicks == 4999 && research.StoredData == 2999 && research.GetResearchValue(itemId) == 50,
                 "Boxed stream emitted data early or decayed before completion");
             world.AdvanceTicks(1);
-            Require(research.IsUnlocked(ResearchManager.GetNode("M29")) && research.StoredDataCapacity == 5000 && research.StoredData == 4000 &&
+            Require(research.IsUnlocked(ResearchManager.GetNode("M29")) && research.StoredDataCapacity == 3000 && research.StoredData == 3000 &&
                 lab.InputCount == 0 && lab.OutputCount == 0 && research.GetResearchValue(itemId) == 40, "Boxed stream did not complete its exact data budget");
             Require(world.FeedMachine(box, ItemManager.Instance.Create(ResearchManager.TransceiverId), 1) == 1, "Boxed station refused acceleration fuel");
             world.AdvanceTicks(1);
@@ -1511,10 +1518,10 @@ public partial class BoxMachines : Node
             world = FactoryWorld.Deserialize(world.Serialize(), blueprintResolver: id => id == blueprint.Id ? blueprint : null);
             GameManager.Instance.AttachSession(1, "restored boxed accelerator", 0, world);
             lab = world.At(box.Cell)!.Box!.Devices["0,1"];
-            Require(lab.ProcessingElapsedTicks == 17 && research.SpeedPerTick == 2 && research.StoredData == 4000,
+            Require(lab.ProcessingElapsedTicks == 17 && research.SpeedPerTick == 2 && research.StoredData == 3000,
                 "Reload lost accelerator progress or generated fuel data");
             world.AdvanceTicks(383);
-            Require(lab.InputCount == 0 && research.SpeedPerTick == 1 && research.StoredData == 4000,
+            Require(lab.InputCount == 0 && research.SpeedPerTick == 1 && research.StoredData == 3000,
                 "Restored boxed acceleration must expire after its remaining fuel ticks");
         }
         finally { GameManager.Instance.EndSession(); research.Reset(); }

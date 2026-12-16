@@ -1122,8 +1122,8 @@ msgstr "Open blueprint workbench [G]"
 msgid "打开蓝图库"
 msgstr "Open blueprint library"
 
-msgid "扩建全厂共用的数据档案库，将未分配科研数据的存储上限从 1,000 提高到 5,000。"
-msgstr "Expand the factory-wide data archive, raising unallocated research data capacity from 1,000 to 5,000."
+msgid "扩建全厂共用的数据档案库，提高未分配科研数据的存储上限。"
+msgstr "Expand the factory-wide data archive to increase capacity for unallocated research data."
 
 msgid "把两片奇点薄片反向装在铜箔触点上：一片折出货舱，另一片让开口合拢。配成的对向晶核是小型折叠引擎的核心。"
 msgstr "Mount two singularity wafers facing opposite directions on copper foil contacts. One folds the cargo hold, while the other closes its opening. Together they form the opposed crystal core of a small folding engine."
@@ -1704,8 +1704,14 @@ msgstr "Research data"
 msgid "科研数据容量：{0} → {1}"
 msgstr "Data capacity: {0} → {1}"
 
-msgid "科研数据扩容"
-msgstr "Research Data Expansion"
+msgid "科研数据扩容 I"
+msgstr "Research Data Expansion I"
+
+msgid "科研数据扩容 II"
+msgstr "Research Data Expansion II"
+
+msgid "科研数据扩容 III"
+msgstr "Research Data Expansion III"
 
 msgid "空位"
 msgstr "empty cell"

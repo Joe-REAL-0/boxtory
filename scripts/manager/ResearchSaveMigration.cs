@@ -148,12 +148,7 @@ internal static class ResearchSaveMigration
 			UpgradeBackpackUpload(doc, baseline, legacyUpload, ownedUploader, engineSlots);
 		}
 		if (doc.Version < 20 || !saved.Research.Exists(node => node.Id == ResearchManager.DataStorageTechnology))
-		{
 			UpgradeDataStorage(doc, baseline, hadExcessStoredData);
-			// Until v20 these effects were implicit in the research IDs.
-			foreach (var standard in baseline.Research)
-				if (standard.Features.Count != 0) saved.Research.Single(node => node.Id == standard.Id).Features = standard.Features;
-		}
 		UpgradeCargoDrive(doc, baseline);
 		AddUploadRecipe(doc, baseline);
 	}

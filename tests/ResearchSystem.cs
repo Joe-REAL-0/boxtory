@@ -232,13 +232,14 @@ public partial class ResearchSystem : Node
 		(string Id, int Price, string[] Parents)[] data = [
 			("M08", 600, ["K03"]), ("M09", 400, ["K03", "M01"]), ("M15", 450, ["M08"]), ("M16", 650, ["M08", "M09"]),
 			("M17", 750, ["M16"]), ("M18", 400, ["M15"]), ("P04", 1000, ["M17", "M18"]), ("K04", 1000, ["K03", "P04"]),
-			("M30", 400, ["K04"]), ("P07", 600, ["M30"]), ("M23", 600, ["K04"]), ("M24", 900, ["M23"]), ("K05", 1500, ["K04", "P07"]), ("M20", 900, ["K05"]),
-			("M22", 600, ["M20"]), ("M28", 1500, ["M22", "M24"]), ("M26", 1000, ["K05"]), ("P05", 2200, ["M26", "M28"]),
-			("K06", 1800, ["K05", "P05"]), ("M19", 750, ["K04"]), ("P06", 500, ["M19", "P07"]), ("K07", 500, ["K06"]),
+			("M30", 400, ["K04"]), ("P07", 600, ["M30"]), ("M23", 600, ["K04"]), ("M24", 900, ["M23"]), ("K05", 6_000, ["K04", "P07"]), ("M20", 8_000, ["K05"]),
+			("M22", 10_000, ["M20"]), ("M28", 14_000, ["M22", "M24"]), ("M26", 8_000, ["K05"]), ("P05", 20_000, ["M26", "M28"]),
+			("K06", 30_000, ["K05", "P05"]), ("M19", 750, ["K04"]), ("P06", 500, ["M19", "P07"]), ("K07", 40_000, ["K06"]),
 			("L06", 200, ["L02", "K03"]), ("L05", 800, ["K03", "L03"]), ("T01", 750, ["K03"]), ("M29", 1000, ["K03"]), ("L04", 1750, ["K04"]),
+			("M31", 5_700, ["M29", "P07"]), ("M32", 16_800, ["M31", "M22"]),
 			("L08", 1500, ["K04"]), ("L09", 750, ["K04", "L02"]), ("T02", 1500, ["K04", "T01"]),
-			("L10", 1500, ["L09", "K05"]), ("T03", 3000, ["K05", "T02"]), ("T04", 5000, ["K06", "T03"])];
-		Require(nodes.Count == 45 && nodes.Select(node => node.Id).ToHashSet().SetEquals(
+			("L10", 9_000, ["L09", "K05"]), ("T03", 16_000, ["K05", "T02"]), ("T04", 36_000, ["K06", "T03"])];
+		Require(nodes.Count == 47 && nodes.Select(node => node.Id).ToHashSet().SetEquals(
 			initial.Concat(paid.Select(entry => entry.Id)).Concat(data.Select(entry => entry.Id))) &&
 			nodes.Where(node => research.IsUnlocked(node)).Select(node => node.Id).ToHashSet().SetEquals(initial) &&
 			initial.All(id => ResearchManager.GetNode(id) is { IsStartingTechnology: true, Prerequisites.Count: 0 }),
@@ -251,11 +252,11 @@ public partial class ResearchSystem : Node
 				node.Prerequisites.Count == parents.Length && parents.All(node.Prerequisites.Contains), $"Wrong price or direct prerequisites for {id}");
 		}
 		Require(StationTechnologies.Sum(FundsCost) == 1650 && EngineTechnologies.Sum(DataCost) + DataCost("K04") == 5250 &&
-			DataCost("M30") + DataCost("P07") + DataCost("K05") == 2500 &&
-			AdvancedEngineTechnologies.Sum(DataCost) + DataCost("K06") == 12000 && DataCost("K07") == 500 &&
+			DataCost("M30") + DataCost("P07") + DataCost("K05") == 7_000 &&
+			AdvancedEngineTechnologies.Sum(DataCost) + DataCost("K06") == 98_500 && DataCost("K07") == 40_000 &&
 			DataCost("M19") + DataCost("P06") == 1250, "Wrong main or optional route budget");
 		var storage = ResearchManager.GetNode("M29");
-		Require(storage.Name == "科研数据扩容" && storage.Category == ResearchCategory.Resource && storage.RequiredData == 1000 &&
+		Require(storage.Name == "科研数据扩容 I" && storage.Category == ResearchCategory.Resource && storage.RequiredData == 1000 &&
 			storage.Prerequisites.SequenceEqual(["K03"]) && !research.HasPrerequisites(storage) && research.StoredDataCapacity == 1000,
 			"Research storage must start at 1000 with a 1000-data expansion available after K03");
 		foreach (var node in nodes)
@@ -263,7 +264,8 @@ public partial class ResearchSystem : Node
 			ResearchFeature[] expected = node.Id switch {
 				"T01" or "T02" or "T03" or "T04" => [ResearchFeature.PlotPurchases],
 				"L02" => [ResearchFeature.Backpack], "L09" => [ResearchFeature.BackpackSlots],
-				"L10" => [ResearchFeature.BackpackStack], "M29" => [ResearchFeature.DataStorage], _ => []
+				"L10" => [ResearchFeature.BackpackStack], "M29" => [ResearchFeature.DataStorage],
+				"M31" => [ResearchFeature.DataStorageII], "M32" => [ResearchFeature.DataStorageIII], _ => []
 			};
 			Require(node.Features.SequenceEqual(expected), $"Wrong feature rewards for {node.Id}");
 		}
@@ -965,7 +967,7 @@ public partial class ResearchSystem : Node
 				"Full storage must retain the sample claim and elapsed work");
 			Require(research.TryEnqueue("M29") && !Unlocked("M29") && research.StoredData == 1000, "Queueing expansion spent data before a tick");
 			world.AdvanceTicks(1000);
-			Require(Unlocked("M29") && research.StoredDataCapacity == 5000 && lab.InputCount == 0 && research.StoredData == 45 &&
+			Require(Unlocked("M29") && research.StoredDataCapacity == 3000 && lab.InputCount == 0 && research.StoredData == 45 &&
 				research.GetResearchValue(ore) == 40 && research.SpeedPerTick == 1, "Resumed research must emit only its 45 remaining data and decay once");
 		}
 		finally { manager.EndSession(); research.Reset(); }
@@ -1004,7 +1006,7 @@ public partial class ResearchSystem : Node
 				"A package must emit its partial stream until the bank fills");
 			Require(research.TryEnqueue("M29"), "Could not queue storage expansion for the packed stream");
 			restored.AdvanceTicks(1000);
-			Require(Unlocked("M29") && research.StoredDataCapacity == 5000 && lab.IsProducing, "Packed stream did not resume as the queue consumed data");
+			Require(Unlocked("M29") && research.StoredDataCapacity == 3000 && lab.IsProducing, "Packed stream did not resume as the queue consumed data");
 			Require(research.TryGetStudyDurationTicks(oreId, 2, 2, out int duration) && duration == 600_000 &&
 				research.TryGetStudyDurationTicks(ResearchManager.TransceiverId, 1, 2, out int fuelDuration) && fuelDuration == 40_000,
 				"Sample durations must use current value and packed fuel must use 400 ticks per unit");
@@ -1567,14 +1569,14 @@ public partial class ResearchSystem : Node
 			await Pick("T01");
 			RequireFeatures(plots);
 			await Pick("M29");
-			RequireFeatures("科研数据容量：1000 → 5000");
+			RequireFeatures("科研数据容量：1k → 3k");
 			Click(viewport, enqueue);
 			FundAndAdvance(999);
 			Require(!Unlocked("M29") && research.StoredDataCapacity == 1000 && research.CurrentProgress == 999,
 				"An unfinished storage technology changed capacity");
 			FundAndAdvance(1);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			Require(Unlocked("M29") && research.StoredDataCapacity == 5000 && ShowsResearchBalance(data, 0),
+			Require(Unlocked("M29") && research.StoredDataCapacity == 3000 && ShowsResearchBalance(data, 0),
 				"Completing storage research did not update the global capacity while the data balance stayed at zero");
 			await Pick("M08");
 			Credits stationFunds = world.Money;
