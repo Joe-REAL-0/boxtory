@@ -10,6 +10,7 @@ public sealed partial class SettingsPanel : Control
 {
 	public event Action? Closed;
 
+	private OptionButton _language = null!;
 	private HSlider _volumeSlider = null!;
 	private Label _volumeValueLabel = null!;
 	private SquareToggle _fullscreenToggle = null!;
@@ -20,6 +21,11 @@ public sealed partial class SettingsPanel : Control
 	public override void _Ready()
 	{
 		_volumeSlider = GetNode<HSlider>("%Volume");
+		_language = GetNode<OptionButton>("%Language");
+		_language.AddItem("简体中文");
+		_language.SetItemMetadata(0, L10n.Chinese);
+		_language.AddItem("English");
+		_language.SetItemMetadata(1, L10n.English);
 		_volumeValueLabel = GetNode<Label>("%VolumeValue");
 		_fullscreenToggle = GetNode<SquareToggle>("%Fullscreen");
 		_productionLightsToggle = GetNode<SquareToggle>("%ProductionLights");
@@ -54,6 +60,7 @@ public sealed partial class SettingsPanel : Control
 
 	private void SetDraft(GameSettingsData settings)
 	{
+		_language.Select(settings.Locale == L10n.English ? 1 : 0);
 		_volumeSlider.Value = settings.MasterVolume;
 		_volumeValueLabel.Text = $"{Mathf.RoundToInt((float)settings.MasterVolume * 100f)}%";
 		_fullscreenToggle.SetPressedNoSignal(settings.Fullscreen);
@@ -71,6 +78,7 @@ public sealed partial class SettingsPanel : Control
 	{
 		var data = new GameSettingsData
 		{
+			Locale = _language.GetItemMetadata(_language.Selected).AsString(),
 			MasterVolume = Math.Round(_volumeSlider.Value, 2),
 			Fullscreen = _fullscreenToggle.ButtonPressed,
 			AutoSaveOnExit = _autoSaveToggle.ButtonPressed,

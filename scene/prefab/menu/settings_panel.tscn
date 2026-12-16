@@ -152,6 +152,29 @@ text = "返回"
 Accent = 0
 ShortcutTag = "ESC"
 
+[node name="LanguageWell" type="PanelContainer" parent="Settings/Center/Card/Padding/Body"]
+script = ExtResource("RecessedSlotContainer")
+
+[node name="Padding" type="MarginContainer" parent="Settings/Center/Card/Padding/Body/LanguageWell"]
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="LanguageRow" type="HBoxContainer" parent="Settings/Center/Card/Padding/Body/LanguageWell/Padding"]
+
+[node name="Caption" type="Label" parent="Settings/Center/Card/Padding/Body/LanguageWell/Padding/LanguageRow"]
+text = "语言 / Language"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+size_flags_horizontal = 3
+
+[node name="Language" type="OptionButton" parent="Settings/Center/Card/Padding/Body/LanguageWell/Padding/LanguageRow"]
+unique_name_in_owner = true
+auto_translate_mode = 2
+
 [node name="AudioWell" type="PanelContainer" parent="Settings/Center/Card/Padding/Body"]
 script = ExtResource("RecessedSlotContainer")
 

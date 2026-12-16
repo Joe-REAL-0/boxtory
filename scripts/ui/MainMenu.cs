@@ -34,6 +34,22 @@ public sealed partial class MainMenu : Control
 		};
 		RefreshArchiveBanner();
 		startBtn.GrabFocus();
+
+		var languageButton = new BlueprintActionButton
+		{
+			Name = "LanguageShortcut", Text = "EN", AccessibilityName = "切换到 English",
+			CustomMinimumSize = new Vector2(48, 36)
+		};
+		AddChild(languageButton);
+		languageButton.Size = languageButton.CustomMinimumSize;
+		languageButton.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomRight, LayoutPresetMode.KeepSize, margin: 16);
+		languageButton.Pressed += () =>
+		{
+			var game = GameManager.Instance;
+			game.Settings.Locale = game.Settings.Locale == L10n.English ? L10n.Chinese : L10n.English;
+			game.ApplySettings(game.Settings);
+		};
+		_heroAnchor.VisibilityChanged += () => languageButton.Visible = _heroAnchor.Visible;
 	}
 
 	public void OpenSaveSelection()
