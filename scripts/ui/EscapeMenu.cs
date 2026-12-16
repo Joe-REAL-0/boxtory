@@ -144,7 +144,9 @@ public sealed partial class EscapeMenu : Control
 
 	private void QuickSave()
 	{
-		if (SaveManager.Instance.SaveCurrentGame())
+		bool saved = SaveManager.Instance.SaveCurrentGame();
+		SoundTriggers.Pulse(saved ? SoundCue.SaveSuccess : SoundCue.SaveFailure);
+		if (saved)
 		{
 			var gm = GameManager.Instance;
 			SessionMenuLayout.SetStatus(_toastLabel, $"已保存至槽位 {gm.CurrentSaveSlot:00} · {DateTime.Now:HH:mm:ss}");

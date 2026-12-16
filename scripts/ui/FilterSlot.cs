@@ -54,7 +54,13 @@ internal sealed partial class FilterSlot : HBoxContainer
 		trackPicker(_picker);
 		if (!multi) Item.SetEmptyMark("+");
 		_toggle.TooltipText = WorkshopHud.PortSide(building.OutputPorts[port].Facing) + "侧出口开关";
-		_toggle.Toggled += enabled => { building.SetOutputEnabled(port, enabled); changed(); };
+		_toggle.Toggled += enabled =>
+		{
+			if (building.IsOutputEnabled(port) == enabled) return;
+			building.SetOutputEnabled(port, enabled);
+			SoundTriggers.Pulse(SoundCue.Configure);
+			changed();
+		};
 		RefreshOutput(building, port);
 	}
 

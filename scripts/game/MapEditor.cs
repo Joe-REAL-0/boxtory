@@ -146,6 +146,7 @@ internal sealed class MapEditor(FactoryBoard board, Func<Vector2, Vector2I> cell
 		if (key.Keycode == Key.R && _activeStamp is { } active)
 		{
 			SetPlacementGroup((active.Stamp, (active.Rotation + 1) & 3));
+			SoundTriggers.Pulse(SoundCue.Rotate, board.HoverCell.X >= 0 ? board.HoverCell : null);
 			return true;
 		}
 		if (!key.CtrlPressed) return false;
@@ -175,7 +176,12 @@ internal sealed class MapEditor(FactoryBoard board, Func<Vector2, Vector2I> cell
 		var selected = new List<PlacedBuilding>(board.GroupSelection.Count);
 		foreach (var building in board.GroupSelection)
 			if (board.World.At(building.Cell) == building) selected.Add(building);
-		if (selected.Count == 0 || !board.World.EditRemove(selected)) return;
+		if (selected.Count == 0) return;
+		if (!board.World.EditRemove(selected))
+		{
+			SoundTriggers.Pulse(SoundCue.Rejected, selected[0].Cell);
+			return;
+		}
 		board.GroupSelection = Array.Empty<PlacedBuilding>();
 		board.SelectionBox = null;
 		changed();
@@ -204,7 +210,11 @@ internal sealed class MapEditor(FactoryBoard board, Func<Vector2, Vector2I> cell
 			layout.X -= origin.X;
 			layout.Y -= origin.Y;
 		}
-		if (cut && !board.World.EditRemove(selected)) return;
+		if (cut && !board.World.EditRemove(selected))
+		{
+			SoundTriggers.Pulse(SoundCue.Rejected, selected[0].Cell);
+			return;
+		}
 		_clipboard = new Stamp(stamp);
 		enterInspect();
 		SetPlacementGroup((_clipboard, 0));

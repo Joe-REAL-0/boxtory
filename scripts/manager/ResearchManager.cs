@@ -249,12 +249,14 @@ public partial class ResearchManager : Node
 		Unlock(node);
 		Grant(node);
 		world.RefreshLockedBoxes();
+		NotifyResearchComplete(node);
 		return true;
 	}
 
 	public bool TryEnqueue(string id)
 	{
 		if (!Enqueue(id, HasResearchStation)) return false;
+		SoundTriggers.Pulse(SoundCue.ResearchQueued);
 		int stored = StoredData;
 		StoredData = 0;
 		AdvanceQueue(stored);
@@ -339,11 +341,15 @@ public partial class ResearchManager : Node
 			CurrentData = 0;
 			Unlock(project);
 			Grant(project);
+			NotifyResearchComplete(project);
 			unlocked = true;
 		}
 		StoredData = (int)Math.Min(StoredDataCapacity, (long)StoredData + amount);
 		if (unlocked) GameManager.Instance.ActiveWorld?.RefreshLockedBoxes();
 	}
+
+	private static void NotifyResearchComplete(ResearchNode node) => SoundTriggers.Pulse(
+		node.Category == ResearchCategory.Main ? SoundCue.MilestoneComplete : SoundCue.ResearchComplete);
 
 	internal void ImportQueue(IReadOnlyList<string>? ids, int data, int storedData = 0)
 	{

@@ -79,7 +79,7 @@ public partial class Workshop : Node2D
 			_world = FactoryWorld.CreateForSession(manager);
 			manager.AttachSession(manager.CurrentSaveSlot, manager.CurrentSaveName, 0, _world);
 		}
-		_world.Inventory.Changed += OnInventoryChanged;
+		AttachWorldHandlers();
 		_board.World = _world;
 		_floor = _board.GetNode<TileMapLayer>("Floor");
 		_editor = new MapEditor(_board, p => IsWorldPointer(p) ? CellAt(p) : Outside,
@@ -122,6 +122,7 @@ public partial class Workshop : Node2D
 		SetMode(Mode.Inspect);
 		RefreshWorld();
 		_timePaused = GameManager.Instance.IsPaused;
+		UpdateSoundMonitoring();
 		_hud.SetPlayTime(GameManager.Instance.PlayTimeTicks);
 		_hud.SetTimePaused(_timePaused);
 		_hud.ShowLoadWarnings(_world.LoadWarnings);
@@ -143,6 +144,7 @@ public partial class Workshop : Node2D
 		if (_editingBlueprint == blueprints || _escapeMenu.Visible) return;
 		_editor.Clear();
 		_editingBlueprint = blueprints;
+		UpdateSoundMonitoring();
 		_factoryRoot.Visible = _factoryUi.Visible = _camera.Enabled = !blueprints;
 		_blueprints.SetActive(blueprints);
 		RefreshWorkspaceStatus();
@@ -156,10 +158,23 @@ public partial class Workshop : Node2D
 		RefreshWorld();
 	}
 
+	private void OnConstructionCompleted(PlacedBuilding building)
+	{
+		if (!_editingBlueprint && IsInsideTree() && !_world.ConstructionSoundsSuppressed)
+			SoundTriggers.Pulse(_world.PlacementCue(building), building.Cell);
+	}
+
+	private void OnBoxInstalled(PlacedBuilding box)
+	{
+		if (!_editingBlueprint && IsInsideTree()) SoundTriggers.Pulse(SoundCue.BoxDeploy, box.Cell);
+	}
+
 	private void OnBoxBlueprintSelected(PlacedBuilding box, BoxBlueprint? blueprint)
 	{
-		if (!_world.AssignBoxBlueprint(box, blueprint))
+		if (!_world.InstallBoxBlueprint(box, blueprint))
 		{
+			// Choosing in the blueprint library stays silent unless installation commits.
+			if (blueprint == null) SoundTriggers.Pulse(SoundCue.Rejected, box.Cell);
 			var parts = FactoryWorld.BlueprintRebindParts(box.Box?.Definition, blueprint?.Compiled);
 			if (_world.HasPackedCargo(box)) _hud.ShowNotice("先运走或解包盒内打包货");
 			else if (!_world.HasParts(parts))
@@ -277,7 +292,7 @@ public partial class Workshop : Node2D
 	private void HandleCancelAction()
 	{
 		if (_mode == Mode.Build && _selected.HasValue)
-			ClearBuildSelection();
+			ClearBuildSelection(userInitiated: true);
 		else
 			SetMode(Mode.Inspect);
 	}
@@ -317,6 +332,7 @@ public partial class Workshop : Node2D
 			if (tab.Pressed && !tab.Echo)
 			{
 				_board.PlacementVariant = (_board.PlacementVariant + 1) % MachineManager.Instance.DemoVariantCount(kind);
+				SoundTriggers.Pulse(SoundCue.Variant, _hover != Outside ? _hover : null);
 				RefreshPlacement();
 			}
 			GetViewport().SetInputAsHandled();
@@ -367,7 +383,7 @@ public partial class Workshop : Node2D
 				var target = _world.At(cell);
 				if (button.ButtonIndex == MouseButton.Left)
 				{
-					if (target == null) _world.Inventory.Sell(_world);
+					if (target == null) _world.Inventory.Sell(_world, cell != Outside ? cell : null);
 					else if (_world.Inventory.Feed(_world, target)) RefreshWorld();
 					else _hud.ShowNotice(target.PendingPurchase ? "此虚影不需要手中的物品" : "当前机器无法接收手持物品");
 				}
@@ -385,20 +401,26 @@ public partial class Workshop : Node2D
 			{
 				int plot = _world.OuterPlotAt(cell);
 				if (plot >= 0 && !_world.OwnsPlot(plot)) OfferLandPurchase(plot);
-				else Inspect(_world.At(cell) is { PendingPurchase: false } building ? building : null);
+				else Inspect(_world.At(cell) is { PendingPurchase: false } building ? building : null, userInitiated: true);
 			}
 			else if (cell != Outside && _mode == Mode.Demolish)
 			{
 				if (_world.At(cell) is { } target)
 				{
 					if (_world.EditRemove([target])) RefreshWorld();
-					else if (_world.HasPackedCargo(target)) _hud.ShowNotice("先运走或解包打包货");
-					else if (target.PendingPurchase && !target.DeliveredParts.IsEmpty) _hud.ShowNotice("背包空间不足，无法退回已交付的材料");
+					else
+					{
+						SoundTriggers.Pulse(SoundCue.Rejected, target.Cell);
+						if (_world.HasPackedCargo(target)) _hud.ShowNotice("先运走或解包打包货");
+						else if (target.PendingPurchase && !target.DeliveredParts.IsEmpty) _hud.ShowNotice("背包空间不足，无法退回已交付的材料");
+					}
 				}
+				else SoundTriggers.Pulse(SoundCue.Rejected, cell);
 			}
-			else if (cell != Outside && _selected is BuildingKind kind)
+			else if (_selected is BuildingKind kind)
 			{
-				if (Place(kind, cell) && !button.ShiftPressed) ClearBuildSelection();
+				if (cell == Outside) SoundTriggers.Pulse(SoundCue.Rejected);
+				else if (Place(kind, cell) && !button.ShiftPressed) ClearBuildSelection();
 			}
 			GetViewport().SetInputAsHandled();
 			return;
@@ -409,12 +431,14 @@ public partial class Workshop : Node2D
 		{
 			case Key.R when _selected.HasValue:
 				_board.RotationSteps = _rotation = (_rotation + 1) % 4;
+				SoundTriggers.Pulse(SoundCue.Rotate, _hover != Outside ? _hover : null);
 				RefreshPlacement();
 				break;
 			case Key.F when _selected.HasValue:
 				// A board-horizontal flip reverses the rotation of the local reflected sprite.
 				_board.RotationSteps = _rotation = (-_rotation) & 3;
 				_board.PlacementMirrored = !_board.PlacementMirrored;
+				SoundTriggers.Pulse(SoundCue.Mirror, _hover != Outside ? _hover : null);
 				RefreshPlacement();
 				break;
 			case Key.B:
@@ -473,11 +497,11 @@ public partial class Workshop : Node2D
 		_hud.SetPlacementCost(quote.Cost, quote.Materials);
 	}
 
-	private void ClearBuildSelection()
+	private void ClearBuildSelection(bool userInitiated = false)
 	{
 		_board.PlacementBlueprintId = null;
 		_selected = _board.Selected = null;
-		_hud.SetSelection(null);
+		_hud.SetSelection(null, userInitiated: userInitiated);
 	}
 
 	private void SetMode(Mode mode)
@@ -501,12 +525,14 @@ public partial class Workshop : Node2D
 		Inspect(null);
 		if (!_world.CanPurchasePlot(plot))
 		{
+			SoundTriggers.Pulse(SoundCue.Rejected, FactoryWorld.PlotOrigin(plot));
 			_hud.ShowNotice("购买名额已用完，请研究下一项厂区扩建科技");
 			return;
 		}
 		var price = _world.NextPlotPrice;
 		if (_world.Money < price)
 		{
+			SoundTriggers.Pulse(SoundCue.Rejected, FactoryWorld.PlotOrigin(plot));
 			_sessionUi.PulseInsufficientFunds();
 			_hud.ShowNotice($"地价 ¥{price}，还差 ¥{price - _world.Money}");
 			return;
@@ -531,7 +557,10 @@ public partial class Workshop : Node2D
 
 	private void ConfirmLandPurchase()
 	{
-		if (_world.TryPurchasePlot(_offeredPlot))
+		bool purchased = _world.TryPurchasePlot(_offeredPlot);
+		SoundTriggers.Pulse(purchased ? SoundCue.LandPurchase : SoundCue.Rejected,
+			_offeredPlot >= 0 ? FactoryWorld.PlotOrigin(_offeredPlot) : null);
+		if (purchased)
 			_hud.ShowNotice($"已购入{FactoryWorld.PlotNames[_offeredPlot]}侧地块 · 可用地块 {_world.PurchasedPlotCount + 1}/9");
 		else
 			_hud.ShowNotice("未成交，请重新查看地块和余额");
@@ -539,11 +568,11 @@ public partial class Workshop : Node2D
 		RefreshWorld();
 	}
 
-	private void Inspect(PlacedBuilding? building)
+	private void Inspect(PlacedBuilding? building, bool userInitiated = false)
 	{
 		_offeredPlot = -1;
 		_inspected = _board.Inspected = building;
-		_hud.SetInspection(building, _world.WarehouseInputMask(building));
+		_hud.SetInspection(building, _world.WarehouseInputMask(building), userInitiated);
 	}
 
 	private bool Place(BuildingKind kind, Vector2I cell)
@@ -605,7 +634,8 @@ public partial class Workshop : Node2D
 		GameManager.Instance.PauseChanged += OnGamePauseChanged;
 		BlueprintManager.Instance.BlueprintsChanged += OnBlueprintsChanged;
 		PrototypeCatalog.Changed += RefreshPrototypeUi;
-		if (_world != null) _world.Inventory.Changed += OnInventoryChanged;
+		if (_world != null) AttachWorldHandlers();
+		UpdateSoundMonitoring();
 		if (_sessionUi != null)
 		{
 			_sessionUi.WorkspaceRequested += HandleWorkspaceRequested;
@@ -616,12 +646,25 @@ public partial class Workshop : Node2D
 
 	public override void _ExitTree()
 	{
+		_world?.SetSoundMonitoring(false);
 		if (_sessionUi != null) _sessionUi.WorkspaceRequested -= HandleWorkspaceRequested;
 		if (_escapeMenu != null) DetachEscapeMenuHandlers();
 		GameManager.Instance.PauseChanged -= OnGamePauseChanged;
 		BlueprintManager.Instance.BlueprintsChanged -= OnBlueprintsChanged;
 		PrototypeCatalog.Changed -= RefreshPrototypeUi;
-		if (_world != null) _world.Inventory.Changed -= OnInventoryChanged;
+		if (_world != null)
+		{
+			_world.Inventory.Changed -= OnInventoryChanged;
+			_world.PurchaseCompleted -= OnConstructionCompleted;
+			_world.BoxInstalled -= OnBoxInstalled;
+		}
+	}
+
+	private void AttachWorldHandlers()
+	{
+		_world.Inventory.Changed += OnInventoryChanged;
+		_world.PurchaseCompleted += OnConstructionCompleted;
+		_world.BoxInstalled += OnBoxInstalled;
 	}
 
 	private void OnBlueprintsChanged()
@@ -647,8 +690,12 @@ public partial class Workshop : Node2D
 	}
 
 
+	private void UpdateSoundMonitoring() => _world?.SetSoundMonitoring(
+		!_editingBlueprint && !GameManager.Instance.IsPaused && IsInsideTree());
+
 	private void OnGamePauseChanged(bool paused)
 	{
+		UpdateSoundMonitoring();
 		if (_escapeMenu == null || _escapeMenu.Visible) return;
 		_timePaused = paused;
 		ActiveHud.SetTimePaused(_timePaused);

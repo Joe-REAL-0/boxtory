@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Text.Json.Serialization;
+using Godot;
 
 public sealed class PlayerInventorySaveData
 {
@@ -194,37 +195,45 @@ internal sealed class PlayerInventory
 		return Math.Min(bulk ? HandCapacity : 1, HandCapacity - Hand.Count);
 	}
 
-	internal bool TakeStock(FactoryWorld world, StockLocation location, string itemId, int packingLevel, bool bulk = false)
+	internal bool TakeStock(FactoryWorld world, StockLocation location, string? itemId, int packingLevel, bool bulk = false)
 	{
+		if (world.FreeBuild) return false;
+		if (itemId == null) return Reject(location.Owner?.Cell);
 		int limit = PickupLimit(itemId, packingLevel, bulk);
-		if (limit == 0) return false;
+		if (limit == 0) return Reject(location.Owner?.Cell);
 		var taken = world.TryTakeStock(location, itemId, packingLevel, limit);
-		if (taken.Item == null) return false;
+		if (taken.Item == null) return Reject(location.Owner?.Cell);
 		Hand = new(taken.Item, Hand.Count + taken.Count);
 		Changed?.Invoke();
+		SoundTriggers.Pulse(SoundCue.ItemTake, location.Owner.Cell);
 		return true;
 	}
 
 	internal bool ReturnOrSell(FactoryWorld world, StockLocation location)
 	{
-		if (Hand.Item == null || world.FreeBuild || !world.IsLiveStockLocation(location)) return false;
+		if (world.FreeBuild) return false;
+		if (Hand.Item == null || !world.IsLiveStockLocation(location)) return Reject(location.Owner?.Cell);
 		int moved = world.PutStock(location, Hand.Item, Hand.Count);
-		return moved > 0 ? Release(moved) : Sell(world);
+		return moved > 0 ? Release(moved, location.Owner.Cell) : Sell(world, location.Owner.Cell);
 	}
 
-	internal bool Feed(FactoryWorld world, PlacedBuilding machine) => Hand.Item != null &&
-		Release(world.FeedMachine(machine, Hand.Item, Hand.Count));
+	internal bool Feed(FactoryWorld world, PlacedBuilding machine)
+	{
+		if (world.FreeBuild) return false;
+		return Hand.Item != null ? Release(world.FeedMachine(machine, Hand.Item, Hand.Count), machine.Cell) : Reject(machine.Cell);
+	}
 
 	internal bool TakeFromBag(int index, bool bulk = false)
 	{
-		if ((uint)index >= SlotCount) return false;
+		if ((uint)index >= SlotCount) return Reject();
 		var slot = Slot(index);
-		if (slot.Item is not { } item) return false;
+		if (slot.Item is not { } item) return Reject();
 		int count = Math.Min(slot.Count, PickupLimit(item.Id, item.PackingLevel, bulk));
-		if (count == 0) return false;
+		if (count == 0) return Reject();
 		_slots[index] = slot.Remove(count);
 		Hand = new(item, Hand.Count + count);
 		BagChanged();
+		SoundTriggers.Pulse(SoundCue.ItemTake);
 		return true;
 	}
 
@@ -250,28 +259,38 @@ internal sealed class PlayerInventory
 
 	internal bool StoreOrSell(FactoryWorld world, int index)
 	{
-		if ((uint)index >= SlotCount || Hand.Item == null || world.FreeBuild) return false;
+		if (world.FreeBuild) return false;
+		if ((uint)index >= SlotCount || Hand.Item == null) return Reject();
 		int moved = Math.Min(Hand.Count, SpaceInSlot(index, Hand.Item));
 		if (moved <= 0) return Sell(world);
 		AddToSlot(index, Hand.Item, moved);
 		return Release(moved);
 	}
 
-	internal bool Sell(FactoryWorld world)
+	internal bool Sell(FactoryWorld world, Vector2I? cell = null)
 	{
-		if (world.FreeBuild || SaleValue is not Credits value) return false;
+		if (world.FreeBuild) return false;
+		if (SaleValue is not Credits value) return Reject(cell);
 		Hand = default;
 		world.CreditPlayerSale(value);
 		Changed?.Invoke();
+		SoundTriggers.Pulse(SoundCue.Income, cell);
 		return true;
 	}
 
-	private bool Release(int moved)
+	private bool Release(int moved, Vector2I? cell = null)
 	{
-		if (moved == 0) return false;
+		if (moved == 0) return Reject(cell);
 		Hand = Hand.Remove(moved);
 		Changed?.Invoke();
+		SoundTriggers.Pulse(SoundCue.ItemPut, cell);
 		return true;
+	}
+
+	private static bool Reject(Vector2I? cell = null)
+	{
+		SoundTriggers.Pulse(SoundCue.Rejected, cell);
+		return false;
 	}
 
 	internal PlayerInventorySaveData? Serialize()

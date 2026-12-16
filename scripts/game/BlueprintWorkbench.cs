@@ -686,7 +686,7 @@ public partial class BlueprintWorkbench : Node2D
 	private void HandleCancelAction()
 	{
 		if (_mode == Mode.Build && _selected.HasValue)
-			ClearBuildSelection();
+			ClearBuildSelection(userInitiated: true);
 		else
 			SetMode(Mode.Inspect);
 	}
@@ -717,6 +717,7 @@ public partial class BlueprintWorkbench : Node2D
 			if (tab.Pressed && !tab.Echo)
 			{
 				_board.PlacementVariant = (_board.PlacementVariant + 1) % MachineManager.Instance.DemoVariantCount(kind);
+				SoundTriggers.Pulse(SoundCue.Variant, _hover != Outside ? _hover : null);
 				RefreshPlacement();
 			}
 			GetViewport().SetInputAsHandled();
@@ -759,14 +760,20 @@ public partial class BlueprintWorkbench : Node2D
 			}
 			if (button.ButtonIndex != MouseButton.Left) return;
 			if (_mode == Mode.Inspect)
-				Inspect(_world.At(cell));
+				Inspect(_world.At(cell), userInitiated: true);
 			else if (cell != Outside && _mode == Mode.Demolish)
 			{
-				if (_world.At(cell) is { } target && _world.EditRemove([target])) RefreshLayout();
+				var target = _world.At(cell);
+				if (target != null && _world.EditRemove([target])) RefreshLayout();
+				else SoundTriggers.Pulse(SoundCue.Rejected, target?.Cell ?? cell);
 			}
-			else if (cell != Outside && _selected is BuildingKind kind)
+			else if (_selected is BuildingKind kind)
 			{
-				if (Place(kind, cell) && !button.ShiftPressed) ClearBuildSelection();
+				if (cell != Outside)
+				{
+					if (Place(kind, cell) && !button.ShiftPressed) ClearBuildSelection();
+				}
+				else if (!BlocksWorld(button.Position)) SoundTriggers.Pulse(SoundCue.Rejected);
 			}
 			GetViewport().SetInputAsHandled();
 			return;
@@ -777,11 +784,13 @@ public partial class BlueprintWorkbench : Node2D
 		{
 			case Key.R when _selected.HasValue:
 				_board.RotationSteps = _rotation = (_rotation + 1) % 4;
+				SoundTriggers.Pulse(SoundCue.Rotate, _hover != Outside ? _hover : null);
 				RefreshPlacement();
 				break;
 			case Key.F when _selected.HasValue:
 				_board.RotationSteps = _rotation = (-_rotation) & 3;
 				_board.PlacementMirrored = !_board.PlacementMirrored;
+				SoundTriggers.Pulse(SoundCue.Mirror, _hover != Outside ? _hover : null);
 				RefreshPlacement();
 				break;
 			case Key.B:
@@ -835,11 +844,11 @@ public partial class BlueprintWorkbench : Node2D
 		_hud.SetPlacementCost(quote.Cost, quote.Materials);
 	}
 
-	private void ClearBuildSelection()
+	private void ClearBuildSelection(bool userInitiated = false)
 	{
 		_selected = _board.Selected = null;
 		_board.PlacementBlueprintId = null;
-		_hud.SetSelection(null);
+		_hud.SetSelection(null, userInitiated: userInitiated);
 	}
 
 	private void SetMode(Mode mode)
@@ -860,13 +869,13 @@ public partial class BlueprintWorkbench : Node2D
 		});
 	}
 
-	private void Inspect(PlacedBuilding? building)
+	private void Inspect(PlacedBuilding? building, bool userInitiated = false)
 	{
 		_inspectedInlet = null;
 		_previewItemButton = null;
 		_inspectorPlayback = null;
 		_inspected = _board.Inspected = building;
-		_hud.SetInspection(building, _world.WarehouseInputMask(building));
+		_hud.SetInspection(building, _world.WarehouseInputMask(building), userInitiated);
 	}
 
 	private bool Place(BuildingKind kind, Vector2I cell)

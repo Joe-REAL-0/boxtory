@@ -344,7 +344,9 @@ public sealed partial class SaveSelectPanel : Control
 
 	private void SaveToSlot(int slotIndex, string name)
 	{
-		if (!SaveManager.Instance.TrySaveCurrentGameAs(slotIndex, name))
+		bool saved = SaveManager.Instance.TrySaveCurrentGameAs(slotIndex, name);
+		SoundTriggers.Pulse(saved ? SoundCue.SaveSuccess : SoundCue.SaveFailure);
+		if (!saved)
 		{
 			SessionMenuLayout.SetStatus(_feedbackLabel, $"保存到槽位 {slotIndex:00} 失败，当前存档未更改。", error: true);
 			return;

@@ -214,7 +214,7 @@ public partial class WorkshopHud : Control
 		_demolishKeyChip.ActiveAccent = mode == HudMode.Demolish ? StyleManager.Instance.SignalCoral : null;
 		_returnKeyChip.Visible = mode == HudMode.Demolish;
 
-		UpdateBottomModules(animate && changed);
+		UpdateBottomModules(animate && changed, userInitiated: animate && changed);
 		if (changed) HudModeChanged?.Invoke();
 	}
 
@@ -224,7 +224,7 @@ public partial class WorkshopHud : Control
 	public void SetDemolishMode(bool enabled) =>
 		SetHudMode(enabled ? HudMode.Demolish : HudMode.Inspect);
 
-	internal void SetSelection(BuildingDefinition? definition, int rotationSteps = 0, bool mirrored = false)
+	internal void SetSelection(BuildingDefinition? definition, int rotationSteps = 0, bool mirrored = false, bool userInitiated = false)
 	{
 		bool changed = _selectedKind != definition?.Kind;
 		_selectedKind = definition?.Kind;
@@ -248,7 +248,7 @@ public partial class WorkshopHud : Control
 		}
 		else HidePlacementCursor();
 
-		UpdateBottomModules(animate: changed);
+		UpdateBottomModules(animate: changed, userInitiated: userInitiated);
 	}
 
 	public void SelectSlotIndex(int zeroBasedIndex)
@@ -438,7 +438,7 @@ public partial class WorkshopHud : Control
 
 	internal void InvalidateBoxBlueprintOptions() => _boxBlueprintOptionsDirty = _inspected?.Definition.IsBox == true;
 
-	public void SetInspection(PlacedBuilding? building, int warehouseInputMask)
+	public void SetInspection(PlacedBuilding? building, int warehouseInputMask, bool userInitiated = false)
 	{
 		if (_mode != HudMode.Inspect) building = null;
 		_warehouseInputMask = warehouseInputMask;
@@ -468,6 +468,7 @@ public partial class WorkshopHud : Control
 
 		RebuildInspectorContent(building);
 		FitInspector();
+		if (userInitiated) SoundTriggers.Pulse(SoundCue.PanelOpen);
 		if (!wasVisible)
 			AnimateAnchorIn(_inspectorAnchor, ref _inspectorTween, -280f, GlobalSessionUI.HeaderHeight + 4f, -16f, GlobalSessionUI.HeaderHeight + 4f, new Vector2(8f, 0f));
 	}
@@ -887,7 +888,7 @@ public partial class WorkshopHud : Control
 	{
 		if (_freeBuildMode || StockWorld is not { FreeBuild: false } world || _inspected != location.Owner || IsPickerOpen) return;
 		bool changed = click.ButtonIndex == MouseButton.Right
-			? displayedId != null && world.Inventory.TakeStock(world, location, displayedId, packingLevel, bulk: click.ShiftPressed)
+			? world.Inventory.TakeStock(world, location, displayedId, packingLevel, bulk: click.ShiftPressed)
 			: world.Inventory.ReturnOrSell(world, location);
 		if (changed) StockChanged?.Invoke();
 	}
@@ -1242,7 +1243,7 @@ public partial class WorkshopHud : Control
 	// Micro-Motion Transitions (Section 8: 80ms-140ms, Quart Out)
 	// -------------------------------------------------------------------------
 
-	private void UpdateBottomModules(bool animate)
+	private void UpdateBottomModules(bool animate, bool userInitiated)
 	{
 		bool showDock = _mode == HudMode.Build && !_selectedKind.HasValue;
 		bool showStrip = _mode == HudMode.Build && _selectedKind.HasValue;
@@ -1258,6 +1259,7 @@ public partial class WorkshopHud : Control
 					AnimateAnchorIn(_buildDockAnchor, ref _dockTween, left, 0f, -16f, bottom, new Vector2(0, 8f));
 				else
 					ShowAnchorImmediate(_buildDockAnchor, ref _dockTween, left, 0f, -16f, bottom);
+				if (userInitiated && _category != BlueprintCategory) SoundTriggers.Pulse(SoundCue.PanelOpen);
 			}
 		}
 		else
@@ -1375,6 +1377,7 @@ public partial class WorkshopHud : Control
 				return;
 			}
 			UpdateInspectionReadouts(building);
+			SoundTriggers.Pulse(SoundCue.Configure);
 			ConfigurationChanged?.Invoke();
 		}
 		var picker = SearchDropdown.Create(menu =>
@@ -1421,10 +1424,16 @@ public partial class WorkshopHud : Control
 		{
 			if (_inspected != building) return;
 			string? item = recipe?.Outputs[0].ResourceId;
+			if (building.GetInputSlotFilter(0) == item)
+			{
+				if (item != null) choices[item].SetPressedNoSignal(true);
+				return;
+			}
 			building.SetInputSlotFilter(0, item);
 			anchor.LabelText = Caption(item);
 			foreach (var (id, row) in choices) row.SetPressedNoSignal(id == item);
 			UpdateInspectionReadouts(building);
+			SoundTriggers.Pulse(SoundCue.Configure);
 			ConfigurationChanged?.Invoke();
 		}
 		var picker = SearchDropdown.Create(menu =>
