@@ -22,6 +22,8 @@ internal sealed partial class BoxRouteGraph : Control
 	private BoxRouteEdge? _selectedLink;
 	private readonly Dictionary<string, BoxGraphNode> _cores = new(StringComparer.Ordinal);
 	private readonly Dictionary<string, BoxGraphNode> _references = new(StringComparer.Ordinal);
+	private readonly List<(BoxGraphNode Node, int Port)> _portNodes = new();
+	private Func<int, string> _portName = null!;
 	private const int GraphPadding = 8;
 	private const int MinimumNodeSide = 52;
 	private float _nodeSide = MinimumNodeSide;
@@ -50,6 +52,8 @@ internal sealed partial class BoxRouteGraph : Control
 		_levels.Clear();
 		_edges.Clear();
 		_cores.Clear(); _references.Clear();
+		_portNodes.Clear();
+		_portName = portName;
 		_selectedLink = null;
 		// Find both suppliers and consumers of the selected cores, without changing the
 		// direction of the links drawn between them or inferring any boundary routes.
@@ -177,6 +181,7 @@ internal sealed partial class BoxRouteGraph : Control
 				int port = ports[i];
 				var button = AddNode(input ? InputNode : OutputNode, $"Graph{(input ? "Input" : "Output")}{port}",
 					portName(port), input ? 0 : terminalLevel);
+				_portNodes.Add((button, port));
 				button.Active = port == selectedPort;
 				button.Pressed += () => _selectPort(port);
 				result.Add(port, button);
@@ -203,6 +208,12 @@ internal sealed partial class BoxRouteGraph : Control
 				AddEdge(edge, title, body);
 			}
 		}
+	}
+
+	public override void _Notification(int what)
+	{
+		if (what != NotificationTranslationChanged || !IsNodeReady()) return;
+		foreach (var (node, port) in _portNodes) node.Caption = _portName(port);
 	}
 
 	private static string CoreHoverText(PlacedBuilding building, ProcessingCore core, Dictionary<string, string> stageLabels)

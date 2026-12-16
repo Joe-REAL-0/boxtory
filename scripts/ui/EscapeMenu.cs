@@ -95,6 +95,11 @@ public sealed partial class EscapeMenu : Control
 		return true;
 	}
 
+	public override void _Notification(int what)
+	{
+		if (what == NotificationTranslationChanged && IsNodeReady() && Visible) RefreshSummary();
+	}
+
 	public void RefreshSummary()
 	{
 		var gm = GameManager.Instance;

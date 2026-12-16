@@ -127,7 +127,7 @@ public sealed partial class BlueprintActionButton : Button
 		DrawString(
 			sm.UiBoldFont,
 			new Vector2(0, baselineY),
-			Text,
+			Atr(Text),
 			HorizontalAlignment.Center,
 			Size.X,
 			fontSize,

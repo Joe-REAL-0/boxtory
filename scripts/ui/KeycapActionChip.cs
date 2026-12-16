@@ -13,6 +13,7 @@ internal sealed partial class KeycapActionChip : Control
 
 	[Export] public string KeyText { get; set; } = "";
 	private string _actionText = "";
+	private string _displayAction = "";
 	[Export] public bool Clickable { get; set; }
 	private bool _hovered;
 	private bool _pressed;
@@ -31,9 +32,21 @@ internal sealed partial class KeycapActionChip : Control
 		{
 			if (_actionText == value) return;
 			_actionText = value;
-			UpdateMinimumSize();
-			QueueRedraw();
+			if (IsInsideTree()) RefreshActionText();
 		}
+	}
+
+	public override void _Notification(int what)
+	{
+		if (what == NotificationEnterTree || what == NotificationTranslationChanged)
+			RefreshActionText();
+	}
+
+	private void RefreshActionText()
+	{
+		_displayAction = Atr(_actionText);
+		UpdateMinimumSize();
+		QueueRedraw();
 	}
 
 	public override void _Ready()
@@ -50,7 +63,8 @@ internal sealed partial class KeycapActionChip : Control
 	{
 		float keyWidth = Mathf.Max(24f, KeyText.Length * 8f + 12f);
 		if ((int)keyWidth % 2 != 0) keyWidth += 1f;
-		float labelWidth = _actionText.Length * 13f + 10f;
+		var style = StyleManager.Instance;
+		float labelWidth = Mathf.Ceil(style.UiFont.GetStringSize(_displayAction, fontSize: style.SizeBodyMeta).X) + 12f;
 		return new Vector2(keyWidth + labelWidth, 26f);
 	}
 
@@ -111,7 +125,7 @@ internal sealed partial class KeycapActionChip : Control
 		DrawString(
 			StyleManager.Instance.UiFont,
 			new Vector2(capRect.End.X + 6f, 18f),
-			_actionText,
+			_displayAction,
 			HorizontalAlignment.Left,
 			Size.X - capRect.End.X - 6f,
 			StyleManager.Instance.SizeBodyMeta,

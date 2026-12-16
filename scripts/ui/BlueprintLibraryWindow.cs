@@ -253,7 +253,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		_count.Text = _showAll ? L10n.Format(_count.GetMeta("all").AsString(), blueprints)
 			: L10n.Format(_count.GetMeta("directory").AsString(), folders, blueprints);
 		_heading.Text = _filter != null ? L10n.Text(_heading.GetMeta("select").AsString()) : _showAll ? L10n.Text(_heading.GetMeta("preview").AsString()) : _libraryTitle;
-		_preview.Text = _showAll ? L10n.Text(_preview.GetMeta("back").AsString()) : _previewCaption;
+		_preview.Text = _showAll ? _preview.GetMeta("back").AsString() : _previewCaption;
 		_location.Text = _showAll ? L10n.Text(_location.GetMeta("all").AsString()) : FolderPath(_folderId, _root.Text);
 		_root.Visible = _up.Visible = !_showAll;
 		_fileTools.Visible = _detailsActions.Visible = _nameInput.Editable = CanManage;

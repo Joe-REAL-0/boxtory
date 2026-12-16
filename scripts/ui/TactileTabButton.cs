@@ -66,7 +66,7 @@ internal sealed partial class TactileTabButton : Button
 		DrawString(
 			font,
 			new Vector2(0f, textY),
-			Text,
+			Atr(Text),
 			HorizontalAlignment.Center,
 			Size.X,
 			style.SizeLabelControl,

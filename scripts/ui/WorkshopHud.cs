@@ -101,6 +101,7 @@ public partial class WorkshopHud : Control
 	public bool IsPickerOpen => _openPicker != null || _boxBrowser?.Visible == true;
 	private InspectorStockView? _stockView;
 	private Label? _stockHeading;
+	private BlueprintActionButton? _purchaseSelector;
 	private ProductionStockView? _productionView;
 	private int _inspectionData = -1, _inspectionCapacity = -1;
 	private BoxPortInspector? _boxPortInspector;
@@ -241,6 +242,7 @@ public partial class WorkshopHud : Control
 		{
 			_inspectTitle.Text = L10n.Text(building.Definition.Name);
 			_inspectTitle.TooltipText = building.Kind == BuildingKind.Belt ? "" : L10n.Text(building.Definition.HoverDescription);
+			if (_purchaseSelector != null) _purchaseSelector.Text = PurchaseCaption(building.GetInputSlotFilter(0));
 			UpdateInspectionReadouts(building);
 		}
 	}
@@ -284,7 +286,7 @@ public partial class WorkshopHud : Control
 		{
 			bool cornerLayout = BuildingDefinition.HasCornerLayout(definition.Kind);
 			_variantChip.Visible = MachineManager.Instance.DemoVariantCount(definition.Kind) > 1;
-			_variantChip.ActionText = L10n.Text(cornerLayout ? "换走向" : definition.Kind == BuildingKind.Crossing ? "换线" : "换规格");
+			_variantChip.ActionText = cornerLayout ? "换走向" : definition.Kind == BuildingKind.Crossing ? "换线" : "换规格";
 			string facing;
 			if (cornerLayout && definition.InputPorts.Count == 1 && definition.OutputPorts.Count == 1)
 			{
@@ -423,7 +425,7 @@ public partial class WorkshopHud : Control
 		_timePaused = paused;
 		if (_pauseKeyChip != null)
 		{
-			_pauseKeyChip.ActionText = L10n.Text(paused ? "已暂停" : "暂停");
+			_pauseKeyChip.ActionText = paused ? "已暂停" : "暂停";
 			_pauseKeyChip.ActiveAccent = paused ? StyleManager.Instance.SignalAmber : null;
 		}
 		RefreshTimeReadout();
@@ -550,6 +552,7 @@ public partial class WorkshopHud : Control
 		_inspectorScroll.ScrollVertical = 0;
 		_stockView = null;
 		_stockHeading = null;
+		_purchaseSelector = null;
 		_productionView = null;
 		_boxPortInspector = null;
 		_warehouseView = null;
@@ -580,7 +583,7 @@ public partial class WorkshopHud : Control
 		}
 		else if (building.Kind == BuildingKind.Buyer)
 		{
-			var selector = CreatePurchaseSelector(building);
+			var selector = _purchaseSelector = CreatePurchaseSelector(building);
 			_inspectorBody.AddChild(selector);
 			_inspectorDynamic.Add(selector);
 		}
@@ -910,7 +913,7 @@ public partial class WorkshopHud : Control
 			{
 				// Keep the card strip above telemetry and outside the blueprint terminal.
 				float left = _freeBuildMode ? 288f : 16f;
-				float bottom = _freeBuildMode ? -96f : -56f;
+				float bottom = _bottomRightAnchor.OffsetBottom - _bottomRightAnchor.GetCombinedMinimumSize().Y - 8f;
 				if (animate)
 					AnimateAnchorIn(_buildDockAnchor, ref _dockTween, left, 0f, -16f, bottom, new Vector2(0, 8f));
 				else
@@ -1086,23 +1089,24 @@ public partial class WorkshopHud : Control
 		return section;
 	}
 
+	private static string PurchaseCaption(string? id)
+	{
+		if (id == null) return "选择采购配方";
+		var product = ItemManager.Instance.GetInfo(id);
+		return $"¥{(Credits)product.Value} >>> {L10n.Text(product.Name)}";
+	}
+
 	private BlueprintActionButton CreatePurchaseSelector(PlacedBuilding building)
 	{
-		static string Caption(string? id)
-		{
-			if (id == null) return L10n.Text("选择采购配方");
-			var product = ItemManager.Instance.GetInfo(id);
-			return $"¥{(Credits)product.Value} >>> {L10n.Text(product.Name)}";
-		}
 		var choices = new Dictionary<string, Button>(StringComparer.Ordinal);
 		var anchor = PurchaseSelectorScene.Instantiate<BlueprintActionButton>();
-		if (building.GetInputSlotFilter(0) is { } itemId) anchor.Text = Caption(itemId);
+		if (building.GetInputSlotFilter(0) is { } itemId) anchor.Text = PurchaseCaption(itemId);
 		void Select(Recipe? recipe)
 		{
 			if (_inspected != building) return;
 			string? item = recipe?.Outputs[0].ResourceId;
 			building.SetInputSlotFilter(0, item);
-			anchor.Text = Caption(item);
+			anchor.Text = PurchaseCaption(item);
 			foreach (var (id, row) in choices) row.SetPressedNoSignal(id == item);
 			UpdateInspectionReadouts(building);
 			ConfigurationChanged?.Invoke();
@@ -1121,7 +1125,7 @@ public partial class WorkshopHud : Control
 				row.ButtonPressed = building.GetInputSlotFilter(0) == product.Id;
 				choices.Add(product.Id, row);
 				row.GetNode<RecipeInfo>("Flow/Recipe").SetRecipe(recipe);
-				row.GetNode<Label>("Flow/Name").Text = L10n.Text(product.Name);
+				row.GetNode<Label>("Flow/Name").Text = product.Name;
 				menu.AddOption(row, () => Select(recipe), L10n.Text(product.Name), recipe.Id);
 			}
 		}, 1, L10n.Text("搜索采购品名称"), refreshOnCatalogChange: true);

@@ -421,8 +421,8 @@ public sealed partial class ResearchTree : Control
 			else
 			{
 				unavailable = node.RequiredFunds > 0
-					? world == null ? L10n.Text("未加载工厂") : null
-					: hasStation ? null : L10n.Text("尚未建造研究站");
+					? world == null ? "未加载工厂" : null
+					: hasStation ? null : "尚未建造研究站";
 				card.State = unavailable == null ? NodeState.Ready : NodeState.Unavailable;
 			}
 			if (card.Button.Visible != revealed)
@@ -472,11 +472,11 @@ public sealed partial class ResearchTree : Control
 
 	private static string StateText(NodeState state, int position) => state switch
 	{
-		NodeState.Unlocked => L10n.Text("已解锁"),
-		NodeState.Running => L10n.Text("研究中"),
+		NodeState.Unlocked => "已解锁",
+		NodeState.Running => "研究中",
 		NodeState.Queued => L10n.Format("队列第 {0} 项", position),
-		NodeState.Ready => L10n.Text("可入队"),
-		_ => L10n.Text("前置未解锁")
+		NodeState.Ready => "可入队",
+		_ => "前置未解锁"
 	};
 
 	private static Color StateColor(NodeState state)

@@ -91,6 +91,12 @@ internal sealed partial class BlueprintLibraryCard : Button
 		}
 	}
 
+	public override void _Notification(int what)
+	{
+		if (what == NotificationTranslationChanged && IsNodeReady() && _showPrice && !_parts.IsEmpty)
+			GetNode<Label>("Parts").Text = WorkshopHud.PartsCostText(_parts);
+	}
+
 	private void MoveThumbnail(int offset)
 	{
 		_thumbnail.Position += Vector2.Down * offset;
