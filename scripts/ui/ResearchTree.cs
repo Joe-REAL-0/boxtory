@@ -45,6 +45,7 @@ public sealed partial class ResearchTree : Control
 	private readonly Label[] _laneLabels = new Label[Lanes.Length];
 	private readonly Control[] _laneDividers = new Control[Lanes.Length - 1];
 	private Vector2 _cardSize;
+	private int _cardTitleSize;
 	private float[] _laneBounds = null!;
 	private GlobalSessionUI _sessionUi = null!;
 	private Control _map = null!;
@@ -137,6 +138,7 @@ public sealed partial class ResearchTree : Control
 	{
 		var first = GetNode<ChamferPanelContainer>("%FirstCard");
 		_cardSize = first.Size.Max(first.GetCombinedMinimumSize());
+		_cardTitleSize = first.GetNode<Label>("%Title").GetThemeFontSize("font_size");
 		var layout = new ResearchMapLayout(_nodes, LaneByCategory, _cardSize);
 		_laneBounds = layout.LaneBounds;
 		_map.Size = layout.Size;
@@ -163,7 +165,11 @@ public sealed partial class ResearchTree : Control
 
 		bool welcome = node.Id == WelcomeTechnology;
 		var text = panel.GetNode<Control>("%Content");
-		panel.GetNode<Label>("%Title").Text = node.Name;
+		var title = panel.GetNode<Label>("%Title");
+		title.Text = node.Name;
+		// Keep the original title row height so shrinking text doesn't move the reward or progress.
+		title.CustomMinimumSize = new Vector2(title.CustomMinimumSize.X, title.GetCombinedMinimumSize().Y);
+		title.Resized += () => FitCardTitle(title);
 		var summary = panel.GetNode<Label>("%Summary");
 		summary.Text = welcome ? "" : RewardSummary(node);
 		summary.Visible = summary.Text.Length != 0;
@@ -185,6 +191,17 @@ public sealed partial class ResearchTree : Control
 		button.MouseExited += card.Hover.Hide;
 		button.GuiInput += e => HandleMapPointer(e, button, node);
 		_cards.Add(node.Id, card);
+	}
+
+	private void FitCardTitle(Label title)
+	{
+		float width = title.Size.X;
+		if (width <= 0) return; // A newly revealed card gets its width from the container.
+		string text = L10n.Text(title.Text);
+		var font = title.GetThemeFont("font");
+		int size = _cardTitleSize;
+		while (size > 1 && font.GetStringSize(text, fontSize: size).X > width) size--;
+		if (title.GetThemeFontSize("font_size") != size) title.AddThemeFontSizeOverride("font_size", size);
 	}
 
 	private void BindDetails()
@@ -568,7 +585,7 @@ public sealed partial class ResearchTree : Control
 		{
 			foreach (var card in _cards.Values)
 			{
-				card.Panel.GetNode<Label>("%Title").Text = L10n.Text(card.Node.Name);
+				FitCardTitle(card.Panel.GetNode<Label>("%Title"));
 				var summary = card.Panel.GetNode<Label>("%Summary");
 				summary.Text = card.Node.Id == WelcomeTechnology ? "" : RewardSummary(card.Node);
 			}

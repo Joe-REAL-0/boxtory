@@ -288,6 +288,8 @@ dotnet build boxtory.sln
 
 要验证信用点兜底、还款、速率读数和拒绝删档，可运行 `godot --path . res://tests/emergency_finance.tscn`。场景使用独立的临时存档目录。
 
+科研节点标题回归场景：`godot --path . res://tests/research_title_fit.tscn`。它检查切到英文、再切回中文后，每个科研节点的标题都能以合适字号完整显示在一行内。
+
 ## 调试模式
 
 在项目目录运行 `godot --path . -- --debug-mode`。使用调试导出的游戏时，在可执行文件名后加 `-- --debug-mode`。`--` 是 Godot 引擎参数和游戏参数的分隔符。
