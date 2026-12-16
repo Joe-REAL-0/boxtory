@@ -1,35 +1,25 @@
-[gd_resource type="Resource" script_class="MachineResource" load_steps=7 format=3]
+[gd_resource type="Resource" script_class="MachineResource" format=3 uid="uid://dcploa1un1uvj"]
 
-[ext_resource type="Script" path="res://scripts/resources/MachineResource.cs" id="Machine"]
-[ext_resource type="Script" path="res://scripts/resources/PortResource.cs" id="Port"]
-[ext_resource type="Script" path="res://scripts/resources/BufferSlotResource.cs" id="Slot"]
-[ext_resource type="Script" path="res://scripts/resources/AmountResource.cs" id="Amount"]
-
-[sub_resource type="Resource" id="InputPort_0"]
-script = ExtResource("Port")
-Cell = Vector2i(0, 0)
-Facing = Vector2i(-1, 0)
+[ext_resource type="Script" uid="uid://cq1f7rd5jge2s" path="res://scripts/resources/AmountResource.cs" id="Amount"]
+[ext_resource type="Script" uid="uid://dxn54fl64v4tg" path="res://scripts/resources/MachineResource.cs" id="Machine"]
+[ext_resource type="Script" uid="uid://c0e1gv87n6xru" path="res://scripts/resources/PortResource.cs" id="Port"]
+[ext_resource type="Script" uid="uid://b7d8ey5fe8nwd" path="res://scripts/resources/BufferSlotResource.cs" id="Slot"]
 
 [sub_resource type="Resource" id="InputSlot_0"]
 script = ExtResource("Slot")
 
+[sub_resource type="Resource" id="InputPort_0"]
+script = ExtResource("Port")
+Facing = Vector2i(-1, 0)
+
 [resource]
 script = ExtResource("Machine")
 Kind = 3
-Variant = 0
 DisplayName = "出售站"
 Description = "出售未打包的散件，换取信用点。"
 Price = 15
-Size = Vector2i(1, 1)
 InputPorts = Array[ExtResource("Port")]([SubResource("InputPort_0")])
-OutputPorts = Array[ExtResource("Port")]([])
 AcceptedItemIds = PackedStringArray("iron_ore", "copper_ore", "singularity_crystal", "refined_singularity_crystal", "carbon_ore", "gold_ore", "silicon_ore", "iron_ingot", "copper_ingot", "iron_plate", "copper_wire", "singularity_wafer", "iron_rotor", "copper_coil", "electric_motor", "singularity_plate", "box_core", "box_housing", "copper_heat_sink", "copper_foil", "graphite", "singularity_battery", "gold_ingot", "gold_contacts", "silicon_stock", "silicon_wafer", "etched_singularity_circuit", "gravity_wave_transceiver", "basic_control_board")
-SourceItemId = ""
 ProcessingLevel = 1
 RecipeIds = PackedStringArray("sale:iron_ore", "sale:copper_ore", "sale:singularity_crystal", "sale:refined_singularity_crystal", "sale:carbon_ore", "sale:gold_ore", "sale:silicon_ore", "sale:iron_ingot", "sale:copper_ingot", "sale:iron_plate", "sale:copper_wire", "sale:singularity_wafer", "sale:iron_rotor", "sale:copper_coil", "sale:electric_motor", "sale:singularity_plate", "sale:box_core", "sale:box_housing", "sale:copper_heat_sink", "sale:copper_foil", "sale:graphite", "sale:singularity_battery", "sale:gold_ingot", "sale:gold_contacts", "sale:silicon_stock", "sale:silicon_wafer", "sale:etched_singularity_circuit", "sale:gravity_wave_transceiver", "sale:basic_control_board")
-AllowsConcurrentInputs = false
 InputBufferSlots = Array[ExtResource("Slot")]([SubResource("InputSlot_0")])
-OutputBufferSlots = Array[ExtResource("Slot")]([])
-InitialItems = Array[ExtResource("Amount")]([])
-InputStackLimit = 10
-OutputStackLimit = 1

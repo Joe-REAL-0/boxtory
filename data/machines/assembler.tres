@@ -1,29 +1,9 @@
-[gd_resource type="Resource" script_class="MachineResource" load_steps=13 format=3]
+[gd_resource type="Resource" script_class="MachineResource" format=3 uid="uid://dk21icabcvmxo"]
 
-[ext_resource type="Script" path="res://scripts/resources/MachineResource.cs" id="Machine"]
-[ext_resource type="Script" path="res://scripts/resources/PortResource.cs" id="Port"]
-[ext_resource type="Script" path="res://scripts/resources/BufferSlotResource.cs" id="Slot"]
-[ext_resource type="Script" path="res://scripts/resources/AmountResource.cs" id="Amount"]
-
-[sub_resource type="Resource" id="InputPort_0"]
-script = ExtResource("Port")
-Cell = Vector2i(0, 0)
-Facing = Vector2i(-1, 0)
-
-[sub_resource type="Resource" id="InputPort_1"]
-script = ExtResource("Port")
-Cell = Vector2i(0, 0)
-Facing = Vector2i(0, -1)
-
-[sub_resource type="Resource" id="InputPort_2"]
-script = ExtResource("Port")
-Cell = Vector2i(0, 0)
-Facing = Vector2i(0, 1)
-
-[sub_resource type="Resource" id="OutputPort_0"]
-script = ExtResource("Port")
-Cell = Vector2i(0, 0)
-Facing = Vector2i(1, 0)
+[ext_resource type="Script" uid="uid://cq1f7rd5jge2s" path="res://scripts/resources/AmountResource.cs" id="Amount"]
+[ext_resource type="Script" uid="uid://dxn54fl64v4tg" path="res://scripts/resources/MachineResource.cs" id="Machine"]
+[ext_resource type="Script" uid="uid://c0e1gv87n6xru" path="res://scripts/resources/PortResource.cs" id="Port"]
+[ext_resource type="Script" uid="uid://b7d8ey5fe8nwd" path="res://scripts/resources/BufferSlotResource.cs" id="Slot"]
 
 [sub_resource type="Resource" id="InputSlot_0"]
 script = ExtResource("Slot")
@@ -34,26 +14,36 @@ script = ExtResource("Slot")
 [sub_resource type="Resource" id="InputSlot_2"]
 script = ExtResource("Slot")
 
+[sub_resource type="Resource" id="InputPort_0"]
+script = ExtResource("Port")
+Facing = Vector2i(-1, 0)
+
+[sub_resource type="Resource" id="InputPort_1"]
+script = ExtResource("Port")
+Facing = Vector2i(0, -1)
+
+[sub_resource type="Resource" id="InputPort_2"]
+script = ExtResource("Port")
+Facing = Vector2i(0, 1)
+
 [sub_resource type="Resource" id="OutputSlot_0"]
 script = ExtResource("Slot")
+
+[sub_resource type="Resource" id="OutputPort_0"]
+script = ExtResource("Port")
+Facing = Vector2i(1, 0)
 
 [resource]
 script = ExtResource("Machine")
 Kind = 17
-Variant = 0
 DisplayName = "组装机"
 Description = "按所选配方把零部件组装成成品。"
 Price = 35
-Size = Vector2i(1, 1)
 InputPorts = Array[ExtResource("Port")]([SubResource("InputPort_0"), SubResource("InputPort_1"), SubResource("InputPort_2")])
 OutputPorts = Array[ExtResource("Port")]([SubResource("OutputPort_0")])
-AcceptedItemIds = PackedStringArray()
-SourceItemId = ""
 ProcessingLevel = 2
 RecipeIds = PackedStringArray("copper_coil", "electric_motor", "singularity_plate", "box_core", "singularity_battery", "etched_singularity_circuit", "gravity_wave_transceiver", "basic_control_board", "folding_engine", "opposed_crystal_core", "small_folding_engine", "folding_iris", "folding_engine_iris", "array_tuner", "folding_engine_mk2")
 AllowsConcurrentInputs = true
 InputBufferSlots = Array[ExtResource("Slot")]([SubResource("InputSlot_0"), SubResource("InputSlot_1"), SubResource("InputSlot_2")])
 OutputBufferSlots = Array[ExtResource("Slot")]([SubResource("OutputSlot_0")])
-InitialItems = Array[ExtResource("Amount")]([])
-InputStackLimit = 10
 OutputStackLimit = 2
