@@ -176,6 +176,14 @@ public partial class FactoryBoard : Control
 		ClearIncomeLabels();
 	}
 
+	public override void _Notification(int what)
+	{
+		if (what != NotificationTranslationChanged) return;
+		_land?.QueueRedraw();
+		_ports?.QueueRedraw();
+		_overlay?.QueueRedraw();
+	}
+
 	public override void _Process(double delta)
 	{
 		if (!DeleteMode || _hover == Outside || !IsVisibleInTree()) return;
@@ -381,7 +389,7 @@ public partial class FactoryBoard : Control
 			canvas.DrawRect(rect.Grow(-2), accent.Darkened(0.86f));
 			style.DrawCornerBrackets(canvas, rect.Grow(-5), accent, 12, 2);
 			var mid = new Vector2(rect.Position.X, rect.GetCenter().Y);
-			canvas.DrawString(style.UiBoldFont, mid, $"{FactoryWorld.PlotNames[plot]} · 5×5", HorizontalAlignment.Center, rect.Size.X, 14, accent);
+			canvas.DrawString(style.UiBoldFont, mid, $"{L10n.Text(FactoryWorld.PlotNames[plot])} · 5×5", HorizontalAlignment.Center, rect.Size.X, 14, accent);
 			canvas.DrawString(style.UiFont, mid + new Vector2(0, 20), $"¥{world.NextPlotPrice}", HorizontalAlignment.Center, rect.Size.X, 13,
 				_landState.Affordable ? accent : style.SignalCoral);
 		}

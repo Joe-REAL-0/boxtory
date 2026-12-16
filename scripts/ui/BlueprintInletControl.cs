@@ -22,7 +22,6 @@ internal sealed partial class BlueprintInletControl : Control
 		var item = control._item = ItemInfo.Create();
 		item.Name = "PreviewItem";
 		item.CustomMinimumSize = Vector2.One * cell;
-		item.SetSlotDetails($"{label}入口 · 点击预览或选择接收物品");
 		item.Pressed += inspect;
 		item.MouseDefaultCursorShape = CursorShape.PointingHand;
 		control.AddChild(item);
@@ -37,9 +36,16 @@ internal sealed partial class BlueprintInletControl : Control
 		control._play = new BlueprintActionButton { Name = "Playback", SquareStyle = true, Position = playPosition, Size = Vector2.One * playSide };
 		control._play.Pressed += toggle;
 		control.AddChild(control._play);
+		control.SetPortLabel(label);
 		control.SetPlaying(false);
 
 		return control;
+	}
+
+	internal void SetPortLabel(string label)
+	{
+		_empty.Text = label;
+		_item.SetSlotDetails(L10n.Format("{0}入口 · 点击预览或选择接收物品", label));
 	}
 
 	internal void SetSelectedItem(string? id)

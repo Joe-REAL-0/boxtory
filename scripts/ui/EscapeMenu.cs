@@ -74,7 +74,7 @@ public sealed partial class EscapeMenu : Control
 		};
 		_savePanel.SessionSaved += slot =>
 		{
-			SessionMenuLayout.SetStatus(_toastLabel, $"已保存至槽位 {slot:00}。");
+			SessionMenuLayout.SetStatus(_toastLabel, L10n.Format("已保存至槽位 {0:00}。", slot));
 			GameSaved?.Invoke();
 		};
 		AddChild(_savePanel);
@@ -135,7 +135,7 @@ public sealed partial class EscapeMenu : Control
 	public void RefreshSummary()
 	{
 		var gm = GameManager.Instance;
-		_slotInfoLabel.Text = $"槽位 {gm.CurrentSaveSlot:00} · {gm.CurrentSaveName}";
+		_slotInfoLabel.Text = L10n.Format("槽位 {0:00} · {1}", gm.CurrentSaveSlot, gm.CurrentSaveName);
 		_slotInfoLabel.TooltipText = _slotInfoLabel.Text;
 		_fundsLabel.Text = $"¥{gm.Funds}";
 		_earnedLabel.Text = $"¥{gm.TotalEarned}";
@@ -149,7 +149,7 @@ public sealed partial class EscapeMenu : Control
 		if (saved)
 		{
 			var gm = GameManager.Instance;
-			SessionMenuLayout.SetStatus(_toastLabel, $"已保存至槽位 {gm.CurrentSaveSlot:00} · {DateTime.Now:HH:mm:ss}");
+			SessionMenuLayout.SetStatus(_toastLabel, L10n.Format("已保存至槽位 {0:00} · {1:HH:mm:ss}", gm.CurrentSaveSlot, DateTime.Now));
 			RefreshSummary();
 			GameSaved?.Invoke();
 		}

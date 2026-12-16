@@ -65,6 +65,21 @@ public sealed partial class MainMenu : Control
 		Resized += PlaceTerminal;
 		PlaceTerminal();
 
+		var languageButton = new BlueprintActionButton("EN", minSize: new Vector2(48, 36))
+		{
+			Name = "LanguageShortcut", AccessibilityName = "切换到 English"
+		};
+		AddChild(languageButton);
+		languageButton.Size = languageButton.CustomMinimumSize;
+		languageButton.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomRight, LayoutPresetMode.KeepSize, margin: 16);
+		languageButton.Pressed += () =>
+		{
+			var game = GameManager.Instance;
+			game.Settings.Locale = game.Settings.Locale == L10n.English ? L10n.Chinese : L10n.English;
+			game.ApplySettings(game.Settings);
+		};
+		hero.VisibilityChanged += () => languageButton.Visible = hero.Visible;
+
 		// Modal Overlays
 		_saveSelectPanel = new SaveSelectPanel { Visible = false };
 		_saveSelectPanel.Closed += () =>

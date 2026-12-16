@@ -5,9 +5,11 @@ using Godot;
 
 internal static class MosaicArt
 {
-	internal readonly record struct Tile(string Name, Texture2D? Texture = null, Rect2 Region = default,
+	internal readonly record struct Tile(string SourceName, Texture2D? Texture = null, Rect2 Region = default,
 		BuildingKind? Machine = null, int Variant = 0)
 	{
+		internal string Name => Machine is { } kind && BuildingDefinition.IsTransportKind(kind)
+			? $"{L10n.Text(SourceName)} Lv.{BuildingDefinition.TransportLevelFor(kind, Variant)}" : L10n.Text(SourceName);
 		internal void Draw(CanvasItem canvas, Rect2 rect)
 		{
 			if (Machine is { } kind) FactoryBoard.DrawMachine(canvas, kind, rect, 0, variant: Variant);

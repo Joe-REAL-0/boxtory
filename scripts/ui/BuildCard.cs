@@ -22,7 +22,7 @@ public partial class BuildCard : Button
 	private BuildingDefinition? _definition;
 	private long _definitionRevision = -1;
 	private int _titleFontSize;
-	private string Title => Blueprint?.Name ?? Definition.Name;
+	private string _title = "";
 	private BuildingDefinition Definition
 	{
 		get
@@ -32,15 +32,31 @@ public partial class BuildCard : Button
 			{
 				_definition = MachineManager.Instance.Create(Kind);
 				_definitionRevision = revision;
-				var style = StyleManager.Instance;
-				_titleFontSize = style.SizeLabelControl;
-				string title = Blueprint?.Name ?? _definition.Name;
-				while (_titleFontSize > 1 && style.UiBoldFont.GetStringSize(title, fontSize: _titleFontSize).X > TitleWidth)
-					_titleFontSize--;
+				RefreshTitle(_definition);
 			}
 			return _definition;
 		}
 	}
+	private void RefreshTitle(BuildingDefinition definition)
+	{
+		var style = StyleManager.Instance;
+		_title = Blueprint?.Name ?? definition.Name;
+		_titleFontSize = style.SizeLabelControl;
+		while (_titleFontSize > 1 && style.UiBoldFont.GetStringSize(_title, fontSize: _titleFontSize).X > TitleWidth)
+			_titleFontSize--;
+		string description = definition.HoverDescription;
+		if (Disabled && Blueprint is { } bp)
+			description += "\n" + L10n.Text(bp.CanInstall ? "包含未解锁的建筑" : "蓝图未通过扫描");
+		InfoManager.Instance.Register(this, Blueprint == null ? _title : $"{_title} (Lv.{Blueprint.Level})", description);
+	}
+
+	public override void _Notification(int what)
+	{
+		if (what != NotificationTranslationChanged || _definition == null) return;
+		RefreshTitle(_definition);
+		QueueRedraw();
+	}
+
 	internal void SetResources(bool hasFunds, InstallationParts available)
 	{
 		_available = available;
@@ -138,7 +154,7 @@ public partial class BuildCard : Button
 		DrawString(
 			StyleManager.Instance.UiBoldFont,
 			new Vector2(4, topY + 65),
-			Title,
+			_title,
 			HorizontalAlignment.Center,
 			TitleWidth,
 			_titleFontSize,
@@ -153,7 +169,7 @@ public partial class BuildCard : Button
 		if (!_hasFunds)
 			style.DrawHazardHatching(this, priceRect.Grow(-2f), new Color(style.SignalCoral, 0.18f), 8f, 2f);
 		DrawString(style.MonoBoldFont, new Vector2(priceRect.Position.X, priceRect.Position.Y + 13f),
-			Disabled ? "不可放置" : $"¥{PlacementPrice}", HorizontalAlignment.Center, priceRect.Size.X, style.SizeMicroTag,
+			Disabled ? L10n.Text("不可放置") : $"¥{PlacementPrice}", HorizontalAlignment.Center, priceRect.Size.X, style.SizeMicroTag,
 			Disabled ? style.InkMuted : _hasFunds ? style.SignalAmber : style.SignalCoral);
 	}
 }

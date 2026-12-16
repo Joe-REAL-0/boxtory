@@ -67,6 +67,11 @@ internal sealed partial class BackpackView(FactoryWorld world) : Control
 		if (IsNodeReady()) Refresh();
 	}
 
+	public override void _Notification(int what)
+	{
+		if (what == NotificationTranslationChanged && IsNodeReady()) Refresh();
+	}
+
 	public override void _ExitTree()
 	{
 		Inventory.Changed -= Refresh;
@@ -102,7 +107,7 @@ internal sealed partial class BackpackView(FactoryWorld world) : Control
 	private void RefreshBag()
 	{
 		int count = Inventory.SlotCount, limit = Inventory.StackCapacity;
-		_capacity.Text = $"{count} 格 · 每格 {limit}";
+		_capacity.Text = L10n.Format("{0} 格 · 每格 {1}", count, limit);
 		for (int i = 0; i < count; i++)
 		{
 			if (i == _cells.Count) AddSlot(i);

@@ -112,7 +112,7 @@ public sealed partial class SaveSelectPanel : Control
 	{
 		_confirmationTrigger = trigger;
 		_confirmedAction = action;
-		_confirmationTitle.Text = $"{actionLabel} · 槽位 {slot:00}";
+		_confirmationTitle.Text = L10n.Format("{0} · 槽位 {1:00}", L10n.Text(actionLabel), slot);
 		_confirmationDetail.Text = detail;
 		_confirmActionButton.LabelText = actionLabel;
 		_archive.Hide();
@@ -256,14 +256,14 @@ public sealed partial class SaveSelectPanel : Control
 				card.FundsValueLabel.Text = $"¥{summary.Funds}";
 				card.EarnedValueLabel.Text = $"+¥{summary.TotalEarned}";
 				card.PlayTimeValueLabel.Text = GameManager.FormatPlayTime(summary.PlayTimeTicks);
-				card.BuildingsValueLabel.Text = $"{summary.BuildingCount} 座";
+				card.BuildingsValueLabel.Text = L10n.Format("{0} 座", summary.BuildingCount);
 			}
 			else
 			{
 				card.FundsValueLabel.Text = summary.IsCorrupted ? "—" : $"¥{(Credits)gm.StartingFunds}";
 				card.EarnedValueLabel.Text = "—";
 				card.PlayTimeValueLabel.Text = summary.IsCorrupted ? "—" : GameManager.FormatPlayTime(0);
-				card.BuildingsValueLabel.Text = summary.IsCorrupted ? "—" : "0 座";
+				card.BuildingsValueLabel.Text = summary.IsCorrupted ? "—" : L10n.Format("{0} 座", 0);
 			}
 		}
 		RefreshActions();
@@ -308,7 +308,7 @@ public sealed partial class SaveSelectPanel : Control
 			{
 				if (!SaveManager.Instance.TryLoadGame(slotIndex, out _))
 				{
-					SessionMenuLayout.SetStatus(_feedbackLabel, $"读取槽位 {slotIndex:00} 失败：存档损坏或格式不兼容。", error: true);
+					SessionMenuLayout.SetStatus(_feedbackLabel, L10n.Format("读取槽位 {0:00} 失败：存档损坏或格式不兼容。", slotIndex), error: true);
 					RefreshSlots();
 					return;
 				}
@@ -339,7 +339,7 @@ public sealed partial class SaveSelectPanel : Control
 	private string SlotName(int slotIndex)
 	{
 		string text = _cards[slotIndex - 1].NameEdit.Text.Trim();
-		return text.Length == 0 ? $"存档 {slotIndex:00}" : text;
+		return text.Length == 0 ? GameManager.DefaultSaveName(slotIndex) : text;
 	}
 
 	private void SaveToSlot(int slotIndex, string name)
@@ -348,10 +348,10 @@ public sealed partial class SaveSelectPanel : Control
 		SoundTriggers.Pulse(saved ? SoundCue.SaveSuccess : SoundCue.SaveFailure);
 		if (!saved)
 		{
-			SessionMenuLayout.SetStatus(_feedbackLabel, $"保存到槽位 {slotIndex:00} 失败，当前存档未更改。", error: true);
+			SessionMenuLayout.SetStatus(_feedbackLabel, L10n.Format("保存到槽位 {0:00} 失败，当前存档未更改。", slotIndex), error: true);
 			return;
 		}
-		SessionMenuLayout.SetStatus(_feedbackLabel, $"已保存至槽位 {slotIndex:00} · {name}");
+		SessionMenuLayout.SetStatus(_feedbackLabel, L10n.Format("已保存至槽位 {0:00} · {1}", slotIndex, name));
 		RefreshSlots();
 		SessionSaved?.Invoke(slotIndex);
 	}
@@ -367,7 +367,7 @@ public sealed partial class SaveSelectPanel : Control
 	{
 		if (!SaveManager.Instance.TryStartNewSavedSession(slotIndex, chosenName))
 		{
-			SessionMenuLayout.SetStatus(_feedbackLabel, $"无法在槽位 {slotIndex:00} 创建存档，请检查磁盘空间和写入权限。", error: true);
+			SessionMenuLayout.SetStatus(_feedbackLabel, L10n.Format("无法在槽位 {0:00} 创建存档，请检查磁盘空间和写入权限。", slotIndex), error: true);
 			return;
 		}
 		SessionLaunched?.Invoke(slotIndex);
@@ -381,12 +381,12 @@ public sealed partial class SaveSelectPanel : Control
 		{
 			if (!SaveManager.Instance.DeleteSave(slotIndex))
 			{
-				SessionMenuLayout.SetStatus(_feedbackLabel, $"槽位 {slotIndex:00} 已无存档。", error: true);
+				SessionMenuLayout.SetStatus(_feedbackLabel, L10n.Format("槽位 {0:00} 已无存档。", slotIndex), error: true);
 				RefreshSlots();
 				card.NameEdit.GrabFocus();
 				return;
 			}
-			SessionMenuLayout.SetStatus(_feedbackLabel, $"已删除槽位 {slotIndex:00} 的存档。");
+			SessionMenuLayout.SetStatus(_feedbackLabel, L10n.Format("已删除槽位 {0:00} 的存档。", slotIndex));
 			RefreshSlots();
 			card.NameEdit.GrabFocus();
 		});

@@ -46,6 +46,11 @@ project/assembly_name="boxtory"
 
 theme/custom="res://assets/ui/toggles.tres"
 
+[internationalization]
+
+locale/fallback="zh_CN"
+locale/translations=PackedStringArray("res://data/localization/en.po")
+
 [physics]
 
 common/physics_ticks_per_second=20

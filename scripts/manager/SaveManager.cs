@@ -190,7 +190,7 @@ public sealed class GameSaveDocument
 {
 	public int Version { get; set; } = SaveManager.CurrentSaveVersion;
 	public int SlotIndex { get; set; } = 1;
-	public string SaveName { get; set; } = "存档 01";
+	public string SaveName { get; set; } = string.Empty;
 	public string SavedAtIso { get; set; } = string.Empty;
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double PlayTimeSeconds { get; set; }
@@ -363,7 +363,7 @@ public partial class SaveManager : Node
 		{
 			Version = CurrentSaveVersion,
 			SlotIndex = slotIndex,
-			SaveName = string.IsNullOrWhiteSpace(saveName) ? $"存档 {slotIndex:00}" : saveName.Trim(),
+			SaveName = string.IsNullOrWhiteSpace(saveName) ? GameManager.DefaultSaveName(slotIndex) : saveName.Trim(),
 			SavedAtIso = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss"),
 			PlayTimeTicks = Math.Max(0, playTimeTicks),
 			UnlockedResearch = research.Unlocks,
@@ -505,7 +505,7 @@ public partial class SaveManager : Node
 	public SaveSlotSummary GetSlotSummary(int slotIndex)
 	{
 		ValidateSlot(slotIndex);
-		string defaultName = $"存档 {slotIndex:00}";
+		string defaultName = GameManager.DefaultSaveName(slotIndex);
 		string path = GetSlotFilePath(slotIndex);
 		if (!File.Exists(path))
 			return new SaveSlotSummary(slotIndex, false, defaultName, "空槽位", 0, 0, 0, 0);

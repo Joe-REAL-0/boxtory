@@ -21,6 +21,7 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 	private readonly InspectorSubPanel _sidePanel;
 	private float _pageWidth;
 	internal ProductionStockView Production { get; }
+	private int _coreIndex = -1;
 	private int _selectedPort = -1;
 	private readonly int[] _portModes;
 	private readonly Label _coreHeading;
@@ -78,6 +79,19 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 		Refresh();
 		if (building.BlueprintLocked) _hint.Text = "蓝图包含未解锁科技，端口暂不可用";
 		else if (building.PendingPurchase) _hint.Text = "待购建筑，购买完成后可查看有效端口";
+	}
+
+	public override void _Notification(int what)
+	{
+		if (what != NotificationTranslationChanged || !IsNodeReady() || IsQueuedForDeletion()) return;
+		Array.Fill(_portModes, -1);
+		RefreshPorts(false);
+		if (_selectedPort < 0) return;
+		int core = Production.Visible ? _coreIndex : -1;
+		string? link = _graph.SelectedLinkName;
+		DisplayPort(_selectedPort, false);
+		if (core >= 0) SelectCore(_compiled.Cores[core].Id, core);
+		else if (link != null) _graph.RestoreLink(link);
 	}
 
 	private static Label Caption(string text) => StyleManager.Instance.ApplyLabelStyle(new Label
@@ -144,7 +158,9 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 		_graphScroll.CustomMinimumSize = new(Mathf.Min(_pageWidth, size.X), size.Y + bar);
 	}
 
-	internal void Refresh()
+	internal void Refresh() => RefreshPorts(true);
+
+	private void RefreshPorts(bool updateSelection)
 	{
 		bool changed = false;
 		for (int i = 0; i < _ports.Length; i++)
@@ -157,7 +173,7 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 			_ports[i].SetDisabledState(mode == 0);
 			_ports[i].GetNode<Node2D>("Arrows").QueueRedraw();
 			_ports[i].AccessibilityName = _ports[i].TooltipText =
-				$"{PortName(i)} · {(mode == 0 ? "未连接" : input && output ? "入口 / 出口" : input ? "入口" : "出口")}";
+				$"{PortName(i)} · {(mode == 0 ? L10n.Text("未连接") : input && output ? L10n.Text("入口 / 出口") : input ? L10n.Text("入口") : L10n.Text("出口"))}";
 		}
 		if (_selectedPort >= 0 && _ports[_selectedPort].Disabled)
 		{
@@ -169,10 +185,12 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 			_coreHeading.Hide();
 			_hint.Text = "选择有效出入口，查看连接的加工核心";
 		}
-		else if (changed && _selectedPort >= 0) SelectPort(_selectedPort);
+		else if (changed && _selectedPort >= 0 && updateSelection) SelectPort(_selectedPort);
 	}
 
-	private void SelectPort(int port)
+	private void SelectPort(int port) => DisplayPort(port, true);
+
+	private void DisplayPort(int port, bool activatePage)
 	{
 		if (_ports[port].Disabled) return;
 		if (_selectedPort >= 0) _ports[_selectedPort].Accent = BlueprintActionButton.AccentKind.Neutral;
@@ -187,13 +205,16 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 		{
 			networkCount = _graph.ShowRoutes(_building, _compiled, ids, port, PortName);
 			FitGraphScroll();
-			_sidePanel.ShowPage(_graphScroll, true);
-			_graphScroll.ScrollHorizontal = 0;
+			if (activatePage)
+			{
+				_sidePanel.ShowPage(_graphScroll, true);
+				_graphScroll.ScrollHorizontal = 0;
+			}
 		}
 		else _sidePanel.ShowPage(_graphScroll, false);
-		_hint.Text = ids.Count == 0 ? $"{PortName(port)}：物品直通或暂存，不直接连接加工核心" :
-			$"{PortName(port)} · {(input && output ? "双向端口" : input ? "入口" : "出口")} · 直接连接 {ids.Count} 个核心" +
-			(networkCount > ids.Count ? $" · 整条产线共 {networkCount} 个核心" : "");
+		_hint.Text = ids.Count == 0 ? L10n.Format("{0}：物品直通或暂存，不直接连接加工核心", PortName(port)) :
+			L10n.Format("{0} · {1} · 直接连接 {2} 个核心", PortName(port), (input && output ? L10n.Text("双向端口") : input ? L10n.Text("入口") : L10n.Text("出口")), ids.Count) +
+			(networkCount > ids.Count ? L10n.Format(" · 整条产线共 {0} 个核心", networkCount) : "");
 		Production.Hide();
 		_linkDetails.Hide();
 		_coreHeading.Hide();
@@ -201,11 +222,12 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 
 	private void SelectCore(string id, int index)
 	{
+		_coreIndex = index;
 		_graph.SelectCore(id);
 		_linkDetails.Hide();
 		Production.SelectCore(id);
 		Production.Show();
-		_coreHeading.Text = $"核心 {index + 1} · 生产状态";
+		_coreHeading.Text = L10n.Format("核心 {0} · 生产状态", index + 1);
 		_coreHeading.Show();
 	}
 
@@ -226,6 +248,11 @@ internal sealed partial class BoxRouteGraph : Control
 	private readonly List<BoxRouteEdge> _edges = new();
 	private readonly List<List<BoxGraphNode>> _levels = new();
 	private BoxRouteEdge? _selectedLink;
+	internal string? SelectedLinkName => _selectedLink?.Name.ToString();
+	internal void RestoreLink(string name)
+	{
+		if (GetNodeOrNull<BoxRouteEdge>(name) is { } edge) edge.SelectLink?.Invoke();
+	}
 	private readonly Dictionary<string, BoxGraphNode> _cores = new(StringComparer.Ordinal);
 	private readonly Dictionary<string, BoxGraphNode> _references = new(StringComparer.Ordinal);
 	private const int GraphPadding = 8;
@@ -332,7 +359,7 @@ internal sealed partial class BoxRouteGraph : Control
 			button.Pressed += () => _selectCore(core.Id, index);
 			foreach (string stage in core.StageIds)
 				stageLabels.Add(stage, $"{building.DeviceLocation(stage)} · {building.Box!.Devices[stage].Definition.Name}");
-			InfoManager.Instance.RegisterRich(button, $"核心 {i + 1}", CoreHoverText(building, building.ProcessingCores[i], stageLabels));
+			InfoManager.Instance.RegisterRich(button, L10n.Format("核心 {0}", i + 1), CoreHoverText(building, building.ProcessingCores[i], stageLabels));
 			_cores.Add(core.Id, button);
 		}
 		var outputNodes = AddPorts(outputs, false);
@@ -342,8 +369,8 @@ internal sealed partial class BoxRouteGraph : Control
 			.GroupBy(link => (link.FromCoreId, link.ToCoreId)))
 		{
 			int from = coreIndices[group.Key.FromCoreId] + 1, to = coreIndices[group.Key.ToCoreId] + 1;
-			string title = $"核心 {from} → 核心 {to} · 供料";
-			string items = string.Join("\n", group.Select(link => ItemManager.Instance.GetInfo(link.ResourceId).Name));
+			string title = L10n.Format("核心 {0} → 核心 {1} · 供料", from, to);
+			string items = string.Join("\n", group.Select(link => L10n.Text(ItemManager.Instance.GetInfo(link.ResourceId).Name)));
 			var target = _cores[group.Key.ToCoreId];
 			if (feedback.Contains((group.Key.FromCoreId, group.Key.ToCoreId)))
 			{
@@ -352,20 +379,24 @@ internal sealed partial class BoxRouteGraph : Control
 				{
 					target = AddNode($"GraphCoreRef{to - 1}", "回到核心", to.ToString(), terminalLevel, StyleManager.Instance.InkSecondary);
 					target.Pressed += () => _selectCore(id, to - 1);
-					InfoManager.Instance.RegisterRich(target, $"核心 {to} · 循环供料", CoreHoverText(building, building.ProcessingCores[to - 1], stageLabels));
+					InfoManager.Instance.RegisterRich(target, L10n.Format("核心 {0} · 循环供料", to), CoreHoverText(building, building.ProcessingCores[to - 1], stageLabels));
 					_references.Add(id, target);
 				}
 			}
 			var edge = new BoxRouteEdge(_cores[group.Key.FromCoreId], target, StyleManager.Instance.SignalCoral)
 			{ Name = $"RouteCore{from}Core{to}", MouseDefaultCursorShape = CursorShape.PointingHand };
-			edge.GuiInput += input =>
+			edge.SelectLink = () =>
 			{
-				if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) return;
-				edge.AcceptEvent();
 				SelectCore(null);
 				_selectedLink = edge;
 				edge.Active = true;
 				_selectLink(title, items);
+			};
+			edge.GuiInput += input =>
+			{
+				if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) return;
+				edge.AcceptEvent();
+				edge.SelectLink();
 			};
 			AddEdge(edge, title, items);
 		}
@@ -373,6 +404,11 @@ internal sealed partial class BoxRouteGraph : Control
 		foreach (var level in _levels)
 			foreach (var node in level)
 				_nodeSide = Math.Max(_nodeSide, Math.Max(node.Inputs.Count, node.Outputs.Count) * 12 + 12);
+		var style = StyleManager.Instance;
+		foreach (var level in _levels)
+			foreach (var node in level)
+				_nodeSide = Math.Max(_nodeSide, Math.Max(style.UiFont.GetStringSize(L10n.Text(node.Category), fontSize: style.SizeBodyMeta).X,
+					style.UiBoldFont.GetStringSize(node.Caption, fontSize: style.SizeLabelControl).X) + 10);
 		FitGraph();
 		return ids.Count;
 
@@ -398,11 +434,11 @@ internal sealed partial class BoxRouteGraph : Control
 				var core = _cores[group.Key.CoreId];
 				int number = coreIndices[group.Key.CoreId] + 1;
 				int min = group.Min(r => r.DelayTicks), max = group.Max(r => r.DelayTicks);
-				string title = input ? $"{portName(group.Key.PortIndex)}入口 → 核心 {number}" :
-					$"核心 {number} → {portName(group.Key.PortIndex)}出口";
-				string body = $"盒内运输：{GameManager.FormatDuration(min, max)}（不含加工和排队）\n" +
-					string.Join("\n", group.Select(r => $"{ItemManager.Instance.GetInfo(r.ResourceId).Name} · {stageLabels[r.StageId]} · " +
-						$"{(input ? "进料口" : "出料口")} {r.SlotIndex + 1} · {GameManager.FormatDuration(r.DelayTicks)}").Distinct());
+				string title = input ? L10n.Format("{0}入口 → 核心 {1}", portName(group.Key.PortIndex), number) :
+					L10n.Format("核心 {0} → {1}出口", number, portName(group.Key.PortIndex));
+				string body = L10n.Format("盒内运输：{0}（不含加工和排队）\n", GameManager.FormatDuration(min, max)) +
+					string.Join("\n", group.Select(r => $"{L10n.Text(ItemManager.Instance.GetInfo(r.ResourceId).Name)} · {stageLabels[r.StageId]} · " +
+						$"{(input ? L10n.Text("进料口") : L10n.Text("出料口"))} {r.SlotIndex + 1} · {GameManager.FormatDuration(r.DelayTicks)}").Distinct());
 				var edge = new BoxRouteEdge(input ? port : core, input ? core : port,
 					input ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan)
 				{ Name = $"Route{(input ? "Input" : "Output")}{group.Key.PortIndex}Core{number}" };
@@ -413,10 +449,10 @@ internal sealed partial class BoxRouteGraph : Control
 
 	private static string CoreHoverText(PlacedBuilding building, ProcessingCore core, Dictionary<string, string> stageLabels)
 	{
-		var text = new StringBuilder("输入：");
+		var text = new StringBuilder(L10n.Text("输入："));
 		AppendItems(core.EntryRoutes, input: true);
-		if (core.HasInternalSupply) text.Append("（盒内供料）");
-		text.Append("\n生产：");
+		if (core.HasInternalSupply) text.Append(L10n.Text("（盒内供料）"));
+		text.Append(L10n.Text("\n生产："));
 		AppendItems(core.ExitRoutes, input: false);
 		foreach (var (id, stage) in core.Stages)
 		{
@@ -447,7 +483,7 @@ internal sealed partial class BoxRouteGraph : Control
 				if (text.Length > start) text.Append(' ');
 				AppendIcon(route.ResourceId);
 			}
-			if (text.Length == start) text.Append('无');
+			if (text.Length == start) text.Append(L10n.Text("无"));
 		}
 
 		void AppendAmounts(IReadOnlyList<ResourceAmount> amounts)
@@ -489,7 +525,7 @@ internal sealed partial class BoxRouteGraph : Control
 		while (_levels.Count <= level) _levels.Add(new());
 		var button = new BoxGraphNode
 		{
-			Name = name, Category = category, Caption = caption,
+			Name = name, Category = category, Caption = caption, AccessibilityName = $"{L10n.Text(category)} {caption}",
 			Signal = signal
 		};
 		AddChild(button);
@@ -621,7 +657,7 @@ internal sealed partial class BoxGraphNode : BaseButton
 		DrawRect(new Rect2(7, Size.Y - 8, Size.X - 14, 2), Signal);
 		int fontSize = style.SizeLabelControl;
 		float baseline = Mathf.Round((Size.Y + style.UiBoldFont.GetAscent(fontSize) - style.UiBoldFont.GetDescent(fontSize)) * 0.5f);
-		DrawString(style.UiFont, new Vector2(0, baseline - 7), Category, HorizontalAlignment.Center, Size.X, style.SizeBodyMeta, style.InkSecondary);
+		DrawString(style.UiFont, new Vector2(0, baseline - 7), L10n.Text(Category), HorizontalAlignment.Center, Size.X, style.SizeBodyMeta, style.InkSecondary);
 		DrawString(style.UiBoldFont, new Vector2(0, baseline + 9), Caption, HorizontalAlignment.Center, Size.X, fontSize, style.InkPrimary);
 	}
 }
@@ -635,6 +671,7 @@ internal sealed partial class BoxRouteEdge : Control
 	private int _pointCount;
 	private bool _hovered;
 	private bool _active;
+	internal Action? SelectLink { get; set; }
 	private readonly List<(int Segment, float Y)> _crossings = new();
 	internal Control From { get; }
 	internal Control To { get; set; }

@@ -10,6 +10,7 @@ public sealed partial class SettingsPanel : Control
 {
 	public event Action? Closed;
 
+	private readonly OptionButton _language = new() { Name = "Language", AutoTranslateMode = AutoTranslateModeEnum.Disabled };
 	private HSlider _volumeSlider = null!;
 	private Label _volumeValueLabel = null!;
 	private SquareToggle _fullscreenToggle = null!;
@@ -36,6 +37,15 @@ public sealed partial class SettingsPanel : Control
 		var close = new BlueprintActionButton("返回", minSize: new Vector2(118, 32), shortcutTag: "ESC");
 		close.Pressed += Close;
 		header.AddChild(close);
+
+		var languageRow = new HBoxContainer();
+		SessionMenuLayout.Pad(SessionMenuLayout.Well(body), 12, 8).AddChild(languageRow);
+		languageRow.AddChild(sm.ApplyLabelStyle(new Label { Text = "语言 / Language", SizeFlagsHorizontal = SizeFlags.ExpandFill }, sm.UiFont, sm.SizeLabelControl, sm.InkPrimary));
+		_language.AddItem("简体中文");
+		_language.SetItemMetadata(0, L10n.Chinese);
+		_language.AddItem("English");
+		_language.SetItemMetadata(1, L10n.English);
+		languageRow.AddChild(_language);
 
 		var audio = new VBoxContainer();
 		audio.AddThemeConstantOverride("separation", 2);
@@ -137,6 +147,7 @@ public sealed partial class SettingsPanel : Control
 
 	private void SetDraft(GameSettingsData settings)
 	{
+		_language.Select(settings.Locale == L10n.English ? 1 : 0);
 		_volumeSlider.Value = settings.MasterVolume;
 		_volumeValueLabel.Text = $"{Mathf.RoundToInt((float)settings.MasterVolume * 100f)}%";
 		_fullscreenToggle.SetPressedNoSignal(settings.Fullscreen);
@@ -154,6 +165,7 @@ public sealed partial class SettingsPanel : Control
 	{
 		var data = new GameSettingsData
 		{
+			Locale = _language.GetItemMetadata(_language.Selected).AsString(),
 			MasterVolume = Math.Round(_volumeSlider.Value, 2),
 			Fullscreen = _fullscreenToggle.ButtonPressed,
 			AutoSaveOnExit = _autoSaveToggle.ButtonPressed,

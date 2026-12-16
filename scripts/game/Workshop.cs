@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using Godot;
 
 public partial class Workshop : Node2D
@@ -25,6 +26,8 @@ public partial class Workshop : Node2D
 	private WorkshopHud ActiveHud => _editingBlueprint ? _blueprints.Hud : _hud;
 	private EscapeMenu _escapeMenu = null!;
 	private int _offeredPlot = -1;
+	private string? _suspendedLocale;
+	private Action? _refreshLandQuote;
 	private Control? _focusBeforeMenu;
 	private BuildingKind? _selected;
 	private Vector2I _hover = Outside;
@@ -125,7 +128,7 @@ public partial class Workshop : Node2D
 		UpdateSoundMonitoring();
 		_hud.SetPlayTime(GameManager.Instance.PlayTimeTicks);
 		_hud.SetTimePaused(_timePaused);
-		_hud.ShowLoadWarnings(_world.LoadWarnings);
+		_hud.ShowLoadWarnings(_world);
 	}
 
 	private void HandleWorkspaceRequested(WorkspaceKind kind)
@@ -178,7 +181,7 @@ public partial class Workshop : Node2D
 			var parts = FactoryWorld.BlueprintRebindParts(box.Box?.Definition, blueprint?.Compiled);
 			if (_world.HasPackedCargo(box)) _hud.ShowNotice("先运走或解包盒内打包货");
 			else if (!_world.HasParts(parts))
-				_hud.ShowNotice($"安装需要{WorkshopHud.PartsCostText(parts)}");
+				_hud.ShowNotice(() => L10n.Format("安装需要{0}", WorkshopHud.PartsCostText(parts)));
 			else _sessionUi.PulseInsufficientFunds();
 		}
 		RefreshWorld();
@@ -534,16 +537,17 @@ public partial class Workshop : Node2D
 		{
 			SoundTriggers.Pulse(SoundCue.Rejected, FactoryWorld.PlotOrigin(plot));
 			_sessionUi.PulseInsufficientFunds();
-			_hud.ShowNotice($"地价 ¥{price}，还差 ¥{price - _world.Money}");
+			var shortfall = price - _world.Money;
+			_hud.ShowNotice(() => L10n.Format("地价 ¥{0}，还差 ¥{1}", price, shortfall));
 			return;
 		}
 		_offeredPlot = plot;
 		var style = StyleManager.Instance;
 		var quote = new VBoxContainer { Name = "LandQuote" };
-		quote.AddChild(style.ApplyLabelStyle(new Label { Name = "Price", Text = $"地价　¥{price}" },
-			style.UiBoldFont, style.SizeLabelControl, style.SignalAmber));
-		quote.AddChild(style.ApplyLabelStyle(new Label { Text = $"剩余购买名额　{_world.AvailablePlotPurchases}" },
-			style.UiFont, style.SizeBodyMeta, style.InkSecondary));
+		var priceLabel = style.ApplyLabelStyle(new Label { Name = "Price" }, style.UiBoldFont, style.SizeLabelControl, style.SignalAmber);
+		var allowance = style.ApplyLabelStyle(new Label(), style.UiFont, style.SizeBodyMeta, style.InkSecondary);
+		quote.AddChild(priceLabel);
+		quote.AddChild(allowance);
 		var actions = new HBoxContainer();
 		quote.AddChild(actions);
 		var buy = new BlueprintActionButton("确认购买", BlueprintActionButton.AccentKind.Amber) { Name = "Buy" };
@@ -552,7 +556,14 @@ public partial class Workshop : Node2D
 		actions.AddChild(cancel);
 		buy.Pressed += ConfirmLandPurchase;
 		cancel.Pressed += () => Inspect(null);
-		_hud.ShowInspectionPanel($"{FactoryWorld.PlotNames[plot]}侧地块", "5×5", quote);
+		_hud.ShowInspectionPanel("", "5×5", quote);
+		_refreshLandQuote = () =>
+		{
+			_hud.SetInspectionPanelTitle(L10n.Format("{0}侧地块", L10n.Text(FactoryWorld.PlotNames[plot])));
+			priceLabel.Text = L10n.Format("地价　¥{0}", price);
+			allowance.Text = L10n.Format("剩余购买名额　{0}", _world.AvailablePlotPurchases);
+		};
+		_refreshLandQuote();
 	}
 
 	private void ConfirmLandPurchase()
@@ -561,7 +572,11 @@ public partial class Workshop : Node2D
 		SoundTriggers.Pulse(purchased ? SoundCue.LandPurchase : SoundCue.Rejected,
 			_offeredPlot >= 0 ? FactoryWorld.PlotOrigin(_offeredPlot) : null);
 		if (purchased)
-			_hud.ShowNotice($"已购入{FactoryWorld.PlotNames[_offeredPlot]}侧地块 · 可用地块 {_world.PurchasedPlotCount + 1}/9");
+		{
+			string side = FactoryWorld.PlotNames[_offeredPlot];
+			int available = _world.PurchasedPlotCount + 1;
+			_hud.ShowNotice(() => L10n.Format("已购入{0}侧地块 · 可用地块 {1}/9", L10n.Text(side), available));
+		}
 		else
 			_hud.ShowNotice("未成交，请重新查看地块和余额");
 		Inspect(null);
@@ -571,6 +586,7 @@ public partial class Workshop : Node2D
 	private void Inspect(PlacedBuilding? building, bool userInitiated = false)
 	{
 		_offeredPlot = -1;
+		_refreshLandQuote = null;
 		_inspected = _board.Inspected = building;
 		_hud.SetInspection(building, _world.WarehouseInputMask(building), userInitiated);
 	}
@@ -628,6 +644,11 @@ public partial class Workshop : Node2D
 
 	private void OnInventoryChanged() => _worldChanged = true;
 
+	public override void _Notification(int what)
+	{
+		if (what == NotificationTranslationChanged && _offeredPlot >= 0) _refreshLandQuote?.Invoke();
+	}
+
 	public override void _EnterTree()
 	{
 		_hud = GetNode<WorkshopHud>("UI/WorkshopHud");
@@ -642,11 +663,15 @@ public partial class Workshop : Node2D
 			RefreshWorkspaceStatus();
 		}
 		if (_escapeMenu != null) AttachEscapeMenuHandlers();
+		if (_suspendedLocale != null && _suspendedLocale != TranslationServer.GetLocale())
+			Callable.From(() => PropagateNotification((int)NotificationTranslationChanged)).CallDeferred();
+		_suspendedLocale = null;
 	}
 
 	public override void _ExitTree()
 	{
 		_world?.SetSoundMonitoring(false);
+		_suspendedLocale = TranslationServer.GetLocale();
 		if (_sessionUi != null) _sessionUi.WorkspaceRequested -= HandleWorkspaceRequested;
 		if (_escapeMenu != null) DetachEscapeMenuHandlers();
 		GameManager.Instance.PauseChanged -= OnGamePauseChanged;

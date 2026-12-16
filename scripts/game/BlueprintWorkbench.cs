@@ -117,6 +117,14 @@ public partial class BlueprintWorkbench : Node2D
 		if (_world != null) UpdateCompilePreview(); // Refresh rules after returning from the research tree.
 	}
 
+	public override void _Notification(int what)
+	{
+		if (what != NotificationTranslationChanged || _world == null || !IsNodeReady()) return;
+		UpdateCompilePreview();
+		for (int i = 0; i < _inlets.Length; i++) _inlets[i]?.SetPortLabel(BoxGeometry.PortLabel(_boxLevel, i));
+		if (_inspectedInlet is int port) InspectInlet(port);
+	}
+
 	public override void _ExitTree() => BlueprintDiagnostics.RulesChanged -= UpdateCompilePreview;
 
 	private void BuildBlueprintPanel()
@@ -343,7 +351,7 @@ public partial class BlueprintWorkbench : Node2D
 		_hud.RefreshFavoriteCards();
 		_nameInput.Text = saved.Name;
 		_deleteBtn.Visible = true;
-		SetStatusMessage($"已保存「{saved.Name}」\n{saved.Compiled.Summary}", StyleManager.Instance.SignalCyan);
+		SetStatusMessage(L10n.Format("已保存「{0}」\n{1}", saved.Name, saved.Compiled.Summary), StyleManager.Instance.SignalCyan);
 	}
 
 	private void DeleteCurrentBlueprint()
@@ -370,7 +378,7 @@ public partial class BlueprintWorkbench : Node2D
 		_compiledPreview = preview.Ok ? preview.Compiled : null;
 		ShowDiagnostics(preview);
 		if (_world.Buildings.Count == 0)
-			SetStatusMessage($"Lv.{_boxLevel} · 空白蓝图", StyleManager.Instance.InkSecondary);
+			SetStatusMessage(L10n.Format("Lv.{0} · 空白蓝图", _boxLevel), StyleManager.Instance.InkSecondary);
 		else if (!preview.Ok)
 			SetStatusMessage("无法保存 · 请先修正下列错误", StyleManager.Instance.SignalCoral);
 		else
@@ -529,7 +537,7 @@ public partial class BlueprintWorkbench : Node2D
 		{
 			bool error = issue.Severity == BlueprintDiagnosticSeverity.Error;
 			if (error) errors++; else warnings++;
-			string text = $"{(error ? "错误" : "警告")} · {issue.Message}";
+			string text = $"{L10n.Text(error ? "错误" : "警告")} · {issue.Message}";
 			var style = StyleManager.Instance;
 			var color = error ? style.SignalCoral : style.SignalAmber;
 			var fill = error ? style.SignalCoralBacking : style.SignalAmberBacking;
@@ -555,7 +563,7 @@ public partial class BlueprintWorkbench : Node2D
 			button.Pressed += () => FocusDiagnostic(issue);
 			_diagnosticsList.AddChild(button);
 		}
-		_diagnosticsHeading.Text = $"蓝图检查 · {errors} 错误 / {warnings} 警告";
+		_diagnosticsHeading.Text = L10n.Format("蓝图检查 · {0} 错误 / {1} 警告", errors, warnings);
 		_diagnosticsHeading.Visible = _diagnosticsScroll.Visible = result.Diagnostics.Count != 0;
 	}
 

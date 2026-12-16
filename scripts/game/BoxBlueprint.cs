@@ -50,12 +50,15 @@ public static class BoxGeometry
 		return ports;
 	}
 
+	private static readonly StringName PortDirectionContext = new("port direction");
+
 	public static string PortLabel(int level, int portIndex)
 	{
 		int side = portIndex / level;
 		int slot = portIndex % level;
 		string dir = side switch { 0 => "左", 1 => "上", 2 => "右", _ => "下" };
-		return level == 1 ? dir : $"{dir}{slot + 1}";
+		string label = L10n.Text(dir, PortDirectionContext);
+		return level == 1 ? label : $"{label}{slot + 1}";
 	}
 }
 
@@ -278,7 +281,16 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 	internal EngineStock ChildEngines => new(ChildLevel1Engines, ChildLevel2Engines);
 	[JsonIgnore]
 	internal InstallationParts InstallationParts => new(ChildEngines, PackerCount);
-	public string Summary { get; set; } = "";
+	[JsonIgnore]
+	public string Summary
+	{
+		get
+		{
+			if (Version == 0) return L10n.Format("已放置 {0} 个建筑，蓝图暂不可用", TotalBuildingCount);
+			string summary = L10n.Format("连通 {0}/{1} 建筑 · {2} 入口 / {3} 出口 · {4} 加工核心 · 安装 ¥{5}", ConnectedBuildingCount, TotalBuildingCount, Inputs.Count, Outputs.Count, Cores.Count, InstallationCost);
+			return InstallationParts.IsEmpty ? summary : summary + " · " + WorkshopHud.PartsCostText(InstallationParts);
+		}
+	}
 
 	void IJsonOnDeserialized.OnDeserialized()
 	{
@@ -335,7 +347,7 @@ public sealed class BoxBlueprint
 		var head = slash < 0 ? id : id[..slash];
 		int comma = head.IndexOf(',');
 		if (comma < 0 || !int.TryParse(head[..comma], out int x) || !int.TryParse(head[(comma + 1)..], out int y))
-			return "未知位置";
+			return L10n.Text("未知位置");
 		string position = BoxGeometry.MapCoordinate(new(x, y), level).ToString();
 		if (slash < 0) return position;
 		if (layout != null)
@@ -347,7 +359,7 @@ public sealed class BoxBlueprint
 					return position + "/" + Format(tail, box.Kind == BuildingKind.BoxLv1 ? 1 : 2, child, resolve);
 				}
 		// A standalone compiled box can outlive its nested layout. Do not guess its grid size.
-		return position + "（盒内设备）";
+		return L10n.Format("{0}（盒内设备）", position);
 	}
 
 	/// <summary>Explicit accepted resource IDs by interior input boundary index; absent indexes use inference.</summary>
