@@ -5,17 +5,16 @@ using Godot;
 public partial class RecipeInfo : PanelContainer
 {
 	private static PackedScene? _prefab;
-	private static StyleBoxFlat? _stripStyle;
-	private static StyleBoxFlat? _dataStyle;
-	private static Texture2D? _researchTexture;
+	private static PackedScene? _itemScene, _iconScene, _dataScene, _labelScene;
 	private Recipe? _recipe;
 	private HBoxContainer _inputs = null!;
 	private HBoxContainer _outputs = null!;
 	private VBoxContainer? _timing;
 	private Label _duration = null!;
 	private Label? _studyOutput;
-	private long? _studyAmount;
-	private int _studyPackingLevel = -1;
+	private string? _studyId;
+	private int _studyPackingLevel, _studySnapshot;
+	private long _studyRevision = -1;
 
 	internal static string ProductName(Recipe recipe)
 	{
@@ -45,7 +44,7 @@ public partial class RecipeInfo : PanelContainer
 
 	public static RecipeInfo Create(Recipe recipe)
 	{
-		var strip = (_prefab ??= GD.Load<PackedScene>("res://scene/prefab/recipe_info.tscn")).Instantiate<RecipeInfo>();
+		var strip = (_prefab ??= GD.Load<PackedScene>("res://scene/prefab/common/recipe_info.tscn")).Instantiate<RecipeInfo>();
 		strip.SetRecipe(recipe);
 		return strip;
 	}
@@ -63,26 +62,19 @@ public partial class RecipeInfo : PanelContainer
 		_outputs = GetNode<HBoxContainer>("Flow/Outputs");
 		_timing = GetNode<VBoxContainer>("Flow/Timing");
 		_duration = _timing.GetNode<Label>("Duration");
-		var style = StyleManager.Instance;
-		AddThemeStyleboxOverride("panel", _stripStyle ??= style.MakeFlatBox(style.SurfaceKeycap, style.BorderStruct, 1, 5, 3));
-		GetNode<HBoxContainer>("Flow").AddThemeConstantOverride("separation", 5);
-		_inputs.AddThemeConstantOverride("separation", 2);
-		_outputs.AddThemeConstantOverride("separation", 2);
-		style.ApplyLabelStyle(_timing.GetNode<Label>("Arrow"), style.MonoBoldFont, style.SizeLabelControl, style.SignalCyan);
-		style.ApplyLabelStyle(_duration, style.MonoFont, style.SizeMicroTag, style.InkSecondary);
 		if (_recipe != null) Display(_recipe);
 	}
 
 	private void Display(Recipe recipe)
 	{
 		_timing!.Show();
-		SetDuration(recipe, 0);
+		_duration.Text = recipe.ResearchOutputMultiplier > 0 ? "按样品" : $"{recipe.DurationTicks}t";
 		string duration = GameManager.FormatDuration(recipe.DurationTicks);
 		string detail = recipe.PackingLevelDelta switch
 		{
 			1 => $"使用同种、同打包等级的货物。耗时 {duration}。",
 			-1 => $"拆开一层包装。耗时 {duration}。",
-			_ when recipe.ResearchOutputMultiplier > 0 => $"每次研究一件样品。散件耗时 {duration}。",
+			_ when recipe.ResearchOutputMultiplier > 0 => $"样品每刻产出 1 数据，耗时等于开工时的总研究价值。引力波收发器每件加速 {ResearchManager.AccelerationDurationTicks} 刻，不产出数据。",
 			_ when recipe.Outputs.Count == 1 && FoldingEngines.LevelOf(recipe.Outputs[0].ResourceId) != 0 =>
 				$"只收散件，耗时 {duration}。两级引擎合计上限 {FoldingEngines.Capacity} 台。",
 			_ when recipe.DurationTicks == 0 => "立即完成。",
@@ -92,27 +84,39 @@ public partial class RecipeInfo : PanelContainer
 		InfoManager.Instance.Register(_timing, ProductName(recipe), detail);
 		ShowResources(_inputs, recipe.Inputs);
 		_studyOutput = null;
-		_studyAmount = null;
-		_studyPackingLevel = -1;
+		_studyRevision = -1;
 		ShowResources(_outputs, recipe.Outputs);
+		if (_studyOutput != null) RefreshStudy(null);
 	}
 
-	internal void RefreshStudy(ItemDefinition? sample)
+	internal void RefreshStudy(ItemDefinition? sample, int snapshotTicks = 0)
 	{
 		if (_studyOutput == null || _recipe == null) return;
-		int level = sample?.PackingLevel ?? -1;
-		long? amount = sample == null ? null : ResearchManager.Instance.GetSampleYield(sample.Id, level, _recipe.ResearchOutputMultiplier);
-		if (_studyPackingLevel == level && _studyAmount == amount) return;
-		if (_studyPackingLevel != level) SetDuration(_recipe, sample?.PackingLevel ?? 0);
-		(_studyPackingLevel, _studyAmount) = (level, amount);
-		_studyOutput.Text = sample == null ? "研究数据" : amount == null ? "样品包过大，请先解包" : $"预计 {amount} 数据";
+		string id = sample?.Id ?? _recipe.Inputs[0].ResourceId;
+		int level = sample?.PackingLevel ?? 0;
+		long revision = PrototypeCatalog.Revision;
+		if (_studyId == id && _studyPackingLevel == level && _studySnapshot == snapshotTicks && _studyRevision == revision) return;
+		(_studyId, _studyPackingLevel, _studySnapshot, _studyRevision) = (id, level, snapshotTicks, revision);
+		if (id.Length == 0)
+		{
+			_duration.Text = "按样品";
+			_studyOutput.Text = "数据 +1/刻 或科研加速";
+			return;
+		}
+		int ticks = snapshotTicks;
+		if (ticks <= 0 && !ResearchManager.Instance.TryGetStudyDurationTicks(id, level, _recipe.ResearchOutputMultiplier, out ticks))
+		{
+			_duration.Text = "—";
+			_studyOutput.Text = StudyUnavailableText(id);
+			return;
+		}
+		_duration.Text = $"{ticks}t";
+		_studyOutput.Text = id == ResearchManager.TransceiverId ? "科研速度 +1/刻 · 0 数据" : $"数据 +1/刻 · 共 {ticks}";
 	}
 
-	private void SetDuration(Recipe recipe, int packingLevel) =>
-		_duration.Text = recipe.TryGetDurationTicks(packingLevel, out int ticks) ? $"{ticks}t" : "耗时过长";
-
-	internal static string StudyDurationText(Recipe recipe, int packingLevel) =>
-		recipe.TryGetDurationTicks(packingLevel, out int ticks) ? GameManager.FormatDuration(ticks) : "耗时过长";
+	internal static string StudyUnavailableText(string id) =>
+		id != ResearchManager.TransceiverId && ResearchManager.Instance.GetResearchValue(id) == 0
+			? "已研究完毕，请更换样品" : "样品包过大，请先解包";
 
 	private void ShowResources(HBoxContainer side, IReadOnlyList<ResourceAmount> resources)
 	{
@@ -156,11 +160,7 @@ public partial class RecipeInfo : PanelContainer
 				AddDataLabel(side, $"{name} ×{amount}", style.InkPrimary);
 				continue;
 			}
-			var item = ItemInfo.Create();
-			// Display only: retain icon hover but let clicks reach a surrounding recipe option.
-			item.Disabled = true;
-			item.MouseFilter = MouseFilterEnum.Pass;
-			item.CustomMinimumSize = new Vector2(32, 32);
+			var item = (_itemScene ??= GD.Load<PackedScene>("res://scene/prefab/common/recipe_item.tscn")).Instantiate<ItemInfo>();
 			if (side == _inputs && _recipe is { ResearchOutputMultiplier: > 0 }) item.SetStudyRecipe(_recipe);
 			if (side == _inputs && resources[i].WildcardIds.Count > 0)
 				item.SetSlotDetails($"原料要求：{WildcardName(resources[i])}");
@@ -198,29 +198,18 @@ public partial class RecipeInfo : PanelContainer
 
 	private static void ResearchIcon(HBoxContainer side)
 	{
-		var icon = new TextureRect
-		{
-			Texture = _researchTexture ??= GD.Load<Texture2D>("res://assets/research_data.svg"),
-			CustomMinimumSize = new Vector2(14, 14), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-			StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, SizeFlagsVertical = SizeFlags.ShrinkCenter,
-			MouseFilter = MouseFilterEnum.Ignore
-		};
+		var icon = (_iconScene ??= GD.Load<PackedScene>("res://scene/prefab/common/recipe_research_icon.tscn")).Instantiate<TextureRect>();
 		side.AddChild(icon);
 	}
 
-	private static Label AddDataLabel(HBoxContainer side, string text, Color color)
-	{
-		var style = StyleManager.Instance;
-		var label = AddLabel(side, text, color);
-		label.AddThemeStyleboxOverride("normal", _dataStyle ??= style.MakeFlatBox(style.SurfaceRecessed, style.BorderStruct, 1, 4, 2));
-		return label;
-	}
+	private static Label AddDataLabel(HBoxContainer side, string text, Color color) =>
+		AddLabel(side, text, color, _dataScene ??= GD.Load<PackedScene>("res://scene/prefab/common/recipe_data_label.tscn"));
 
-	private static Label AddLabel(HBoxContainer side, string text, Color color)
+	private static Label AddLabel(HBoxContainer side, string text, Color color, PackedScene? template = null)
 	{
-		var style = StyleManager.Instance;
-		var label = style.ApplyLabelStyle(new Label { Text = text, MouseFilter = MouseFilterEnum.Ignore,
-			SizeFlagsVertical = SizeFlags.ShrinkCenter }, style.MonoFont, style.SizeBodyMeta, color);
+		var label = (template ?? (_labelScene ??= GD.Load<PackedScene>("res://scene/prefab/common/recipe_label.tscn"))).Instantiate<Label>();
+		label.Text = text;
+		label.AddThemeColorOverride("font_color", color);
 		side.AddChild(label);
 		return label;
 	}

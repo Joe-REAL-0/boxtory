@@ -1,0 +1,532 @@
+[gd_scene format=3 uid="uid://djeug35wv5dfq"]
+
+[ext_resource type="Script" uid="uid://d3po542sxkwc0" path="res://scripts/ui/ChamferPanelContainer.cs" id="ChamferPanelContainer"]
+[ext_resource type="PackedScene" path="res://scene/prefab/hud/construction_materials.tscn" id="construction_materials"]
+[ext_resource type="Script" uid="uid://dirhgi50manb4" path="res://scripts/ui/InspectorSubPanel.cs" id="InspectorSubPanel"]
+[ext_resource type="Script" uid="uid://idr5cemovj6a" path="res://scripts/ui/KeycapActionChip.cs" id="KeycapActionChip"]
+[ext_resource type="SystemFont" path="res://assets/ui/mono_bold_font.tres" id="mono_bold_font"]
+[ext_resource type="SystemFont" path="res://assets/ui/mono_font.tres" id="mono_font"]
+[ext_resource type="Script" uid="uid://bo7ckxal601sf" path="res://scripts/ui/StatusDotControl.cs" id="StatusDotControl"]
+[ext_resource type="Script" uid="uid://chic4peoptitl" path="res://scripts/ui/TactileTabButton.cs" id="TactileTabButton"]
+[ext_resource type="SystemFont" path="res://assets/ui/ui_bold_font.tres" id="ui_bold_font"]
+[ext_resource type="SystemFont" path="res://assets/ui/ui_font.tres" id="ui_font"]
+[ext_resource type="Script" uid="uid://cmc7j6ifof2eo" path="res://scripts/ui/WorkshopHud.cs" id="WorkshopHud"]
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_14o67"]
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_qtl5e"]
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_iam55"]
+
+[sub_resource type="StyleBoxFlat" id="SelectedTab"]
+content_margin_left = 10.0
+content_margin_top = 5.0
+content_margin_right = 10.0
+content_margin_bottom = 5.0
+bg_color = Color(0.086275, 0.168627, 0.188235, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.168627, 0.231373, 0.305882, 1)
+
+[sub_resource type="StyleBoxFlat" id="InspectionFrame"]
+content_margin_left = 6.0
+content_margin_top = 6.0
+content_margin_right = 6.0
+content_margin_bottom = 6.0
+bg_color = Color(0.066667, 0.094118, 0.129412, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.168627, 0.231373, 0.305882, 1)
+
+[sub_resource type="Theme" id="InspectionTabs"]
+TabBar/font_sizes/font_size = 13
+TabBar/fonts/font = ExtResource("ui_bold_font")
+TabBar/styles/tab_selected = SubResource("SelectedTab")
+TabContainer/styles/panel = SubResource("InspectionFrame")
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_hhdob"]
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_jybaa"]
+
+[sub_resource type="StyleBoxFlat" id="CursorBox"]
+content_margin_left = 6.0
+content_margin_top = 2.0
+content_margin_right = 6.0
+content_margin_bottom = 2.0
+bg_color = Color(0.066667, 0.094118, 0.129412, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.168627, 0.231373, 0.305882, 1)
+
+[sub_resource type="StyleBoxFlat" id="NoticeBox"]
+content_margin_left = 12.0
+content_margin_top = 5.0
+content_margin_right = 12.0
+content_margin_bottom = 5.0
+bg_color = Color(0.066667, 0.094118, 0.129412, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.168627, 0.231373, 0.305882, 1)
+
+[node name="WorkshopHud" type="Control" unique_id=308358265]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("WorkshopHud")
+
+[node name="FloatingBuildDockAnchor" type="VBoxContainer" parent="." unique_id=2136921855]
+visible = false
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_right = -16.0
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 2
+
+[node name="BuildCardStrip" type="PanelContainer" parent="FloatingBuildDockAnchor" unique_id=1925625867]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_styles/panel = SubResource("StyleBoxEmpty_14o67")
+script = ExtResource("ChamferPanelContainer")
+
+[node name="Margin" type="MarginContainer" parent="FloatingBuildDockAnchor/BuildCardStrip" unique_id=494253944]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 8
+
+[node name="Carousel" type="VBoxContainer" parent="FloatingBuildDockAnchor/BuildCardStrip/Margin" unique_id=187575443]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="CatalogTitle" type="Label" parent="FloatingBuildDockAnchor/BuildCardStrip/Margin/Carousel" unique_id=415054613]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+theme_override_fonts/font = ExtResource("ui_bold_font")
+theme_override_font_sizes/font_size = 12
+text = "设备目录"
+vertical_alignment = 1
+
+[node name="CardScroll" type="ScrollContainer" parent="FloatingBuildDockAnchor/BuildCardStrip/Margin/Carousel" unique_id=2097604974]
+custom_maximum_size = Vector2(812, -1)
+layout_mode = 2
+horizontal_scroll_mode = 5
+vertical_scroll_mode = 0
+
+[node name="BuildCards" type="HBoxContainer" parent="FloatingBuildDockAnchor/BuildCardStrip/Margin/Carousel/CardScroll" unique_id=1622490180]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="BuildCategoryBar" type="PanelContainer" parent="FloatingBuildDockAnchor" unique_id=1853032248]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_styles/panel = SubResource("StyleBoxEmpty_qtl5e")
+script = ExtResource("ChamferPanelContainer")
+
+[node name="Margin" type="MarginContainer" parent="FloatingBuildDockAnchor/BuildCategoryBar" unique_id=110339634]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 6
+
+[node name="Categories" type="HBoxContainer" parent="FloatingBuildDockAnchor/BuildCategoryBar/Margin" unique_id=2068470647]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Category0" type="Button" parent="FloatingBuildDockAnchor/BuildCategoryBar/Margin/Categories" unique_id=1023626637]
+custom_minimum_size = Vector2(58, 30)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "资源"
+flat = true
+script = ExtResource("TactileTabButton")
+
+[node name="Category1" type="Button" parent="FloatingBuildDockAnchor/BuildCategoryBar/Margin/Categories" unique_id=2114396557]
+custom_minimum_size = Vector2(58, 30)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "生产"
+flat = true
+script = ExtResource("TactileTabButton")
+
+[node name="Category2" type="Button" parent="FloatingBuildDockAnchor/BuildCategoryBar/Margin/Categories" unique_id=2058302416]
+custom_minimum_size = Vector2(58, 30)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "物流"
+flat = true
+script = ExtResource("TactileTabButton")
+
+[node name="Category3" type="Button" parent="FloatingBuildDockAnchor/BuildCategoryBar/Margin/Categories" unique_id=767498657]
+custom_minimum_size = Vector2(58, 30)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "科研"
+flat = true
+script = ExtResource("TactileTabButton")
+
+[node name="Category4" type="Button" parent="FloatingBuildDockAnchor/BuildCategoryBar/Margin/Categories" unique_id=201686381]
+custom_minimum_size = Vector2(58, 30)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "蓝图"
+flat = true
+script = ExtResource("TactileTabButton")
+
+[node name="Spacer" type="Control" parent="FloatingBuildDockAnchor/BuildCategoryBar/Margin/Categories" unique_id=1875222589]
+custom_minimum_size = Vector2(12, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Exit" type="Control" parent="FloatingBuildDockAnchor/BuildCategoryBar/Margin/Categories" unique_id=1301979562]
+layout_mode = 2
+mouse_default_cursor_shape = 2
+script = ExtResource("KeycapActionChip")
+KeyText = "RMB"
+Clickable = true
+ActionText = "退出"
+
+[node name="PlacementStripAnchor" type="HBoxContainer" parent="." unique_id=302312762]
+visible = false
+layout_mode = 0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -16.0
+offset_bottom = -16.0
+grow_vertical = 0
+mouse_filter = 2
+alignment = 1
+
+[node name="PlacementStrip" type="PanelContainer" parent="PlacementStripAnchor" unique_id=1342703175]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 8
+theme_override_styles/panel = SubResource("StyleBoxEmpty_iam55")
+script = ExtResource("ChamferPanelContainer")
+AllCorners = true
+SpineColor = Color(0.235294, 0.886275, 0.752941, 1)
+
+[node name="Margin" type="MarginContainer" parent="PlacementStripAnchor/PlacementStrip" unique_id=101641729]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 5
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 5
+
+[node name="Hints" type="HBoxContainer" parent="PlacementStripAnchor/PlacementStrip/Margin" unique_id=998371287]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="Place" type="Control" parent="PlacementStripAnchor/PlacementStrip/Margin/Hints" unique_id=2016216588]
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("KeycapActionChip")
+KeyText = "LMB"
+ActionText = "放置"
+
+[node name="Rotate" type="Control" parent="PlacementStripAnchor/PlacementStrip/Margin/Hints" unique_id=181914659]
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("KeycapActionChip")
+KeyText = "R"
+ActionText = "旋转"
+
+[node name="Mirror" type="Control" parent="PlacementStripAnchor/PlacementStrip/Margin/Hints" unique_id=1855460695]
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("KeycapActionChip")
+KeyText = "F"
+ActionText = "镜像"
+
+[node name="Variant" type="Control" parent="PlacementStripAnchor/PlacementStrip/Margin/Hints" unique_id=1358512903]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("KeycapActionChip")
+KeyText = "Tab"
+ActionText = "换线"
+
+[node name="Reselect" type="Control" parent="PlacementStripAnchor/PlacementStrip/Margin/Hints" unique_id=1361418849]
+layout_mode = 2
+mouse_default_cursor_shape = 2
+script = ExtResource("KeycapActionChip")
+KeyText = "RMB"
+Clickable = true
+ActionText = "重选"
+
+[node name="BuildingInspectorAnchor" type="HBoxContainer" parent="." unique_id=426945888]
+visible = false
+layout_mode = 0
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -280.0
+offset_top = 64.0
+offset_right = -16.0
+offset_bottom = 64.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 2
+
+[node name="SubInfoPanel" type="TabContainer" parent="BuildingInspectorAnchor" unique_id=104757436]
+visible = false
+layout_mode = 2
+size_flags_vertical = 0
+mouse_filter = 0
+theme = SubResource("InspectionTabs")
+script = ExtResource("InspectorSubPanel")
+
+[node name="BuildingInspector" type="PanelContainer" parent="BuildingInspectorAnchor" unique_id=1858807205]
+custom_minimum_size = Vector2(264, 0)
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 0
+theme_override_styles/panel = SubResource("StyleBoxEmpty_hhdob")
+script = ExtResource("ChamferPanelContainer")
+SpineColor = Color(0.235294, 0.886275, 0.752941, 1)
+
+[node name="Margin" type="MarginContainer" parent="BuildingInspectorAnchor/BuildingInspector" unique_id=905697530]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="InspectorContent" type="VBoxContainer" parent="BuildingInspectorAnchor/BuildingInspector/Margin" unique_id=1037456701]
+layout_mode = 2
+size_flags_vertical = 0
+theme_override_constants/separation = 8
+
+[node name="Caption" type="Label" parent="BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent" unique_id=721556169]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 11
+text = "设备检查"
+vertical_alignment = 1
+
+[node name="Header" type="HBoxContainer" parent="BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent" unique_id=379552947]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent/Header" unique_id=1024776086]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
+theme_override_fonts/font = ExtResource("ui_bold_font")
+theme_override_font_sizes/font_size = 15
+text = "设备检查器"
+vertical_alignment = 1
+
+[node name="Status" type="Label" parent="BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent/Header" unique_id=1107254506]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+vertical_alignment = 1
+
+[node name="StatusDot" type="Control" parent="BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent/Header" unique_id=620488600]
+custom_minimum_size = Vector2(12, 22)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("StatusDotControl")
+
+[node name="Divider" type="ColorRect" parent="BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent" unique_id=476707077]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.168627, 0.231373, 0.305882, 1)
+
+[node name="InspectorScroll" type="ScrollContainer" parent="BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent" unique_id=1174967948]
+custom_minimum_size = Vector2(236, 0)
+layout_mode = 2
+mouse_force_pass_scroll_events = false
+horizontal_scroll_mode = 0
+
+[node name="Body" type="VBoxContainer" parent="BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent/InspectorScroll" unique_id=916047614]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="BottomRightAnchor" type="VBoxContainer" parent="." unique_id=1498696760]
+layout_mode = 0
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_right = -16.0
+offset_bottom = -16.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 2
+
+[node name="SessionTelemetry" type="PanelContainer" parent="BottomRightAnchor" unique_id=412227173]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 8
+theme_override_styles/panel = SubResource("StyleBoxEmpty_jybaa")
+script = ExtResource("ChamferPanelContainer")
+AllCorners = true
+
+[node name="Margin" type="MarginContainer" parent="BottomRightAnchor/SessionTelemetry" unique_id=2116216083]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 4
+
+[node name="Readouts" type="HBoxContainer" parent="BottomRightAnchor/SessionTelemetry/Margin" unique_id=1725220668]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Coordinates" type="Label" parent="BottomRightAnchor/SessionTelemetry/Margin/Readouts" unique_id=1921288263]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.235294, 0.886275, 0.752941, 1)
+theme_override_fonts/font = ExtResource("mono_bold_font")
+theme_override_font_sizes/font_size = 12
+vertical_alignment = 1
+
+[node name="Target" type="Label" parent="BottomRightAnchor/SessionTelemetry/Margin/Readouts" unique_id=440231639]
+custom_minimum_size = Vector2(92, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+text = "设备 0"
+vertical_alignment = 1
+
+[node name="Divider" type="ColorRect" parent="BottomRightAnchor/SessionTelemetry/Margin/Readouts" unique_id=556336417]
+custom_minimum_size = Vector2(1, 22)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.168627, 0.231373, 0.305882, 1)
+
+[node name="Time" type="Label" parent="BottomRightAnchor/SessionTelemetry/Margin/Readouts" unique_id=1173476026]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+theme_override_fonts/font = ExtResource("mono_font")
+theme_override_font_sizes/font_size = 12
+vertical_alignment = 1
+
+[node name="Pause" type="Control" parent="BottomRightAnchor/SessionTelemetry/Margin/Readouts" unique_id=1539825487]
+layout_mode = 2
+mouse_default_cursor_shape = 2
+script = ExtResource("KeycapActionChip")
+KeyText = "SPACE"
+Clickable = true
+ActionText = "暂停"
+
+[node name="KeybindLegend" type="HBoxContainer" parent="BottomRightAnchor" unique_id=306228958]
+layout_mode = 2
+mouse_filter = 0
+theme_override_constants/separation = 8
+alignment = 2
+
+[node name="Build" type="Control" parent="BottomRightAnchor/KeybindLegend" unique_id=2005740362]
+layout_mode = 2
+mouse_default_cursor_shape = 2
+script = ExtResource("KeycapActionChip")
+KeyText = "B"
+Clickable = true
+ActionText = "建造"
+
+[node name="Demolish" type="Control" parent="BottomRightAnchor/KeybindLegend" unique_id=938022686]
+layout_mode = 2
+mouse_default_cursor_shape = 2
+script = ExtResource("KeycapActionChip")
+KeyText = "X"
+Clickable = true
+ActionText = "拆除"
+
+[node name="Return" type="Control" parent="BottomRightAnchor/KeybindLegend" unique_id=505567013]
+visible = false
+layout_mode = 2
+mouse_default_cursor_shape = 2
+script = ExtResource("KeycapActionChip")
+KeyText = "RMB"
+Clickable = true
+ActionText = "返回"
+
+[node name="Menu" type="Control" parent="BottomRightAnchor/KeybindLegend" unique_id=372320503]
+layout_mode = 2
+mouse_default_cursor_shape = 2
+script = ExtResource("KeycapActionChip")
+KeyText = "ESC"
+Clickable = true
+ActionText = "菜单"
+
+[node name="PlacementCost" type="PanelContainer" parent="." unique_id=417881180]
+visible = false
+layout_mode = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("CursorBox")
+
+[node name="Quote" type="HBoxContainer" parent="PlacementCost" unique_id=107195888]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Materials" parent="PlacementCost/Quote" unique_id=2080635722 instance=ExtResource("construction_materials")]
+layout_mode = 2
+
+[node name="PlacementFunds" type="Label" parent="PlacementCost/Quote" unique_id=652567481]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.72549, 0.258824, 1)
+theme_override_fonts/font = ExtResource("mono_bold_font")
+theme_override_font_sizes/font_size = 12
+vertical_alignment = 1
+
+[node name="PlacementFacing" type="Label" parent="." unique_id=1991183250]
+visible = false
+layout_mode = 0
+theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+theme_override_styles/normal = SubResource("CursorBox")
+vertical_alignment = 1
+
+[node name="WorkshopNotice" type="Label" parent="." unique_id=1086429729]
+visible = false
+layout_mode = 0
+theme_override_colors/font_color = Color(0.235294, 0.886275, 0.752941, 1)
+theme_override_fonts/font = ExtResource("ui_bold_font")
+theme_override_font_sizes/font_size = 12
+theme_override_styles/normal = SubResource("NoticeBox")
+vertical_alignment = 1
+
+[node name="BrowserLayer" type="CanvasLayer" parent="." unique_id=365396816]
+layer = 20

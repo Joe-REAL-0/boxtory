@@ -6,18 +6,19 @@ using Godot;
 
 internal sealed partial class BlueprintLibraryWindow : Control
 {
-	private const int Columns = 4;
-	private readonly Action<BoxBlueprint> _open;
-	private readonly Action<string, string, string>? _renamed;
-	private readonly Action<BlueprintDeletion>? _delete;
-	private readonly Func<BoxBlueprint, bool>? _filter;
-	private readonly bool _showPrice;
+	private static PackedScene? _prefab, _spacerPrefab, _dragPreviewPrefab;
+	private Action<BoxBlueprint> _open = null!;
+	private Action<string, string, string>? _renamed;
+	private Action<BlueprintDeletion>? _delete;
+	private Func<BoxBlueprint, bool>? _filter;
+	private bool _showPrice;
 	private PlacedBuilding? _shell;
 	private bool CanManage => _filter == null && !_showAll;
 	private ScrollContainer _scroll = null!;
 	private GridContainer _grid = null!;
 	private Label _location = null!, _count = null!, _empty = null!, _detailsHint = null!, _metadata = null!;
 	private Label _heading = null!, _deleteMessage = null!;
+	private string _libraryTitle = "", _previewCaption = "", _emptyHint = "", _favoriteOff = "";
 	private VBoxContainer _blueprintDetails = null!;
 	private Control _mosaicPreview = null!, _folderDialog = null!, _deleteDialog = null!, _fileTools = null!, _detailsActions = null!;
 	private Control _mainOverlay = null!;
@@ -30,22 +31,31 @@ internal sealed partial class BlueprintLibraryWindow : Control
 	private (HashSet<string> Ids, bool Cut)? _clipboard;
 	internal string? FolderId => _folderId;
 
-	internal BlueprintLibraryWindow(Action<BoxBlueprint> open, Action<string, string, string> renamed, Action<BlueprintDeletion> delete)
+	private static BlueprintLibraryWindow Instantiate() =>
+		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/blueprint/blueprint_library_window.tscn")).Instantiate<BlueprintLibraryWindow>();
+
+	internal static BlueprintLibraryWindow Create(Action<BoxBlueprint> open, Action<string, string, string> renamed, Action<BlueprintDeletion> delete)
+	{
+		var window = Instantiate();
+		window.BindLibrary(open, renamed, delete);
+		return window;
+	}
+
+	internal void BindLibrary(Action<BoxBlueprint> open, Action<string, string, string> renamed, Action<BlueprintDeletion> delete)
 	{
 		_open = open;
 		_renamed = renamed;
 		_delete = delete;
-		Name = "BlueprintLibraryWindow";
-		Hide();
 	}
 
-	internal BlueprintLibraryWindow(Action<BoxBlueprint> choose, Func<BoxBlueprint, bool> filter, bool showPrice)
+	internal static BlueprintLibraryWindow Create(Action<BoxBlueprint> choose, Func<BoxBlueprint, bool> filter, bool showPrice)
 	{
-		_open = choose;
-		_filter = filter;
-		_showPrice = showPrice;
-		Name = "BoxBlueprintBrowser";
-		Hide();
+		var window = Instantiate();
+		window.Name = "BoxBlueprintBrowser";
+		window._open = choose;
+		window._filter = filter;
+		window._showPrice = showPrice;
+		return window;
 	}
 
 	public override void _EnterTree() => BlueprintManager.Instance.BlueprintsChanged += OnLibraryChanged;
@@ -53,117 +63,55 @@ internal sealed partial class BlueprintLibraryWindow : Control
 
 	public override void _Ready()
 	{
-		SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-		MouseFilter = MouseFilterEnum.Ignore;
-		var style = StyleManager.Instance;
-		var center = SessionMenuLayout.AddModalCenter(this, out _mainOverlay);
-		var frame = new ChamferPanelContainer
-		{
-			Cut = 8, AllCorners = true, AccentSpine = style.SignalCyan,
-			CustomMinimumSize = new Vector2(820, 520), MouseFilter = MouseFilterEnum.Stop
-		};
-		center.AddChild(frame);
-		var content = new VBoxContainer();
-		content.AddThemeConstantOverride("separation", 10);
-		SessionMenuLayout.Pad(frame, 16, 14).AddChild(content);
+		_mainOverlay = GetNode<Control>("%Browser");
+		_folderDialog = GetNode<Control>("%BlueprintFolderDialog");
+		_deleteDialog = GetNode<Control>("%BlueprintDeleteDialog");
+		_fileTools = GetNode<Control>("%FileTools");
+		_detailsActions = GetNode<Control>("%DetailsActions");
+		_mosaicPreview = GetNode<Control>("%MosaicPreview");
+		_blueprintDetails = GetNode<VBoxContainer>("%BlueprintDetails");
+		_grid = GetNode<GridContainer>("%BlueprintBrowserGrid");
+		_scroll = GetNode<ScrollContainer>("%BlueprintBrowserScroll");
+		_nameInput = GetNode<LineEdit>("%LibraryBlueprintName");
+		_folderInput = GetNode<LineEdit>("%BlueprintFolderName");
+		_empty = GetNode<Label>("%Empty");
+		_location = GetNode<Label>("%Location");
+		_heading = GetNode<Label>("%Heading");
+		_count = GetNode<Label>("%Count");
+		_metadata = GetNode<Label>("%Metadata");
+		_detailsHint = GetNode<Label>("%DetailsHint");
+		_deleteMessage = GetNode<Label>("%DeleteBlueprintMessage");
 
-		var title = new HBoxContainer();
-		content.AddChild(title);
-		_heading = MakeLabel("蓝图库", style.InkPrimary, title: true);
-		_heading.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-		title.AddChild(_heading);
-		_preview = ActionButton(title, "PreviewAllBlueprints", "全部预览", TogglePreview, 92);
-		ActionButton(title, "CloseBlueprintLibrary", "关闭", Close, 60);
-		content.AddChild(SessionMenuLayout.Divider());
-
-		var tools = new HBoxContainer();
-		tools.AddThemeConstantOverride("separation", 6);
-		content.AddChild(tools);
-		_root = ActionButton(tools, "RootBlueprintFolder", "根目录", () => Navigate(null), 68);
-		_root.TooltipText = "返回根目录 · 拖到这里移回根目录";
+		_preview = BindButton("%PreviewAllBlueprints", TogglePreview);
+		BindButton("%CloseBlueprintLibrary", Close);
+		_root = BindButton("%RootBlueprintFolder", () => Navigate(null));
+		_up = BindButton("%ParentBlueprintFolder", () => Navigate(ParentFolder()));
+		BindButton("%NewBlueprintFolder", OpenFolderDialog);
+		_cut = BindButton("%CutBlueprint", () => PutOnClipboard(cut: true));
+		_copy = BindButton("%CopyBlueprint", () => PutOnClipboard(cut: false));
+		_paste = BindButton("%PasteBlueprint", Paste);
+		_deleteButton = BindButton("%DeleteSelectedBlueprint", RequestDelete);
+		_rename = BindButton("%RenameBlueprint", Rename);
+		_favorite = BindButton("%FavoriteBlueprint", ToggleFavorite);
+		BindButton("%CancelCreateBlueprintFolder", _folderDialog.Hide);
+		_create = BindButton("%ConfirmCreateBlueprintFolder", CreateFolder);
+		_cancelDelete = BindButton("%CancelDeleteBlueprint", CancelDelete);
+		BindButton("%ConfirmDeleteBlueprint", ConfirmDelete);
+		_libraryTitle = _heading.Text;
+		_previewCaption = _preview.Text;
+		_emptyHint = _detailsHint.Text;
+		_favoriteOff = _favorite.Text;
 		EnableDrop(_root, () => null);
-		_up = ActionButton(tools, "ParentBlueprintFolder", "↑", () => Navigate(ParentFolder()), 34);
-		_up.TooltipText = "返回上一级 · 拖到这里移至上一级";
 		EnableDrop(_up, ParentFolder, () => _folderId != null);
-		_location = MakeLabel("", style.InkSecondary);
-		_location.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-		tools.AddChild(_location);
-		var fileTools = new HBoxContainer();
-		fileTools.AddThemeConstantOverride("separation", 6);
-		_fileTools = fileTools;
-		tools.AddChild(fileTools);
-		ActionButton(fileTools, "NewBlueprintFolder", "＋ 文件夹", OpenFolderDialog, 92);
-		_cut = ActionButton(fileTools, "CutBlueprint", "剪切", () => PutOnClipboard(cut: true), 56);
-		_copy = ActionButton(fileTools, "CopyBlueprint", "复制", () => PutOnClipboard(cut: false), 56);
-		_paste = ActionButton(fileTools, "PasteBlueprint", "粘贴", Paste, 56);
-		_deleteButton = ActionButton(fileTools, "DeleteSelectedBlueprint", "删除", RequestDelete, 56, BlueprintActionButton.AccentKind.Danger);
-		_deleteButton.TooltipText = "删除选中项 (Delete / ⌘+⌫)";
-		_cut.TooltipText = "剪切 (Ctrl/⌘+X)";
-		_copy.TooltipText = "复制 (Ctrl/⌘+C)";
-
-		var body = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
-		body.AddThemeConstantOverride("separation", 12);
-		content.AddChild(body);
-		var listing = SessionMenuLayout.Well(body);
-		listing.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-		var listingColumn = new VBoxContainer();
-		SessionMenuLayout.Pad(listing, 10, 10).AddChild(listingColumn);
-		_empty = MakeLabel("此处没有蓝图或文件夹", style.InkSecondary);
-		listingColumn.AddChild(_empty);
-		_scroll = new ScrollContainer
-		{
-			Name = "BlueprintBrowserScroll", SizeFlagsVertical = SizeFlags.ExpandFill,
-			HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
-		};
-		listingColumn.AddChild(_scroll);
-		_grid = new GridContainer { Name = "BlueprintBrowserGrid", Columns = Columns, SizeFlagsHorizontal = SizeFlags.ExpandFill };
-		_grid.AddThemeConstantOverride("h_separation", 8);
-		_grid.AddThemeConstantOverride("v_separation", 8);
-		_scroll.AddChild(_grid);
-
-		var inspector = SessionMenuLayout.Well(body);
-		inspector.CustomMinimumSize = new Vector2(232, 0);
-		var sidebar = new VBoxContainer();
-		sidebar.AddThemeConstantOverride("separation", 8);
-		SessionMenuLayout.Pad(inspector, 12, 10).AddChild(sidebar);
-		sidebar.AddChild(MakeLabel("详情", style.InkPrimary, title: true));
-		sidebar.AddChild(SessionMenuLayout.Divider());
-		_detailsHint = MakeLabel("未选择蓝图", style.InkSecondary);
-		sidebar.AddChild(_detailsHint);
-		_blueprintDetails = new VBoxContainer();
-		_blueprintDetails.AddThemeConstantOverride("separation", 8);
-		sidebar.AddChild(_blueprintDetails);
-		_mosaicPreview = new Control
-		{
-			CustomMinimumSize = new Vector2(72, 72), SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
-			MouseFilter = MouseFilterEnum.Ignore
-		};
 		_mosaicPreview.Draw += () =>
 		{
 			if (SelectedBlueprint() is { } bp) MosaicArt.Draw(_mosaicPreview, new Rect2(Vector2.Zero, _mosaicPreview.Size), bp.Mosaic);
 		};
-		_blueprintDetails.AddChild(_mosaicPreview);
-		_blueprintDetails.AddChild(MakeLabel("蓝图名称", style.InkSecondary));
-		_nameInput = MakeNameInput("LibraryBlueprintName", "蓝图名称");
-		_blueprintDetails.AddChild(_nameInput);
-		var detailsActions = new HBoxContainer();
-		_detailsActions = detailsActions;
-		_blueprintDetails.AddChild(detailsActions);
-		_rename = ActionButton(detailsActions, "RenameBlueprint", "保存名称", Rename, 100, BlueprintActionButton.AccentKind.Primary);
-		_rename.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-		_favorite = ActionButton(detailsActions, "FavoriteBlueprint", "☆", ToggleFavorite, 36);
-		_blueprintDetails.AddChild(SessionMenuLayout.Divider());
-		_metadata = MakeLabel("", style.InkPrimary);
-		_metadata.TextOverrunBehavior = TextServer.OverrunBehavior.NoTrimming;
-		_metadata.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-		_blueprintDetails.AddChild(_metadata);
 		_nameInput.TextChanged += _ => UpdateActions();
 		_nameInput.TextSubmitted += _ => Rename();
 
-		_count = MakeLabel("", style.InkSecondary);
-		content.AddChild(_count);
-		BuildFolderDialog();
-		BuildDeleteDialog();
+		_folderInput.TextChanged += text => _create.SetDisabledState(string.IsNullOrWhiteSpace(text));
+		_folderInput.TextSubmitted += _ => CreateFolder();
 		_folderDialog.VisibilityChanged += UpdateModalFocus;
 		_deleteDialog.VisibilityChanged += UpdateModalFocus;
 	}
@@ -189,6 +137,11 @@ internal sealed partial class BlueprintLibraryWindow : Control
 	public override void _Input(InputEvent @event)
 	{
 		if (!IsVisibleInTree() || @event is not InputEventKey { Pressed: true, Echo: false } key) return;
+		if (GameManager.Instance.IsEmergencyLoanPending)
+		{
+			GetViewport().SetInputAsHandled();
+			return;
+		}
 		if (key.Keycode == Key.Escape && !GetViewport().GuiIsDragging())
 		{
 			GetViewport().SetInputAsHandled();
@@ -266,7 +219,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 			foreach (var folder in manager.Folders)
 			{
 				if (folder.ParentId != _folderId) continue;
-				var card = new BlueprintLibraryCard(folder);
+				var card = BlueprintLibraryCard.Create(folder);
 				card.Pressed += () => Select(null, folder.Id);
 				card.Opened += () => Navigate(folder.Id);
 				EnableDrop(card, () => folder.Id);
@@ -279,7 +232,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 			if ((!_showAll && blueprint.FolderId != _folderId) || _filter?.Invoke(blueprint) == false) continue;
 			bool installed = IsInstalled(blueprint);
 			var parts = _showPrice && !installed ? InstallParts(blueprint) : default;
-			var card = new BlueprintLibraryCard(blueprint, _showPrice, installed, parts);
+			var card = BlueprintLibraryCard.Create(blueprint, _showPrice, installed, parts);
 			card.Pressed += () => Select(blueprint.Id, null);
 			if (CanManage) card.ModifiedClick += range => SelectModified(blueprint.Id, range);
 			card.Opened += () =>
@@ -294,13 +247,14 @@ internal sealed partial class BlueprintLibraryWindow : Control
 			blueprints++;
 		}
 		int count = folders + blueprints;
-		for (int i = count; count != 0 && i % Columns != 0; i++)
-			_grid.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
+		for (int i = count; count != 0 && i % _grid.Columns != 0; i++)
+			_grid.AddChild((_spacerPrefab ??= GD.Load<PackedScene>("res://scene/prefab/blueprint/blueprint_grid_spacer.tscn")).Instantiate<Control>());
 		_empty.Visible = count == 0;
-		_count.Text = _showAll ? $"{blueprints} 张蓝图" : $"{folders} 个文件夹  ·  {blueprints} 张蓝图";
-		_heading.Text = _filter != null ? "选择蓝图" : _showAll ? "全部蓝图预览" : "蓝图库";
-		_preview.LabelText = _showAll ? "返回目录" : "全部预览";
-		_location.Text = _showAll ? "全部蓝图" : FolderPath(_folderId, "根目录");
+		_count.Text = _showAll ? string.Format(_count.GetMeta("all").AsString(), blueprints)
+			: string.Format(_count.GetMeta("directory").AsString(), folders, blueprints);
+		_heading.Text = _filter != null ? _heading.GetMeta("select").AsString() : _showAll ? _heading.GetMeta("preview").AsString() : _libraryTitle;
+		_preview.Text = _showAll ? _preview.GetMeta("back").AsString() : _previewCaption;
+		_location.Text = _showAll ? _location.GetMeta("all").AsString() : FolderPath(_folderId, _root.Text);
 		_root.Visible = _up.Visible = !_showAll;
 		_fileTools.Visible = _detailsActions.Visible = _nameInput.Editable = CanManage;
 		_location.TooltipText = _location.Text;
@@ -311,9 +265,8 @@ internal sealed partial class BlueprintLibraryWindow : Control
 	private Variant StartDrag(BlueprintLibraryCard card, BoxBlueprint blueprint)
 	{
 		if (!_selected.Contains(blueprint.Id)) Select(blueprint.Id, null);
-		var preview = MakeLabel(_selected.Count == 1 ? blueprint.Name : $"{_selected.Count} 张蓝图", StyleManager.Instance.InkPrimary);
-		preview.CustomMinimumSize = new Vector2(100, 26);
-		preview.AddThemeStyleboxOverride("normal", StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceActive, StyleManager.Instance.SignalCyan, 1, 8, 4));
+		var preview = (_dragPreviewPrefab ??= GD.Load<PackedScene>("res://scene/prefab/blueprint/blueprint_drag_preview.tscn")).Instantiate<Label>();
+		preview.Text = _selected.Count == 1 ? blueprint.Name : string.Format(preview.GetMeta("multiple").AsString(), _selected.Count);
 		card.SetDragPreview(preview);
 		return new Godot.Collections.Dictionary { ["blueprint_ids"] = _selected.ToArray() };
 	}
@@ -431,15 +384,16 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		var bp = SelectedBlueprint();
 		var folder = BlueprintManager.Instance.GetFolder(_selectedFolderId);
 		_detailsHint.Visible = bp == null;
-		_detailsHint.Text = _selected.Count > 1 ? $"已选中 {_selected.Count} 张蓝图" : folder == null ? "未选择蓝图" : FolderPath(folder.Id, "根目录");
+		_detailsHint.Text = _selected.Count > 1 ? string.Format(_detailsHint.GetMeta("multiple").AsString(), _selected.Count)
+			: folder == null ? _emptyHint : FolderPath(folder.Id, _root.Text);
 		_blueprintDetails.Visible = bp != null;
 		if (bp != null)
 		{
 			_nameInput.Text = bp.Name;
-			_metadata.Text = $"Lv.{bp.Level}  ·  {FolderPath(bp.FolderId, "根目录")}\n\n" +
-				$"建筑 {bp.Buildings.Count}  ·  加工核心 {bp.Compiled.Cores.Count}\n" +
-				$"入口 {bp.Compiled.ActiveInputPorts.Count}  ·  出口 {bp.Compiled.ActiveOutputPorts.Count}\n" +
-				(IsInstalled(bp) ? "当前蓝图已安装" : $"安装费用 {WorkshopHud.PlacementCostText(bp.Compiled.InstallationCost, InstallParts(bp))}");
+			string price = IsInstalled(bp) ? _metadata.GetMeta("installed").AsString()
+				: string.Format(_metadata.GetMeta("cost").AsString(), WorkshopHud.PlacementCostText(bp.Compiled.InstallationCost, InstallParts(bp)));
+			_metadata.Text = string.Format(_metadata.GetMeta("details").AsString(), bp.Level, FolderPath(bp.FolderId, _root.Text),
+				bp.Buildings.Count, bp.Compiled.Cores.Count, bp.Compiled.ActiveInputPorts.Count, bp.Compiled.ActiveOutputPorts.Count, price);
 			_mosaicPreview.QueueRedraw();
 		}
 		UpdateActions();
@@ -456,12 +410,11 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		var manager = BlueprintManager.Instance;
 		_paste.SetDisabledState(_clipboard is not { } entry || !entry.Ids.Any(id =>
 			manager.Get(id) is { } source && (!entry.Cut || source.FolderId != _folderId)));
-		_paste.TooltipText = "粘贴到当前目录 (Ctrl/⌘+V)";
 		string name = _nameInput.Text.Trim();
 		_rename.SetDisabledState(bp == null || name.Length == 0 || bp.Name == name);
-		_favorite.LabelText = bp?.IsFavorite == true ? "★" : "☆";
+		_favorite.Text = bp?.IsFavorite == true ? _favorite.GetMeta("on").AsString() : _favoriteOff;
 		_favorite.Accent = bp?.IsFavorite == true ? BlueprintActionButton.AccentKind.Amber : BlueprintActionButton.AccentKind.Neutral;
-		_favorite.TooltipText = bp?.IsFavorite == true ? "取消收藏" : "收藏蓝图";
+		_favorite.TooltipText = _favorite.GetMeta(bp?.IsFavorite == true ? "remove" : "add").AsString();
 	}
 
 	private void Rename()
@@ -492,15 +445,17 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		if (BlueprintManager.Instance.GetFolder(_selectedFolderId) is { } folder)
 		{
 			_pendingDelete = BlueprintManager.Instance.PlanFolderDeletion(folder.Id);
-			_deleteMessage.Text = $"永久删除文件夹「{folder.Name}」及其内容？\n包含 {_pendingDelete.BlueprintIds.Length} 张蓝图、{_pendingDelete.FolderIds.Length - 1} 个子文件夹。";
+			_deleteMessage.Text = string.Format(_deleteMessage.GetMeta("folder").AsString(), folder.Name,
+				_pendingDelete.BlueprintIds.Length, _pendingDelete.FolderIds.Length - 1);
 		}
 		else if (_selected.Count != 0)
 		{
 			_pendingDelete = new BlueprintDeletion(_selected.ToArray(), []);
-			_deleteMessage.Text = SelectedBlueprint() is { } blueprint ? $"永久删除「{blueprint.Name}」？" : $"永久删除选中的 {_selected.Count} 张蓝图？";
+			_deleteMessage.Text = SelectedBlueprint() is { } blueprint ? string.Format(_deleteMessage.GetMeta("single").AsString(), blueprint.Name)
+				: string.Format(_deleteMessage.GetMeta("multiple").AsString(), _selected.Count);
 		}
 		else return;
-		if (_pendingDelete.BlueprintIds.Length != 0) _deleteMessage.Text += "\n使用这些蓝图的盒子可能会失去当前配置。";
+		if (_pendingDelete.BlueprintIds.Length != 0) _deleteMessage.Text += _deleteMessage.GetMeta("warning").AsString();
 		_deleteDialog.Show();
 		_cancelDelete.GrabFocus();
 	}
@@ -517,59 +472,6 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		CancelDelete();
 		Select(null, null);
 		_delete?.Invoke(deletion);
-	}
-
-	private void BuildDeleteDialog()
-	{
-		var style = StyleManager.Instance;
-		var column = BuildDialog("BlueprintDeleteDialog", "确认删除", style.SignalCoral, out _deleteDialog);
-		_deleteMessage = MakeLabel("", style.InkPrimary);
-		_deleteMessage.Name = "DeleteBlueprintMessage";
-		_deleteMessage.TextOverrunBehavior = TextServer.OverrunBehavior.NoTrimming;
-		_deleteMessage.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-		_deleteMessage.CustomMinimumSize = new Vector2(0, 56);
-		column.AddChild(_deleteMessage);
-		var row = new HBoxContainer();
-		column.AddChild(row);
-		_cancelDelete = ActionButton(row, "CancelDeleteBlueprint", "取消", CancelDelete, 88);
-		_cancelDelete.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-		ActionButton(row, "ConfirmDeleteBlueprint", "永久删除", ConfirmDelete, 88, BlueprintActionButton.AccentKind.Danger)
-			.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-	}
-
-	private void BuildFolderDialog()
-	{
-		var column = BuildDialog("BlueprintFolderDialog", "新建蓝图文件夹", StyleManager.Instance.SignalCyan, out _folderDialog);
-		_folderInput = MakeNameInput("BlueprintFolderName", "文件夹名称");
-		_folderInput.MaxLength = 64;
-		column.AddChild(_folderInput);
-		var row = new HBoxContainer();
-		column.AddChild(row);
-		var cancel = ActionButton(row, "CancelCreateBlueprintFolder", "取消", _folderDialog.Hide, 88);
-		cancel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-		_create = ActionButton(row, "ConfirmCreateBlueprintFolder", "创建", CreateFolder, 88, BlueprintActionButton.AccentKind.Primary);
-		_create.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-		_folderInput.TextChanged += text => _create.SetDisabledState(string.IsNullOrWhiteSpace(text));
-		_folderInput.TextSubmitted += _ => CreateFolder();
-	}
-
-	private VBoxContainer BuildDialog(string name, string title, Color accent, out Control overlay)
-	{
-		var center = SessionMenuLayout.AddModalCenter(this, out overlay);
-		overlay.Name = name;
-		overlay.Hide();
-		var panel = new ChamferPanelContainer
-		{
-			AccentSpine = accent, Cut = 8, AllCorners = true,
-			CustomMinimumSize = new Vector2(340, 0), MouseFilter = MouseFilterEnum.Stop
-		};
-		center.AddChild(panel);
-		var column = new VBoxContainer();
-		column.AddThemeConstantOverride("separation", 10);
-		SessionMenuLayout.Pad(panel, 16, 14).AddChild(column);
-		column.AddChild(MakeLabel(title, StyleManager.Instance.InkPrimary, title: true));
-		column.AddChild(SessionMenuLayout.Divider());
-		return column;
 	}
 
 	private void OpenFolderDialog()
@@ -602,34 +504,10 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		return string.Join(" / ", path);
 	}
 
-	private static Label MakeLabel(string text, Color ink, bool title = false)
+	private BlueprintActionButton BindButton(NodePath path, Action pressed)
 	{
-		var style = StyleManager.Instance;
-		return style.ApplyLabelStyle(new Label { Text = text, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis },
-			title ? style.UiBoldFont : style.UiFont, title ? style.SizeTitlePanel : style.SizeBodyMeta, ink);
-	}
-
-	private static LineEdit MakeNameInput(string id, string placeholder)
-	{
-		var style = StyleManager.Instance;
-		var input = new LineEdit { Name = id, PlaceholderText = placeholder, CustomMinimumSize = new Vector2(0, 32) };
-		input.AddThemeFontOverride("font", style.UiFont);
-		input.AddThemeFontSizeOverride("font_size", style.SizeLabelControl);
-		input.AddThemeColorOverride("font_color", style.InkPrimary);
-		input.AddThemeColorOverride("font_placeholder_color", style.InkSecondary);
-		input.AddThemeStyleboxOverride("normal", style.MakeFlatBox(style.SurfaceRecessed, style.BorderStruct, 1, 8, 4));
-		var focus = style.MakeFlatBox(style.SurfaceRecessed, style.SignalCyan, 1, 8, 4);
-		focus.DrawCenter = false;
-		input.AddThemeStyleboxOverride("focus", focus);
-		return input;
-	}
-
-	private static BlueprintActionButton ActionButton(Control parent, string id, string text, Action pressed, int width,
-		BlueprintActionButton.AccentKind accent = BlueprintActionButton.AccentKind.Neutral)
-	{
-		var button = new BlueprintActionButton(text, accent, new Vector2(width, 32)) { Name = id };
+		var button = GetNode<BlueprintActionButton>(path);
 		button.Pressed += pressed;
-		parent.AddChild(button);
 		return button;
 	}
 }

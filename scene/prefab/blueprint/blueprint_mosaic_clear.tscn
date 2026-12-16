@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/prefab/blueprint/blueprint_mosaic_tile.tscn" id="blueprint_mosaic_tile"]
+
+[node name="Clear" instance=ExtResource("blueprint_mosaic_tile")]
+text = "×"
+tooltip_text = "清除图像"

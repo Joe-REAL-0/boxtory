@@ -5,20 +5,30 @@ using Godot;
 /// <summary>Reusable stock cells for storage, trade, sources and transport.</summary>
 internal sealed partial class InspectorStockView : VBoxContainer
 {
-	private readonly GridContainer _grid = new() { Columns = 2 };
+	private static PackedScene? _prefab;
+	private static InspectorStockView InstantiateInspectorStockView() =>
+		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/inspector/inspector_stock_view.tscn")).Instantiate<InspectorStockView>();
+	private GridContainer _grid = null!;
 	private readonly List<(VBoxContainer Cell, ItemInfo Slot, Label Caption)> _cells = new();
-	private readonly Label _empty = MakeCaption("");
-	private readonly string[]? _crossingCaptions;
-	private readonly PlacedBuilding _building;
-	private readonly ItemInfo.StockInteraction? _interact;
+	private Label _empty = null!;
+	private string[]? _crossingCaptions;
+	private PlacedBuilding _building = null!;
+	private ItemInfo.StockInteraction? _interact;
 	private int _used;
 
-	public InspectorStockView(PlacedBuilding building, ItemInfo.StockInteraction? interact)
+	internal static InspectorStockView Create(PlacedBuilding building, ItemInfo.StockInteraction? interact)
+	{
+		var view = InstantiateInspectorStockView();
+		view.Bind(building, interact);
+		return view;
+	}
+
+	private void Bind(PlacedBuilding building, ItemInfo.StockInteraction? interact)
 	{
 		_building = building;
 		_interact = interact;
-		_grid.AddThemeConstantOverride("h_separation", 8);
-		_grid.AddThemeConstantOverride("v_separation", 6);
+		_grid = GetNode<GridContainer>("Grid");
+		_empty = GetNode<Label>("Empty");
 		if (building.Kind == BuildingKind.Crossing)
 		{
 			_grid.Columns = 3;
@@ -28,12 +38,9 @@ internal sealed partial class InspectorStockView : VBoxContainer
 				char name = (char)('A' + lane);
 				_crossingCaptions[2 * lane] = $"{WorkshopHud.PortSide(building.InputPorts[lane].Facing)}侧输入";
 				_crossingCaptions[2 * lane + 1] = $"{WorkshopHud.PortSide(building.OutputPorts[lane].Facing)}侧输出";
-				var style = StyleManager.Instance;
-				Color accent = lane == 0 ? style.SignalCyan : style.SignalAmber;
-				var badge = style.ApplyLabelStyle(new Label { Text = name.ToString(), CustomMinimumSize = new Vector2(28, 0),
-					HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
-					style.MonoBoldFont, style.SizeLabelControl, accent);
-				badge.AddThemeStyleboxOverride("normal", style.MakeFlatBox(style.SurfaceRecessed, style.BorderStruct, 1, 3, 0));
+				var badge = InstantiateLabel();
+				badge.Text = name.ToString();
+				if (lane != 0) badge.AddThemeColorOverride("font_color", StyleManager.Instance.SignalAmber);
 				_grid.AddChild(badge);
 				CreateCell();
 				CreateCell();
@@ -41,15 +48,15 @@ internal sealed partial class InspectorStockView : VBoxContainer
 		}
 		else if (building.Kind is BuildingKind.Market or BuildingKind.Buyer)
 			_grid.Columns = 1;
-		AddChild(_grid);
-		AddChild(_empty);
 		Refresh(building);
 	}
 
-	private static Label MakeCaption(string text) => StyleManager.Instance.ApplyLabelStyle(new Label
-	{
-		Text = text, HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore
-	}, StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
+	private static PackedScene? _badgePrefab;
+	private static Label InstantiateLabel() =>
+		(_badgePrefab ??= GD.Load<PackedScene>("res://scene/prefab/inspector/stock_lane_badge.tscn")).Instantiate<Label>();
+	private static PackedScene? _cellPrefab;
+	private static VBoxContainer InstantiateVBoxContainer() =>
+		(_cellPrefab ??= GD.Load<PackedScene>("res://scene/prefab/inspector/stock_cell.tscn")).Instantiate<VBoxContainer>();
 
 	private void ShowItem(string? id, int count, string caption, StockArea area, int index = 0, int packingLevel = 0)
 	{
@@ -63,16 +70,12 @@ internal sealed partial class InspectorStockView : VBoxContainer
 
 	private void CreateCell()
 	{
-		var cell = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-		cell.AddThemeConstantOverride("separation", 4);
-		var slot = ItemInfo.Create();
-		slot.CustomMinimumSize = new Vector2(44, 44);
+		var cell = InstantiateVBoxContainer();
+		var slot = cell.GetNode<ItemInfo>("Slot");
 		if (_building.Definition.SourceItemId != null)
 			slot.ShowCapacity(_cells.Count == 0 ? _building.InputCapacity : _building.OutputCapacity);
-		var label = MakeCaption("");
+		var label = cell.GetNode<Label>("Caption");
 		_grid.AddChild(cell);
-		cell.AddChild(label);
-		cell.AddChild(slot);
 		_cells.Add((cell, slot, label));
 	}
 
@@ -80,7 +83,6 @@ internal sealed partial class InspectorStockView : VBoxContainer
 	{
 		int previouslyUsed = _used;
 		_used = 0;
-		string empty = "缓存空闲";
 		if (building.Definition.SourceItemId != null)
 		{
 			var input = building.GetInputSlot(0);
@@ -125,6 +127,5 @@ internal sealed partial class InspectorStockView : VBoxContainer
 		for (int i = _used; i < previouslyUsed; i++) _cells[i].Cell.Visible = false;
 		_grid.Visible = _used != 0;
 		_empty.Visible = _used == 0;
-		if (_used == 0) _empty.Text = empty;
 	}
 }

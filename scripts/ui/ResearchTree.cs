@@ -12,21 +12,14 @@ public sealed partial class ResearchTree : Control
 	private const float ZoomStep = 1.2f;
 	private const float MinZoom = 0.45f;
 	private const float MaxZoom = 2.5f;
-	private const float Gutter = 16;
-	private const float DetailWidth = 300;
-	private const float LaneLabelWidth = 56;
 	private const float FramePadding = 10;
-	private const float LockSize = 24;
 	private const string WelcomeTechnology = "K00";
-	private static readonly (ResearchCategory Category, string Name)[] Lanes =
-	[
-		(ResearchCategory.Main, "主线"), (ResearchCategory.Industry, "工业"),
-		(ResearchCategory.Resource, "资源"), (ResearchCategory.Logistics, "物流"), (ResearchCategory.Trade, "贸易")
-	];
+	private static readonly ResearchCategory[] Lanes = [ResearchCategory.Main, ResearchCategory.Industry, ResearchCategory.Resource, ResearchCategory.Logistics, ResearchCategory.Trade];
+	private static PackedScene? _cardScene, _lockScene, _buildingScene;
 	private static readonly Dictionary<ResearchCategory, int> LaneByCategory = Lanes
-		.Select((lane, index) => (lane.Category, Index: index)).ToDictionary(lane => lane.Category, lane => lane.Index);
+		.Select((category, index) => (category, index)).ToDictionary(lane => lane.category, lane => lane.index);
 	private enum NodeState { Locked, Unavailable, Ready, Queued, Running, Unlocked }
-	private sealed record Card(ResearchNode Node, ChamferPanelContainer Panel, Control Content, Button Button, Control Lock, Label? Status, Label? Data, StatusDotControl? Lamp)
+	private sealed record Card(ResearchNode Node, ChamferPanelContainer Panel, Control Content, Button Button, Control Lock, Control Selection, Control Hover, Label Status, Label Data, StatusDotControl Lamp)
 	{
 		internal NodeState State = NodeState.Locked;
 	}
@@ -38,20 +31,20 @@ public sealed partial class ResearchTree : Control
 	private ResearchNode? _selected;
 	private IReadOnlyList<ResearchNode> _nodes = Array.Empty<ResearchNode>();
 	private ResearchNode? _focus;
-	private int _shownStoredData;
-	private int _shownCapacity;
-	private int _shownData = -1;
+	private int _shownProgress = -1;
 	private int _shownUnlocks = -1;
 	private bool _cameraMoved;
 	private Vector2? _lastPointer;
 	private bool _dragging, _doubleClick;
-	private Credits _shownFunds;
+	private string? _queueWaitReason;
 	private int _shownZoom = -1;
 	private ChamferPanelContainer _mapFrame = null!;
 	private Label _mapSummary = null!;
 	private Label _zoomReadout = null!;
 	private Control _mapViewport = null!;
 	private readonly Label[] _laneLabels = new Label[Lanes.Length];
+	private readonly Control[] _laneDividers = new Control[Lanes.Length - 1];
+	private Vector2 _cardSize;
 	private float[] _laneBounds = null!;
 	private GlobalSessionUI _sessionUi = null!;
 	private Control _map = null!;
@@ -68,21 +61,21 @@ public sealed partial class ResearchTree : Control
 	private Label _prerequisites = null!;
 	private Control _costWell = null!;
 	private Label _requiredData = null!;
-	private Label _costLabel = null!;
+	private Label _dataCostLabel = null!, _fundsCostLabel = null!;
+	private Control _prerequisiteSection = null!, _featureSection = null!, _buildingSection = null!, _itemSection = null!, _recipeSection = null!;
 	private TextureRect _costIcon = null!;
-	private Label _buildBudget = null!;
-	private Label _placementEstimate = null!;
-	private Label _dataBalance = null!;
-	private ColorRect _progress = null!;
 	private GridContainer _buildings = null!;
 	private Label _buildingNames = null!;
 	private GridContainer _items = null!;
 	private VBoxContainer _recipes = null!;
 	private Label _features = null!;
 	private BlueprintActionButton _enqueue = null!;
+	private BlueprintActionButton _withdraw = null!;
+	private Label _nodeProgress = null!;
+	private string _progressFormat = "";
 	private Texture2D _dataIcon = null!;
 	private Texture2D _fundsIcon = null!;
-	private Texture2D _lockIcon = null!;
+	private string _enqueueCaption = "";
 
 	internal void OpenFromWorkshop() => _fromWorkshop = true;
 
@@ -92,17 +85,9 @@ public sealed partial class ResearchTree : Control
 		_sessionUi = SceneManager.Instance.GetSessionUI(this);
 		_sessionUi.WorkspaceRequested += HandleWorkspaceRequested;
 		_sessionUi.SetActiveWorkspace(WorkspaceKind.Research);
-		var style = StyleManager.Instance;
-		var backdrop = new ColorRect { Color = style.BgCanvas, MouseFilter = MouseFilterEnum.Ignore };
-		AddChild(backdrop);
-		backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-
-		_dataIcon = GD.Load<Texture2D>("res://assets/research_data.svg");
-		_fundsIcon = GD.Load<Texture2D>("res://assets/funds.svg");
-		_lockIcon = GD.Load<Texture2D>("res://assets/research_lock.svg");
-		BuildMapFrame();
-		BuildMap();
-		BuildDetail();
+		BindChart();
+		BindDetails();
+		PopulateMap();
 		SetDetailOpen(false);
 		LayoutPanes();
 		_mapViewport.Resized += FrameCamera;
@@ -128,257 +113,115 @@ public sealed partial class ResearchTree : Control
 
 	private void HandleWorkspaceRequested(WorkspaceKind kind)
 	{
+		if (GameManager.Instance.IsEmergencyLoanPending) return;
 		if (kind == WorkspaceKind.Research) return;
 		ReturnToWorkshop(kind == WorkspaceKind.Blueprints);
 	}
-	private void BuildMapFrame()
+	private void BindChart()
 	{
-		var style = StyleManager.Instance;
-		_mapFrame = new ChamferPanelContainer { Name = "ResearchChart", MouseFilter = MouseFilterEnum.Ignore };
-		AddChild(_mapFrame);
-		_mapFrame.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-		_mapFrame.OffsetLeft = Gutter;
-		_mapFrame.OffsetRight = -DetailWidth - Gutter * 2;
-		_mapFrame.OffsetBottom = -Gutter;
-		var body = Column(8);
-		AddInset(_mapFrame, body, 12);
-		var heading = Row(12);
-		body.AddChild(heading);
-		var title = Caption("科技树", 20, style.InkPrimary, bold: true);
-		title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-		heading.AddChild(title);
-		_mapSummary = Caption("", 13, style.InkSecondary);
-		heading.AddChild(_mapSummary);
-
-		var chart = Row(0);
-		chart.SizeFlagsVertical = SizeFlags.ExpandFill;
-		body.AddChild(chart);
-		var gutter = new Control
-		{
-			Name = "LaneLabels", ClipContents = true, MouseFilter = MouseFilterEnum.Ignore,
-			CustomMinimumSize = new Vector2(LaneLabelWidth, 0)
-		};
-		chart.AddChild(gutter);
+		_mapFrame = GetNode<ChamferPanelContainer>("%ResearchChart");
+		_mapSummary = GetNode<Label>("%MapSummary");
+		_zoomReadout = GetNode<Label>("%ZoomReadout");
+		_mapViewport = GetNode<Control>("%MapViewport");
+		_map = GetNode<Control>("%ResearchMap");
 		for (int i = 0; i < Lanes.Length; i++)
 		{
-			var (category, name) = Lanes[i];
-			var label = Caption(name, 14, i == 0 ? style.SignalCyan : style.InkSecondary, bold: true);
-			label.Name = category.ToString();
-			label.Size = new Vector2(LaneLabelWidth - 8, 24);
-			label.HorizontalAlignment = HorizontalAlignment.Right;
-			label.VerticalAlignment = VerticalAlignment.Center;
-			gutter.AddChild(label);
-			_laneLabels[i] = label;
+			_laneLabels[i] = GetNode<Label>($"%{Lanes[i]}");
+			if (i != 0) _laneDividers[i - 1] = GetNode<Control>($"%{Lanes[i]}Divider");
 		}
-
-		_mapViewport = new Control
-		{
-			Name = "MapViewport", ClipContents = true, MouseFilter = MouseFilterEnum.Stop,
-			MouseDefaultCursorShape = CursorShape.Move, SizeFlagsHorizontal = SizeFlags.ExpandFill
-		};
-		chart.AddChild(_mapViewport);
-		_mapViewport.Draw += DrawMapBackground;
 		_mapViewport.GuiInput += e => HandleMapPointer(e, _mapViewport, null);
-		_map = new Control { Name = "ResearchMap", MouseFilter = MouseFilterEnum.Ignore };
-		_mapViewport.AddChild(_map);
 		_map.Draw += DrawRoutes;
-
-		var strip = Row(8);
-		body.AddChild(strip);
-		foreach (var state in new[] { NodeState.Unlocked, NodeState.Ready, NodeState.Queued, NodeState.Running, NodeState.Locked })
-		{
-			var key = Row(2);
-			key.AddChild(state == NodeState.Locked ? LockIcon(14) : new StatusDotControl { StatusColor = LampColor(state) });
-			key.AddChild(Caption(state == NodeState.Queued ? "已入队" : StateText(state, 0), 12, style.InkSecondary));
-			strip.AddChild(key);
-		}
-		strip.AddChild(new Control { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ExpandFill });
-		_zoomReadout = Caption("", 13, style.InkPrimary, mono: true);
-		_zoomReadout.HorizontalAlignment = HorizontalAlignment.Right;
-		_zoomReadout.CustomMinimumSize = new Vector2(48, 0);
-		strip.AddChild(_zoomReadout);
 	}
 
-	private void BuildMap()
+	private void PopulateMap()
 	{
-		var layout = new ResearchMapLayout(_nodes, LaneByCategory);
+		var first = GetNode<ChamferPanelContainer>("%FirstCard");
+		_cardSize = first.Size.Max(first.GetCombinedMinimumSize());
+		var layout = new ResearchMapLayout(_nodes, LaneByCategory, _cardSize);
 		_laneBounds = layout.LaneBounds;
 		_map.Size = layout.Size;
-		foreach (var node in _nodes) AddNodeCard(node, layout.Positions[node.Id]);
+		first.Visible = _nodes.Count != 0;
+		for (int i = 0; i < _nodes.Count; i++)
+		{
+			var node = _nodes[i];
+			var panel = i == 0 ? first : (_cardScene ??= GD.Load<PackedScene>("res://scene/prefab/research/research_card.tscn")).Instantiate<ChamferPanelContainer>();
+			if (i != 0) _map.AddChild(panel);
+			panel.Size = _cardSize;
+			panel.Position = layout.Positions[node.Id];
+			BindCard(panel, node);
+		}
 		foreach (var (source, target, points, main) in layout.Routes)
 			_routes.Add(new Route(_cards[source], _cards[target], points, main));
 	}
 
-	private void AddNodeCard(ResearchNode node, Vector2 position)
+	private void BindCard(ChamferPanelContainer panel, ResearchNode node)
 	{
-		var style = StyleManager.Instance;
-		var panel = new ChamferPanelContainer
-		{
-			Cut = 7, Position = position, Size = CardSize, BlackOutline = true, MouseFilter = MouseFilterEnum.Ignore
-		};
-		_map.AddChild(panel);
-		var lockIcon = LockIcon((int)LockSize);
+		var lockIcon = (_lockScene ??= GD.Load<PackedScene>("res://scene/prefab/research/research_lock.tscn")).Instantiate<Control>();
 		lockIcon.Name = $"Lock{node.Id}";
-		lockIcon.Size = Vector2.One * LockSize;
-		lockIcon.Position = position + (CardSize - lockIcon.Size) * 0.5f;
 		_map.AddChild(lockIcon);
+		lockIcon.Position = panel.Position + (panel.Size - lockIcon.Size) / 2;
 
-		var text = Column(1);
-		text.Alignment = BoxContainer.AlignmentMode.Center;
+		bool welcome = node.Id == WelcomeTechnology;
+		var text = panel.GetNode<Control>("%Content");
+		panel.GetNode<Label>("%Title").Text = node.Name;
+		var summary = panel.GetNode<Label>("%Summary");
+		summary.Text = welcome ? "" : RewardSummary(node);
+		summary.Visible = summary.Text.Length != 0;
+		panel.GetNode<Control>("%Indicator").Visible = !welcome;
+		var data = panel.GetNode<Label>("%Data");
+		var icon = panel.GetNode<TextureRect>("%CostIcon");
+		icon.Texture = node.RequiredFunds > 0 ? _fundsIcon : _dataIcon;
+		icon.Visible = data.Visible = !node.IsStartingTechnology;
+		var button = panel.GetNode<Button>("%Select");
+		button.Name = node.Id;
+		var card = new Card(node, panel, text, button, lockIcon, panel.GetNode<Control>("%Selection"),
+			panel.GetNode<Control>("%Hover"), panel.GetNode<Label>("%Status"), data, panel.GetNode<StatusDotControl>("%Lamp"));
+		panel.BlackOutline = true;
+		button.Hide();
+		button.Disabled = true;
+		button.MouseFilter = MouseFilterEnum.Ignore;
 		text.Hide();
-		AddInset(panel, text, 4, 10);
-		var title = Caption(node.Name, 16, style.InkPrimary, bold: true);
-		title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-		text.AddChild(title);
-		Label? status = null;
-		Label? data = null;
-		StatusDotControl? lamp = null;
-		if (node.Id != WelcomeTechnology)
-		{
-			string rewards = RewardSummary(node);
-			if (rewards.Length > 0)
-			{
-				var summary = Caption(rewards, 13, style.InkSecondary);
-				summary.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-				text.AddChild(summary);
-			}
-			var indicator = Row(4);
-			text.AddChild(indicator);
-			lamp = new StatusDotControl { CustomMinimumSize = new Vector2(12, 16) };
-			indicator.AddChild(lamp);
-			status = Caption("", 12, style.InkSecondary);
-			status.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-			indicator.AddChild(status);
-			if (!node.IsStartingTechnology)
-			{
-				indicator.AddChild(DataIcon(12, node.RequiredFunds > 0));
-				data = Caption("", 12, style.InkSecondary, mono: true);
-				indicator.AddChild(data);
-			}
-		}
-
-		var button = new Button
-		{
-			Name = node.Id, Size = CardSize, Flat = true, Visible = false, Disabled = true, FocusMode = FocusModeEnum.None,
-			MouseFilter = MouseFilterEnum.Ignore, MouseDefaultCursorShape = CursorShape.PointingHand
-		};
-		var noStyle = new StyleBoxEmpty();
-		button.AddThemeStyleboxOverride("hover", noStyle);
-		button.AddThemeStyleboxOverride("pressed", noStyle);
-		panel.AddChild(button);
-		button.Draw += () =>
-		{
-			bool selected = node == _selected;
-			if (selected || button.IsHovered())
-				style.DrawCornerBrackets(button, new Rect2(Vector2.Zero, button.Size).Grow(2),
-					selected ? style.SignalCyan : style.BevelLight, 11, 2);
-		};
-		button.MouseEntered += button.QueueRedraw;
-		button.MouseExited += button.QueueRedraw;
+		button.MouseEntered += () => card.Hover.Visible = _selected != node;
+		button.MouseExited += card.Hover.Hide;
 		button.GuiInput += e => HandleMapPointer(e, button, node);
-		_cards.Add(node.Id, new(node, panel, text, button, lockIcon, status, data, lamp));
+		_cards.Add(node.Id, card);
 	}
 
-	private void BuildDetail()
+	private void BindDetails()
 	{
-		var style = StyleManager.Instance;
-		_detail = new ChamferPanelContainer { Name = "ResearchDetail", AccentSpine = style.SignalCyan };
-		AddChild(_detail);
-		_detail.SetAnchor(Side.Left, 1);
-		_detail.SetAnchor(Side.Right, 1);
-		_detail.SetAnchor(Side.Bottom, 1);
-		_detail.OffsetLeft = -DetailWidth - Gutter;
-		_detail.OffsetRight = -Gutter;
-		_detail.OffsetBottom = -Gutter;
-		var body = Column(10);
-		AddInset(_detail, body, 12);
-		var heading = Row(8);
-		body.AddChild(heading);
-		var headingLabel = Caption("项目档案", 18, style.InkPrimary, bold: true);
-		headingLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-		heading.AddChild(headingLabel);
-		_close = new BlueprintActionButton("×", minSize: new Vector2(34, 28)) { Name = "CloseDetail" };
-		_close.Pressed += () => Select(null);
-		heading.AddChild(_close);
-		InfoManager.Instance.Register(_close, "清除选中项目");
-		AddRule(body);
-
-		_detailEmpty = Column(8);
-		_detailEmpty.SizeFlagsVertical = SizeFlags.ExpandFill;
-		_detailEmpty.Alignment = BoxContainer.AlignmentMode.Center;
-		body.AddChild(_detailEmpty);
-		var idleIcon = DataIcon(32);
-		idleIcon.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
-		_detailEmpty.AddChild(idleIcon);
-		var idle = Caption("未选中项目", 15, style.InkSecondary);
-		idle.HorizontalAlignment = HorizontalAlignment.Center;
-		_detailEmpty.AddChild(idle);
-
-		_detailScroll = new ScrollContainer
-		{
-			HorizontalScrollMode = ScrollContainer.ScrollMode.Auto, SizeFlagsVertical = SizeFlags.ExpandFill
-		};
-		body.AddChild(_detailScroll);
-		var sheet = Column(8);
-		sheet.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-		_detailScroll.AddChild(sheet);
-		_detailTitle = Wrapped("", 22, style.InkPrimary, bold: true);
-		sheet.AddChild(_detailTitle);
-		_description = Wrapped("", 14, style.InkSecondary);
-		_description.Name = "Description";
-		sheet.AddChild(_description);
-		_detailStatus = Caption("", 14, style.InkSecondary, bold: true);
-		sheet.AddChild(_detailStatus);
-
-		_costWell = new RecessedSlotContainer();
-		sheet.AddChild(_costWell);
-		var dataBlock = Column(6);
-		AddInset(_costWell, dataBlock, 9, 10);
-		var dataRow = Row(6);
-		dataBlock.AddChild(dataRow);
-		_costIcon = DataIcon(16);
-		dataRow.AddChild(_costIcon);
-		_costLabel = Caption("研究数据", 13, style.InkSecondary);
-		_costLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-		dataRow.AddChild(_costLabel);
-		_requiredData = Caption("", 16, style.InkPrimary, mono: true);
-		_requiredData.Name = "RequiredData";
-		dataRow.AddChild(_requiredData);
-		var track = new ColorRect { Color = style.BorderStruct, CustomMinimumSize = new Vector2(0, 4), MouseFilter = MouseFilterEnum.Ignore };
-		dataBlock.AddChild(track);
-		_progress = new ColorRect { Color = style.SignalAmber, MouseFilter = MouseFilterEnum.Ignore };
-		track.AddChild(_progress);
-		_progress.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-		_buildBudget = Wrapped("", 13, style.InkSecondary);
-		dataBlock.AddChild(_buildBudget);
-		_placementEstimate = Wrapped("", 13, style.InkSecondary);
-		dataBlock.AddChild(_placementEstimate);
-		_dataBalance = Wrapped("", 13, style.InkSecondary);
-		dataBlock.AddChild(_dataBalance);
-
-		_prerequisites = Wrapped("", 14, style.InkSecondary);
-		Section(sheet, "前置科技").AddChild(_prerequisites);
-		_features = Wrapped("", 14, style.InkSecondary);
-		_features.Name = "UnlockedFeatures";
-		Section(sheet, "解锁功能").AddChild(_features);
-		var unlocks = Section(sheet, "解锁建筑");
-		_buildingNames = Wrapped("", 14, style.InkSecondary);
-		unlocks.AddChild(_buildingNames);
-		_buildings = new GridContainer { Name = "BuildingIcons", Columns = 3, MouseFilter = MouseFilterEnum.Ignore };
-		_buildings.AddThemeConstantOverride("h_separation", 8);
-		_buildings.AddThemeConstantOverride("v_separation", 8);
-		unlocks.AddChild(_buildings);
-		_items = new GridContainer { Name = "UnlockedItems", Columns = 4, MouseFilter = MouseFilterEnum.Ignore };
-		_items.AddThemeConstantOverride("h_separation", 8);
-		_items.AddThemeConstantOverride("v_separation", 8);
-		Section(sheet, "解锁物品").AddChild(_items);
-		_recipes = Column(4);
-		_recipes.Name = "UnlockedRecipes";
-		Section(sheet, "解锁配方").AddChild(_recipes);
-
-		_enqueue = new BlueprintActionButton("加入研究队列", BlueprintActionButton.AccentKind.Primary, new Vector2(0, 38)) { Name = "Enqueue" };
+		_detail = GetNode<ChamferPanelContainer>("%ResearchDetail");
+		_close = GetNode<BlueprintActionButton>("%CloseDetail");
+		_close.Pressed += () => { if (!GameManager.Instance.IsEmergencyLoanPending) Select(null); };
+		_detailEmpty = GetNode<VBoxContainer>("%DetailEmpty");
+		_detailScroll = GetNode<ScrollContainer>("%DetailScroll");
+		_detailTitle = GetNode<Label>("%DetailTitle");
+		_description = GetNode<Label>("%Description");
+		_detailStatus = GetNode<Label>("%DetailStatus");
+		_costWell = GetNode<Control>("%CostWell");
+		_costIcon = GetNode<TextureRect>("%CostIcon");
+		_dataIcon = _costIcon.Texture;
+		_fundsIcon = GD.Load<Texture2D>("res://assets/funds.svg");
+		_dataCostLabel = GetNode<Label>("%DataCostLabel");
+		_fundsCostLabel = GetNode<Label>("%FundsCostLabel");
+		_requiredData = GetNode<Label>("%RequiredData");
+		_prerequisites = GetNode<Label>("%Prerequisites");
+		_features = GetNode<Label>("%UnlockedFeatures");
+		_buildingNames = GetNode<Label>("%BuildingNames");
+		_buildings = GetNode<GridContainer>("%BuildingIcons");
+		_items = GetNode<GridContainer>("%UnlockedItems");
+		_recipes = GetNode<VBoxContainer>("%UnlockedRecipes");
+		_prerequisiteSection = GetNode<Control>("%PrerequisiteSection");
+		_featureSection = GetNode<Control>("%FeatureSection");
+		_buildingSection = GetNode<Control>("%BuildingSection");
+		_itemSection = GetNode<Control>("%ItemSection");
+		_recipeSection = GetNode<Control>("%RecipeSection");
+		_enqueue = GetNode<BlueprintActionButton>("%Enqueue");
+		_enqueueCaption = _enqueue.Text;
 		_enqueue.Pressed += Enqueue;
-		body.AddChild(_enqueue);
+		_withdraw = GetNode<BlueprintActionButton>("%Withdraw");
+		_withdraw.Pressed += Withdraw;
+		_nodeProgress = GetNode<Label>("%NodeProgress");
+		_progressFormat = _nodeProgress.Text;
 	}
 
 	private void SetDetailOpen(bool open)
@@ -386,42 +229,53 @@ public sealed partial class ResearchTree : Control
 		_detailEmpty.Visible = !open;
 		_close.Visible = _detailScroll.Visible = open;
 		_enqueue.Visible = _selected is { IsStartingTechnology: false };
+		_withdraw.Hide();
 	}
 
 	private void Select(ResearchNode? node)
 	{
 		if (node != null && !ResearchManager.Instance.IsRevealed(node)) return;
 		if (node == _selected) { RefreshMap(); return; }
-		if (_selected != null) _cards[_selected.Id].Button.QueueRedraw();
+		if (_selected != null)
+		{
+			var old = _cards[_selected.Id];
+			old.Selection.Hide();
+			old.Hover.Visible = old.Button.IsHovered();
+		}
 		_selected = node;
 		SetDetailOpen(node != null);
 		if (node != null)
 		{
-			_cards[node.Id].Button.QueueRedraw();
+			_cards[node.Id].Selection.Show();
+			_cards[node.Id].Hover.Hide();
 			bool welcome = node.Id == WelcomeTechnology;
 			_detailTitle.Text = node.Name;
 			_description.Text = node.Description;
-			_detailStatus.Visible = _costWell.Visible = !welcome;
-			((Control)_prerequisites.GetParent()).Visible = !welcome;
+			_detailStatus.Visible = !welcome;
+			_costWell.Visible = !node.IsStartingTechnology;
+			_nodeProgress.Visible = _costWell.Visible;
+			if (_costWell.Visible)
+			{
+				bool paid = node.RequiredFunds > 0;
+				_costIcon.Texture = paid ? _fundsIcon : _dataIcon;
+				_fundsCostLabel.Visible = paid;
+				_dataCostLabel.Visible = !paid;
+				_requiredData.Text = paid ? ((Credits)node.RequiredFunds).ToString() : node.RequiredData.ToString();
+			}
+			_prerequisiteSection.Visible = !welcome;
 			_detailScroll.ScrollHorizontal = 0;
 			_detailScroll.ScrollVertical = 0;
 			ClearChildren(_buildings);
 			var buildings = new List<string>(node.Buildings.Count);
 			_features.Text = string.Join("\n", node.Features.Select(FeatureText));
-			((Control)_features.GetParent()).Visible = node.Features.Count != 0;
-			Credits placementEstimate = 0;
-			bool hasSupply = false;
+			_featureSection.Visible = node.Features.Count != 0;
 			foreach (var kind in node.Buildings)
 			{
-				var icon = new MachineThumbControl
-				{
-					Name = kind.ToString(), CustomMinimumSize = new Vector2(64, 64), MouseFilter = MouseFilterEnum.Stop
-				};
+				var icon = (_buildingScene ??= GD.Load<PackedScene>("res://scene/prefab/research/research_building.tscn")).Instantiate<MachineThumbControl>();
+				icon.Name = kind.ToString();
 				icon.Configure(kind, 0);
 				var definition = MachineManager.Instance.Create(kind);
 				buildings.Add(definition.Name);
-				placementEstimate += definition.PlacementPrice;
-				hasSupply |= definition.InitialItems.Count > 0;
 				string hint = definition.HoverDescription;
 				if (definition.IsBox)
 				{
@@ -435,10 +289,7 @@ public sealed partial class ResearchTree : Control
 				_buildings.AddChild(icon);
 			}
 			_buildingNames.Text = string.Join("、", buildings);
-			((Control)_buildings.GetParent()).Visible = buildings.Count != 0;
-			_placementEstimate.Text = placementEstimate == 0 ? "" :
-				$"各部署一座新设备{(hasSupply ? "（含初始供料）" : "")}：{placementEstimate} 信用点";
-			_placementEstimate.Visible = placementEstimate > 0;
+			_buildingSection.Visible = buildings.Count != 0;
 			ClearChildren(_items);
 			foreach (string id in node.Items)
 			{
@@ -448,7 +299,7 @@ public sealed partial class ResearchTree : Control
 				item.SetItem(id);
 				_items.AddChild(item);
 			}
-			((Control)_items.GetParent()).Visible = node.Items.Count != 0;
+			_itemSection.Visible = node.Items.Count != 0;
 			ClearChildren(_recipes);
 			foreach (string id in node.Recipes)
 			{
@@ -457,7 +308,7 @@ public sealed partial class ResearchTree : Control
 				InfoManager.Instance.Register(recipe, RecipeName(id));
 				_recipes.AddChild(recipe);
 			}
-			((Control)_recipes.GetParent()).Visible = node.Recipes.Count != 0;
+			_recipeSection.Visible = node.Recipes.Count != 0;
 		}
 		RefreshMap();
 	}
@@ -517,20 +368,25 @@ public sealed partial class ResearchTree : Control
 
 	private void Enqueue()
 	{
+		if (GameManager.Instance.IsEmergencyLoanPending) return;
 		if (_selected is not { } node) return;
 		var research = ResearchManager.Instance;
-		if (node.RequiredFunds > 0 ? research.TryPurchase(node.Id) : research.TryEnqueue(node.Id)) RefreshMap();
+		if (research.TryEnqueue(node.Id)) RefreshMap();
+	}
+
+	private void Withdraw()
+	{
+		if (!GameManager.Instance.IsEmergencyLoanPending && _selected is { } node && ResearchManager.Instance.TryWithdraw(node.Id))
+			RefreshMap();
 	}
 
 	private void RefreshMap()
 	{
 		var research = ResearchManager.Instance;
-		_shownData = research.CurrentData;
-		_shownStoredData = research.StoredData;
-		_shownCapacity = research.StoredDataCapacity;
+		_shownProgress = research.CurrentProgress;
 		_shownUnlocks = research.UnlockCount;
 		var world = GameManager.Instance.ActiveWorld;
-		_shownFunds = world?.Money ?? 0;
+		_queueWaitReason = research.QueueWaitReason;
 		bool hasStation = research.HasResearchStation;
 		_shownQueue.Clear();
 		_shownQueue.AddRange(research.Queue);
@@ -548,8 +404,7 @@ public sealed partial class ResearchTree : Control
 			else
 			{
 				unavailable = node.RequiredFunds > 0
-					? node.RequiredFunds < ResearchManager.MinimumTechPrice ? "暂不可购买"
-						: world == null || research.GetPurchaseShortfall(node) > 0 ? "信用点不足" : null
+					? world == null ? "未加载工厂" : null
 					: hasStation ? null : "尚未建造研究站";
 				card.State = unavailable == null ? NodeState.Ready : NodeState.Unavailable;
 			}
@@ -562,18 +417,17 @@ public sealed partial class ResearchTree : Control
 				card.Button.Disabled = !revealed;
 				card.Button.MouseFilter = revealed ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
 				InfoManager.Instance.Register(card.Button, revealed ? node.Name : "",
-					node.RequiredData > 0 ? "单击查看 · 双击入队" : "单击查看");
+					node.RequiredData > 0 ? "单击查看 · 双击入队" : "查看详情后点击入队 · 逐刻支付信用点");
 			}
 			Color color = StateColor(card.State);
 			card.Panel.Modulate = card.State == NodeState.Unavailable ? new Color(0.65f, 0.65f, 0.65f) : Colors.White;
-			card.Panel.AccentSpine = card.State is NodeState.Unlocked or NodeState.Running ? color : null;
+			card.Panel.SpineColor = card.State is NodeState.Unlocked or NodeState.Running ? color : Colors.Transparent;
 			card.Panel.QueueRedraw();
-			if (!revealed || card.Status == null || card.Lamp == null) continue;
+			if (!revealed || node.Id == WelcomeTechnology) continue;
 			card.Lamp.StatusColor = LampColor(card.State);
-			card.Status.Text = unavailable ?? (card.State == NodeState.Running && research.IsDataStorageFull ? "满库暂停" :
-				card.State == NodeState.Ready && node.RequiredFunds > 0 ? "可购买" : StateText(card.State, position));
+			card.Status.Text = unavailable ?? (card.State == NodeState.Running ? _queueWaitReason : null) ?? StateText(card.State, position);
 			card.Status.AddThemeColorOverride("font_color", color);
-			if (card.Data != null) card.Data.Text = DataText(card);
+			if (card.Data.Visible) card.Data.Text = DataText(card);
 		}
 		_map.QueueRedraw();
 
@@ -581,9 +435,9 @@ public sealed partial class ResearchTree : Control
 		var current = _cards[selected.Id];
 		if (!current.Button.Visible) { Select(null); return; }
 		if (selected.Id == WelcomeTechnology) return;
-		_detailStatus.Text = current.Status!.Text;
+		_detailStatus.Text = current.Status.Text;
 		_detailStatus.AddThemeColorOverride("font_color", StateColor(current.State));
-		UpdateDataReadout(current);
+		if (_nodeProgress.Visible) ShowProgress(selected, research.GetProgress(selected));
 		var requirements = new List<string>(selected.Prerequisites.Count);
 		foreach (string id in selected.Prerequisites)
 		{
@@ -593,34 +447,10 @@ public sealed partial class ResearchTree : Control
 		}
 		if (selected.RequiredData > 0) requirements.Add(hasStation ? "研究站 · 已建造" : "研究站 · 未建造");
 		_prerequisites.Text = requirements.Count == 0 ? "无" : string.Join("\n", requirements);
-		bool paid = selected.RequiredFunds > 0;
-		_costIcon.Texture = paid ? _fundsIcon : _dataIcon;
-		_costLabel.Text = paid ? "信用点" : selected.IsStartingTechnology ? "初始科技" : "研究数据";
-		bool buying = paid && (current.State is NodeState.Ready or NodeState.Unavailable);
-		((Control)_progress.GetParent()).Visible = selected.RequiredData > 0;
-		Credits shortfall = buying ? research.GetPurchaseShortfall(selected) : 0;
-		string shortfallText = shortfall > 0 ? $"\n距离可购买还差 {shortfall} 信用点" : "";
-		_buildBudget.Visible = buying;
-		_buildBudget.Text = buying
-			? $"当前余额：{_shownFunds}\n购买后余额：{_shownFunds - selected.RequiredFunds}\n最低周转金：{(Credits)ResearchManager.RequiredWorkingFunds}{shortfallText}"
-			: "";
-		_dataBalance.Visible = selected.RequiredData > 0 || selected.Id == ResearchManager.ResearchStationTechnology;
-		if (_dataBalance.Visible)
-			_dataBalance.Text = $"未分配数据：{_shownStoredData} / {_shownCapacity}{(research.IsDataStorageFull ? " · 满库暂停" : "")}";
-		_enqueue.LabelText = current.State != NodeState.Ready ? _detailStatus.Text : paid ? "购买科技" : "加入研究队列";
+		if (selected.RequiredFunds > 0) _prerequisites.Text += "\n逐刻支付，每点进度消耗 1 信用点；余额为零时等待收入。";
+		_enqueue.Text = current.State != NodeState.Ready ? _detailStatus.Text : _enqueueCaption;
 		_enqueue.SetDisabledState(current.State != NodeState.Ready);
-	}
-
-	private void UpdateDataReadout(Card card)
-	{
-		_requiredData.Text = card.Node.IsStartingTechnology ? "初始" : DataText(card);
-		_progress.SetAnchor(Side.Right, card.State switch
-		{
-			NodeState.Unlocked => 1,
-			NodeState.Running when card.Node.RequiredData > 0 => Mathf.Clamp((float)_shownData / card.Node.RequiredData, 0, 1),
-			_ => 0
-		}, keepOffset: true);
-		_progress.Color = StateColor(card.State);
+		_withdraw.Visible = current.State is NodeState.Queued or NodeState.Running;
 	}
 
 	private static string StateText(NodeState state, int position) => state switch
@@ -651,9 +481,10 @@ public sealed partial class ResearchTree : Control
 		_ => StateColor(state)
 	};
 
-	private string DataText(Card card) => card.Node.RequiredFunds > 0
-		? $"{(Credits)card.Node.RequiredFunds}" : card.State == NodeState.Running
-			? $"{_shownData}/{card.Node.RequiredData}" : $"{card.Node.RequiredData}";
+	private static string DataText(Card card) => $"{ResearchManager.Instance.GetProgress(card.Node)}/{card.Node.RequiredProgress}";
+
+	private void ShowProgress(ResearchNode node, int progress) => _nodeProgress.Text =
+		_progressFormat.Replace("{progress}", progress.ToString()).Replace("{total}", node.RequiredProgress.ToString());
 
 	private void OnPauseChanged(bool paused) => LayoutPanes();
 
@@ -666,16 +497,17 @@ public sealed partial class ResearchTree : Control
 	{
 		var research = ResearchManager.Instance;
 		bool changed = _shownUnlocks != research.UnlockCount || _shownQueue.Count != research.Queue.Count ||
-			_shownFunds != (GameManager.Instance.ActiveWorld?.Money ?? 0) || _shownStoredData != research.StoredData || _shownCapacity != research.StoredDataCapacity;
+			_queueWaitReason != research.QueueWaitReason;
 		for (int i = 0; !changed && i < _shownQueue.Count; i++) changed = _shownQueue[i] != research.Queue[i];
 		if (changed) RefreshMap();
-		else if (_shownData != research.CurrentData && _shownQueue.Count > 0)
+		else if (_shownProgress != research.CurrentProgress && _shownQueue.Count > 0)
 		{
-			_shownData = research.CurrentData;
+			_shownProgress = research.CurrentProgress;
 			var running = _cards[_shownQueue[0]];
-			if (running.Data != null) running.Data.Text = DataText(running);
-			if (running.Node == _selected) UpdateDataReadout(running);
+			if (running.Data.Visible) running.Data.Text = DataText(running);
+			if (_selected?.Id == running.Node.Id) ShowProgress(running.Node, _shownProgress);
 		}
+		if (GameManager.Instance.IsEmergencyLoanPending) { _lastPointer = null; return; }
 		var direction = new Vector2(
 			(Input.IsPhysicalKeyPressed(Key.D) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.A) ? 1 : 0),
 			(Input.IsPhysicalKeyPressed(Key.S) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.W) ? 1 : 0));
@@ -688,6 +520,7 @@ public sealed partial class ResearchTree : Control
 	// Godot delivers the gesture to the control that received the press, even if the pointer leaves it.
 	private void HandleMapPointer(InputEvent e, Control target, ResearchNode? node)
 	{
+		if (GameManager.Instance.IsEmergencyLoanPending) { _lastPointer = null; return; }
 		if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } click)
 		{
 			var pointer = target.GetGlobalTransform() * click.Position;
@@ -735,6 +568,12 @@ public sealed partial class ResearchTree : Control
 
 	public override void _Input(InputEvent e)
 	{
+		if (GameManager.Instance.IsEmergencyLoanPending)
+		{
+			_lastPointer = null;
+			GetViewport().SetInputAsHandled();
+			return;
+		}
 		if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape or Key.Y } && _fromWorkshop)
 		{
 			GetViewport().SetInputAsHandled();
@@ -763,6 +602,7 @@ public sealed partial class ResearchTree : Control
 
 	private void ReturnToWorkshop(bool? blueprints) => Callable.From(() =>
 	{
+		if (GameManager.Instance.IsEmergencyLoanPending) return;
 		if (!IsInsideTree() || SceneManager.Instance.PopScene(this) is not Workshop workshop) return;
 		workshop.ResumeFromResearch();
 		if (blueprints.HasValue) workshop.ShowWorkspace(blueprints.Value);
@@ -774,10 +614,10 @@ public sealed partial class ResearchTree : Control
 	{
 		if (!_cameraMoved && _mapViewport.Size.X > 48 && _mapViewport.Size.Y > 32)
 		{
-			float openingWidth = Mathf.Min(_map.Size.X, ColumnStep + CardSize.X);
+			float openingWidth = Mathf.Min(_map.Size.X, 2 * _cardSize.X + ColumnStep - CardSize.X);
 			var available = _mapViewport.Size - Vector2.One * (2 * FramePadding);
 			_zoom = Mathf.Clamp(Mathf.Min(available.X / openingWidth, available.Y / _map.Size.Y), MinZoom, 1);
-			float focusX = _focus == null ? 0 : _cards[_focus.Id].Panel.Position.X + CardSize.X / 2;
+			float focusX = _focus == null ? 0 : _cards[_focus.Id].Panel.Position.X + _cardSize.X / 2;
 			_center = new Vector2(focusX, _map.Size.Y / 2);
 		}
 		ApplyCamera();
@@ -796,7 +636,12 @@ public sealed partial class ResearchTree : Control
 			var label = _laneLabels[i];
 			float trackCenter = (_laneBounds[i] + _laneBounds[i + 1]) / 2;
 			float rowCenter = _map.Position.Y + trackCenter * _zoom;
-			label.Position = new Vector2(0, rowCenter - label.Size.Y / 2);
+			label.Position = new Vector2(label.Position.X, rowCenter - label.Size.Y / 2);
+			if (i != 0)
+			{
+				var divider = _laneDividers[i - 1];
+				divider.Position = new Vector2(divider.Position.X, _map.Position.Y + _laneBounds[i] * _zoom);
+			}
 		}
 		int percent = Mathf.RoundToInt(_zoom * 100);
 		if (_shownZoom != percent)
@@ -804,26 +649,10 @@ public sealed partial class ResearchTree : Control
 			_shownZoom = percent;
 			_zoomReadout.Text = $"{percent}%";
 		}
-		_mapViewport.QueueRedraw();
 	}
 
 	private static float ClampAxis(float center, float half, float extent, float padding) =>
 		half * 2 >= extent + padding * 2 ? extent / 2 : Mathf.Clamp(center, half - padding, extent - half + padding);
-
-	private void DrawMapBackground()
-	{
-		var style = StyleManager.Instance;
-		var well = new Rect2(Vector2.Zero, _mapViewport.Size);
-		style.DrawRecessedWell(_mapViewport, well);
-		var size = _mapViewport.Size;
-		style.DrawCornerBrackets(_mapViewport, well.Grow(-5), style.BevelLight, 12, 1);
-		var divider = new Color(style.InkSecondary, 0.35f);
-		for (int lane = 1; lane < Lanes.Length; lane++)
-		{
-			float y = _map.Position.Y + _laneBounds[lane] * _zoom;
-			if (y > 0 && y < size.Y) _mapViewport.DrawLine(new(0, y), new(size.X, y), divider, 1);
-		}
-	}
 
 	private void DrawRoutes()
 	{
@@ -856,73 +685,4 @@ public sealed partial class ResearchTree : Control
 		}
 	}
 
-	private TextureRect LockIcon(int size) => new()
-	{
-		Texture = _lockIcon, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-		StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-		CustomMinimumSize = new Vector2(size, size), MouseFilter = MouseFilterEnum.Ignore
-	};
-
-	private static void AddInset(Control panel, Control content, int vertical, int horizontal = 12)
-	{
-		var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
-		margin.AddThemeConstantOverride("margin_left", horizontal);
-		margin.AddThemeConstantOverride("margin_right", horizontal);
-		margin.AddThemeConstantOverride("margin_top", vertical);
-		margin.AddThemeConstantOverride("margin_bottom", vertical);
-		panel.AddChild(margin);
-		margin.AddChild(content);
-	}
-
-	private static HBoxContainer Row(int separation)
-	{
-		var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-		row.AddThemeConstantOverride("separation", separation);
-		return row;
-	}
-
-	private static VBoxContainer Column(int separation)
-	{
-		var column = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-		column.AddThemeConstantOverride("separation", separation);
-		return column;
-	}
-
-	private static VBoxContainer Section(VBoxContainer parent, string title)
-	{
-		var style = StyleManager.Instance;
-		var section = Column(6);
-		parent.AddChild(section);
-		AddRule(section);
-		section.AddChild(Caption(title, 14, style.InkPrimary, bold: true));
-		return section;
-	}
-
-	private static void AddRule(Control parent)
-	{
-		parent.AddChild(new ColorRect
-		{
-			Color = StyleManager.Instance.BorderStruct, CustomMinimumSize = new Vector2(0, 1), MouseFilter = MouseFilterEnum.Ignore
-		});
-	}
-
-	private TextureRect DataIcon(int size, bool funds = false) => new()
-	{
-		Texture = funds ? _fundsIcon : _dataIcon, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-		StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, TextureFilter = TextureFilterEnum.Nearest,
-		CustomMinimumSize = new Vector2(size, size), MouseFilter = MouseFilterEnum.Ignore
-	};
-
-	private static Label Wrapped(string text, int size, Color color, bool bold = false)
-	{
-		var label = Caption(text, size, color, bold);
-		label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-		return label;
-	}
-	private static Label Caption(string text, int size, Color color, bool bold = false, bool mono = false)
-	{
-		var style = StyleManager.Instance;
-		return style.ApplyLabelStyle(new Label { Text = text, MouseFilter = MouseFilterEnum.Ignore },
-			mono ? style.MonoFont : bold ? style.UiBoldFont : style.UiFont, size, color);
-	}
 }

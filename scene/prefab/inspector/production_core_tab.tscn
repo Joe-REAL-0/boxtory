@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/TactileTabButton.cs" id="TactileTabButton"]
+
+[node name="Core" type="Button"]
+custom_minimum_size = Vector2(58, 30)
+flat = true
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "核心"
+script = ExtResource("TactileTabButton")

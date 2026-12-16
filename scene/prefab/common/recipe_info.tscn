@@ -2,20 +2,36 @@
 
 [ext_resource type="Script" path="res://scripts/ui/RecipeInfo.cs" id="1"]
 
+[ext_resource type="Font" path="res://assets/ui/mono_font.tres" id="mono"]
+[ext_resource type="Font" path="res://assets/ui/mono_bold_font.tres" id="mono_bold"]
+
+[sub_resource type="StyleBoxFlat" id="Strip"]
+bg_color = Color(0.101961, 0.141176, 0.188235, 1)
+border_color = Color(0.168627, 0.231373, 0.305882, 1)
+border_width_left = 1
+content_margin_left = 5.0
+border_width_right = 1
+content_margin_right = 5.0
+border_width_top = 1
+content_margin_top = 3.0
+border_width_bottom = 1
+content_margin_bottom = 3.0
+
 [node name="RecipeInfo" type="PanelContainer"]
 size_flags_horizontal = 3
 mouse_filter = 2
 script = ExtResource("1")
+theme_override_styles/panel = SubResource("Strip")
 
 [node name="Flow" type="HBoxContainer" parent="."]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 5
 
 [node name="Inputs" type="HBoxContainer" parent="Flow"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 2
 
 [node name="Timing" type="VBoxContainer" parent="Flow"]
 visible = false
@@ -27,10 +43,16 @@ theme_override_constants/separation = 0
 [node name="Arrow" type="Label" parent="Flow/Timing"]
 layout_mode = 2
 mouse_filter = 2
+theme_override_fonts/font = ExtResource("mono_bold")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.235294, 0.886275, 0.752941, 1)
 text = "»»"
 horizontal_alignment = 1
 
 [node name="Duration" type="Label" parent="Flow/Timing"]
+theme_override_fonts/font = ExtResource("mono")
+theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
 layout_mode = 2
 mouse_filter = 2
 horizontal_alignment = 1
@@ -38,4 +60,4 @@ horizontal_alignment = 1
 [node name="Outputs" type="HBoxContainer" parent="Flow"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 2

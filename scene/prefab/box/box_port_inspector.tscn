@@ -1,0 +1,70 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://assets/ui/production_readouts.tres" id="Theme"]
+[ext_resource type="Script" path="res://scripts/ui/BoxPortInspector.cs" id="BoxPortInspector"]
+[ext_resource type="Script" path="res://scripts/ui/ChamferPanelContainer.cs" id="ChamferPanelContainer"]
+[ext_resource type="Script" path="res://scripts/ui/MachineThumbControl.cs" id="MachineThumbControl"]
+[ext_resource type="PackedScene" path="res://scene/prefab/inspector/production_stock_view.tscn" id="Production"]
+
+[node name="BoxPortInspector" type="VBoxContainer"]
+script = ExtResource("BoxPortInspector")
+theme = ExtResource("Theme")
+theme_override_constants/separation = 8
+GraphPageTitle = "端口连接图"
+PortGap = 6.0
+
+[node name="Heading" type="Label" parent="."]
+theme_type_variation = &"StockHeading"
+text = "蓝图端口"
+
+[node name="Frame" type="PanelContainer" parent="."]
+script = ExtResource("ChamferPanelContainer")
+mouse_filter = 2
+Cut = 6.0
+AllCorners = true
+
+[node name="BoxPortSelector" type="Control" parent="Frame"]
+mouse_filter = 2
+custom_minimum_size = Vector2(280, 156)
+
+[node name="BoxSprite" type="Control" parent="Frame/BoxPortSelector"]
+script = ExtResource("MachineThumbControl")
+mouse_filter = 2
+texture_filter = 1
+offset_right = 80.0
+offset_bottom = 80.0
+
+[node name="Hint" type="Label" parent="."]
+theme_type_variation = &"StockCaption"
+autowrap_mode = 3
+size_flags_horizontal = 3
+text = "选择有效出入口，查看连接的加工核心"
+
+[node name="Locked" type="Label" parent="."]
+theme_type_variation = &"StockCaption"
+autowrap_mode = 3
+size_flags_horizontal = 3
+text = "蓝图包含未解锁科技，端口暂不可用"
+visible = false
+
+[node name="Pending" type="Label" parent="."]
+theme_type_variation = &"StockCaption"
+autowrap_mode = 3
+size_flags_horizontal = 3
+text = "待购建筑，购买完成后可查看有效端口"
+visible = false
+
+[node name="SelectedCoreLinkDetails" type="Label" parent="."]
+theme_type_variation = &"StockCaption"
+autowrap_mode = 3
+size_flags_horizontal = 3
+visible = false
+
+[node name="SelectedCoreHeading" type="Label" parent="."]
+theme_type_variation = &"StockHeading"
+autowrap_mode = 3
+size_flags_horizontal = 3
+visible = false
+
+[node name="ProductionStock" parent="." instance=ExtResource("Production")]
+visible = false

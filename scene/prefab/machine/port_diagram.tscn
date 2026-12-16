@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/PortDiagram.cs" id="PortDiagram"]
+[ext_resource type="Script" path="res://scripts/ui/MachineThumbControl.cs" id="MachineThumbControl"]
+
+[node name="PortDiagram" type="GridContainer"]
+script = ExtResource("PortDiagram")
+columns = 3
+size_flags_horizontal = 4
+theme_override_constants/h_separation = 2
+theme_override_constants/v_separation = 6
+mouse_filter = 2
+
+[node name="NW" type="Control" parent="."]
+mouse_filter = 2
+
+[node name="North" type="CenterContainer" parent="."]
+mouse_filter = 2
+
+[node name="NE" type="Control" parent="."]
+mouse_filter = 2
+
+[node name="West" type="CenterContainer" parent="."]
+mouse_filter = 2
+
+[node name="Sprite" type="Control" parent="."]
+script = ExtResource("MachineThumbControl")
+custom_minimum_size = Vector2(56, 56)
+size_flags_horizontal = 4
+size_flags_vertical = 4
+
+[node name="East" type="CenterContainer" parent="."]
+mouse_filter = 2
+
+[node name="SW" type="Control" parent="."]
+mouse_filter = 2
+
+[node name="South" type="CenterContainer" parent="."]
+mouse_filter = 2
+
+[node name="SE" type="Control" parent="."]
+mouse_filter = 2

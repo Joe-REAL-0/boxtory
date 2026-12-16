@@ -2,45 +2,35 @@
 using System.Collections.Generic;
 using Godot;
 
-internal sealed partial class BackpackView(FactoryWorld world) : Control
+internal sealed partial class BackpackView : Control
 {
-	private readonly ChamferPanelContainer _panel = new() { Name = "BackpackPanel", Visible = false, AllCorners = true };
-	private readonly GridContainer _grid = new() { Columns = 4 };
+	private FactoryWorld world = null!;
+	private ChamferPanelContainer _panel = null!;
+	private GridContainer _grid = null!;
 	private readonly List<ItemInfo> _cells = new();
-	private readonly ItemInfo _held = ItemInfo.Create();
-	private readonly Label _quote = new() { Name = "HandQuote", MouseFilter = MouseFilterEnum.Ignore };
-	private readonly Label _capacity = new() { HorizontalAlignment = HorizontalAlignment.Right, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+	private ItemInfo _held = null!;
+	private Label _quote = null!, _capacity = null!;
+
+	internal void Bind(FactoryWorld value)
+	{
+		if (world == value) return;
+		if (world != null && IsInsideTree()) world.Inventory.Changed -= Refresh;
+		world = value;
+		if (IsInsideTree()) Inventory.Changed += Refresh;
+		if (IsNodeReady()) Refresh();
+	}
 	private PlayerInventory Inventory => world.Inventory;
 	internal bool IsOpen => _panel.Visible;
 	internal bool BlocksWorld(Vector2 position) => _panel.IsVisibleInTree() && _panel.GetGlobalRect().HasPoint(position);
 
 	public override void _Ready()
 	{
-		MouseFilter = MouseFilterEnum.Ignore;
-		SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-		var style = StyleManager.Instance;
-		_panel.AccentSpine = style.SignalCyan;
-		_panel.Position = new Vector2(16, 80);
-		AddChild(_panel);
-		var inset = new MarginContainer();
-		foreach (var side in new[] { "left", "top", "right", "bottom" }) inset.AddThemeConstantOverride("margin_" + side, 10);
-		_panel.AddChild(inset);
-		var column = new VBoxContainer();
-		column.AddThemeConstantOverride("separation", 8);
-		inset.AddChild(column);
-		var header = new HBoxContainer();
-		header.AddChild(style.ApplyLabelStyle(new Label { Text = "背包" }, style.UiBoldFont, style.SizeTitlePanel, style.InkPrimary));
-		header.AddChild(style.ApplyLabelStyle(_capacity, style.UiFont, style.SizeBodyMeta, style.InkSecondary));
-		column.AddChild(header);
-		column.AddChild(_grid);
-		var sale = new HBoxContainer();
-		sale.AddThemeConstantOverride("separation", 8);
-		column.AddChild(sale);
-		var sell = ItemInfo.Create();
-		sell.Name = "SaleSlot";
-		sell.SetEmptyMark("¥");
-		sale.AddChild(sell);
-		sale.AddChild(style.ApplyLabelStyle(new Label { Text = "出售槽" }, style.UiBoldFont, style.SizeLabelControl, style.SignalAmber));
+		_panel = GetNode<ChamferPanelContainer>("BackpackPanel");
+		_grid = GetNode<GridContainer>("BackpackPanel/Inset/Column/Grid");
+		_capacity = GetNode<Label>("BackpackPanel/Inset/Column/Header/Capacity");
+		_held = GetNode<ItemInfo>("HandItem");
+		_quote = GetNode<Label>("HandQuote");
+		var sell = GetNode<ItemInfo>("BackpackPanel/Inset/Column/Sale/SaleSlot");
 		InfoManager.Instance.Register(sell, "出售手持物品", "按当前售价结算整叠散件；打包货须先解包，折叠引擎不可出售。");
 		sell.GuiInput += e =>
 		{
@@ -49,27 +39,21 @@ internal sealed partial class BackpackView(FactoryWorld world) : Control
 			Inventory.Sell(world);
 		};
 
-		_held.Name = "HandItem";
-		_held.MouseFilter = MouseFilterEnum.Ignore;
-		_held.ShowSlotBackground = false;
-		AddChild(_held);
-		style.ApplyLabelStyle(_quote, style.UiBoldFont, style.SizeLabelControl, style.SignalAmber);
-		_quote.AddThemeStyleboxOverride("normal", style.MakeFlatBox(style.SurfacePanelSolid, style.BorderStruct, 1, 5, 2));
-		AddChild(_quote);
 		VisibilityChanged += UpdateCursorVisibility;
+		SetProcess(false);
 		Refresh();
 	}
 
 	public override void _EnterTree()
 	{
-		Inventory.Changed += Refresh;
+		if (world != null) Inventory.Changed += Refresh;
 		PrototypeCatalog.Changed += Refresh;
 		if (IsNodeReady()) Refresh();
 	}
 
 	public override void _ExitTree()
 	{
-		Inventory.Changed -= Refresh;
+		if (world != null) Inventory.Changed -= Refresh;
 		PrototypeCatalog.Changed -= Refresh;
 		InfoManager.Instance.HandCursorVisible = false;
 	}
@@ -82,6 +66,7 @@ internal sealed partial class BackpackView(FactoryWorld world) : Control
 
 	private void Refresh()
 	{
+		if (world == null || _panel == null) return;
 		if (Inventory.SlotCount == 0) _panel.Hide();
 		else if (IsOpen) RefreshBag();
 		var hand = Inventory.Hand;

@@ -191,25 +191,16 @@ public partial class FactoryBoard : Control
 		foreach (Node child in _overlay.GetChildren()) child.QueueFree();
 	}
 
+	private static readonly PackedScene IncomeLabelScene = GD.Load<PackedScene>("res://scene/prefab/hud/income_label.tscn");
+
 	private void OnFundsGained(PlacedBuilding building, Credits amount)
 	{
 		if (_overlay == null || !IsVisibleInTree()) return;
-		var font = StyleManager.Instance.MonoBoldFont;
-		string text = $"+¥{amount}";
-		var textSize = font.GetStringSize(text, HorizontalAlignment.Left, -1, 14);
-		var label = new Label
-		{
-			Text = text,
-			MouseFilter = MouseFilterEnum.Ignore,
-			Size = textSize,
-			Position = new Vector2((building.Cell.X + building.Size.X * 0.5f) * CellSize - textSize.X * 0.5f,
-				building.Cell.Y * CellSize - textSize.Y)
-		};
-		label.AddThemeFontOverride("font", font);
-		label.AddThemeFontSizeOverride("font_size", 14);
-		label.AddThemeColorOverride("font_color", StyleManager.Instance.SignalAmber);
-		label.AddThemeColorOverride("font_outline_color", StyleManager.Instance.OutlineHard);
-		label.AddThemeConstantOverride("outline_size", 2);
+		var label = IncomeLabelScene.Instantiate<Label>();
+		label.Text = $"+¥{amount}";
+		var textSize = label.GetCombinedMinimumSize();
+		label.Position = new Vector2((building.Cell.X + building.Size.X * 0.5f) * CellSize - textSize.X * 0.5f,
+			building.Cell.Y * CellSize - textSize.Y);
 		_overlay.AddChild(label);
 		var tween = label.CreateTween().SetParallel();
 		tween.TweenProperty(label, "position", label.Position + new Vector2(0, -35), 1.0);
@@ -238,7 +229,9 @@ public partial class FactoryBoard : Control
 		if (demand.IsEmpty && node.Materials == null) return;
 		if (node.Materials == null)
 		{
-			node.Materials = new ConstructionMaterials { Name = "RequiredItems", ZIndex = 3 };
+			node.Materials = ConstructionMaterials.Create();
+			node.Materials.Name = "RequiredItems";
+			node.Materials.ZIndex = 3;
 			node.AddChild(node.Materials);
 		}
 		node.Materials.Display(demand, World.AvailableParts);

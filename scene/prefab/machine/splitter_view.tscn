@@ -1,0 +1,31 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/SplitterView.cs" id="SplitterView"]
+[ext_resource type="Script" path="res://scripts/ui/TactileTabButton.cs" id="TactileTabButton"]
+[ext_resource type="PackedScene" path="res://scene/prefab/machine/port_diagram.tscn" id="port_diagram"]
+[ext_resource type="Font" path="res://assets/ui/ui_bold_font.tres" id="ui_bold"]
+
+[node name="SplitterView" type="VBoxContainer"]
+script = ExtResource("SplitterView")
+theme_override_constants/separation = 8
+
+[node name="Header" type="HBoxContainer" parent="."]
+
+[node name="Title" type="Label" parent="Header"]
+text = "出货端口"
+theme_override_fonts/font = ExtResource("ui_bold")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
+size_flags_horizontal = 3
+
+[node name="SplitterPriorityAuto" type="Button" parent="Header"]
+script = ExtResource("TactileTabButton")
+custom_minimum_size = Vector2(58, 30)
+flat = true
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "自动"
+toggle_mode = true
+tooltip_text = "自动选择发货出口"
+
+[node name="Ports" parent="." instance=ExtResource("port_diagram")]

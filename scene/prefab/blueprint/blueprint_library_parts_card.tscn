@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/prefab/blueprint/blueprint_library_card.tscn" id="blueprint_library_card"]
+
+[node name="BlueprintPartsCard" instance=ExtResource("blueprint_library_card")]
+custom_minimum_size = Vector2(100, 112)

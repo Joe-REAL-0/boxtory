@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/MachineThumbControl.cs" id="MachineThumbControl"]
+
+[node name="ResearchBuilding" type="Control"]
+custom_minimum_size = Vector2(64, 64)
+mouse_filter = 0
+texture_filter = 1
+script = ExtResource("MachineThumbControl")

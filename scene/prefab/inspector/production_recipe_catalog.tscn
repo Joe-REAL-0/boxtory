@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://assets/ui/production_readouts.tres" id="Theme"]
+
+[node name="ProductionRecipes" type="VBoxContainer"]
+theme = ExtResource("Theme")
+theme_override_constants/separation = 4
+
+[node name="Divider" type="ColorRect" parent="."]
+mouse_filter = 2
+custom_minimum_size = Vector2(0, 1)
+color = Color(0.168627, 0.231373, 0.305882, 1)
+
+[node name="Heading" type="Label" parent="."]
+theme_type_variation = &"StockHeading"
+text = "可执行配方"
+
+[node name="Grid" type="GridContainer" parent="."]
+size_flags_horizontal = 3
+columns = 2
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4

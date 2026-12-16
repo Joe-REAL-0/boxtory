@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://assets/ui/production_readouts.tres" id="Theme"]
+
+[node name="SlotLogisticsRates" type="Label"]
+theme = ExtResource("Theme")
+theme_type_variation = &"StockCaption"
+autowrap_mode = 3
+text = "物流上限："

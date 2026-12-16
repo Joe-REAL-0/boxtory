@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://assets/research_lock.svg" id="research_lock"]
+
+[node name="ResearchLock" type="TextureRect"]
+mouse_filter = 2
+custom_minimum_size = Vector2(24, 24)
+texture_filter = 1
+expand_mode = 1
+stretch_mode = 5
+texture = ExtResource("research_lock")
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 24.0
+offset_bottom = 24.0

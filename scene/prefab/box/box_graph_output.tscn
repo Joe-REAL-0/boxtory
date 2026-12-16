@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/prefab/box/box_graph_node.tscn" id="Base"]
+
+[node name="GraphOutput" instance=ExtResource("Base")]
+
+[node name="Category" parent="." index="0"]
+text = "出口"
+
+[node name="Indicator" parent="." index="2"]
+color = Color(0.235294, 0.886275, 0.752941, 1)

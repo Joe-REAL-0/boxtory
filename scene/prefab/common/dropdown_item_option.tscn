@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/prefab/common/item_info.tscn" id="item_info"]
+
+[node name="Option" instance=ExtResource("item_info")]
+toggle_mode = true
+focus_mode = 2
+mouse_default_cursor_shape = 2

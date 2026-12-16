@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/prefab/inspector/production_stock_slot.tscn" id="Slot"]
+
+[node name="ItemInfo" instance=ExtResource("Slot")]
+disabled = true
+mouse_filter = 1

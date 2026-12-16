@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/UploaderTargetPicker.cs" id="UploaderTargetPicker"]
+[ext_resource type="Font" path="res://assets/ui/ui_font.tres" id="ui"]
+[ext_resource type="Font" path="res://assets/ui/ui_bold_font.tres" id="ui_bold"]
+
+[node name="UploaderTargetPicker" type="VBoxContainer"]
+script = ExtResource("UploaderTargetPicker")
+
+[node name="Heading" type="Label" parent="."]
+text = "上传到背包"
+theme_override_fonts/font = ExtResource("ui_bold")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
+
+[node name="UploadTargetStatus" type="Label" parent="."]
+theme_override_fonts/font = ExtResource("ui")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+
+[node name="UploadTargetSlots" type="GridContainer" parent="."]
+columns = 4

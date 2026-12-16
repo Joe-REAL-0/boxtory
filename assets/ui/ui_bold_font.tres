@@ -1,0 +1,5 @@
+[gd_resource type="SystemFont" format=3]
+
+[resource]
+font_names = PackedStringArray("HarmonyOS Sans SC", "Source Han Sans SC", "Microsoft YaHei UI", "Noto Sans CJK SC", "PingFang SC")
+font_weight = 700

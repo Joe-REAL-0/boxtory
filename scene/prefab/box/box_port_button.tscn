@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/BlueprintActionButton.cs" id="BlueprintActionButton"]
+
+[node name="BoxPort" type="Button"]
+script = ExtResource("BlueprintActionButton")
+SquareStyle = true
+flat = true
+focus_mode = 2
+mouse_default_cursor_shape = 2
+offset_right = 28.0
+offset_bottom = 28.0
+
+[node name="Arrows" type="Node2D" parent="."]
+position = Vector2(14, 14)

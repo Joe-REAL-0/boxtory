@@ -1,16 +1,13 @@
+#nullable enable
 using Godot;
 
 /// <summary>Compact port switch: a square thumb at the top enables the outlet.</summary>
 public sealed partial class VerticalSwitch : BaseButton
 {
-	public VerticalSwitch()
-	{
-		ToggleMode = true;
-		CustomMinimumSize = new Vector2(18, 30);
-		SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
-		SizeFlagsVertical = SizeFlags.ShrinkCenter;
-		MouseDefaultCursorShape = CursorShape.PointingHand;
-	}
+	private static PackedScene? _prefab;
+	private static VerticalSwitch InstantiateVerticalSwitch() =>
+		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/machine/vertical_switch.tscn")).Instantiate<VerticalSwitch>();
+	public static VerticalSwitch Create() => InstantiateVerticalSwitch();
 
 	public override void _Draw()
 	{

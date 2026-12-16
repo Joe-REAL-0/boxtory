@@ -1,6 +1,47 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/BlueprintMosaicEditor.cs" id="1"]
+[ext_resource type="PackedScene" path="res://scene/prefab/blueprint/blueprint_mosaic_picker.tscn" id="picker"]
+[ext_resource type="PackedScene" path="res://scene/prefab/blueprint/blueprint_mosaic_empty_mark.tscn" id="empty_mark"]
+
+[sub_resource type="StyleBoxEmpty" id="QuadrantNormal"]
+
+
+[sub_resource type="StyleBoxFlat" id="QuadrantFocus"]
+bg_color = Color(0.2352941, 0.8862745, 0.7529412, 0.08)
+border_color = Color(0, 0, 0, 0)
+border_width_left = 0
+border_width_right = 0
+border_width_top = 0
+border_width_bottom = 0
+content_margin_left = 0
+content_margin_right = 0
+content_margin_top = 0
+content_margin_bottom = 0
+
+[sub_resource type="StyleBoxFlat" id="QuadrantHover"]
+bg_color = Color(0.2352941, 0.8862745, 0.7529412, 0.14)
+border_color = Color(0, 0, 0, 0)
+border_width_left = 0
+border_width_right = 0
+border_width_top = 0
+border_width_bottom = 0
+content_margin_left = 0
+content_margin_right = 0
+content_margin_top = 0
+content_margin_bottom = 0
+
+[sub_resource type="StyleBoxFlat" id="QuadrantPressed"]
+bg_color = Color(0.2352941, 0.8862745, 0.7529412, 0.24)
+border_color = Color(0, 0, 0, 0)
+border_width_left = 0
+border_width_right = 0
+border_width_top = 0
+border_width_bottom = 0
+content_margin_left = 0
+content_margin_right = 0
+content_margin_top = 0
+content_margin_bottom = 0
 
 [node name="BlueprintMosaicEditor" type="GridContainer"]
 size_flags_horizontal = 4
@@ -11,3 +52,53 @@ theme_override_constants/h_separation = 0
 theme_override_constants/v_separation = 0
 columns = 2
 script = ExtResource("1")
+
+[node name="Quadrant0" type="Button" parent="."]
+custom_minimum_size = Vector2(30, 30)
+mouse_default_cursor_shape = 2
+accessibility_name = "左上"
+metadata/empty = "未选图像"
+theme_override_styles/normal = SubResource("QuadrantNormal")
+theme_override_styles/hover = SubResource("QuadrantHover")
+theme_override_styles/pressed = SubResource("QuadrantPressed")
+theme_override_styles/focus = SubResource("QuadrantFocus")
+
+[node name="EmptyMark" parent="Quadrant0" instance=ExtResource("empty_mark")]
+
+[node name="Quadrant1" type="Button" parent="."]
+custom_minimum_size = Vector2(30, 30)
+mouse_default_cursor_shape = 2
+accessibility_name = "右上"
+metadata/empty = "未选图像"
+theme_override_styles/normal = SubResource("QuadrantNormal")
+theme_override_styles/hover = SubResource("QuadrantHover")
+theme_override_styles/pressed = SubResource("QuadrantPressed")
+theme_override_styles/focus = SubResource("QuadrantFocus")
+
+[node name="EmptyMark" parent="Quadrant1" instance=ExtResource("empty_mark")]
+
+[node name="Quadrant2" type="Button" parent="."]
+custom_minimum_size = Vector2(30, 30)
+mouse_default_cursor_shape = 2
+accessibility_name = "左下"
+metadata/empty = "未选图像"
+theme_override_styles/normal = SubResource("QuadrantNormal")
+theme_override_styles/hover = SubResource("QuadrantHover")
+theme_override_styles/pressed = SubResource("QuadrantPressed")
+theme_override_styles/focus = SubResource("QuadrantFocus")
+
+[node name="EmptyMark" parent="Quadrant2" instance=ExtResource("empty_mark")]
+
+[node name="Quadrant3" type="Button" parent="."]
+custom_minimum_size = Vector2(30, 30)
+mouse_default_cursor_shape = 2
+accessibility_name = "右下"
+metadata/empty = "未选图像"
+theme_override_styles/normal = SubResource("QuadrantNormal")
+theme_override_styles/hover = SubResource("QuadrantHover")
+theme_override_styles/pressed = SubResource("QuadrantPressed")
+theme_override_styles/focus = SubResource("QuadrantFocus")
+
+[node name="EmptyMark" parent="Quadrant3" instance=ExtResource("empty_mark")]
+
+[node name="MosaicPicker" parent="." instance=ExtResource("picker")]

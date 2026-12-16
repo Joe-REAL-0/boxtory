@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/prefab/common/recipe_label.tscn" id="recipe_label"]
+
+[sub_resource type="StyleBoxFlat" id="DataBox"]
+bg_color = Color(0.039216, 0.058824, 0.082353, 1)
+border_color = Color(0.168627, 0.231373, 0.305882, 1)
+border_width_left = 1
+content_margin_left = 4.0
+border_width_right = 1
+content_margin_right = 4.0
+border_width_top = 1
+content_margin_top = 2.0
+border_width_bottom = 1
+content_margin_bottom = 2.0
+
+[node name="RecipeDataLabel" instance=ExtResource("recipe_label")]
+theme_override_styles/normal = SubResource("DataBox")

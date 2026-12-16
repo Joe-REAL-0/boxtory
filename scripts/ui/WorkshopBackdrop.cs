@@ -1,6 +1,7 @@
 using Godot;
 
 // Screen-space chamber linework does not move with either workbench camera.
+[Tool]
 internal sealed partial class WorkshopBackdrop : Control
 {
 	public override void _Ready() => Resized += QueueRedraw;

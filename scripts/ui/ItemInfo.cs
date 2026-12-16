@@ -7,8 +7,6 @@ public partial class ItemInfo : BaseButton
 {
 	private const double GhostInterval = 1.0;
 	private static PackedScene? _prefab;
-	private static StyleBoxFlat? _badgeStyle;
-	private static StyleBoxFlat? _packingBadgeStyle;
 	private static Texture2D? _packingBoxTexture;
 	private TextureRect? _icon;
 	private Label? _badge;
@@ -25,8 +23,7 @@ public partial class ItemInfo : BaseButton
 	private int _ghostIndex;
 	private double _ghostElapsed;
 	private Recipe? _studyRecipe;
-	private long? _sampleYield;
-	private bool _researchCanSettle;
+	private int _studySnapshot;
 	private bool _researchStorageFull, _tooltipHovered;
 	private long _prototypeRevision = -1;
 	internal delegate void StockInteraction(StockLocation location, InputEventMouseButton click, string? displayedId, int packingLevel);
@@ -34,8 +31,8 @@ public partial class ItemInfo : BaseButton
 	private StockLocation _stockLocation;
 	private StockInteraction? _interact;
 	internal string? ItemId => _itemId;
-	internal bool ShowSlotBackground { get; set; } = true;
-	internal bool AlwaysShowQuantity { get; set; }
+	[Export] public bool ShowSlotBackground { get; set; } = true;
+	[Export] public bool AlwaysShowQuantity { get; set; }
 
 	internal void BindStock(StockLocation location, StockInteraction? interact)
 	{
@@ -53,6 +50,8 @@ public partial class ItemInfo : BaseButton
 		QueueRedraw();
 	}
 
+	[Export] public string EmptyMark { get => _emptyMark; set => SetEmptyMark(value); }
+
 	internal void SetEmptyMark(string mark)
 	{
 		if (_emptyMark == mark) return;
@@ -61,20 +60,12 @@ public partial class ItemInfo : BaseButton
 	}
 
 	public static ItemInfo Create() =>
-		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/item_info.tscn")).Instantiate<ItemInfo>();
+		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/common/item_info.tscn")).Instantiate<ItemInfo>();
 
 	public override void _Ready()
 	{
 		_badge ??= GetNode<Label>("Quantity");
-		_badge.AddThemeFontOverride("font", StyleManager.Instance.MonoBoldFont);
-		_badge.AddThemeFontSizeOverride("font_size", StyleManager.Instance.SizeMicroTag);
-		_badge.AddThemeColorOverride("font_color", StyleManager.Instance.InkPrimary);
-		_badge.AddThemeStyleboxOverride("normal", _badgeStyle ??= StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceRecessed, StyleManager.Instance.BorderStruct, 1, 3, 0));
 		_packingBadge ??= GetNode<Label>("PackingLevel");
-		_packingBadge.AddThemeFontOverride("font", StyleManager.Instance.MonoBoldFont);
-		_packingBadge.AddThemeFontSizeOverride("font_size", StyleManager.Instance.SizeMicroTag);
-		_packingBadge.AddThemeColorOverride("font_color", StyleManager.Instance.SignalAmber);
-		_packingBadge.AddThemeStyleboxOverride("normal", _packingBadgeStyle ??= StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceKeycap, StyleManager.Instance.BorderStruct, 1, 2, 0));
 		Resized += UpdateIconLayout;
 		UpdateIconLayout();
 		UpdateProcessing();
@@ -143,6 +134,14 @@ public partial class ItemInfo : BaseButton
 	{
 		if (ReferenceEquals(_studyRecipe, recipe)) return;
 		_studyRecipe = recipe;
+		_prototypeRevision = -1;
+		RefreshTooltip();
+	}
+
+	internal void SetStudySnapshot(int ticks)
+	{
+		if (_studySnapshot == ticks) return;
+		_studySnapshot = ticks;
 		_prototypeRevision = -1;
 		RefreshTooltip();
 	}
@@ -241,22 +240,22 @@ public partial class ItemInfo : BaseButton
 		var manager = ResearchManager.Instance;
 		var study = _studyRecipe ?? RecipeManager.Instance.StudyRecipe;
 		bool changed = _prototypeRevision != PrototypeCatalog.Revision;
-		if (changed) _sampleYield = manager.GetSampleYield(_itemId, _packingLevel, study.ResearchOutputMultiplier);
-		bool full = manager.IsDataStorageFull;
-		bool canSettle = !full && manager.CanApplySample(_sampleYield);
-		if (!changed && _researchCanSettle == canSettle && _researchStorageFull == full) return;
-		_researchCanSettle = canSettle;
+		bool full = _itemId != ResearchManager.TransceiverId && manager.IsDataStorageFull;
+		if (!changed && _researchStorageFull == full) return;
 		_researchStorageFull = full;
 		_prototypeRevision = PrototypeCatalog.Revision;
 		var item = ItemManager.Instance.Create(_itemId, _packingLevel);
-		string research = _sampleYield switch
+		int ticks = _studySnapshot;
+		string research;
+		if (ticks <= 0 && !manager.TryGetStudyDurationTicks(_itemId, _packingLevel, study.ResearchOutputMultiplier, out ticks))
+			research = RecipeInfo.StudyUnavailableText(_itemId);
+		else if (_itemId == ResearchManager.TransceiverId)
+			research = $"研究站燃料 · 全厂科研速度 +1/刻 · 持续 {ticks} 刻 · 0 数据。用完后加速结束，每件燃料效果相同。";
+		else
 		{
-			0 => "这类样品已不能产出研究数据，请换一种样品。",
-			null => "样品包过大，请先解包。",
-			_ => $"每{(_packingLevel == 0 ? "件" : "包")}预计产出 {_sampleYield} 研究数据 · {RecipeInfo.StudyDurationText(study, _packingLevel)}"
-		};
-		if (_sampleYield is > 0 && full) research += "\n研究数据已存满，工厂研究暂停。请将科研项目加入队列。";
-		else if (_sampleYield is > 0 && !canSettle) research += "\n工厂放不下这批数据。请将科研项目加入队列或换一种样品。";
+			research = $"每刻产出 1 研究数据，持续 {ticks} 刻，共 {ticks} 数据。";
+			if (full) research += "\n库存已满，样品暂停产出。队列消耗库存后继续。";
+		}
 		RegisterTooltip(item.Name, $"价值 ¥{(Credits)item.Value} · 加工难度 {item.ProcessingDifficulty} · 打包等级 {_packingLevel}\n{research}");
 	}
 
