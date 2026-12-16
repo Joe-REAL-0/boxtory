@@ -1,0 +1,161 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+public partial class SoundTriggerBehavior : Node
+{
+	private readonly List<(string Cue, string Phase, Vector2I Cell)> _heard = [];
+
+	public override async void _Ready()
+	{
+		var bus = GetNode<SoundTriggers>("/root/SoundTriggers");
+		bus.Triggered += Record;
+		try
+		{
+			ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
+			TradeAndWorkspace();
+			TransportAndProduction();
+			ResearchQueue();
+			await Playback();
+			GD.Print($"Sound: {bus.Name}.{SoundTriggers.SignalName.Triggered} — gameplay cues, preview silence and stream playback passed.");
+			GetTree().Quit();
+		}
+		catch (Exception ex) { GD.PushError(ex.ToString()); GetTree().Quit(1); }
+		finally { bus.Triggered -= Record; }
+	}
+
+	private void Record(StringName cue, StringName phase, Vector2I cell) => _heard.Add((cue.ToString(), phase.ToString(), cell));
+	private int Count(SoundCue cue, string phase)
+	{
+		string name = cue.ToString();
+		int count = 0;
+		foreach (var e in _heard) if (e.Cue == name && e.Phase == phase) count++;
+		return count;
+	}
+	private static void Require(bool ok, string why) { if (!ok) throw new InvalidOperationException(why); }
+
+	private void TradeAndWorkspace()
+	{
+		var world = new FactoryWorld();
+		GameManager.Instance.AttachSession(1, "trigger test", 0, world);
+		var main = GD.Load<PackedScene>("res://scene/main.tscn").Instantiate<MainScene>();
+		main.InitialScene = GD.Load<PackedScene>("res://scene/workbench.tscn");
+		AddChild(main);
+		var workshop = (Workshop)main.GetNode("SceneContent").GetChild(0);
+		workshop.Place((int)BuildingKind.Buyer, Vector2I.Zero);
+		workshop.Place((int)BuildingKind.Market, Vector2I.Right);
+		Require(Count(SoundCue.MachinePlace, "pulse") == 2, "Single placements did not produce distinct confirmations");
+		var buyer = world.At(Vector2I.Zero)!;
+		buyer.SetInputSlotFilter(0, ItemManager.CopperOreId);
+		_heard.Clear();
+		world.AdvanceTicks(50);
+		Require(world.Earned > 0 && Count(SoundCue.ServiceWork, "start") == 2 && Count(SoundCue.ServiceWork, "stop") == 0 &&
+			_heard.Contains((nameof(SoundCue.ServiceWork), "start", Vector2I.Zero)) &&
+			_heard.Contains((nameof(SoundCue.ServiceWork), "start", Vector2I.Right)) && Count(SoundCue.Income, "pulse") == 0,
+			"Repeated automatic purchases and sales must keep two loops running without cash-register pulses");
+		_heard.Clear();
+		workshop.SetTimePaused(true);
+		Require(_heard.Count == 2 && Count(SoundCue.ServiceWork, "stop") == 2, "Pause left voices running or made a one-shot");
+		_heard.Clear();
+		workshop.SetTimePaused(false);
+		world.AdvanceTicks(4);
+		Require(_heard.Count == 2 && Count(SoundCue.ServiceWork, "start") == 2, "Resume replayed clicks or missed active work");
+		workshop.ShowWorkspace(blueprints: true);
+		Require(Count(SoundCue.ServiceWork, "stop") == 2, "Hidden factory loops were not released");
+		_heard.Clear();
+		world.AdvanceTicks(30); // Factory still trades in the background.
+		var board = workshop.GetNode<FactoryBoard>("BlueprintWorkbench/World/FactoryBoard");
+		Require(board.World.TryPlace(BuildingKind.Market, new(0, 1), 0) && board.Preview!.TrySetInput(0, ItemManager.IronOreId), "Preview fixture has no working input");
+		board.Preview!.AdvanceTicks(80);
+		board.Preview.Stop();
+		Require(_heard.Count == 0, "Background trade or workbench preview leaked audio triggers");
+		workshop.ShowWorkspace(blueprints: false);
+		world.Inventory.Restore(new() { Hand = new() { ItemId = ItemManager.IronOreId, Count = 3 } });
+		Require(world.Inventory.Sell(world) && Count(SoundCue.Income, "pulse") == 1, "Manual sale did not confirm once for the whole stack");
+		var factoryBoard = workshop.GetNode<FactoryBoard>("World/FactoryBoard");
+		workshop.SetMode((int)HudMode.Demolish);
+		factoryBoard.GroupSelection = [buyer, world.At(Vector2I.Right)!];
+		_heard.Clear();
+		workshop._Input(new InputEventKey { Keycode = Key.Delete, Pressed = true });
+		Require(world.Buildings.Count == 0 && Count(SoundCue.Income, "pulse") == 1, "Group demolition must confirm its total refund once");
+		_heard.Clear();
+		workshop._Input(new InputEventKey { Keycode = Key.Z, Pressed = true, CtrlPressed = true });
+		Require(world.Buildings.Count == 2 && _heard.Count == 0, "Undo must silently restore the whole group");
+		RemoveChild(main);
+		main.Free();
+		GameManager.Instance.EndSession();
+	}
+
+	private void TransportAndProduction()
+	{
+		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 1000 });
+		// A market can accept every departure; a furnace's input cooldown deliberately stops the belts.
+		var smelter = new Vector2I(2, 2);
+		Require(world.TryPlace(BuildingKind.CopperSource, Vector2I.Zero, 0) &&
+			world.TryPlace(BuildingKind.Belt, Vector2I.Right, 0) && world.TryPlace(BuildingKind.Belt, new(2, 0), 0) &&
+			world.TryPlace(BuildingKind.Market, new(3, 0), 0) && world.TryPlace(BuildingKind.Furnace, smelter, 0), "Cannot set up ore line");
+		var furnace = world.At(smelter)!;
+		Require(furnace.TrySelectRecipe(RecipeManager.CopperSmeltingId) &&
+			world.FeedMachine(furnace, ItemManager.Instance.Create(ItemManager.CopperOreId), 3) == 3, "Cannot feed the isolated furnace");
+		world.SetSoundMonitoring(true);
+		_heard.Clear();
+		world.AdvanceTicks(600);
+		Require(Count(SoundCue.ConveyorMotion, "start") == 1 && Count(SoundCue.ConveyorMotion, "stop") == 1,
+			"Two connected, continuously fed belts must share one loop and stop after traffic drains");
+		Require(Count(SoundCue.ServiceWork, "start") == 1 && Count(SoundCue.ServiceWork, "stop") == 1,
+			"A regularly supplied market must not restart its noise for each item arriving on a level-one belt");
+		Require(_heard.Contains((nameof(SoundCue.IndustrialWork), "start", smelter)) && _heard.Contains((nameof(SoundCue.IndustrialWork), "stop", smelter)),
+			"Working smelter did not stop after its output blocked");
+		int contacts = Count(SoundCue.SourceFeed, "pulse");
+		Require(contacts > 0 && contacts < 10, "Supply crate handling must not be silent or click for every ore");
+		world.SetSoundMonitoring(false);
+	}
+
+	private void ResearchQueue()
+	{
+		_heard.Clear();
+		var research = ResearchManager.Instance;
+		research.Reset();
+		research.ImportUnlocks(ResearchSystem.StationTechnologies);
+		var world = new FactoryWorld();
+		GameManager.Instance.AttachSession(1, "research cue test", 0, world);
+		Require(world.TryPlace(BuildingKind.ResearchLab, Vector2I.Zero, 0), "Cannot set up research station");
+		research.ApplyData(ResearchManager.GetNode("M08").RequiredData);
+		Require(research.TryEnqueue("M08") && !research.TryEnqueue("M08"), "Banked data should complete the queued technology");
+		Require(_heard.Count == 2 && _heard[0].Cue == nameof(SoundCue.ResearchQueued) && _heard[1].Cue == nameof(SoundCue.ResearchComplete),
+			"Only the committed enqueue and unlock should trigger, in that order");
+		GameManager.Instance.EndSession();
+	}
+
+	private async System.Threading.Tasks.Task Playback()
+	{
+		// Real PCM streams in the Godot resource cache; no source assets or user saves are written.
+		var pcm = new byte[2000];
+		for (int i = 0; i < pcm.Length; i++) pcm[i] = unchecked((byte)(sbyte)(8 * Math.Sin(i * 0.2)));
+		AudioStreamWav Sample(string name)
+		{
+			var wav = new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format8Bits, MixRate = 8000, Data = pcm };
+			wav.TakeOverPath($"res://data/sfx/{name}.ogg");
+			return wav;
+		}
+		var work = Sample("industrial_work");
+		var income = Sample("income");
+		var mixer = new SoundManager();
+		AddChild(mixer);
+		SoundTriggers.Loop(SoundCue.IndustrialWork, Vector2I.Right, true);
+		var voice = mixer.GetChild<AudioStreamPlayer2D>(0);
+		mixer._Process(0.5);
+		Require(voice.Playing && voice.Stream == work && voice.VolumeLinear > 0 && work.LoopMode == AudioStreamWav.LoopModeEnum.Forward,
+			"Start did not play and fade in the registered loop");
+		SoundTriggers.Loop(SoundCue.IndustrialWork, Vector2I.Right, true);
+		SoundTriggers.Pulse(SoundCue.Income);
+		var shot = mixer.GetChild<AudioStreamPlayer>(1);
+		Require(shot.Playing && shot.Stream == income && income.LoopMode == AudioStreamWav.LoopModeEnum.Disabled, "Income must play once independently of the existing loop");
+		SoundTriggers.Loop(SoundCue.IndustrialWork, Vector2I.Right, false);
+		mixer._Process(0.5);
+		Require(!voice.Playing && shot.Playing, "Stopping the loop must not cut off an independent one-shot");
+		await ToSignal(shot, AudioStreamPlayer.SignalName.Finished);
+		Require(!shot.Playing, "The one-shot did not finish on its own");
+		mixer.QueueFree();
+	}
+}
