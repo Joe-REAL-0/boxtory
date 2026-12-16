@@ -103,6 +103,8 @@ public sealed class BuildingSaveData
 	public int DeliveredEnginesLv2 { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public int DeliveredSmallEngines { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int DeliveredTransceivers { get; set; }
 }
 
 public sealed record JunctionMotionSaveData(ItemSaveData Item, long ReadyTick);
@@ -202,7 +204,10 @@ public sealed class GameSaveDocument
 	}
 	public List<string>? UnlockedResearch { get; set; }
 	public List<string>? ResearchQueue { get; set; }
+	// Pre-v27: progress belonged to the one saved queue head.
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public int CurrentResearchData { get; set; }
+	public Dictionary<string, int>? ResearchProgress { get; set; }
 	public int StoredResearchData { get; set; }
 	public PrototypeSnapshot? Prototypes { get; set; }
 	public FactoryWorldSaveData World { get; set; } = new();
@@ -231,7 +236,9 @@ public partial class SaveManager : Node
 	internal const int PreCrateVariantsSaveVersion = 13;
 	internal const int PreIrisSaveVersion = 14;
 	internal const int PrePlotSaveVersion = 15;
-	public const int CurrentSaveVersion = 23;
+	private const int CreditQueueSaveVersion = 25;
+	private const int NodeProgressSaveVersion = 27;
+	public const int CurrentSaveVersion = NodeProgressSaveVersion;
 	private static bool SupportsVersion(int version) => version is >= LegacyResearchSaveVersion and <= CurrentSaveVersion;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
@@ -286,15 +293,15 @@ public partial class SaveManager : Node
 	}
 
 	// Item values and grants live in the prototype snapshot; restore the queue alongside it on rollback.
-	private readonly record struct ResearchState(List<string> Unlocks, List<string> Queue, int CurrentData, int StoredData)
+	private readonly record struct ResearchState(List<string> Unlocks, List<string> Queue, Dictionary<string, int> Progress, int StoredData)
 	{
 		internal static ResearchState Capture(ResearchManager research) =>
-			new(research.ExportUnlocks(), new(research.Queue), research.CurrentData, research.StoredData);
+			new(research.ExportUnlocks(), new(research.Queue), research.ExportProgress(), research.StoredData);
 
 		internal void Restore(ResearchManager research)
 		{
 			research.ImportUnlocks(Unlocks, applyGrants: false);
-			research.ImportQueue(Queue, CurrentData, StoredData);
+			research.ImportQueue(Queue, StoredData, Progress);
 		}
 	}
 
@@ -368,7 +375,7 @@ public partial class SaveManager : Node
 			PlayTimeTicks = Math.Max(0, playTimeTicks),
 			UnlockedResearch = research.Unlocks,
 			ResearchQueue = research.Queue,
-			CurrentResearchData = research.CurrentData,
+			ResearchProgress = research.Progress,
 			StoredResearchData = research.StoredData,
 			Prototypes = PrototypeCatalog.CaptureFactory(),
 			World = world.Serialize()
@@ -437,7 +444,7 @@ public partial class SaveManager : Node
 			PrototypeCatalog.BeginChange();
 			try
 			{
-				if (doc.Version < CurrentSaveVersion)
+				if (doc.Version < 24) // v24 already uses the current factory catalog.
 				{
 					// Only pre-plot worlds need their original five-by-five floor moved to the center.
 					if (doc.Version < 19 && !doc.World.PurchasedPlots.HasValue && !doc.Prototypes.Research.Exists(node => ResearchManager.LandExpansionTechnologies.Contains(node.Id)))
@@ -455,7 +462,11 @@ public partial class SaveManager : Node
 					foreach (var node in doc.Prototypes.Research) if (node.Unlocked) unlocks.Add(node.Id);
 				}
 				research.RestoreSavedUnlocks(unlocks ?? throw new InvalidDataException("Missing research unlock state."));
-				research.ImportQueue(doc.ResearchQueue, doc.CurrentResearchData, doc.StoredResearchData);
+				if (doc.Version >= NodeProgressSaveVersion)
+					research.ImportQueue(doc.ResearchQueue, doc.StoredResearchData, doc.ResearchProgress);
+				else
+					research.ImportQueue(doc.ResearchQueue, doc.StoredResearchData, legacyHeadProgress: doc.CurrentResearchData,
+						allowCreditProjects: doc.Version >= CreditQueueSaveVersion);
 			}
 			finally { PrototypeCatalog.EndChange(); }
 			BlueprintManager.Instance?.RefreshMigratedLayouts();

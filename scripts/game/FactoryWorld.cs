@@ -47,6 +47,7 @@ public sealed partial class FactoryWorld
 	private bool _releasedProcessingOutput;
 	private readonly List<PlacedBuilding> _devices = new();
 	private readonly List<(ProcessingCore Core, PlacedBuilding Owner)> _processingCores = new();
+	private readonly List<ProcessingStage> _researchStations = new();
 	private readonly Dictionary<Inlet, DispatchLink> _incoming = new();
 	private readonly Dictionary<Outlet, DispatchLink> _outgoing = new();
 	private readonly Dictionary<PlacedBuilding, (PlacedBuilding Owner, string Id)> _owners = new();
@@ -59,6 +60,17 @@ public sealed partial class FactoryWorld
 	private readonly Dictionary<Outlet, byte> _splitterRequests = new();
 
 	public long CurrentTick => _buildingManager.CurrentTick;
+	internal int ResearchSpeedPerTick
+	{
+		get
+		{
+			RefreshTopology();
+			int speed = ResearchManager.BaseSpeedPerTick;
+			foreach (var stage in _researchStations)
+				if (stage.IsAccelerating) speed++;
+			return speed;
+		}
+	}
 
 	public bool HasMovingItems => _inFlight.Count != 0 || _processCargo.Count != 0;
 	public event Action<PlacedBuilding, Credits>? FundsGained;
@@ -159,6 +171,14 @@ public sealed partial class FactoryWorld
 		if (amount < 0 || Money < amount) return false;
 		Money -= amount;
 		return true;
+	}
+
+	internal int SpendResearchCredits(int requested)
+	{
+		if (Money <= 0) return 0;
+		if (Money < requested) requested = Money.ToInt32Checked();
+		Money -= requested;
+		return requested;
 	}
 
 	public Credits Earned
@@ -408,11 +428,12 @@ public sealed partial class FactoryWorld
 				FoldingEngines.Level1Id => demand.Engines.Level1,
 				FoldingEngines.Level2Id => demand.Engines.Level2,
 				InstallationParts.SmallEngineId => demand.SmallEngines,
+				ResearchManager.TransceiverId => demand.Transceivers,
 				_ => 0,
 			});
 			building.DeliveredParts += new InstallationParts(new EngineStock(
 				item.Id == FoldingEngines.Level1Id ? accepted : 0, item.Id == FoldingEngines.Level2Id ? accepted : 0),
-				item.Id == InstallationParts.SmallEngineId ? accepted : 0);
+				item.Id == InstallationParts.SmallEngineId ? accepted : 0, item.Id == ResearchManager.TransceiverId ? accepted : 0);
 			return accepted;
 		}
 		int moved = 0;
@@ -457,7 +478,7 @@ public sealed partial class FactoryWorld
 			box.SetBlueprint(blueprint, locked, next);
 			return true;
 		}
-		if (box.Box is { } installed && box.BlueprintId == blueprint?.Id && next?.Definition.PackerCount > 0)
+		if (box.Box is { } installed && box.BlueprintId == blueprint?.Id && next?.Definition.RequiresInstallationParts == true)
 			installed.PreserveInstalledDefinition = true;
 		if (HasPackedCargo(box)) return false;
 		Credits sale = FreeBuild ? 0 : InventorySaleValue(box);
@@ -604,6 +625,7 @@ public sealed partial class FactoryWorld
 		_topologyDirty = false;
 		_devices.Clear();
 		_processingCores.Clear();
+		_researchStations.Clear();
 		_owners.Clear();
 		_incoming.Clear();
 		_outgoing.Clear();
@@ -613,7 +635,16 @@ public sealed partial class FactoryWorld
 		{
 			if (building.PendingPurchase) continue;
 			if (!building.Definition.IsBox) _devices.Add(building);
-			foreach (var core in building.ProcessingCores) _processingCores.Add((core, building));
+			foreach (var core in building.ProcessingCores)
+			{
+				_processingCores.Add((core, building));
+				foreach (var (_, stage) in core.Stages)
+					if (stage.Definition.Kind == BuildingKind.ResearchLab)
+					{
+						if (FreeBuild) stage.IsPreview = true;
+						else _researchStations.Add(stage);
+					}
+			}
 			if (building.Box is not { } box) continue;
 			BindBoxLinks(building, box, physicalOnly);
 		}
@@ -756,7 +787,7 @@ public sealed partial class FactoryWorld
 	{
 		_arrivals.Clear();
 		bool recovered = Inventory.RetryDeferredEngines();
-		bool purchased = SettlePendingPurchases();
+		bool purchased = SettlePendingPurchases(allowStationDelivery: true);
 		foreach (var (outlet, delivery) in _inFlight)
 			if (delivery.ArrivalTick <= CurrentTick) _arrivals.Add(outlet);
 		if (_arrivals.Count > 1) _arrivals.Sort(CompareArrivals);
@@ -1134,12 +1165,12 @@ public sealed partial class FactoryWorld
 					}
 					if (!restored)
 					{
-						if (building.Box?.Definition.PackerCount > 0)
+						if (building.Box?.Definition.RequiresInstallationParts == true)
 							building.SetBlueprint(building.Blueprint, building.BlueprintLocked, null);
 						resetBoxes.Add(building);
 						world._loadWarnings.Add(building.BlueprintLocked
 							? $"盒子 {world.MapCoordinate(building.Cell)} 的蓝图包含未解锁科技的建筑，解锁后自动运行。"
-							: building.Box == null && building.CompiledBox?.PackerCount > 0
+							: building.Box == null && building.CompiledBox?.RequiresInstallationParts == true
 								? $"盒子 {world.MapCoordinate(building.Cell)} 的蓝图已更新，需重新选择蓝图并支付安装费用。"
 								: $"盒子 {world.MapCoordinate(building.Cell)} 未能恢复原有生产进度。请检查盒内设备和供料。");
 					}

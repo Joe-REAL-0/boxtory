@@ -243,6 +243,7 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 	// are replaced on recompilation; runtime routing uses this shared, nonserialized snapshot only.
 	private BlueprintTransportGraph? _transportGraph;
 	private int? _packerCount;
+	private int? _researchLabCount;
 	[JsonIgnore]
 	internal BlueprintTransportGraph TransportGraph => _transportGraph ??= new(this);
 	public int Version { get; set; }
@@ -275,9 +276,13 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 	[JsonIgnore]
 	internal int PackerCount => _packerCount ??= Devices.Count(device => device.Layout.Kind == BuildingKind.Packer);
 	[JsonIgnore]
+	internal int ResearchLabCount => _researchLabCount ??= Devices.Count(device => device.Layout.Kind == BuildingKind.ResearchLab);
+	[JsonIgnore]
+	internal bool RequiresInstallationParts => PackerCount > 0 || ResearchLabCount > 0;
+	[JsonIgnore]
 	internal EngineStock ChildEngines => new(ChildLevel1Engines, ChildLevel2Engines);
 	[JsonIgnore]
-	internal InstallationParts InstallationParts => new(ChildEngines, PackerCount);
+	internal InstallationParts InstallationParts => new(ChildEngines, PackerCount, ResearchLabCount);
 	public string Summary { get; set; } = "";
 
 	void IJsonOnDeserialized.OnDeserialized()

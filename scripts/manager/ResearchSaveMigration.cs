@@ -7,7 +7,7 @@ internal static class ResearchSaveMigration
 {
 	private const string RefinedCrystal = "refined_singularity_crystal";
 	private const string WaferRecipe = "singularity_wafer";
-	private const string Transceiver = "gravity_wave_transceiver";
+	private const string Transceiver = ResearchManager.TransceiverId;
 	private const string TransceiverStudy = "study:" + Transceiver;
 	private const string UploaderTechnology = "L06";
 	private const string IrisAssembly = "folding_engine_iris";
@@ -60,6 +60,7 @@ internal static class ResearchSaveMigration
 			or "把同种、同包装规格的货物打成更大的包。" or "研究未打包的引力波收发器，为当前研究项目提供数据。"
 			or "接收散装折叠引擎，默认送入建造库存。在详情页可改送到指定的背包格。"
 			or "研究未打包的引力波收发器，将数据投入队首研究项目。" or "消耗物品生成科研数据，直接投入队首研究项目；队列为空时暂停"
+			or "送入样品，获得科研数据。"
 			or "部署 Lv.1 蓝图，按蓝图端口收发物品" or "部署 Lv.2 蓝图，按蓝图端口收发物品"
 			or "只收购未打包的散件。" or "按件采购已开放的原矿。";
 	}
@@ -106,6 +107,10 @@ internal static class ResearchSaveMigration
 	internal static void Apply(GameSaveDocument doc, PrototypeSnapshot baseline)
 	{
 		var saved = doc.Prototypes!;
+		foreach (var lab in saved.Machines)
+			if (lab.Kind == BuildingKind.ResearchLab && lab.InputStackLimit == 1)
+				lab.InputStackLimit = baseline.Machines.Single(m => m.Kind == lab.Kind && m.Variant == lab.Variant).InputStackLimit;
+		if (doc.Version == 23) return; // Only the station changed since this catalog.
 		MetalFormingMigration.Apply(doc);
 		if (doc.Version >= 21)
 		{

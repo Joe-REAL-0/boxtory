@@ -65,10 +65,14 @@ public sealed class BuildingManager
 		for (int i = 0; i < ticks; i++)
 		{
 			CurrentTick = checked(CurrentTick + 1);
+			world.BeginCashFlowTick();
 			changed |= world.SettleArrivals();
 			var research = ResearchManager.Instance;
 			int unlocks = research.UnlockCount;
+			int researchSpeed = world.ResearchSpeedPerTick;
 			changed |= world.AdvanceMachines();
+			if (!world.FreeBuild && ReferenceEquals(GameManager.Instance.ActiveWorld, world))
+				research.AdvanceTick(researchSpeed);
 			foreach (var building in _production)
 			{
 				if (building.Definition.SourceItemId == null) continue;
@@ -76,7 +80,11 @@ public sealed class BuildingManager
 				building.RestockSourceOutput();
 				changed |= wasProducing != building.IsProducing;
 			}
-			if (unlocks != research.UnlockCount) world.RefreshUnlockedTopology();
+			if (unlocks != research.UnlockCount)
+			{
+				world.RefreshUnlockedTopology();
+				changed = true;
+			}
 			changed |= world.StartMachines();
 			changed |= world.ScheduleDeliveries();
 		}

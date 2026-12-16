@@ -9,6 +9,7 @@ public sealed record ResearchNode(string Id, string Name, string Description, Re
 	IReadOnlyList<string> Items, IReadOnlyList<string> Recipes, IReadOnlyList<ResearchFeature> Features)
 {
 	public bool IsStartingTechnology => RequiredData == 0 && RequiredFunds == 0;
+	internal int RequiredProgress => RequiredFunds > 0 ? RequiredFunds : RequiredData;
 
 	internal ResearchNode Copy()
 	{
@@ -21,10 +22,10 @@ public sealed record ResearchNode(string Id, string Name, string Description, Re
 	}
 }
 
-/// <summary>Session-wide research values, unlocks and FIFO. Only the head can hold applied data.</summary>
+/// <summary>The FIFO schedules work; unfinished progress belongs to the node, even outside the queue.</summary>
 public partial class ResearchManager : Node
 {
-	internal const int RequiredWorkingFunds = 65;
+	internal const int BaseSpeedPerTick = 1;
 	internal const int MinimumTechPrice = 100;
 	internal const string DataStorageTechnology = "M29";
 	internal const int BaseStoredDataCapacity = 1000;
@@ -34,6 +35,9 @@ public partial class ResearchManager : Node
 	internal const int InitialResearchValuePerStep = 50;
 	internal const int ResearchValueStep = 10;
 	internal const string ResearchStationTechnology = "K03";
+	internal const string TransceiverId = "gravity_wave_transceiver";
+	internal const int AccelerationDurationTicks = 400;
+	internal int SpeedPerTick => GameManager.Instance.ActiveWorld?.ResearchSpeedPerTick ?? BaseSpeedPerTick;
 	internal const string DemoFinaleTechnology = "K07";
 	internal const string BackpackTechnology = "L02";
 	internal const string BackpackSlotsTechnology = "L09";
@@ -101,6 +105,7 @@ public partial class ResearchManager : Node
 	private bool Unlock(ResearchNode node)
 	{
 		if (!_unlocked.Add(node.Id)) return false;
+		_progress.Remove(node.Id);
 		for (int i = 0; i < node.Features.Count; i++) _featureGrants[(int)node.Features[i]]++;
 		return true;
 	}
@@ -111,6 +116,7 @@ public partial class ResearchManager : Node
 		Array.Clear(_featureGrants);
 	}
 	private readonly List<string> _queue = new();
+	private readonly Dictionary<string, int> _progress = new(StringComparer.Ordinal);
 	public IReadOnlyList<string> Queue { get; }
 	private ResearchNode? _currentProject;
 	public ResearchNode? CurrentProject
@@ -122,8 +128,13 @@ public partial class ResearchManager : Node
 			return _currentProject;
 		}
 	}
-	public int CurrentData { get; private set; }
+	public int CurrentProgress => _queue.Count == 0 ? 0 : _progress.GetValueOrDefault(_queue[0]);
+	internal int GetProgress(ResearchNode node) => IsUnlocked(node) ? node.RequiredProgress : _progress.GetValueOrDefault(node.Id);
+	internal Dictionary<string, int> ExportProgress() => new(_progress, StringComparer.Ordinal);
 	internal int StoredData { get; private set; }
+	internal string? QueueWaitReason => CurrentProject is not { } head ? null :
+		GameManager.Instance.ActiveWorld is { HasEmergencyLoan: true } ? "等待还款" :
+		head.RequiredFunds > 0 && GameManager.Instance.Funds <= 0 ? "等待信用点" : null;
 	public int UnlockCount => _unlocked.Count;
 
 	public ResearchManager()
@@ -137,7 +148,7 @@ public partial class ResearchManager : Node
 		try
 		{
 			LoadDefinitions(CatalogLoader.Load());
-			_queue.Clear(); CurrentData = StoredData = 0;
+			_queue.Clear(); _progress.Clear(); StoredData = 0;
 			ItemManager.Instance.ResetToResources();
 			RecipeManager.Instance.ResetToResources();
 			MachineManager.Instance.ResetToResources();
@@ -186,7 +197,7 @@ public partial class ResearchManager : Node
 	public void ImportPrototypeSnapshot(IReadOnlyList<ResearchPrototypeSnapshot> snapshot)
 	{
 		_nodes.Clear(); NodesById.Clear(); NodeByBuilding.Clear(); ClearUnlocked();
-		_queue.Clear(); _currentProject = null; CurrentData = StoredData = 0;
+		_queue.Clear(); _progress.Clear(); _currentProject = null; StoredData = 0;
 		foreach (var saved in snapshot)
 		{
 			var node = new ResearchNode(saved.Id, saved.Name, saved.Description, saved.Category, saved.Column, saved.RequiredData, saved.RequiredFunds,
@@ -234,45 +245,46 @@ public partial class ResearchManager : Node
 		return true;
 	}
 
-	internal Credits GetPurchaseShortfall(ResearchNode node)
-	{
-		Credits required = (long)node.RequiredFunds + RequiredWorkingFunds;
-		Credits funds = GameManager.Instance.ActiveWorld?.Money ?? 0;
-		return required > funds ? required - funds : default;
-	}
-
-	internal bool TryPurchase(string id)
-	{
-		if (!NodesById.TryGetValue(id, out var node) || node.RequiredFunds < MinimumTechPrice ||
-			IsUnlocked(node) || !HasPrerequisites(node) || GetPurchaseShortfall(node) > 0 ||
-			GameManager.Instance.ActiveWorld is not { } world || !world.TrySpend(node.RequiredFunds)) return false;
-		Unlock(node);
-		Grant(node);
-		world.RefreshLockedBoxes();
-		return true;
-	}
-
 	public bool TryEnqueue(string id)
 	{
-		if (!Enqueue(id, HasResearchStation)) return false;
-		int stored = StoredData;
-		StoredData = 0;
-		AdvanceQueue(stored);
-		return true;
-	}
-
-	private bool Enqueue(string id, bool hasStation)
-	{
-		if (id == null || !NodesById.TryGetValue(id, out var node) || IsUnlocked(node) ||
-			!hasStation || node.RequiredData <= 0 || !HasPrerequisites(node) || _queue.Contains(id)) return false;
+		if (GameManager.Instance.ActiveWorld == null || id == null || !NodesById.TryGetValue(id, out var node) ||
+			node.IsStartingTechnology || IsUnlocked(node) || !HasPrerequisites(node) || _queue.Contains(id) ||
+			node.RequiredData > 0 && !HasResearchStation) return false;
 		_queue.Add(id);
 		return true;
 	}
 
-	// Dynamic output of a research recipe. An unrepresentable batch can never fit in the queue and bank.
-	internal long? GetSampleYield(string itemId, int packingLevel, int outputMultiplier)
+	internal bool TryWithdraw(string id)
 	{
-		long amount = (long)GetResearchValue(itemId) * outputMultiplier;
+		int index = _queue.IndexOf(id);
+		if (index < 0) return false;
+		_queue.RemoveAt(index);
+		// Migrated queues can include dependent projects before their prerequisites are completed.
+		for (int i = index; i < _queue.Count;)
+		{
+			if (CanFollowQueue(NodesById[_queue[i]], i)) i++;
+			else _queue.RemoveAt(i);
+		}
+		return true;
+	}
+
+	private bool CanFollowQueue(ResearchNode node, int position)
+	{
+		foreach (string prerequisite in node.Prerequisites)
+		{
+			if (_unlocked.Contains(prerequisite)) continue;
+			int earlier = _queue.IndexOf(prerequisite);
+			if (earlier < 0 || earlier >= position) return false;
+		}
+		return true;
+	}
+
+	// Research streams one data point per tick for the sample's captured total value.
+	internal long? GetSampleYield(string itemId, int packingLevel, int outputMultiplier) =>
+		itemId == TransceiverId ? 0 : ScalePackedAmount((long)GetResearchValue(itemId) * outputMultiplier, packingLevel);
+
+	private static long? ScalePackedAmount(long amount, int packingLevel)
+	{
 		if (amount == 0 || packingLevel == 0) return amount;
 		int units = RecipeManager.Instance.UnitsPerPack;
 		if (units == 1) return amount;
@@ -284,81 +296,78 @@ public partial class ResearchManager : Node
 		return amount;
 	}
 
-	// A sample is indivisible: don't consume it if its full yield won't fit.
-	internal bool CanApplySample(long? amount)
+	internal bool TryGetStudyDurationTicks(string itemId, int packingLevel, int outputMultiplier, out int duration)
 	{
-		if (amount is not long value || value <= 0) return false;
-		int capacity = StoredDataCapacity;
-		if (StoredData >= capacity) return false;
-		long room = capacity - StoredData;
-		if (room >= value) return true;
-		room -= CurrentData;
-		foreach (string id in _queue)
-		{
-			var node = NodesById[id];
-			room += node.RequiredData;
-			// Pay the project before banking the rest: its storage grant can hold this batch's remainder.
-			if (capacity == BaseStoredDataCapacity && node.Features.Contains(ResearchFeature.DataStorage))
-			{
-				room += ExpandedStoredDataCapacity - capacity;
-				capacity = ExpandedStoredDataCapacity;
-			}
-			if (room >= value) return true;
-		}
-		return false;
+		long? ticks = itemId == TransceiverId ? ScalePackedAmount(AccelerationDurationTicks, packingLevel)
+			: GetSampleYield(itemId, packingLevel, outputMultiplier);
+		duration = ticks is > 0 and <= int.MaxValue ? (int)ticks.Value : 0;
+		return duration != 0;
 	}
 
-	internal bool TryApplySample(ItemDefinition sample, int outputMultiplier)
+	internal int ApplyData(int amount)
 	{
-		if (GetSampleYield(sample.Id, sample.PackingLevel, outputMultiplier) is not long yield || !CanApplySample(yield)) return false;
-		PrototypeCatalog.BeginChange();
-		try
-		{
-			AdjustResearchValue(sample.Id, -ResearchValueStep);
-			AdvanceQueue(yield);
-		}
-		finally { PrototypeCatalog.EndChange(); }
-		return true;
+		int accepted = Math.Clamp(amount, 0, StoredDataCapacity - StoredData);
+		StoredData += accepted;
+		return accepted;
 	}
 
-	internal void ApplyData(int amount)
+	internal void AdvanceTick(int speed)
 	{
-		if (amount > 0) AdvanceQueue(amount);
-	}
-
-	private void AdvanceQueue(long amount)
-	{
+		var world = GameManager.Instance.ActiveWorld;
+		if (world == null || world.HasEmergencyLoan) return;
 		bool unlocked = false;
-		while (amount > 0 && CurrentProject is { } project)
+		while (speed > 0 && CurrentProject is { } project)
 		{
-			int applied = (int)Math.Min(amount, project.RequiredData - CurrentData);
-			CurrentData += applied;
-			amount -= applied;
-			if (CurrentData < project.RequiredData) break;
+			int progress = _progress.GetValueOrDefault(project.Id);
+			int applied = Math.Min(speed, project.RequiredProgress - progress);
+			if (project.RequiredFunds > 0)
+				applied = world.SpendResearchCredits(applied);
+			else
+			{
+				applied = Math.Min(applied, StoredData);
+				StoredData -= applied;
+			}
+			world.RecordResearchSpend(project.RequiredFunds > 0, applied);
+			if (applied == 0) break;
+			progress += applied;
+			speed -= applied;
+			if (progress < project.RequiredProgress)
+			{
+				_progress[project.Id] = progress;
+				break;
+			}
 			_queue.RemoveAt(0);
-			CurrentData = 0;
 			Unlock(project);
 			Grant(project);
 			unlocked = true;
 		}
-		StoredData = (int)Math.Min(StoredDataCapacity, (long)StoredData + amount);
-		if (unlocked) GameManager.Instance.ActiveWorld?.RefreshLockedBoxes();
+		if (unlocked) world.RefreshLockedBoxes();
 	}
 
-	internal void ImportQueue(IReadOnlyList<string>? ids, int data, int storedData = 0)
+	internal void ImportQueue(IReadOnlyList<string>? ids, int storedData, IReadOnlyDictionary<string, int>? progressById = null,
+		int legacyHeadProgress = 0, bool allowCreditProjects = true)
 	{
 		_queue.Clear();
-		CurrentData = 0;
+		_progress.Clear();
 		StoredData = Math.Clamp(storedData, 0, StoredDataCapacity);
+		if (progressById != null)
+			foreach (var (id, progress) in progressById)
+				if (NodesById.TryGetValue(id, out var node) && !IsUnlocked(node)) RestoreProgress(node, progress);
 		if (ids == null || ids.Count == 0) return;
 		// The active world is attached after the saved queue has been restored.
 		foreach (var id in ids)
-			if (NodesById.TryGetValue(id, out var node) && node.RequiredData > 0 && !_unlocked.Contains(id) && !_queue.Contains(id) &&
-				node.Prerequisites.All(prerequisite => _unlocked.Contains(prerequisite) || _queue.Contains(prerequisite)))
+			if (NodesById.TryGetValue(id, out var node) && !node.IsStartingTechnology && (allowCreditProjects || node.RequiredFunds == 0) &&
+				!_unlocked.Contains(id) && !_queue.Contains(id) &&
+				CanFollowQueue(node, _queue.Count))
 				_queue.Add(id);
 		// Never transfer a missing or invalid saved head's progress to a different project.
-		if (CurrentProject is { } head && head.Id == ids[0])
-			CurrentData = Math.Clamp(data, 0, head.RequiredData - 1);
+		if (progressById == null && CurrentProject is { } head && head.Id == ids[0]) RestoreProgress(head, legacyHeadProgress);
+	}
+
+	private void RestoreProgress(ResearchNode node, int progress)
+	{
+		int amount = Math.Min(progress, node.RequiredProgress - 1);
+		if (amount > 0) _progress[node.Id] = amount;
 	}
 
 	internal List<string> ExportUnlocks() => new(_unlocked);

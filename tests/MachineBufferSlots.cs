@@ -135,8 +135,7 @@ public partial class MachineBufferSlots : Node
         var research = ResearchManager.Instance;
         research.ImportQueue(null, 0);
         var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 100, UploadedEnginesLv1 = 9 });
-        Require(world.TryPlace(BuildingKind.ResearchLab, FurnaceCell, 0), "Could not place the engine study fixture");
-        var lab = world.At(FurnaceCell)!;
+        var lab = ResearchSystem.BuildStation(world, FurnaceCell);
         var engine = ItemManager.Instance.Create(FoldingEngines.Level1Id);
         int value = research.GetResearchValue(engine);
         Require(world.FeedMachine(lab, engine, 1) == 1, "Research lab refused an engine");
@@ -152,7 +151,7 @@ public partial class MachineBufferSlots : Node
             "A paused study released its claimed engine or stopped counting it towards capacity");
         research.ImportQueue(null, 0);
         world.AdvanceTicks(lab.ProcessingDurationTicks - 7);
-        Require(world.CanStartEngineJob(1) && lab.InputCount == 0 && research.StoredData == value &&
+        Require(world.CanStartEngineJob(1) && lab.InputCount == 0 && research.StoredData == value - 7 &&
             research.GetResearchValue(engine) == value - 10, "Engine study failed to consume and settle one engine");
     }
 
