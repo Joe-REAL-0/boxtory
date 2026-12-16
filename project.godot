@@ -18,6 +18,8 @@ config/icon="res://icon.svg"
 
 [autoload]
 
+SoundTriggers="*res://scripts/manager/SoundTriggers.cs"
+SoundManager="*res://scripts/manager/SoundManager.cs"
 ItemManager="*res://scripts/manager/ItemManager.tscn"
 RecipeManager="*res://scripts/manager/RecipeManager.cs"
 MachineManager="*res://scripts/manager/MachineManager.tscn"

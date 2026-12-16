@@ -181,6 +181,8 @@ internal sealed class ProcessingStage
 	private Credits _pendingFunds;
 	internal bool IsPreview { get; set; }
 	internal int? UploadTargetSlot { get; set; }
+	// Kept separately from IsProducing: zero-duration recipes can commit entirely inside Start.
+	internal long LastCompletedTick { get; private set; } = -1;
 	internal bool StudyPausedForStorage => Definition.Kind == BuildingKind.ResearchLab && !IsPreview && ResearchManager.Instance.IsDataStorageFull;
 
 	internal BuildingDefinition Definition { get; }
@@ -855,6 +857,7 @@ internal sealed class ProcessingStage
 			OutputCount += claim.Amount;
 		}
 		_pendingFunds += option.FundsYield;
+		if (world != null) LastCompletedTick = world.CurrentTick;
 		FinishJob(option);
 		if (!IsPreview && Definition.Kind == BuildingKind.Uploader)
 		{
