@@ -24,7 +24,6 @@ public partial class Workshop : Node2D
 	private bool _editingBlueprint;
 	private WorkshopHud ActiveHud => _editingBlueprint ? _blueprints.Hud : _hud;
 	private EscapeMenu _escapeMenu = null!;
-	private int _offeredPlot = -1;
 	private Control? _focusBeforeMenu;
 	private BuildingKind? _selected;
 	private Vector2I _hover = Outside;
@@ -402,8 +401,8 @@ public partial class Workshop : Node2D
 			if (_mode == Mode.Inspect)
 			{
 				int plot = _world.OuterPlotAt(cell);
-				if (plot >= 0 && !_world.OwnsPlot(plot)) OfferLandPurchase(plot);
-				else Inspect(_world.At(cell) is { PendingPurchase: false } building ? building : null);
+				if (plot >= 0 && !_world.OwnsPlot(plot)) PurchaseLand(plot);
+				else Inspect(_world.At(cell));
 			}
 			else if (cell != Outside && _mode == Mode.Demolish)
 			{
@@ -445,7 +444,7 @@ public partial class Workshop : Node2D
 				SetMode(_mode == Mode.Demolish ? Mode.Inspect : Mode.Demolish);
 				break;
 			case Key.Escape:
-				if (_mode != Mode.Inspect || _inspected != null || _offeredPlot >= 0)
+				if (_mode != Mode.Inspect || _inspected != null)
 					SetMode(Mode.Inspect);
 				else
 					OpenEscapeMenu();
@@ -514,10 +513,7 @@ public partial class Workshop : Node2D
 		});
 	}
 
-	private static PackedScene? _landQuote;
-	private static PackedScene LandQuote => _landQuote ??= GD.Load<PackedScene>("res://scene/prefab/menu/land_quote.tscn");
-
-	private void OfferLandPurchase(int plot)
+	private void PurchaseLand(int plot)
 	{
 		Inspect(null);
 		if (!_world.CanPurchasePlot(plot))
@@ -526,38 +522,20 @@ public partial class Workshop : Node2D
 			return;
 		}
 		var price = _world.NextPlotPrice;
-		if (_world.Money < price)
+		if (!_world.TryPurchasePlot(plot))
 		{
+			_board.FlashPlot(plot);
 			_sessionUi.PulseInsufficientFunds();
 			_hud.ShowNotice(L10n.Format("地价 ¥{0}，还差 ¥{1}", price, price - _world.Money));
 			return;
 		}
-		_offeredPlot = plot;
-		var quote = LandQuote.Instantiate<VBoxContainer>();
-		var priceLabel = quote.GetNode<Label>("%Price");
-		priceLabel.Text = L10n.Format(priceLabel.Text, price);
-		var allowance = quote.GetNode<Label>("%Allowance");
-		allowance.Text = L10n.Format(allowance.Text, _world.AvailablePlotPurchases);
-		var buy = quote.GetNode<Button>("%Buy");
-		var cancel = quote.GetNode<Button>("%Cancel");
-		buy.Pressed += ConfirmLandPurchase;
-		cancel.Pressed += () => Inspect(null);
-		_hud.ShowInspectionPanel(L10n.Format("{0}侧地块", L10n.Text(FactoryWorld.PlotNames[plot])), "5×5", quote);
-	}
-
-	private void ConfirmLandPurchase()
-	{
-		if (_world.TryPurchasePlot(_offeredPlot))
-			_hud.ShowNotice(L10n.Format("已购入{0}侧地块 · 可用地块 {1}/9", L10n.Text(FactoryWorld.PlotNames[_offeredPlot]), _world.PurchasedPlotCount + 1));
-		else
-			_hud.ShowNotice("未成交，请重新查看地块和余额");
-		Inspect(null);
+		_board.RevealPlot(plot, price);
+		_hud.ShowNotice(L10n.Format("已购入{0}侧地块 · 可用地块 {1}/9", L10n.Text(FactoryWorld.PlotNames[plot]), _world.PurchasedPlotCount + 1));
 		RefreshWorld();
 	}
 
 	private void Inspect(PlacedBuilding? building)
 	{
-		_offeredPlot = -1;
 		_inspected = _board.Inspected = building;
 		_hud.SetInspection(building, _world.WarehouseInputMask(building));
 	}

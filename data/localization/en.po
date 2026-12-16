@@ -354,9 +354,6 @@ msgstr "{0} outlet"
 msgid "{0}侧出口开关"
 msgstr "{0} output switch"
 
-msgid "{0}侧地块"
-msgstr "{0} plot"
-
 msgid "{0}侧输入"
 msgstr "{0} input"
 
@@ -705,9 +702,6 @@ msgstr "Locked"
 msgid "前置科技"
 msgstr "Prerequisites"
 
-msgid "剩余购买名额　{0}"
-msgstr "Purchases remaining: {0}"
-
 msgid "剪切"
 msgstr "Cut"
 
@@ -848,9 +842,6 @@ msgstr "Back to core"
 
 msgid "地价 ¥{0}，还差 ¥{1}"
 msgstr "Plot price: ¥{0} · Short by ¥{1}"
-
-msgid "地价　¥{0}"
-msgstr "Plot price: ¥{0}"
 
 msgid "地块购买额度 +{0} 次（可累积，地价另付）"
 msgstr "Buy {0} more plots (allowances stack; land costs extra)"
@@ -1338,9 +1329,6 @@ msgstr "Unallocated data: {0} / {1}"
 msgid "未分配数据：{0} / {1} · 满库暂停"
 msgstr "Stored data: {0} / {1} · Full, paused"
 
-msgid "未成交，请重新查看地块和余额"
-msgstr "Purchase failed. Check the plot and your balance."
-
 msgid "未揭示科技"
 msgstr "Unknown tech"
 
@@ -1670,9 +1658,6 @@ msgstr "Silicon Ore Box (1000)"
 
 msgid "确认删除"
 msgstr "Confirm deletion"
-
-msgid "确认购买"
-msgstr "Confirm purchase"
 
 msgid "碳矿加工"
 msgstr "Carbon Ore Processing"

@@ -1304,7 +1304,7 @@ public partial class ResearchSystem : Node
 		var manager = GameManager.Instance;
 		var research = ResearchManager.Instance;
 		var data = FactoryWorld.CreateForSession(manager).Serialize();
-		data.Money = 50_400;
+		data.Money = 5_599;
 		var world = FactoryWorld.Deserialize(data);
 		research.ImportUnlocks(StationTechnologies);
 		manager.AttachSession(1, "land purchase UI", 0, world);
@@ -1319,38 +1319,29 @@ public partial class ResearchSystem : Node
 			var floor = board.GetNode<TileMapLayer>("Floor");
 			Require(floor.GetUsedCells().Count == 25 && world.AvailablePlotPurchases == 0,
 				"Unresearched outer plots appeared on the floor");
-			Vector2 hiddenPoint = board.GetGlobalTransformWithCanvas() * (new Vector2(12.5f, 12.5f) * FactoryBoard.CellSize);
-			Click(GetViewport(), hiddenPoint);
-			Require(workshop.FindChild("LandQuote", true, false) == null, "An undisplayed plot could be selected");
+			Vector2 point = board.GetGlobalTransformWithCanvas() * (new Vector2(12.5f, 12.5f) * FactoryBoard.CellSize);
+			Click(GetViewport(), point);
+			Require(!world.OwnsPlot(3) && world.Money == 5_599, "Clicking land before expansion research charged the factory");
 			research.ImportUnlocks([.. StationTechnologies, "T01"]);
-			workshop.ResumeFromResearch();
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			Vector2 point = hiddenPoint;
 			Click(GetViewport(), point);
-			Control Quote() => (Control)workshop.FindChild("LandQuote", true, false);
-			var quote = Quote();
-			Require(quote.IsVisibleInTree() && quote.GetNode<Label>("Price").Text.Contains("5.600k"), "Missing SE plot quote");
-			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			Click(GetViewport(), (Button)quote.FindChild("Cancel", true, false));
-			Require(!quote.IsVisibleInTree() && world.Money == 50_400 && !world.OwnsPlot(3) && world.AvailablePlotPurchases == 2,
-				"Cancel changed the wallet or used an opportunity");
+			Require(!world.OwnsPlot(3) && world.Money == 5_599 && world.AvailablePlotPurchases == 2,
+				"An unaffordable click charged the factory or consumed a purchase opportunity");
+			world.CreditPlayerSale(44_801);
 			Click(GetViewport(), point);
-			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			Click(GetViewport(), (Button)Quote().FindChild("Buy", true, false));
 			Require(world.Money == 44_800 && world.CanPlace(BuildingKind.Belt, new(12, 12), 0) && world.OwnsPlot(3) &&
 				!world.OwnsPlot(0) && world.AvailablePlotPurchases == 1 && floor.GetUsedCells().Count == 50,
-				"Confirmation did not purchase only the selected buildable plot");
+				"One click did not purchase exactly the selected plot at its displayed price");
+			Click(GetViewport(), point);
+			Require(world.Money == 44_800 && world.AvailablePlotPurchases == 1, "Clicking again during the reveal charged twice");
 			Vector2 secondPoint = board.GetGlobalTransformWithCanvas() * (new Vector2(2.5f, 2.5f) * FactoryBoard.CellSize);
 			Click(GetViewport(), secondPoint);
-			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			Click(GetViewport(), (Button)Quote().FindChild("Buy", true, false));
-			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Require(world.Money == 0 && world.OwnsPlot(7) && world.AvailablePlotPurchases == 0 &&
 				floor.GetUsedCells().Count == 75 && world.TryPlace(BuildingKind.Belt, new(12, 12), 0),
 				"Exhausting opportunities did not retain both purchased plots");
 			Vector2 exhaustedPoint = board.GetGlobalTransformWithCanvas() * (new Vector2(2.5f, 12.5f) * FactoryBoard.CellSize);
 			Click(GetViewport(), exhaustedPoint);
-			Require(!Quote().IsVisibleInTree(), "An unpurchased plot remained selectable without opportunities");
+			Require(!world.OwnsPlot(5) && world.PurchasedPlotCount == 2, "A click bought land without a purchase opportunity");
 		}
 		finally
 		{
