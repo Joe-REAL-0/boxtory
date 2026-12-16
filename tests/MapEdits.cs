@@ -128,8 +128,41 @@ public partial class MapEdits : Node
 			Check(world.Money == 17 && purchases == 0, "Partial funds activated ghost");
 			Click(1, 1);
 			Check(ghost is { PendingPurchase: false } && purchases == 1 && world.Money == 2, "Paused refund failed to purchase exactly once");
-			workshop.ShowWorkspace(blueprints: true);
-			board = workshop.GetNode<FactoryBoard>("BlueprintWorkbench/World/FactoryBoard");
+			var research = ResearchManager.Instance;
+			research.ImportUnlocks([], applyGrants: false);
+			workshop.ShowWorkspace(WorkspaceKind.Blueprints);
+			var bench = workshop.GetNode<BlueprintWorkbench>("BlueprintWorkbench");
+			board = bench.GetNode<FactoryBoard>("World/FactoryBoard");
+			var panel = bench.GetNode<Control>("UI/BlueprintPanel");
+			var lockScreen = bench.GetNode<ColorRect>("UI/ResearchLock");
+			KeyPress(Key.B);
+			Check(lockScreen.IsVisibleInTree() && lockScreen.Color == Colors.Black && !board.IsVisibleInTree() &&
+				!panel.IsVisibleInTree() && !bench.Hud.IsVisibleInTree() && !bench.CanProcess(), "Locked workbench exposed the draft or accepted input");
+			KeyPress(Key.H);
+			Check(!lockScreen.IsVisibleInTree(), "Locked workbench trapped the factory shortcut");
+			KeyPress(Key.G);
+			research.ImportUnlocks(["K04"], applyGrants: false);
+			var lv2 = panel.GetNode<Button>("%TierLv2");
+			Check(!lockScreen.IsVisibleInTree() && panel.IsVisibleInTree() && bench.CanProcess() && lv2.Disabled && board.World.Width == 3,
+				"Basic compression did not immediately unlock only 3×3 drafts");
+			lv2.EmitSignal(BaseButton.SignalName.Pressed);
+			Check(board.World.Width == 3, "Locked tier action created a 5×5 draft");
+			var largeLayout = new FactoryWorld(5, 5, freeBuild: true);
+			for (int x = 0; x < 5; x++) Check(largeLayout.TryPlace(BuildingKind.Belt, new(x, 1), 0), "Could not seed large library blueprint");
+			var manager = BlueprintManager.Instance;
+			var saved = manager.SaveFromWorld(null, "Large test blueprint", 2, largeLayout, out var large, savePath: null);
+			Check(saved.Ok, saved.Message);
+			var library = bench.GetNode<BlueprintLibraryWindow>("LibraryLayer/BlueprintLibraryWindow");
+			library.Open();
+			string cardName = "Bp_" + large!.Id;
+			Check(library.FindChild(cardName, true, false) == null, "Library offered a locked large blueprint");
+			research.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
+			Check(!lv2.Disabled && library.FindChild(cardName, true, false) != null, "Unlock did not refresh the open library and tier selector");
+			library.Close();
+			lv2.EmitSignal(BaseButton.SignalName.Pressed);
+			Check(board.World.Width == 5, "Advanced compression did not permit a 5×5 draft");
+			panel.GetNode<Button>("%TierLv1").EmitSignal(BaseButton.SignalName.Pressed);
+			manager.Delete(large.Id, savePath: null);
 			var draft = board.World;
 			Check(draft.TryPlace(BuildingKind.Processor, Vector2I.Zero, 0), "Could not seed blueprint draft");
 			Button(0, 0, true, true); Button(0, 0, false);
@@ -142,7 +175,7 @@ public partial class MapEdits : Node
 			KeyPress(Key.Z, true);
 			Check(draft.Buildings.Count == 1 && world.Money == 2, "Draft undo leaked into factory");
 			world.AdvanceTicks(2);
-			workshop.ShowWorkspace(blueprints: false);
+			workshop.ShowWorkspace(WorkspaceKind.Factory);
 			KeyPress(Key.Z, true);
 			Check(ghost is { PendingPurchase: true } && world.Money == 17 && world.At(new(1, 1))?.Kind == BuildingKind.Processor,
 				"An idle simulation frame blocked undo of the demolition that funded a ghost");

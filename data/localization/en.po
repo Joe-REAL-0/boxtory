@@ -969,8 +969,14 @@ msgstr "Industry"
 msgid "工业金刚石"
 msgstr "Industrial Diamond"
 
-msgid "工作台免费"
-msgstr "Free in workbench"
+msgid "请先解锁「初级空间压缩技术」以使用蓝图工作台。"
+msgstr "Unlock Basic Space Compression to use the blueprint workbench."
+
+msgid "解锁「进阶空间压缩技术」后可创建 5×5 蓝图。"
+msgstr "Unlock Advanced Space Compression to create 5×5 blueprints."
+
+msgid "装载需求：{0}"
+msgstr "Installation requirements: {0}"
 
 msgid "工厂盒子 Lv.1"
 msgstr "Factory Box Lv.1"

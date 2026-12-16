@@ -1222,7 +1222,6 @@ public partial class ResearchSystem : Node
 			CheckCategory(workbench, 3, BuildingKind.ResearchLab);
 
 			Require(ResearchSystem.CompleteCredit("P02"), "Could not buy processor technology");
-			workshop.ResumeFromResearch();
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			option = await OpenBoxBrowser();
 			Require(!option.Disabled,
@@ -1425,13 +1424,13 @@ public partial class ResearchSystem : Node
 				world.Money == 8000, "Workshop did not place the selected bulk crate at the quoted price");
 			Click(viewport, researchTab);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			Require(host.GetChildCount() == 1 && host.GetChild(0) is ResearchTree && !workshop.IsInsideTree(),
-				"The research tree tab did not switch to a standalone research scene");
+			var tree = workshop.GetNode<ResearchTree>("ResearchLayer/ResearchTree");
+			Require(host.GetChild(0) == workshop && tree.IsVisibleInTree() && !board.IsVisibleInTree(),
+				"Research must display its own workspace without unloading the factory");
 			Require(researchTab.Active && !factoryTab.Active && !blueprintTab.Active,
 				"Opening the research tree must highlight its workspace tab");
 			Require(mode.Text == "查看模式" && resources.IsVisibleInTree() && funds.Text == ((Credits)8000).ToString(),
 				"Research did not retain the global resource controls or show inspection mode");
-			var tree = (ResearchTree)host.GetChild(0);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			var mapViewport = (Control)tree.FindChild("MapViewport", true, false);
 			var map = mapViewport.GetNode<Control>("ResearchMap");
@@ -1465,6 +1464,13 @@ public partial class ResearchSystem : Node
 			Scroll(MouseButton.WheelUp);
 			Require(map.Scale.X > mapZoom.X, "Mouse wheel did not zoom the research map");
 			Scroll(MouseButton.WheelDown);
+			var detail = tree.GetNode<Control>("%ResearchDetail");
+			Require(!detail.IsVisibleInTree(), "Research opened an inspector before a node was selected");
+			var beforeGesture = map.Scale.X;
+			viewport.PushInput(new InputEventPanGesture { Position = pointer, Delta = new Vector2(0, -0.25f) }, true);
+			Require(map.Scale.X > beforeGesture, "Two-finger scroll did not zoom the research map");
+			viewport.PushInput(new InputEventMagnifyGesture { Position = pointer, Factor = beforeGesture / map.Scale.X }, true);
+			Require(Mathf.IsEqualApprox(beforeGesture, map.Scale.X), "Trackpad pinch did not restore the previous zoom");
 			var overlayQueue = main.GetNode<GlobalResearchQueue>("GlobalUI/SessionOverlay/ResearchQueue");
 			var enqueue = (Button)tree.FindChild("Enqueue", true, false);
 			var withdraw = tree.GetNode<Button>("%Withdraw");
@@ -1475,8 +1481,9 @@ public partial class ResearchSystem : Node
 			void ClickMap(Control control, bool doubleClick = false)
 			{
 				var frame = mapViewport.GetGlobalRect();
-				if (!frame.HasPoint(control.GetGlobalRect().GetCenter()))
-					map.Position += frame.GetCenter() - control.GetGlobalRect().GetCenter();
+				var target = control.GetGlobalRect().GetCenter();
+				if (!frame.HasPoint(target) || (detail.IsVisibleInTree() && detail.GetGlobalRect().HasPoint(target)))
+					map.Position += frame.GetCenter() - target;
 				Require(frame.HasPoint(control.GetGlobalRect().GetCenter()), "Research target is clipped by the map viewport");
 				Click(viewport, control, doubleClick);
 			}
@@ -1492,7 +1499,10 @@ public partial class ResearchSystem : Node
 			void RequireFeatures(params string[] expected) => Require(features.IsVisibleInTree() == (expected.Length != 0) &&
 				features.Text == string.Join("\n", expected), $"Unexpected visible feature rewards: '{features.Text}'");
 
+			var initialMapRect = mapViewport.GetGlobalRect();
 			await Pick("L02");
+			Require(detail.IsVisibleInTree() && initialMapRect.Encloses(detail.GetGlobalRect()) && mapViewport.GetGlobalRect() == initialMapRect,
+				"The floating inspector must stay inside the map viewport without resizing it");
 			RequireFeatures("启用背包：4 格，每格 10 件");
 			var backpackTech = ResearchManager.GetNode("L02");
 			Require(backpackTech.Category == ResearchCategory.Logistics && backpackTech.Prerequisites.SequenceEqual(["L01"]) &&
@@ -1503,6 +1513,8 @@ public partial class ResearchSystem : Node
 			ClickMap(Card("P02"), doubleClick: true);
 			Require(world.Money == 8000 && !Unlocked("P02"), "Double-click bypassed explicit funding");
 			var processor = (Control)tree.FindChild(nameof(BuildingKind.Processor), true, false);
+			tree.GetNode<ScrollContainer>("%DetailScroll").EnsureControlVisible(processor);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			var tip = main.GetNode<Control>("UI/info_canvas/HoverInfo");
 			viewport.PushInput(new InputEventMouseMotion { Position = processor.GetGlobalRect().GetCenter() }, inLocalCoords: true);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -1623,7 +1635,7 @@ public partial class ResearchSystem : Node
 			await Pick("L05");
 			var dragFrom = Card("M23").GetGlobalRect().GetCenter();
 			var chartRect = mapViewport.GetGlobalRect();
-			if (!chartRect.HasPoint(dragFrom))
+			if (!chartRect.HasPoint(dragFrom) || detail.GetGlobalRect().HasPoint(dragFrom))
 			{
 				map.Position += chartRect.GetCenter() - dragFrom;
 				dragFrom = chartRect.GetCenter();
@@ -1701,6 +1713,20 @@ public partial class ResearchSystem : Node
 				"A mixed feature grant hid its item or recipe rewards");
 			Require(tree.FindChild(nameof(BuildingKind.Uploader), true, false) is MachineThumbControl && requiredLabel.Text.Contains("200") &&
 				!MachineManager.Instance.IsUnlocked(BuildingKind.Uploader), "The logistics node did not show the independently priced uploader");
+			// Drag to the horizontal limit with the inspector open. At both zoom extremes the last column
+			// must fit on the map to the left of the inspector, not behind it or beyond the clip edge.
+			foreach (float factor in new[] { 0.01f, 100f })
+			{
+				var from = mapViewport.GetGlobalRect().GetCenter();
+				viewport.PushInput(new InputEventMagnifyGesture { Position = from, Factor = factor }, true);
+				var to = from - Vector2.Right * (map.Size.X * map.Scale.X + mapViewport.Size.X);
+				viewport.PushInput(new InputEventMouseButton { Position = from, ButtonIndex = MouseButton.Left, Pressed = true }, true);
+				viewport.PushInput(new InputEventMouseMotion { Position = to, Relative = to - from, ButtonMask = MouseButtonMask.Left }, true);
+				viewport.PushInput(new InputEventMouseButton { Position = to, ButtonIndex = MouseButton.Left }, true);
+				var last = cards.MaxBy(card => card.GlobalPosition.X)!.GetParent<Control>().GetGlobalRect();
+				Require(last.End.X < detail.GetGlobalRect().Position.X && last.Position.X >= mapViewport.GlobalPosition.X,
+					$"Rightmost technology is hidden at {map.Scale.X:P0} zoom: card={last}, inspector={detail.GetGlobalRect()}");
+			}
 			Click(viewport, factoryTab);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Require(host.GetChild(0) == workshop && workshop.IsTimePaused && workshop.GetCameraPosition() == cameraPosition &&
@@ -1725,13 +1751,15 @@ public partial class ResearchSystem : Node
 			workshop.Select((int)BuildingKind.Belt);
 			viewport.PushInput(new InputEventKey { Keycode = Key.Y, Pressed = true }, inLocalCoords: true);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			Require(host.GetChild(0) is ResearchTree, "Y did not open research while placing a building");
-			long playTime = manager.PlayTimeTicks;
-			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			Require(manager.PlayTimeTicks == playTime, "The workshop advanced while research was open");
+			Require(tree.IsVisibleInTree(), "Y did not open research while placing a building");
+			long playTime = manager.PlayTimeTicks, worldTick = world.CurrentTick;
+			await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+			await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+			Require(world.CurrentTick > worldTick && world.CurrentTick - worldTick == manager.PlayTimeTicks - playTime,
+				"Running research must advance the same factory and session clock together");
 			viewport.PushInput(new InputEventKey { Keycode = Key.Escape, Pressed = true }, inLocalCoords: true);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			Require(host.GetChild(0) == workshop && !workshop.IsTimePaused && workshop.GetSelection() == (int)BuildingKind.Belt,
+			Require(!tree.IsVisibleInTree() && board.IsVisibleInTree() && !workshop.IsTimePaused && workshop.GetSelection() == (int)BuildingKind.Belt,
 				"Esc did not restore running time and the placement selection from the research tree");
 			Require(mode.Text == "建筑模式", "Returning from research did not restore the world mode");
 

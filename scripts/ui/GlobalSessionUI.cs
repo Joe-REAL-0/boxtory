@@ -36,8 +36,7 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 	internal EscapeMenu Menu { get; private set; } = null!;
 	internal float ResearchContentTop => (GameManager.Instance.IsPaused ? _pausedLabel.OffsetBottom : _workspaceTabs.OffsetBottom) + 8f;
 
-	/// <summary>Raised when the player picks a workspace tab. The active scene
-	/// (workshop or research tree) handles the request while it is inside the tree.</summary>
+	/// <summary>Raised when the player picks a workspace tab.</summary>
 	internal event Action<WorkspaceKind>? WorkspaceRequested;
 
 	internal bool BlocksWorld(Vector2 pointer) => _overlay.Visible &&

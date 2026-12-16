@@ -215,6 +215,7 @@ public partial class ResearchManager : Node
 	public static ResearchNode GetNode(string id) => Instance.NodesById[id].Copy();
 	public ResearchNode Create(string id) => NodesById[id].Copy();
 	public bool IsUnlocked(ResearchNode node) => _unlocked.Contains(node.Id);
+	internal bool IsUnlocked(string id) => _unlocked.Contains(id);
 
 	internal bool IsRevealed(ResearchNode node) => IsUnlocked(node) || HasPrerequisites(node);
 	internal bool IsBlueprintLocked(BoxBlueprint blueprint)
