@@ -22,6 +22,7 @@ public sealed partial class SaveSelectPanel : Control
 	private BlueprintActionButton _cancelConfirmation = null!;
 	private BlueprintActionButton _confirmActionButton = null!;
 	private Control? _confirmationTrigger;
+	private int _confirmationSlot;
 	private Action? _confirmedAction;
 
 	private sealed class SlotCardWidgets
@@ -93,14 +94,18 @@ public sealed partial class SaveSelectPanel : Control
 	{
 		_confirmationTrigger = trigger;
 		_confirmedAction = action;
-		_confirmationTitle.Text = L10n.Format("{0} · 槽位 {1:00}", L10n.Text(actionLabel), slot);
+		_confirmationSlot = slot;
+		_confirmActionButton.Text = actionLabel;
+		RefreshConfirmationTitle();
 		foreach (Label description in _confirmationDetails.GetChildren())
 			description.Visible = description.Name == detail;
-		_confirmActionButton.Text = L10n.Text(actionLabel);
 		_archive.Hide();
 		_confirmation.Show();
 		_cancelConfirmation.GrabFocus();
 	}
+
+	private void RefreshConfirmationTitle() =>
+		_confirmationTitle.Text = L10n.Format("{0} · 槽位 {1:00}", L10n.Text(_confirmActionButton.Text), _confirmationSlot);
 
 	private void CancelConfirmation()
 	{
@@ -134,11 +139,13 @@ public sealed partial class SaveSelectPanel : Control
 	}
 	public override void _Notification(int what)
 	{
-		if (what == NotificationTranslationChanged && IsNodeReady() && Visible) RefreshSlots();
+		if (what != NotificationTranslationChanged || !IsNodeReady() || !Visible) return;
+		RefreshSlots(preserveNames: true);
+		if (_confirmation.Visible) RefreshConfirmationTitle();
 	}
 
 
-	private void RefreshSlots()
+	private void RefreshSlots(bool preserveNames = false)
 	{
 		var sm = StyleManager.Instance;
 		var gm = GameManager.Instance;
@@ -161,10 +168,9 @@ public sealed partial class SaveSelectPanel : Control
 			card.StatusBadgeLabel.Text = L10n.Text(summary.IsIncompatible ? "旧版存档" : summary.IsCorrupted ? "已损坏" : isActiveSlot ? "当前槽位" : summary.Exists ? "已存档" : "空槽位");
 			card.StatusBadgeLabel.AddThemeColorOverride("font_color", statusColor);
 
-			if (_mode == PanelMode.SaveCurrent && isActiveSlot && !summary.Exists)
-				card.NameEdit.Text = gm.CurrentSaveName;
-			else
-				card.NameEdit.Text = summary.SaveName;
+			if (!preserveNames)
+				card.NameEdit.Text = _mode == PanelMode.SaveCurrent && isActiveSlot && !summary.Exists
+					? gm.CurrentSaveName : summary.SaveName;
 
 			card.SavedTimeLabel.Text = summary.Exists ? summary.SavedAtDisplay : L10n.Text(summary.IsCorrupted ? "无法读取存档" : "尚未保存");
 
@@ -197,19 +203,19 @@ public sealed partial class SaveSelectPanel : Control
 			if (_mode == PanelMode.StartOrLoad)
 			{
 				bool canLoad = summary.Exists && !summary.IsIncompatible;
-				card.PrimaryBtn.Text = L10n.Text(canLoad ? "读取存档" : occupied ? "覆盖新开" : "新建游戏");
+				card.PrimaryBtn.Text = canLoad ? "读取存档" : occupied ? "覆盖新开" : "新建游戏";
 				card.PrimaryBtn.Accent = occupied && !canLoad ? BlueprintActionButton.AccentKind.Neutral : BlueprintActionButton.AccentKind.Primary;
 				card.SecondaryBtn.Visible = canLoad;
 				card.DeleteBtn.Visible = occupied;
-				card.DeleteBtn.Text = L10n.Text(summary.IsCorrupted ? "清理" : "删除");
+				card.DeleteBtn.Text = summary.IsCorrupted ? "清理" : "删除";
 			}
 			else
 			{
-				card.PrimaryBtn.Text = L10n.Text(summary.Exists && active ? "保存当前进度" : occupied ? "覆盖保存" : "保存到此槽位");
+				card.PrimaryBtn.Text = summary.Exists && active ? "保存当前进度" : occupied ? "覆盖保存" : "保存到此槽位";
 				card.PrimaryBtn.Accent = active || !occupied ? BlueprintActionButton.AccentKind.Primary : BlueprintActionButton.AccentKind.Neutral;
 				card.SecondaryBtn.Visible = false;
 				card.DeleteBtn.Visible = summary.Exists && !active;
-				card.DeleteBtn.Text = L10n.Text("删除");
+				card.DeleteBtn.Text = "删除";
 			}
 		}
 	}

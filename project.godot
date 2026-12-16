@@ -44,8 +44,8 @@ theme/custom="res://assets/ui/toggles.tres"
 
 [internationalization]
 
-locale/fallback="zh_CN"
 locale/translations=PackedStringArray("res://data/localization/en.po")
+locale/fallback="zh_CN"
 
 [physics]
 

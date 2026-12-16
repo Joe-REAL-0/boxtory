@@ -70,17 +70,17 @@ offset_bottom = -3.0
 unique_name_in_owner = true
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -112.0
+offset_left = -126.0
 offset_top = 0.0
-offset_right = 112.0
+offset_right = 126.0
 offset_bottom = 56.0
 
 [node name="Plate" type="Polygon2D" parent="SessionOverlay/WorkspaceTabs"]
-polygon = PackedVector2Array(1, 0, 223, 0, 199, 32, 25, 32)
+polygon = PackedVector2Array(1, 0, 251, 0, 233, 32, 19, 32)
 color = Color(0.0666667, 0.0941176, 0.129412, 1)
 
 [node name="Rim" type="Line2D" parent="SessionOverlay/WorkspaceTabs"]
-points = PackedVector2Array(1, 0, 223, 0, 199, 32, 25, 32)
+points = PackedVector2Array(1, 0, 251, 0, 233, 32, 19, 32)
 closed = true
 width = 1.0
 default_color = Color(0.168627, 0.231373, 0.305882, 1)
@@ -93,9 +93,9 @@ theme_override_font_sizes/font_size = 11
 theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
 theme_override_fonts/font = ExtResource("ui_bold")
 text = "查看模式"
-offset_left = 25.0
+offset_left = 19.0
 offset_top = 32.0
-offset_right = 199.0
+offset_right = 233.0
 offset_bottom = 56.0
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -103,42 +103,42 @@ theme_override_styles/normal = SubResource("Status")
 
 [node name="Tabs" type="HBoxContainer" parent="SessionOverlay/WorkspaceTabs"]
 mouse_filter = 2
-theme_override_constants/separation = 8
-offset_left = 26.0
+theme_override_constants/separation = 4
+offset_left = 20.0
 offset_top = 4.0
-offset_right = 198.0
-offset_bottom = 28.0
+offset_right = 232.0
+offset_bottom = 32.0
 
 [node name="BlueprintTab" type="Button" parent="SessionOverlay/WorkspaceTabs/Tabs"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(52, 24)
+custom_minimum_size = Vector2(68, 28)
+clip_text = true
 focus_mode = 0
 text = "蓝图"
 script = ExtResource("TactileTabButton")
 SquareStyle = true
-UnderlineOffsetY = 5.0
 metadata/_boxtory_hover_title = "蓝图 (G)"
 metadata/_boxtory_hover_body = ""
 
 [node name="FactoryTab" type="Button" parent="SessionOverlay/WorkspaceTabs/Tabs"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(52, 24)
+custom_minimum_size = Vector2(68, 28)
+clip_text = true
 focus_mode = 0
 text = "世界"
 script = ExtResource("TactileTabButton")
 SquareStyle = true
-UnderlineOffsetY = 5.0
 metadata/_boxtory_hover_title = "世界 (H)"
 metadata/_boxtory_hover_body = ""
 
 [node name="ResearchTab" type="Button" parent="SessionOverlay/WorkspaceTabs/Tabs"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(52, 24)
+custom_minimum_size = Vector2(68, 28)
+clip_text = true
 focus_mode = 0
 text = "科研"
 script = ExtResource("TactileTabButton")
 SquareStyle = true
-UnderlineOffsetY = 5.0
 metadata/_boxtory_hover_title = "科研 (Y)"
 metadata/_boxtory_hover_body = ""
 

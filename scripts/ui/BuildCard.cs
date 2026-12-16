@@ -78,6 +78,13 @@ public partial class BuildCard : Button
 		ButtonUp += QueueRedraw;
 	}
 
+	public override void _Notification(int what)
+	{
+		if (what != NotificationTranslationChanged) return;
+		_labelRevision = -1;
+		QueueRedraw();
+	}
+
 	private void UpdateHover()
 	{
 		_shortcut.AddThemeColorOverride("font_color", IsHovered() ? StyleManager.Instance.SignalCyan : _shortcutIdle);
@@ -86,7 +93,7 @@ public partial class BuildCard : Button
 
 	private void UpdatePrice()
 	{
-		_price.Text = Disabled ? L10n.Text("不可放置") : $"¥{PlacementPrice}";
+		_price.Text = Disabled ? "不可放置" : $"¥{PlacementPrice}";
 		_price.AddThemeColorOverride("font_color", Disabled ? StyleManager.Instance.InkMuted : _hasFunds ? _priceNormal : StyleManager.Instance.SignalCoral);
 	}
 
@@ -141,11 +148,12 @@ public partial class BuildCard : Button
 		if (_labelRevision != _definitionRevision)
 		{
 			_labelRevision = _definitionRevision;
-			_title.Text = Blueprint?.Name ?? def.Name;
+			string displayTitle = Blueprint?.Name ?? def.Name;
+			_title.Text = displayTitle;
 			var font = _title.GetThemeFont("font");
 			int size = _baseTitleSize;
 			float width = _title.OffsetRight - _title.OffsetLeft;
-			while (size > 1 && font.GetStringSize(_title.Text, fontSize: size).X > width) size--;
+			while (size > 1 && font.GetStringSize(displayTitle, fontSize: size).X > width) size--;
 			_title.AddThemeFontSizeOverride("font_size", size);
 			UpdatePrice();
 		}

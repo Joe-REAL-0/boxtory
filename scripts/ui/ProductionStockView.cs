@@ -113,11 +113,16 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			var core = cores[i];
 			var button = _tabs[i] = CoreTab.Instantiate<TactileTabButton>();
 			button.Name = $"Core{i + 1}";
-			button.Text = $"{button.Text} {i + 1}";
 			button.Pressed += () => SelectCore(index, core);
 			row.AddChild(button);
 			InfoManager.Instance.Register(button, L10n.Format("加工核心 {0}", i + 1), L10n.Format("核心位置：{0}", _building.DeviceLocation(core.Id)));
 		}
+		RefreshTabCaptions();
+	}
+
+	private void RefreshTabCaptions()
+	{
+		for (int i = 0; i < _tabs.Length; i++) _tabs[i].Text = L10n.Format("核心 {0}", i + 1);
 	}
 
 	internal void SelectCore(string id)
@@ -341,6 +346,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	public override void _Notification(int what)
 	{
 		if (what != NotificationTranslationChanged || !IsNodeReady()) return;
+		RefreshTabCaptions();
 		_shownFundsConsumption = _shownFundsProduction = _shownResearchRate = double.NaN;
 		_shownAcceleration = -1;
 		foreach (var slot in _slots) slot.Invalidate();

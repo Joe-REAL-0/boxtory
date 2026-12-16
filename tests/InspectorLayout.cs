@@ -29,10 +29,32 @@ public partial class InspectorLayout : Node
 			footer.GetNode<Control>("SessionTelemetry").CustomMinimumSize = new Vector2(0, 260);
 			await SettleLayout();
 			await CheckScrollable(panel, scroll, footer);
+			await CheckWorkspaceTabs();
 			GD.Print("Inspector layout passed: short viewport, expanded viewport and taller telemetry.");
 			GetTree().Quit();
 		}
 		catch (Exception e) { GD.PushError(e.ToString()); GetTree().Quit(1); }
+	}
+
+	private async Task CheckWorkspaceTabs()
+	{
+		var ui = GD.Load<PackedScene>("res://scene/global_ui.tscn").Instantiate<GlobalSessionUI>();
+		AddChild(ui);
+		ui.GetNode<Control>("SessionOverlay").Show();
+		var tabs = ui.GetNode<HBoxContainer>("SessionOverlay/WorkspaceTabs/Tabs");
+		var status = ui.GetNode<Label>("%ModeStatus");
+		foreach (string locale in new[] { L10n.English, L10n.Chinese })
+		{
+			TranslationServer.SetLocale(locale);
+			await SettleLayout();
+			var seam = status.GetGlobalRect();
+			foreach (Button tab in tabs.GetChildren())
+			{
+				var rect = tab.GetGlobalRect();
+				if (rect.Position.X < seam.Position.X || rect.End.X > seam.End.X || rect.End.Y > seam.Position.Y)
+					throw new InvalidOperationException($"{tab.Name} sticks out of the workspace header in {locale}: {rect}.");
+			}
+		}
 	}
 
 	private async Task SettleLayout()

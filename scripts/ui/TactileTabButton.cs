@@ -6,7 +6,6 @@ using Godot;
 internal sealed partial class TactileTabButton : Button
 {
 	[Export] public bool SquareStyle { get; set; }
-	[Export] public float UnderlineOffsetY { get; set; }
 	private bool _active;
 	[Export] public bool Active
 	{
@@ -55,7 +54,7 @@ internal sealed partial class TactileTabButton : Button
 		if (_active && !Disabled)
 		{
 			float inset = SquareStyle ? 0f : 3f;
-			float barY = rect.End.Y - (SquareStyle || pressed ? 2f : 3f) + UnderlineOffsetY;
+			float barY = rect.End.Y - (SquareStyle || pressed ? 2f : 3f);
 			DrawRect(new Rect2(inset, barY, Size.X - 2f * inset, 2f), style.SignalCyan);
 		}
 
@@ -66,7 +65,7 @@ internal sealed partial class TactileTabButton : Button
 		DrawString(
 			font,
 			new Vector2(0f, textY),
-			Text,
+			Atr(Text),
 			HorizontalAlignment.Center,
 			Size.X,
 			style.SizeLabelControl,
