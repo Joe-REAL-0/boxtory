@@ -159,12 +159,7 @@ public sealed partial class FactoryWorld
 	public Credits Money
 	{
 		get => _money;
-		private set
-		{
-			if (_money == value) return;
-			_money = value;
-			if (_boundToGameManager) GameManager.Instance.SetEconomyState(_money, _earned);
-		}
+		private set => SetMoney(value);
 	}
 	public bool TrySpend(Credits amount)
 	{
@@ -198,6 +193,7 @@ public sealed partial class FactoryWorld
 		Width = width;
 		Height = height;
 		FreeBuild = freeBuild;
+		_cashFlow = freeBuild ? Array.Empty<CashFlowTick>() : new CashFlowTick[FlowWindow];
 		_cells = new PlacedBuilding?[width, height];
 		Buildings = _buildings.AsReadOnly();
 		LoadWarnings = _loadWarnings.AsReadOnly();
@@ -327,7 +323,7 @@ public sealed partial class FactoryWorld
 	{
 		Credits total = sale + bodyRefund;
 		if (total == 0 || _preview != null) return;
-		Money += total;
+		SetMoney(Money + total, saleIncome: sale > 0);
 		Earned += sale;
 		if (building != null) FundsGained?.Invoke(building, total);
 		SettlePendingPurchases();
@@ -1040,6 +1036,9 @@ public sealed partial class FactoryWorld
 			PurchasedPlots = _purchasedPlots,
 			Money = _money,
 			Earned = _earned,
+			HasEmergencyLoan = HasEmergencyLoan,
+			TicksWithoutReceipts = _ticksWithoutReceipts,
+			RecentCashFlow = SaveCashFlow(),
 			UploadedEnginesLv1 = UploadedEngines.Level1,
 			UploadedEnginesLv2 = UploadedEngines.Level2,
 			Inventory = Inventory.Serialize(),
@@ -1114,6 +1113,7 @@ public sealed partial class FactoryWorld
 		if (world.Inventory.HasDeferredEngines)
 			world._loadWarnings.Add("旧存档中的折叠引擎暂未全部放入背包。解锁背包或腾出格子后，剩余引擎会自动放入。");
 		world._buildingManager.CurrentTick = Math.Max(0L, data.WorldTick ?? checked((long)Math.Floor(data.WorldTime * BuildingManager.TicksPerSecond)));
+		world.RestoreCashFlow(data);
 
 		var migratedMachines = new Dictionary<PlacedBuilding, bool>();
 		var resetBoxes = new HashSet<PlacedBuilding>();

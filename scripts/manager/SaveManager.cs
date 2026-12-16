@@ -170,6 +170,12 @@ public sealed class FactoryWorldSaveData
 	public byte? PurchasedPlots { get; set; }
 	public Credits Money { get; set; } = FactoryWorld.StartingMoney;
 	public Credits Earned { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public bool HasEmergencyLoan { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int TicksWithoutReceipts { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public CashFlowTick[]? RecentCashFlow { get; set; }
 	// Pre-backpack construction stock remains spendable without taking inventory slots.
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public int UploadedEnginesLv1 { get; set; }
@@ -508,7 +514,12 @@ public partial class SaveManager : Node
 		ValidateSlot(slotIndex);
 		string path = GetSlotFilePath(slotIndex);
 		if (!File.Exists(path)) return false;
-		File.Delete(path);
+		try { File.Delete(path); }
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+		{
+			GD.PushWarning($"Failed to delete slot {slotIndex}: {ex.Message}");
+			return false;
+		}
 		SlotDeleted?.Invoke(slotIndex);
 		return true;
 	}

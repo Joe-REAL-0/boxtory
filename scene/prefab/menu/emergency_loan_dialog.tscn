@@ -1,0 +1,146 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/EmergencyLoanDialog.cs" id="Loan"]
+[ext_resource type="Script" path="res://scripts/ui/ChamferPanelContainer.cs" id="Frame"]
+[ext_resource type="Script" path="res://scripts/ui/BlueprintActionButton.cs" id="Button"]
+[ext_resource type="Font" path="res://assets/ui/ui_bold_font.tres" id="Bold"]
+
+[node name="EmergencyLoanDialog" type="Window"]
+title = "你破产了"
+visible = false
+size = Vector2i(600, 320)
+borderless = true
+transient = true
+exclusive = true
+unresizable = true
+script = ExtResource("Loan")
+
+[node name="Panel" type="PanelContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("Frame")
+SpineColor = Color(0.961, 0.725, 0.259, 1)
+
+[node name="Inset" type="MarginContainer" parent="Panel"]
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="Content" type="VBoxContainer" parent="Panel/Inset"]
+alignment = 1
+theme_override_constants/separation = 12
+
+[node name="Heading" type="Label" parent="Panel/Inset/Content"]
+text = "你破产了"
+horizontal_alignment = 1
+autowrap_mode = 3
+theme_override_fonts/font = ExtResource("Bold")
+theme_override_font_sizes/font_size = 22
+
+[node name="Reason" type="Label" parent="Panel/Inset/Content"]
+text = "你的信用点已经不足以支持你继续经营这间工坊，而且你也没有任何盈利的现金流能够起死回生"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="PrincipalTerms" type="Label" parent="Panel/Inset/Content"]
+unique_name_in_owner = true
+text = "不过好消息是，你可以办理一笔贷款业务挽救你的工坊，只要你点头，{principal}信用点就会立刻打到你的账上"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="RepaymentTerms" type="Label" parent="Panel/Inset/Content"]
+unique_name_in_owner = true
+text = "不过在你顺利赚到{repayment}信用点并成功还款之前，你将无法进行任何科研活动"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Question" type="Label" parent="Panel/Inset/Content"]
+text = "接受这个条款吗？"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Actions" type="HBoxContainer" parent="Panel/Inset/Content"]
+alignment = 1
+theme_override_constants/separation = 12
+
+[node name="AcceptLoan" type="Button" parent="Panel/Inset/Content/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 40)
+text = "同意"
+script = ExtResource("Button")
+Accent = 1
+
+[node name="DeclineLoan" type="Button" parent="Panel/Inset/Content/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 40)
+text = "拒绝"
+script = ExtResource("Button")
+
+[node name="DeleteConfirmation" type="Window" parent="."]
+title = "确认删除存档"
+visible = false
+size = Vector2i(464, 196)
+borderless = true
+transient = true
+exclusive = true
+unresizable = true
+
+[node name="Panel" type="PanelContainer" parent="DeleteConfirmation"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("Frame")
+SpineColor = Color(1, 0.365, 0.322, 1)
+
+[node name="Inset" type="MarginContainer" parent="DeleteConfirmation/Panel"]
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="Content" type="VBoxContainer" parent="DeleteConfirmation/Panel/Inset"]
+alignment = 1
+theme_override_constants/separation = 12
+
+[node name="Heading" type="Label" parent="DeleteConfirmation/Panel/Inset/Content"]
+text = "确认删除存档"
+horizontal_alignment = 1
+autowrap_mode = 3
+theme_override_fonts/font = ExtResource("Bold")
+theme_override_font_sizes/font_size = 22
+
+[node name="DeleteWarning" type="Label" parent="DeleteConfirmation/Panel/Inset/Content"]
+unique_name_in_owner = true
+text = "拒绝贷款将永久删除当前存档（槽位 {slot}）并返回主菜单。此操作无法撤销。"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="DeleteError" type="Label" parent="DeleteConfirmation/Panel/Inset/Content"]
+unique_name_in_owner = true
+visible = false
+text = "槽位 {slot} 删除失败。请检查文件权限后重试，或返回贷款页面。"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Actions" type="HBoxContainer" parent="DeleteConfirmation/Panel/Inset/Content"]
+alignment = 1
+theme_override_constants/separation = 12
+
+[node name="CancelDeletion" type="Button" parent="DeleteConfirmation/Panel/Inset/Content/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 40)
+text = "返回"
+script = ExtResource("Button")
+
+[node name="ConfirmDeletion" type="Button" parent="DeleteConfirmation/Panel/Inset/Content/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 40)
+text = "确认删除"
+script = ExtResource("Button")
+Accent = 3
