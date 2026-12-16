@@ -1397,8 +1397,9 @@ public partial class ResearchSystem : Node
 			var resources = overlay.GetNode<Control>("GlobalResources");
 			var funds = (Label)resources.GetNode("Funds").FindChild("Value", true, false);
 			var data = (Label)resources.GetNode("ResearchData").FindChild("Value", true, false);
+			var capacity = (Label)resources.GetNode("ResearchData").FindChild("Capacity", true, false);
 			var mode = overlay.GetNode<Label>("WorkspaceTabs/ModeStatus");
-			bool ShowsResearchBalance(Label label, int value) => label.Text.Contains($"{value} / {research.StoredDataCapacity}", StringComparison.Ordinal);
+			bool ShowsResearchBalance(Label label, int value) => label.Text == ((Credits)value).ToString() && capacity.Text == $"/{(Credits)research.StoredDataCapacity}";
 			Require(mode.Text == "查看模式" && resources.IsVisibleInTree() && funds.Text == ((Credits)8000).ToString() && ShowsResearchBalance(data, 0),
 				"The world did not open with the session resources and inspection status");
 			workshop.SetMode(1);
@@ -1618,11 +1619,11 @@ public partial class ResearchSystem : Node
 			await Pick("P06");
 			Require(!enqueue.Disabled && !Unlocked("K05"), "Fast assembly was gated on packing instead of cargo drive research");
 			await Pick("K05");
-			Require(requiredLabel.Text == DataCost("K05").ToString(), "Project cost included banked data instead of the research requirement");
+			Require(requiredLabel.Text == ((Credits)DataCost("K05")).ToString(), "Project cost included banked data instead of the research requirement");
 			Require(!enqueue.Disabled, "Completing the head did not make its dependent selectable");
 			Click(viewport, enqueue);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			Require(research.CurrentProgress == 0 && requiredLabel.Text == DataCost("K05").ToString(),
+			Require(research.CurrentProgress == 0 && requiredLabel.Text == ((Credits)DataCost("K05")).ToString(),
 				"Starting research must preserve the project cost and wait for a world tick");
 			ClickMap(Card("K04"), doubleClick: true);
 			Require(enqueue.Disabled && research.Queue.SequenceEqual(new[] { "K05" }), "Double-click on a completed project changed the queue");

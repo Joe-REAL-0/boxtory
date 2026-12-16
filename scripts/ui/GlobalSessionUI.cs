@@ -21,6 +21,7 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 	private Label _netRate = null!;
 	private Credits? _shownNetRate;
 	[Export] private Label ResearchReadout { get; set; } = null!;
+	[Export] private Label ResearchCapacityReadout { get; set; } = null!;
 	[Export] private Control ResearchBalanceRow { get; set; } = null!;
 	private Label _researchRate = null!;
 	private Tween? _fundsFeedback;
@@ -82,6 +83,11 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 		GameManager.Instance.EconomyChanged -= UpdateFunds;
 	}
 
+	public override void _Notification(int what)
+	{
+		if (what == NotificationTranslationChanged) _shownResearchSpeed = -1; // Reformat the localized queue tooltip on the next refresh.
+	}
+
 	public override void _Process(double delta)
 	{
 		UpdateResearchBalance();
@@ -92,17 +98,22 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 	{
 		var research = ResearchManager.Instance;
 		int stored = research.StoredData, capacity = research.StoredDataCapacity, speed = research.SpeedPerTick;
-		bool balanceChanged = stored != _shownResearchData || capacity != _shownResearchCapacity;
+		bool stockChanged = stored != _shownResearchData, capacityChanged = capacity != _shownResearchCapacity;
 		bool speedChanged = speed != _shownResearchSpeed;
-		if (!balanceChanged && !speedChanged) return;
-		bool fullChanged = research.IsDataStorageFull != (_shownResearchData == _shownResearchCapacity);
+		if (!stockChanged && !capacityChanged && !speedChanged) return;
+		bool fullChanged = research.IsDataStorageFull != (_shownResearchData >= _shownResearchCapacity);
 		(_shownResearchData, _shownResearchCapacity, _shownResearchSpeed) = (stored, capacity, speed);
-		if (balanceChanged) ResearchReadout.Text = $"{stored} / {capacity}";
-		if (speedChanged) _researchRate.Text = $"{(long)speed * BuildingManager.TicksPerSecond} /s";
-		if (!speedChanged && !fullChanged) return;
+		if (stockChanged) ResearchReadout.Text = ((Credits)stored).ToString();
+		if (capacityChanged) ResearchCapacityReadout.Text = $"/{(Credits)capacity}";
+		long perSecond = (long)speed * BuildingManager.TicksPerSecond;
+		if (speedChanged) _researchRate.Text = $"{(Credits)perSecond} /s";
+		if (!capacityChanged && !speedChanged && !fullChanged) return;
 		var style = StyleManager.Instance;
-		ResearchReadout.AddThemeColorOverride("font_color", research.IsDataStorageFull ? style.SignalAmber : style.SignalCyan);
-		string hint = L10n.Format("研究队列每刻最多推进 {0} 点；每点消耗 1 数据或 1 信用点。信用点余额为零时等待收入。基础速度为 1，每座正在使用引力波收发器的研究站额外加 1。", speed);
+		Color balanceColor = research.IsDataStorageFull ? style.SignalAmber : style.SignalCyan;
+		ResearchReadout.AddThemeColorOverride("font_color", balanceColor);
+		ResearchCapacityReadout.AddThemeColorOverride("font_color", balanceColor);
+		string hint = L10n.Format("库存上限：{0}", (Credits)capacity) + "\n" + L10n.Format("研究队列每秒最多推进 {0} 点；每点消耗 1 数据或 1 信用点。信用点余额为零时等待收入。基础速度为每秒 {1} 点，每座正在使用引力波收发器的研究站额外增加每秒 {2} 点。",
+			(Credits)perSecond, (Credits)(ResearchManager.BaseSpeedPerTick * BuildingManager.TicksPerSecond), (Credits)BuildingManager.TicksPerSecond);
 		if (research.IsDataStorageFull) hint += L10n.Text("\n库存已满，样品暂停产出。队列消耗数据后继续；加速不受影响。");
 		InfoManager.Instance.Register(ResearchBalanceRow, "研究数据（库存 / 容量）· 科研速度", hint);
 	}

@@ -102,7 +102,7 @@ internal sealed partial class BackpackView : Control
 	{
 		var cell = ItemInfo.Create();
 		cell.Name = $"BagSlot{index}";
-		cell.SetSlotDetails("右键拿 1 件 · Shift + 右键最多拿 10 件 · 左键放入，放不下时出售手持散件");
+		cell.SetSlotDetails("右键拿 1 件\nShift + 右键最多拿 10 件\n左键放入，放不下时出售手持散件");
 		cell.GuiInput += e =>
 		{
 			if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } click) return;

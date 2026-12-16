@@ -403,9 +403,9 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		_fundsProduction!.Visible = fundsProduction > 0;
 		_fundsProduction.Text = L10n.Format("资金产出 ¥{0}/秒", Credits.FormatRate(fundsProduction));
 		_researchProduction!.Visible = researchRate > 0;
-		_researchProduction.Text = L10n.Format("研究数据 +{0} /秒", FormatRate(researchRate));
+		_researchProduction.Text = L10n.Format("研究数据 +{0} /秒", Credits.FormatRate(researchRate));
 		_researchAcceleration!.Visible = acceleration > 0;
-		_researchAcceleration.Text = L10n.Format("科研速度 +{0}/刻", acceleration);
+		_researchAcceleration.Text = L10n.Format("科研速度 +{0} 点/秒", (Credits)((long)acceleration * BuildingManager.TicksPerSecond));
 		_boxRates.Visible = fundsConsumption > 0 || fundsProduction > 0 || researchRate > 0 || acceleration > 0;
 	}
 
@@ -599,7 +599,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 				bar.Visible = head != null;
 				bar.MaxValue = head?.RequiredProgress ?? 1;
 				bar.Value = _progress;
-				project.Text = head == null ? L10n.Text("暂无研究项目") : L10n.Format("{0} · {1}/{2}", L10n.Text(head.Name), _progress, head.RequiredProgress);
+				project.Text = head == null ? L10n.Text("暂无研究项目") : L10n.Format("{0} · {1}/{2}", L10n.Text(head.Name), (Credits)_progress, (Credits)head.RequiredProgress);
 				project.TooltipText = project.Text;
 			}
 			int level = item?.PackingLevel ?? -1;
@@ -615,13 +615,14 @@ internal sealed partial class ProductionStockView : VBoxContainer
 				else if (ticks <= 0 && !research.TryGetStudyDurationTicks(item.Id, level, recipe.ResearchOutputMultiplier, out ticks))
 					_sample = RecipeInfo.StudyUnavailableText(item.Id);
 				else if (item.Id == ResearchManager.TransceiverId)
-					_sample = L10n.Format("{0}：{1} · 科研速度 +1/刻 · {2} 刻 · 0 数据", L10n.Text(item.Name), L10n.Text(accelerating ? "加速中" : "加速燃料"), ticks);
-				else _sample = L10n.Format("{0}（打包等级 {1}）：每刻 +1 数据 · 共 {2} 刻", L10n.Text(item.Name), level, ticks);
+					_sample = L10n.Format("{0}：{1}\n科研速度 +{2} 点/秒\n持续 {3}\n产出 0 数据", L10n.Text(item.Name), L10n.Text(accelerating ? "加速中" : "加速燃料"),
+						(Credits)BuildingManager.TicksPerSecond, GameManager.FormatDuration(ticks));
+				else _sample = L10n.Format("{0}（打包等级 {1}）\n每秒产出 {2} 数据\n持续 {3}", L10n.Text(item.Name), level, (Credits)BuildingManager.TicksPerSecond, GameManager.FormatDuration(ticks));
 			}
 			if (!sampleChanged && _stored == research.StoredData && _capacity == research.StoredDataCapacity && _paused == paused) return;
 			(_stored, _capacity, _paused) = (research.StoredData, research.StoredDataCapacity, paused);
 			string note = paused ? $"\n{StudyStoragePause}" : stage.IsPreview ? L10n.Text("（蓝图预览）") : "";
-			gain.Text = L10n.Format("未分配数据：{0} / {1}{2}\n{3}", _stored, _capacity, note, _sample);
+			gain.Text = L10n.Format("未分配数据：{0} / {1}{2}\n{3}", (Credits)_stored, (Credits)_capacity, note, _sample);
 		}
 	}
 
@@ -676,11 +677,12 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			bar.SetProgress(elapsed, duration);
 			if (durationChanged || previouslyFinished != finished || pauseChanged || accelerationChanged)
 			{
-				if (study) status.Text = L10n.Text(accelerating ? "科研加速中" : paused ? "满库暂停" : finished ? "已完成" : "数据 +1/刻");
+				if (study) status.Text = accelerating || paused || finished ? L10n.Text(accelerating ? "科研加速中" : paused ? "满库暂停" : "已完成")
+					: L10n.Format("数据 +{0}/秒", (Credits)BuildingManager.TicksPerSecond);
 				status.ThemeTypeVariation = paused || finished ? "ProcessWarning" : "ProcessStatus";
 				string timing = L10n.Format("{0} · 耗时 {1}", stageLabel, GameManager.FormatDuration(option.DurationTicks));
 				InfoManager.Instance.Register(status, L10n.Text(study ? "研究进程" : "加工进程"),
-					accelerating ? L10n.Format("{0}\n全厂科研速度 +1/刻，燃料用完后结束。", timing) :
+					accelerating ? L10n.Format("{0}\n全厂科研速度 +{1} 点/秒，燃料用完后结束。", timing, (Credits)BuildingManager.TicksPerSecond) :
 					paused ? L10n.Format("{0}\n{1}。队列消耗库存后继续。", timing, StudyStoragePause) :
 					finished && !study ? L10n.Format("{0}\n已完成，等待输出", timing) : timing);
 			}

@@ -276,13 +276,16 @@ public partial class SessionPersistence : Node
     {
         Credits n = 999;
         Require(default(Credits).ToString() == "0" && ((Credits)100).ToString() == "100" && n.ToString() == "999" &&
-            (n + 1).ToString() == "1.000k" && ((Credits)1234).ToString() == "1.234k", "Credit unit formatting changed");
+            (n + 1).ToString() == "1k" && ((Credits)560_000).ToString() == "560k" &&
+            ((Credits)(-560_100)).ToString() == "-560.1k" && ((Credits)560_010).ToString() == "560.01k" &&
+            ((Credits)560_001).ToString() == "560.001k" && ((Credits)1_234_999).ToString() == "1.234M",
+            "Compact amounts must preserve leading fractional zeros and omit trailing zeros");
         Credits power = 1;
         string[] suffixes = ["k", "M", "B", "T", "Q", "aa", "ab", "ac"];
         foreach (var suffix in suffixes)
         {
             power *= 1000;
-            Require(power.ToString() == "1.000" + suffix && power - 1 < power && power - 1 + 1 == power,
+            Require(power.ToString() == "1" + suffix && power - 1 < power && power - 1 + 1 == power,
                 "Credit suffix or base-1000 carry/borrow failed at " + suffix);
         }
         Credits original = power;
@@ -293,7 +296,7 @@ public partial class SessionPersistence : Node
         Require((Credits)long.MinValue + long.MaxValue == -1 && (Credits)long.MaxValue + 1 == -(Credits)long.MinValue,
             "A long boundary overflowed before becoming credits");
         for (int i = 8; i < 31; i++) power *= 1000;
-        Require(power.ToString() == "1.000az" && (power * 1000).ToString() == "1.000ba", "Letter suffix rollover failed");
+        Require(power.ToString() == "1az" && (power * 1000).ToString() == "1ba", "Letter suffix rollover failed");
         var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = power + 7, Earned = power - 1 });
         Require(!world.TrySpend(power + 8) && !world.TrySpend(-1) && world.Money == power + 7,
             "Rejected spending changed the wallet or accepted a visually identical larger price");

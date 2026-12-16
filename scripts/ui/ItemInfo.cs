@@ -24,8 +24,6 @@ public partial class ItemInfo : BaseButton
 	private double _ghostElapsed;
 	private Recipe? _studyRecipe;
 	private int _studySnapshot;
-	private bool _researchStorageFull, _tooltipHovered;
-	private long _prototypeRevision = -1;
 	internal delegate void StockInteraction(StockLocation location, InputEventMouseButton click, string? displayedId, int packingLevel);
 
 	private StockLocation _stockLocation;
@@ -70,8 +68,8 @@ public partial class ItemInfo : BaseButton
 		UpdateIconLayout();
 		UpdateProcessing();
 		VisibilityChanged += UpdateProcessing;
-		MouseEntered += () => { _tooltipHovered = true; RefreshTooltip(); UpdateProcessing(); QueueRedraw(); };
-		MouseExited += () => { _tooltipHovered = false; UpdateProcessing(); QueueRedraw(); };
+		MouseEntered += QueueRedraw;
+		MouseExited += QueueRedraw;
 		FocusEntered += QueueRedraw;
 		FocusExited += QueueRedraw;
 		ButtonDown += QueueRedraw;
@@ -123,18 +121,13 @@ public partial class ItemInfo : BaseButton
 		if (_slotDetails == details) return;
 		_slotDetails = details;
 		if (_itemId == null) RefreshDisplay();
-		else
-		{
-			_prototypeRevision = -1;
-			RefreshTooltip();
-		}
+		else RefreshTooltip();
 	}
 
 	internal void SetStudyRecipe(Recipe? recipe)
 	{
 		if (ReferenceEquals(_studyRecipe, recipe)) return;
 		_studyRecipe = recipe;
-		_prototypeRevision = -1;
 		RefreshTooltip();
 	}
 
@@ -142,7 +135,6 @@ public partial class ItemInfo : BaseButton
 	{
 		if (_studySnapshot == ticks) return;
 		_studySnapshot = ticks;
-		_prototypeRevision = -1;
 		RefreshTooltip();
 	}
 
@@ -152,8 +144,9 @@ public partial class ItemInfo : BaseButton
 		RefreshDisplay();
 	}
 
-	private void RegisterTooltip(string title, string body) => InfoManager.Instance.Register(this, title,
-		_slotDetails.Length == 0 ? body : body.Length == 0 ? L10n.Text(_slotDetails) : $"{L10n.Text(_slotDetails)}\n{body}");
+	private string WithSlotDetails(string body) => _slotDetails.Length == 0 ? body : body.Length == 0 ? L10n.Text(_slotDetails) : $"{L10n.Text(_slotDetails)}\n{body}";
+
+	private void RegisterTooltip(string title, string body) => InfoManager.Instance.Register(this, title, WithSlotDetails(body));
 
 	private void RefreshDisplay()
 	{
@@ -161,11 +154,7 @@ public partial class ItemInfo : BaseButton
 		_ghostElapsed = 0;
 		string? itemId = _itemId;
 		bool ghost = _reserved;
-		if (itemId != null)
-		{
-			_prototypeRevision = -1;
-			RefreshTooltip();
-		}
+		if (itemId != null) RefreshTooltip();
 		else if (_slotFilter is { } filter)
 		{
 			itemId = filter;
@@ -225,12 +214,10 @@ public partial class ItemInfo : BaseButton
 		if (_badge.Visible) _badge.Text = _capacity > 0 ? $"{_quantity}/{_capacity}" : $"×{_quantity}";
 	}
 
-	private void UpdateProcessing() => SetProcess(IsVisibleInTree() &&
-		(_itemId == null ? _acceptedItemIds is { Count: > 1 } : _tooltipHovered));
+	private void UpdateProcessing() => SetProcess(IsVisibleInTree() && _itemId == null && _acceptedItemIds is { Count: > 1 });
 
 	public override void _Process(double delta)
 	{
-		if (_itemId != null) { RefreshTooltip(); return; }
 		_ghostElapsed += delta;
 		if (_ghostElapsed < GhostInterval) return;
 		var accepted = _acceptedItemIds!;
@@ -243,27 +230,19 @@ public partial class ItemInfo : BaseButton
 	private void RefreshTooltip()
 	{
 		if (_itemId == null) return;
-		var manager = ResearchManager.Instance;
-		var study = _studyRecipe ?? RecipeManager.Instance.StudyRecipe;
-		bool changed = _prototypeRevision != PrototypeCatalog.Revision;
-		bool full = _itemId != ResearchManager.TransceiverId && manager.IsDataStorageFull;
-		if (!changed && _researchStorageFull == full) return;
-		_researchStorageFull = full;
-		_prototypeRevision = PrototypeCatalog.Revision;
 		var item = ItemManager.Instance.Create(_itemId, _packingLevel);
-		int ticks = _studySnapshot;
-		string research;
-		if (ticks <= 0 && !manager.TryGetStudyDurationTicks(_itemId, _packingLevel, study.ResearchOutputMultiplier, out ticks))
-			research = RecipeInfo.StudyUnavailableText(_itemId);
-		else if (_itemId == ResearchManager.TransceiverId)
-			research = L10n.Format("研究站燃料 · 全厂科研速度 +1/刻 · 持续 {0} 刻 · 0 数据。用完后加速结束，每件燃料效果相同。", ticks);
-		else
+		string title = L10n.Text(item.Name);
+		string attributes = L10n.Format("价值 ¥{0}\n加工难度 {1}\n打包等级 {2}", (Credits)item.Value, item.ProcessingDifficulty, _packingLevel);
+		if (_itemId == ResearchManager.TransceiverId)
 		{
-			research = L10n.Format("每刻产出 1 研究数据，持续 {0} 刻，共 {0} 数据。", ticks);
-			if (full) research += L10n.Text("\n库存已满，样品暂停产出。队列消耗库存后继续。");
+			string description = L10n.Format("引力波收发器可以用来加速研究，将额外的引力波收发器送到研究站，研究站将会消耗引力波收发器来为研究加速，场上每有一台装载了额外引力波收发器的研究站，将会提供{0}点/s的研究速度", (Credits)BuildingManager.TicksPerSecond);
+			InfoManager.Instance.RegisterRich(this, title, WithSlotDetails(attributes).Replace("[", "[lb]") + "\n[hr]\n" + description);
+			return;
 		}
-		RegisterTooltip(L10n.Text(item.Name), L10n.Format("价值 ¥{0} · 加工难度 {1} · 打包等级 {2}\n{3}",
-			(Credits)item.Value, item.ProcessingDifficulty, _packingLevel, research));
+		var study = _studyRecipe ?? RecipeManager.Instance.StudyRecipe;
+		long? value = _studySnapshot > 0 ? _studySnapshot : ResearchManager.Instance.GetSampleYield(_itemId, _packingLevel, study.ResearchOutputMultiplier);
+		string research = value.HasValue ? L10n.Format("科研价值 {0}", (Credits)value.Value) : L10n.Text("科研价值过高，请先解包");
+		RegisterTooltip(title, attributes + "\n" + research);
 	}
 
 	private void DrawSlotBackground()

@@ -277,7 +277,7 @@ public sealed partial class ResearchTree : Control
 				_costIcon.Texture = paid ? _fundsIcon : _dataIcon;
 				_fundsCostLabel.Visible = paid;
 				_dataCostLabel.Visible = !paid;
-				_requiredData.Text = paid ? ((Credits)node.RequiredFunds).ToString() : node.RequiredData.ToString();
+				_requiredData.Text = ((Credits)node.RequiredProgress).ToString();
 			}
 			_prerequisiteSection.Visible = !welcome;
 			_detailScroll.ScrollHorizontal = 0;
@@ -434,7 +434,7 @@ public sealed partial class ResearchTree : Control
 				card.Button.Disabled = !revealed;
 				card.Button.MouseFilter = revealed ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
 				InfoManager.Instance.Register(card.Button, revealed ? node.Name : "",
-					L10n.Text(node.RequiredData > 0 ? "单击查看 · 双击入队" : "查看详情后点击入队 · 逐刻支付信用点"));
+					L10n.Text(node.RequiredData > 0 ? "单击查看 · 双击入队" : "查看详情后点击入队"));
 			}
 			Color color = StateColor(card.State);
 			card.Panel.Modulate = card.State == NodeState.Unavailable ? new Color(0.65f, 0.65f, 0.65f) : Colors.White;
@@ -464,7 +464,6 @@ public sealed partial class ResearchTree : Control
 		}
 		if (selected.RequiredData > 0) requirements.Add(L10n.Text(hasStation ? "研究站 · 已建造" : "研究站 · 未建造"));
 		_prerequisites.Text = requirements.Count == 0 ? L10n.Text("无") : string.Join("\n", requirements);
-		if (selected.RequiredFunds > 0) _prerequisites.Text += "\n" + L10n.Text("逐刻支付，每点进度消耗 1 信用点；余额为零时等待收入。");
 		_enqueue.Text = current.State != NodeState.Ready ? _detailStatus.Text : _enqueueCaption;
 		_enqueue.SetDisabledState(current.State != NodeState.Ready);
 		_withdraw.Visible = current.State is NodeState.Queued or NodeState.Running;
@@ -498,10 +497,10 @@ public sealed partial class ResearchTree : Control
 		_ => StateColor(state)
 	};
 
-	private static string DataText(Card card) => $"{ResearchManager.Instance.GetProgress(card.Node)}/{card.Node.RequiredProgress}";
+	private static string DataText(Card card) => $"{(Credits)ResearchManager.Instance.GetProgress(card.Node)}/{(Credits)card.Node.RequiredProgress}";
 
 	private void ShowProgress(ResearchNode node, int progress) => _nodeProgress.Text =
-		L10n.Format(_progressFormat, progress, node.RequiredProgress);
+		L10n.Format(_progressFormat, (Credits)progress, (Credits)node.RequiredProgress);
 
 	private void OnPauseChanged(bool paused) => LayoutPanes();
 
