@@ -29,9 +29,9 @@ public partial class SearchDropdown : CanvasLayer
 	{
 		var picker = InstantiateGrid();
 		picker.BindOptions(populate, refreshOnCatalogChange);
-		picker.GetNode<Label>("Backdrop/Dropdown/Padding/Content/Header/Heading").Text = heading;
+		picker.GetNode<Label>("Backdrop/Dropdown/Padding/Content/Header/Heading").Text = L10n.Text(heading);
 		picker.GetNode<GridContainer>("Backdrop/Dropdown/Padding/Content/Scroll/Options").Columns = columns;
-		picker.GetNode<LineEdit>("Backdrop/Dropdown/Padding/Content/Search").PlaceholderText = hint;
+		picker.GetNode<LineEdit>("Backdrop/Dropdown/Padding/Content/Search").PlaceholderText = L10n.Text(hint);
 		return picker;
 	}
 
@@ -53,6 +53,11 @@ public partial class SearchDropdown : CanvasLayer
 
 	internal void BindItemGrid(Action<string?> choose, string clearHint, Func<string, bool> isSelected, bool closeOnSelect)
 	{
+		void RefreshSelection()
+		{
+			foreach (var (tile, _, id) in _searchable) tile.SetPressedNoSignal(isSelected(id));
+		}
+		OpenChanged += open => { if (open) RefreshSelection(); };
 		_populate = menu =>
 		{
 			var clear = (_clearScene ??= GD.Load<PackedScene>("res://scene/prefab/common/dropdown_clear_item.tscn")).Instantiate<ItemInfo>();
@@ -65,17 +70,11 @@ public partial class SearchDropdown : CanvasLayer
 				var tile = (_optionScene ??= GD.Load<PackedScene>("res://scene/prefab/common/dropdown_item_option.tscn")).Instantiate<ItemInfo>();
 				tile.Name = id;
 				tile.SetItem(id);
-				menu.AddOption(tile, () => { choose(id); RefreshSelection(); }, ItemManager.Instance.GetInfo(id).Name, id,
+				menu.AddOption(tile, () => { choose(id); RefreshSelection(); }, L10n.Text(ItemManager.Instance.GetInfo(id).Name), id,
 					closeOnSelect: closeOnSelect);
 			}
 
-			void RefreshSelection()
-			{
-				foreach (var (tile, _, id) in menu._searchable)
-					tile.SetPressedNoSignal(isSelected(id));
-			}
-
-			menu.OpenChanged += open => { if (open) RefreshSelection(); };
+			RefreshSelection();
 		};
 	}
 
@@ -113,13 +112,7 @@ public partial class SearchDropdown : CanvasLayer
 		if (_refreshOnCatalogChange && _shownCatalogRevision != PrototypeCatalog.Revision)
 		{
 			_shownCatalogRevision = PrototypeCatalog.Revision;
-			_searchable.Clear();
-			for (int i = _grid.GetChildCount() - 1; i >= 0; i--)
-			{
-				var child = _grid.GetChild(i);
-				_grid.RemoveChild(child);
-				child.QueueFree();
-			}
+			ClearOptions();
 		}
 		if (_grid.GetChildCount() == 0) _populate(this);
 
@@ -133,6 +126,29 @@ public partial class SearchDropdown : CanvasLayer
 		SetProcessInput(true);
 		SetProcess(true);
 		OpenChanged?.Invoke(true);
+	}
+
+	private void ClearOptions()
+	{
+		_searchable.Clear();
+		for (int i = _grid.GetChildCount() - 1; i >= 0; i--)
+		{
+			var child = _grid.GetChild(i);
+			_grid.RemoveChild(child);
+			child.QueueFree();
+		}
+	}
+
+	public override void _Notification(int what)
+	{
+		if (what != NotificationTranslationChanged || _grid == null || _grid.GetChildCount() == 0) return;
+		if (Visible && GetViewport().GuiGetFocusOwner() is { } focus && _grid.IsAncestorOf(focus))
+			_search.GrabFocus();
+		ClearOptions();
+		_shownMatches = -1;
+		if (!Visible) return;
+		_populate(this);
+		Filter(_search.Text);
 	}
 
 	internal void AddOption(BaseButton button, Action choose, string? name = null, string? id = null, bool closeOnSelect = true)
@@ -161,7 +177,7 @@ public partial class SearchDropdown : CanvasLayer
 		if (matches != _shownMatches)
 		{
 			_shownMatches = matches;
-			_results.Text = $"{matches:D2} 项";
+			_results.Text = L10n.Format("{0:D2} 项", matches);
 			_noMatches.Visible = matches == 0;
 		}
 		_scroll.ScrollVertical = 0;

@@ -23,6 +23,11 @@ public partial class InfoManager : Node
 
 	public override void _ExitTree() => Instance = null!;
 
+	public override void _Notification(int what)
+	{
+		if (what == NotificationTranslationChanged) _refreshText = true;
+	}
+
 	public void Register(Control target, string title, string body = "")
 	{
 		// Keep registrations on the control so they survive reparenting and work before AddChild.
@@ -94,6 +99,8 @@ public partial class InfoManager : Node
 				rich = target.HasMeta(RichBodyKey);
 				break;
 			}
+			title = L10n.Text(title);
+			body = L10n.Text(body);
 			if (title != _title.Text || body != _body.Text || rich != _body.BbcodeEnabled)
 			{
 				_title.Text = title;

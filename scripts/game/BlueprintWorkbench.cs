@@ -232,7 +232,7 @@ public partial class BlueprintWorkbench : Node2D
 		_hud.RefreshFavoriteCards();
 		_nameInput.Text = saved.Name;
 		_deleteBtn.Visible = true;
-		SetStatusMessage(string.Format(_compileStatusLabel.GetMeta("saved").AsString(), saved.Name, saved.Compiled.Summary), StyleManager.Instance.SignalCyan);
+		SetStatusMessage(L10n.Format(_compileStatusLabel.GetMeta("saved").AsString(), saved.Name, saved.Compiled.Summary), StyleManager.Instance.SignalCyan);
 	}
 
 	private void DeleteCurrentBlueprint()
@@ -259,9 +259,9 @@ public partial class BlueprintWorkbench : Node2D
 		_compiledPreview = preview.Ok ? preview.Compiled : null;
 		ShowDiagnostics(preview);
 		if (_world.Buildings.Count == 0)
-			SetStatusMessage(string.Format(_compileStatusLabel.GetMeta("blank").AsString(), _boxLevel), StyleManager.Instance.InkSecondary);
+			SetStatusMessage(L10n.Format(_compileStatusLabel.GetMeta("blank").AsString(), _boxLevel), StyleManager.Instance.InkSecondary);
 		else if (!preview.Ok)
-			SetStatusMessage(_compileStatusLabel.GetMeta("invalid").AsString(), StyleManager.Instance.SignalCoral);
+			SetStatusMessage(L10n.Text(_compileStatusLabel.GetMeta("invalid").AsString()), StyleManager.Instance.SignalCoral);
 		else
 			SetStatusMessage(preview.Compiled.Summary, StyleManager.Instance.SignalCyan);
 	}
@@ -408,17 +408,17 @@ public partial class BlueprintWorkbench : Node2D
 			{
 				var label = (_diagnosticLabelPrefab ??= GD.Load<PackedScene>("res://scene/prefab/blueprint/blueprint_diagnostic_label.tscn")).Instantiate<Label>();
 				if (error) label.ThemeTypeVariation = "ErrorLabel";
-				label.Text = string.Format(label.GetMeta(error ? "error" : "warning").AsString(), issue.Message);
+				label.Text = L10n.Format(label.GetMeta(error ? "error" : "warning").AsString(), issue.Message);
 				_diagnosticsList.AddChild(label);
 				continue;
 			}
 			var button = (_diagnosticButtonPrefab ??= GD.Load<PackedScene>("res://scene/prefab/blueprint/blueprint_diagnostic_button.tscn")).Instantiate<Button>();
 			if (error) button.ThemeTypeVariation = "ErrorButton";
-			button.Text = string.Format(button.GetMeta(error ? "error" : "warning").AsString(), issue.Message);
+			button.Text = L10n.Format(button.GetMeta(error ? "error" : "warning").AsString(), issue.Message);
 			button.Pressed += () => FocusDiagnostic(issue);
 			_diagnosticsList.AddChild(button);
 		}
-		_diagnosticsHeading.Text = string.Format(_diagnosticsHeading.GetMeta("summary").AsString(), errors, warnings);
+		_diagnosticsHeading.Text = L10n.Format(_diagnosticsHeading.GetMeta("summary").AsString(), errors, warnings);
 		_diagnosticsHeading.Visible = _diagnosticsScroll.Visible = result.Diagnostics.Count != 0;
 	}
 

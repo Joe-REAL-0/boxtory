@@ -123,8 +123,8 @@ internal sealed partial class BoxRouteGraph : Control
 			var button = AddNode(CoreNode, $"GraphCore{i}", (i + 1).ToString(), ranks[core.Id]);
 			button.Pressed += () => _selectCore(core.Id, index);
 			foreach (string stage in core.StageIds)
-				stageLabels.Add(stage, $"{building.DeviceLocation(stage)} · {building.Box!.Devices[stage].Definition.Name}");
-			InfoManager.Instance.RegisterRich(button, $"核心 {i + 1}", CoreHoverText(building, building.ProcessingCores[i], stageLabels));
+				stageLabels.Add(stage, $"{building.DeviceLocation(stage)} · {L10n.Text(building.Box!.Devices[stage].Definition.Name)}");
+			InfoManager.Instance.RegisterRich(button, L10n.Format("核心 {0}", i + 1), CoreHoverText(building, building.ProcessingCores[i], stageLabels));
 			_cores.Add(core.Id, button);
 		}
 		var outputNodes = AddPorts(outputs, false);
@@ -134,8 +134,8 @@ internal sealed partial class BoxRouteGraph : Control
 			.GroupBy(link => (link.FromCoreId, link.ToCoreId)))
 		{
 			int from = coreIndices[group.Key.FromCoreId] + 1, to = coreIndices[group.Key.ToCoreId] + 1;
-			string title = $"核心 {from} → 核心 {to} · 供料";
-			string items = string.Join("\n", group.Select(link => ItemManager.Instance.GetInfo(link.ResourceId).Name));
+			string title = L10n.Format("核心 {0} → 核心 {1} · 供料", from, to);
+			string items = string.Join("\n", group.Select(link => L10n.Text(ItemManager.Instance.GetInfo(link.ResourceId).Name)));
 			var target = _cores[group.Key.ToCoreId];
 			if (feedback.Contains((group.Key.FromCoreId, group.Key.ToCoreId)))
 			{
@@ -144,7 +144,7 @@ internal sealed partial class BoxRouteGraph : Control
 				{
 					target = AddNode(ReferenceNode, $"GraphCoreRef{to - 1}", to.ToString(), terminalLevel);
 					target.Pressed += () => _selectCore(id, to - 1);
-					InfoManager.Instance.RegisterRich(target, $"核心 {to} · 循环供料", CoreHoverText(building, building.ProcessingCores[to - 1], stageLabels));
+					InfoManager.Instance.RegisterRich(target, L10n.Format("核心 {0} · 循环供料", to), CoreHoverText(building, building.ProcessingCores[to - 1], stageLabels));
 					_references.Add(id, target);
 				}
 			}
@@ -191,11 +191,12 @@ internal sealed partial class BoxRouteGraph : Control
 				var core = _cores[group.Key.CoreId];
 				int number = coreIndices[group.Key.CoreId] + 1;
 				int min = group.Min(r => r.DelayTicks), max = group.Max(r => r.DelayTicks);
-				string title = input ? $"{portName(group.Key.PortIndex)}入口 → 核心 {number}" :
-					$"核心 {number} → {portName(group.Key.PortIndex)}出口";
-				string body = $"盒内运输：{GameManager.FormatDuration(min, max)}（不含加工和排队）\n" +
-					string.Join("\n", group.Select(r => $"{ItemManager.Instance.GetInfo(r.ResourceId).Name} · {stageLabels[r.StageId]} · " +
-						$"{(input ? "进料口" : "出料口")} {r.SlotIndex + 1} · {GameManager.FormatDuration(r.DelayTicks)}").Distinct());
+				string title = input ? L10n.Format("{0}入口 → 核心 {1}", portName(group.Key.PortIndex), number) :
+					L10n.Format("核心 {0} → {1}出口", number, portName(group.Key.PortIndex));
+				string body = L10n.Format("盒内运输：{0}（不含加工和排队）\n", GameManager.FormatDuration(min, max)) +
+					string.Join("\n", group.Select(r => L10n.Format("{0} · {1} · {2} {3} · {4}",
+						L10n.Text(ItemManager.Instance.GetInfo(r.ResourceId).Name), stageLabels[r.StageId],
+						L10n.Text(input ? "进料口" : "出料口"), r.SlotIndex + 1, GameManager.FormatDuration(r.DelayTicks))).Distinct());
 				var edge = (input ? InputRoute : OutputRoute).Instantiate<BoxRouteEdge>();
 				edge.Name = $"Route{(input ? "Input" : "Output")}{group.Key.PortIndex}Core{number}";
 				edge.Bind(input ? port : core, input ? core : port);
@@ -206,10 +207,10 @@ internal sealed partial class BoxRouteGraph : Control
 
 	private static string CoreHoverText(PlacedBuilding building, ProcessingCore core, Dictionary<string, string> stageLabels)
 	{
-		var text = new StringBuilder("输入：");
+		var text = new StringBuilder(L10n.Text("输入："));
 		AppendItems(core.EntryRoutes, input: true);
-		if (core.HasInternalSupply) text.Append("（盒内供料）");
-		text.Append("\n生产：");
+		if (core.HasInternalSupply) text.Append(L10n.Text("（盒内供料）"));
+		text.Append('\n').Append(L10n.Text("生产："));
 		AppendItems(core.ExitRoutes, input: false);
 		foreach (var (id, stage) in core.Stages)
 		{
@@ -240,7 +241,7 @@ internal sealed partial class BoxRouteGraph : Control
 				if (text.Length > start) text.Append(' ');
 				AppendIcon(route.ResourceId);
 			}
-			if (text.Length == start) text.Append('无');
+			if (text.Length == start) text.Append(L10n.Text("无"));
 		}
 
 		void AppendAmounts(IReadOnlyList<ResourceAmount> amounts)

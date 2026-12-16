@@ -51,6 +51,11 @@ internal sealed partial class BackpackView : Control
 		if (IsNodeReady()) Refresh();
 	}
 
+	public override void _Notification(int what)
+	{
+		if (what == NotificationTranslationChanged && IsNodeReady()) Refresh();
+	}
+
 	public override void _ExitTree()
 	{
 		if (world != null) Inventory.Changed -= Refresh;
@@ -75,7 +80,7 @@ internal sealed partial class BackpackView : Control
 		SetProcess(hand.Item != null);
 		if (hand.Item == null) return;
 		_held.SetItem(hand.Item.Id, hand.Count, packingLevel: hand.Item.PackingLevel);
-		_quote.Text = Inventory.SaleValue is Credits value ? $"+¥{value}" : hand.Item.PackingLevel > 0 ? "须先解包" : "不可出售";
+		_quote.Text = Inventory.SaleValue is Credits value ? $"+¥{value}" : L10n.Text(hand.Item.PackingLevel > 0 ? "须先解包" : "不可出售");
 		_quote.ResetSize();
 		PositionHand();
 	}
@@ -83,7 +88,7 @@ internal sealed partial class BackpackView : Control
 	private void RefreshBag()
 	{
 		int count = Inventory.SlotCount, limit = Inventory.StackCapacity;
-		_capacity.Text = $"{count} 格 · 每格 {limit}";
+		_capacity.Text = L10n.Format("{0} 格 · 每格 {1}", count, limit);
 		for (int i = 0; i < count; i++)
 		{
 			if (i == _cells.Count) AddSlot(i);

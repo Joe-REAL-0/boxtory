@@ -21,7 +21,7 @@ public sealed partial class DebugManager : Node
 		RegisterCommand("clear", "清空控制台日志。", args =>
 		{
 			if (args.Count == 0) _console.ClearLog();
-			else Print("用法: clear");
+			else Print(L10n.Text("用法: clear"));
 		});
 	}
 
@@ -56,11 +56,11 @@ public sealed partial class DebugManager : Node
 	{
 		if (args.Count == 0)
 		{
-			foreach (var (name, command) in _commands) Print($"{name} — {command.Description}");
+			foreach (var (name, command) in _commands) Print($"{name} — {L10n.Text(command.Description)}");
 		}
-		else if (args.Count != 1) Print("用法: help [命令]");
-		else if (_commands.TryGetValue(args[0], out var cmd)) Print($"{args[0]} — {cmd.Description}");
-		else Print($"未知命令: {args[0]}");
+		else if (args.Count != 1) Print(L10n.Text("用法: help [命令]"));
+		else if (_commands.TryGetValue(args[0], out var cmd)) Print($"{args[0]} — {L10n.Text(cmd.Description)}");
+		else Print(L10n.Format("未知命令: {0}", args[0]));
 	}
 
 	private void ExecuteCommand(string line)
@@ -70,7 +70,7 @@ public sealed partial class DebugManager : Node
 		_log.Append(">", line);
 		if (!_commands.TryGetValue(words[0], out var command))
 		{
-			Print($"未知命令: {words[0]}。输入 help 查看命令列表。");
+			Print(L10n.Format("未知命令: {0}。输入 help 查看命令列表。", words[0]));
 			return;
 		}
 		try { command.Run(new ArraySegment<string>(words, 1, words.Length - 1)); }

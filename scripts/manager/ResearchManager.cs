@@ -133,8 +133,8 @@ public partial class ResearchManager : Node
 	internal Dictionary<string, int> ExportProgress() => new(_progress, StringComparer.Ordinal);
 	internal int StoredData { get; private set; }
 	internal string? QueueWaitReason => CurrentProject is not { } head ? null :
-		GameManager.Instance.ActiveWorld is { HasEmergencyLoan: true } ? "等待还款" :
-		head.RequiredFunds > 0 && GameManager.Instance.Funds <= 0 ? "等待信用点" : null;
+		GameManager.Instance.ActiveWorld is { HasEmergencyLoan: true } ? L10n.Text("等待还款") :
+		head.RequiredFunds > 0 && GameManager.Instance.Funds <= 0 ? L10n.Text("等待信用点") : null;
 	public int UnlockCount => _unlocked.Count;
 
 	public ResearchManager()

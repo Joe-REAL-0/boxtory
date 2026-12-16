@@ -9,6 +9,8 @@ public sealed partial class EmergencyLoanDialog : Window
 	private Label _warning = null!;
 	private Label _error = null!;
 	private string _warningFormat = "", _errorFormat = "";
+	private Label _principal = null!, _repayment = null!;
+	private string _principalFormat = "", _repaymentFormat = "";
 	private BlueprintActionButton _back = null!;
 	private BlueprintActionButton _accept = null!;
 	private BlueprintActionButton _decline = null!;
@@ -24,10 +26,10 @@ public sealed partial class EmergencyLoanDialog : Window
 
 	public override void _Ready()
 	{
-		var principal = GetNode<Label>("%PrincipalTerms");
-		principal.Text = principal.Text.Replace("{principal}", FactoryWorld.EmergencyLoanPrincipal.ToString());
-		var repayment = GetNode<Label>("%RepaymentTerms");
-		repayment.Text = repayment.Text.Replace("{repayment}", FactoryWorld.EmergencyLoanRepayment.ToString());
+		_principal = GetNode<Label>("%PrincipalTerms");
+		_repayment = GetNode<Label>("%RepaymentTerms");
+		(_principalFormat, _repaymentFormat) = (_principal.Text, _repayment.Text);
+		ApplyTerms();
 		_accept = GetNode<BlueprintActionButton>("%AcceptLoan");
 		_decline = GetNode<BlueprintActionButton>("%DeclineLoan");
 		_accept.Pressed += AcceptLoan;
@@ -48,6 +50,20 @@ public sealed partial class EmergencyLoanDialog : Window
 			CancelDeletion();
 		};
 		delete.Pressed += ConfirmDeletion;
+	}
+
+	public override void _Notification(int what)
+	{
+		if (what != NotificationTranslationChanged || !IsNodeReady()) return;
+		ApplyTerms();
+		if (_warning.Visible) _warning.Text = L10n.Format(_warningFormat, _offeredSlot.ToString("00"));
+		if (_error.Visible) _error.Text = L10n.Format(_errorFormat, _offeredSlot.ToString("00"));
+	}
+
+	private void ApplyTerms()
+	{
+		_principal.Text = L10n.Format(_principalFormat, FactoryWorld.EmergencyLoanPrincipal);
+		_repayment.Text = L10n.Format(_repaymentFormat, FactoryWorld.EmergencyLoanRepayment);
 	}
 
 	public override void _ExitTree()
@@ -89,7 +105,7 @@ public sealed partial class EmergencyLoanDialog : Window
 	private void RequestDeletion()
 	{
 		if (!Visible || _confirmation.Visible || !OfferIsCurrent(GameManager.Instance)) return;
-		_warning.Text = _warningFormat.Replace("{slot}", _offeredSlot.ToString("00"));
+		_warning.Text = L10n.Format(_warningFormat, _offeredSlot.ToString("00"));
 		_error.Hide();
 		_warning.Show();
 		_confirmation.PopupCentered();
@@ -110,7 +126,7 @@ public sealed partial class EmergencyLoanDialog : Window
 		else
 		{
 			_warning.Hide();
-			_error.Text = _errorFormat.Replace("{slot}", _offeredSlot.ToString("00"));
+			_error.Text = L10n.Format(_errorFormat, _offeredSlot.ToString("00"));
 			_error.Show();
 		}
 	}

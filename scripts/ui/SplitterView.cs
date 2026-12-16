@@ -48,9 +48,9 @@ internal sealed partial class SplitterView : VBoxContainer
 			slot.BindName("SplitterOutput" + port);
 			var priority = _priorities[port] = side.GetNode<BlueprintActionButton>("Priority");
 			priority.Name = $"SplitterPriority{port}";
-			priority.TooltipText = $"优先从{WorkshopHud.PortSide(facing)}侧发货";
+			priority.TooltipText = L10n.Format("优先从{0}侧发货", WorkshopHud.PortSide(facing));
 			priority.Pressed += () => SelectPriority(_building.PriorityOutputPort == port ? null : port);
-			slot.Item.SetSlotDetails(WorkshopHud.PortSide(facing) + "侧出口");
+			slot.Item.SetSlotDetails(L10n.Format("{0}侧出口", WorkshopHud.PortSide(facing)));
 			slot.Item.BindStock(Location(port), interact);
 			var filterButton = side.GetNode<BlueprintActionButton>("Filter");
 			filterButton.Name = $"SplitterFilter{port}";

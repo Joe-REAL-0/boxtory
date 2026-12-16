@@ -72,7 +72,7 @@ public static class BlueprintDiagnostics
 		}
 
 		private static BlueprintDiagnostic Unconfigured(string location, Vector2I cell) =>
-			new(BlueprintDiagnosticSeverity.Warning, $"{location} 的采购站未选择采购物品。") { Cells = [cell] };
+			new(BlueprintDiagnosticSeverity.Warning, L10n.Format("{0} 的采购站未选择采购物品。", location)) { Cells = [cell] };
 	}
 
 	private sealed class LogisticsContentionRule : IBlueprintDiagnosticRule
@@ -81,7 +81,7 @@ public static class BlueprintDiagnostics
 		{
 			foreach (var conflict in context.LogisticsConflicts)
 				yield return new(BlueprintDiagnosticSeverity.Warning,
-					$"{conflict.Lane} 的通道可能被来自{conflict.Origins}的{conflict.BlockedItems}堵住。请将这些物品分流，以免 {conflict.CoreLocations} 缺料。") { Cells = conflict.Cells };
+					L10n.Format("{0} 的通道可能被来自{1}的{2}堵住。请将这些物品分流，以免 {3} 缺料。", conflict.Lane, conflict.Origins, conflict.BlockedItems, conflict.CoreLocations)) { Cells = conflict.Cells };
 		}
 	}
 }

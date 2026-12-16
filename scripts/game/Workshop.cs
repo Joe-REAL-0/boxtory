@@ -80,7 +80,7 @@ public partial class Workshop : Node2D
 			if (!opened)
 			{
 				ProcessMode = ProcessModeEnum.Disabled;
-				GD.PushWarning($"无法打开槽位 {slot:00}，请在主菜单选择存档。");
+				GD.PushWarning(L10n.Format("无法打开槽位 {0:00}，请在主菜单选择存档。", slot));
 				Callable.From(() => manager.OpenMainMenu()).CallDeferred();
 				return;
 			}
@@ -170,7 +170,7 @@ public partial class Workshop : Node2D
 			var parts = FactoryWorld.BlueprintRebindParts(box.Box?.Definition, blueprint?.Compiled);
 			if (_world.HasPackedCargo(box)) _hud.ShowNotice("先运走或解包盒内打包货");
 			else if (!_world.HasParts(parts))
-				_hud.ShowNotice($"安装需要{WorkshopHud.PartsCostText(parts)}");
+				_hud.ShowNotice(L10n.Format("安装需要{0}", WorkshopHud.PartsCostText(parts)));
 			else _sessionUi.PulseInsufficientFunds();
 		}
 		RefreshWorld();
@@ -529,26 +529,26 @@ public partial class Workshop : Node2D
 		if (_world.Money < price)
 		{
 			_sessionUi.PulseInsufficientFunds();
-			_hud.ShowNotice($"地价 ¥{price}，还差 ¥{price - _world.Money}");
+			_hud.ShowNotice(L10n.Format("地价 ¥{0}，还差 ¥{1}", price, price - _world.Money));
 			return;
 		}
 		_offeredPlot = plot;
 		var quote = LandQuote.Instantiate<VBoxContainer>();
 		var priceLabel = quote.GetNode<Label>("%Price");
-		priceLabel.Text = priceLabel.Text.Replace("{price}", price.ToString());
+		priceLabel.Text = L10n.Format(priceLabel.Text, price);
 		var allowance = quote.GetNode<Label>("%Allowance");
-		allowance.Text = allowance.Text.Replace("{count}", _world.AvailablePlotPurchases.ToString());
+		allowance.Text = L10n.Format(allowance.Text, _world.AvailablePlotPurchases);
 		var buy = quote.GetNode<Button>("%Buy");
 		var cancel = quote.GetNode<Button>("%Cancel");
 		buy.Pressed += ConfirmLandPurchase;
 		cancel.Pressed += () => Inspect(null);
-		_hud.ShowInspectionPanel($"{FactoryWorld.PlotNames[plot]}侧地块", "5×5", quote);
+		_hud.ShowInspectionPanel(L10n.Format("{0}侧地块", L10n.Text(FactoryWorld.PlotNames[plot])), "5×5", quote);
 	}
 
 	private void ConfirmLandPurchase()
 	{
 		if (_world.TryPurchasePlot(_offeredPlot))
-			_hud.ShowNotice($"已购入{FactoryWorld.PlotNames[_offeredPlot]}侧地块 · 可用地块 {_world.PurchasedPlotCount + 1}/9");
+			_hud.ShowNotice(L10n.Format("已购入{0}侧地块 · 可用地块 {1}/9", L10n.Text(FactoryWorld.PlotNames[_offeredPlot]), _world.PurchasedPlotCount + 1));
 		else
 			_hud.ShowNotice("未成交，请重新查看地块和余额");
 		Inspect(null);

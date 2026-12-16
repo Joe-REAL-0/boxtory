@@ -9,6 +9,7 @@ internal sealed partial class FilterSlot : HBoxContainer
 	private static PackedScene? _prefab;
 	internal ItemInfo Item { get; private set; } = null!;
 	private VerticalSwitch _toggle = null!;
+	private Vector2I? _outputFacing;
 	private SearchDropdown _picker = null!;
 	internal Panel PriorityOutline { get; private set; } = null!;
 
@@ -43,14 +44,25 @@ internal sealed partial class FilterSlot : HBoxContainer
 			}
 			RefreshOutput(building, port);
 			changed();
-		}, multi ? "不限物品（清除筛选）" : "清除该方向的输出物品",
+		}, L10n.Text(multi ? "不限物品（清除筛选）" : "清除该方向的输出物品"),
 			id => multi ? building.GetOutputAllowlist(port)?.Contains(id) == true : building.GetOutputFilter(port) == id,
 			closeOnSelect: !multi);
 		trackPicker(_picker);
 		if (!multi) Item.SetEmptyMark("+");
-		_toggle.TooltipText = WorkshopHud.PortSide(building.OutputPorts[port].Facing) + "侧出口开关";
+		_outputFacing = building.OutputPorts[port].Facing;
+		RefreshSwitchHint();
 		_toggle.Toggled += enabled => { building.SetOutputEnabled(port, enabled); changed(); };
 		RefreshOutput(building, port);
+	}
+
+	private void RefreshSwitchHint()
+	{
+		if (_outputFacing is { } facing) _toggle.TooltipText = L10n.Format("{0}侧出口开关", WorkshopHud.PortSide(facing));
+	}
+
+	public override void _Notification(int what)
+	{
+		if (what == NotificationTranslationChanged) RefreshSwitchHint();
 	}
 
 	internal void RefreshOutput(PlacedBuilding building, int port, bool incoming = false)

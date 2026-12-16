@@ -59,8 +59,8 @@ internal sealed partial class BlueprintLibraryCard : Button
 		MouseDefaultCursorShape = Disabled ? CursorShape.Arrow : CursorShape.PointingHand;
 		if (_blueprint is { } blueprint)
 		{
-			string description = Disabled ? string.Format(GetMeta("locked").AsString(), missing) : _showPrice
-				? _installed ? GetMeta("installed").AsString() : string.Format(GetMeta("price").AsString(), WorkshopHud.PlacementCostText(blueprint.Compiled.InstallationCost, _parts))
+			string description = Disabled ? L10n.Format(GetMeta("locked").AsString(), missing) : _showPrice
+				? _installed ? L10n.Text(GetMeta("installed").AsString()) : L10n.Format(GetMeta("price").AsString(), WorkshopHud.PlacementCostText(blueprint.Compiled.InstallationCost, _parts))
 				: blueprint.Compiled.Summary;
 			InfoManager.Instance.Register(this, $"{blueprint.Name} (Lv.{blueprint.Level})", description);
 		}

@@ -52,8 +52,8 @@ public partial class WorkshopHud : Control
 		[]
 	};
 	private static readonly string[] RotationNames = { "朝右 →", "朝下 ↓", "朝左 ←", "朝上 ↑" };
-	private static string FacingLabel(int rotation, bool mirrored) => mirrored
-		? $"{RotationNames[(rotation + 2) & 3]} · 镜像" : $"{RotationNames[rotation & 3]} · 未镜像";
+	private static string FacingLabel(int rotation, bool mirrored) => L10n.Format(mirrored ? "{0} · 镜像" : "{0} · 未镜像",
+		L10n.Text(RotationNames[(rotation + (mirrored ? 2 : 0)) & 3]));
 
 	private readonly List<BuildCard> _cards = new();
 	private readonly List<TactileTabButton> _categoryButtons = new();
@@ -134,6 +134,8 @@ public partial class WorkshopHud : Control
 	private long _lastPlayTimeSeconds = -1;
 	private bool _timePaused;
 	private int _catalogUnlockCount = -1;
+	private (BuildingDefinition? Definition, int Rotation, bool Mirrored) _selection;
+	private int? _groupRotation;
 
 	public bool FreeBuildMode
 	{
@@ -229,6 +231,20 @@ public partial class WorkshopHud : Control
 		SetHudMode(HudMode.Inspect, animate: false);
 	}
 
+	public override void _Notification(int what)
+	{
+		if (what != NotificationTranslationChanged || !IsNodeReady()) return;
+		SetTimePaused(_timePaused);
+		if (_groupRotation.HasValue) SetGroupRotation(_groupRotation);
+		else if (_selection.Definition != null) SetSelection(_selection.Definition, _selection.Rotation, _selection.Mirrored);
+		if (_inspected is { } building)
+		{
+			_inspectTitle.Text = L10n.Text(building.Definition.Name);
+			_inspectTitle.TooltipText = building.Kind == BuildingKind.Belt ? "" : L10n.Text(building.Definition.HoverDescription);
+			UpdateInspectionReadouts(building);
+		}
+	}
+
 	// -------------------------------------------------------------------------
 	// Public API (compatible with Workshop.cs + richer semantic entrypoints)
 	// -------------------------------------------------------------------------
@@ -259,6 +275,8 @@ public partial class WorkshopHud : Control
 
 	internal void SetSelection(BuildingDefinition? definition, int rotationSteps = 0, bool mirrored = false)
 	{
+		_selection = (definition, rotationSteps, mirrored);
+		_groupRotation = null;
 		bool changed = _selectedKind != definition?.Kind;
 		_selectedKind = definition?.Kind;
 
@@ -266,17 +284,18 @@ public partial class WorkshopHud : Control
 		{
 			bool cornerLayout = BuildingDefinition.HasCornerLayout(definition.Kind);
 			_variantChip.Visible = MachineManager.Instance.DemoVariantCount(definition.Kind) > 1;
-			_variantChip.ActionText = cornerLayout ? "换走向" : definition.Kind == BuildingKind.Crossing ? "换线" : "换规格";
+			_variantChip.ActionText = L10n.Text(cornerLayout ? "换走向" : definition.Kind == BuildingKind.Crossing ? "换线" : "换规格");
 			string facing;
 			if (cornerLayout && definition.InputPorts.Count == 1 && definition.OutputPorts.Count == 1)
 			{
 				var input = definition.InputPorts[0].InWorld(Vector2I.Zero, definition.Size, rotationSteps, mirrored);
 				var output = definition.OutputPorts[0].InWorld(Vector2I.Zero, definition.Size, rotationSteps, mirrored);
-				facing = $"{PortSide(input.Facing)}进{PortSide(output.Facing)}出 · {(mirrored ? "镜像" : "未镜像")}";
+				facing = L10n.Format("{0}进{1}出 · {2}", PortSide(input.Facing), PortSide(output.Facing),
+					L10n.Text(mirrored ? "镜像" : "未镜像"));
 			}
 			else facing = FacingLabel(rotationSteps, mirrored);
 			_placementFacing.Text = definition.SourceItemId != null && definition.InitialItems.Count > 0
-				? $"（{definition.InitialItems[0].Amount} 件） · {facing}" : facing;
+				? L10n.Format("（{0} 件） · {1}", definition.InitialItems[0].Amount, facing) : facing;
 			_placementFacing.ResetSize();
 		}
 		else HidePlacementCursor();
@@ -294,8 +313,9 @@ public partial class WorkshopHud : Control
 
 	internal void SetGroupRotation(int? steps)
 	{
+		_groupRotation = steps;
 		if (!steps.HasValue) { HidePlacementCursor(); return; }
-		_placementFacing.Text = $"建筑组 · {steps.Value * 90}°　[R] 旋转";
+		_placementFacing.Text = L10n.Format("建筑组 · {0}°　[R] 旋转", steps.Value * 90);
 		_placementFacing.ResetSize();
 	}
 
@@ -306,7 +326,7 @@ public partial class WorkshopHud : Control
 		if (_displayedFunds != (cost, affordable))
 		{
 			_displayedFunds = (cost, affordable);
-			_placementFunds.Text = _freeBuildMode ? "工作台免费" : $"¥{cost}";
+			_placementFunds.Text = _freeBuildMode ? L10n.Text("工作台免费") : $"¥{cost}";
 			_placementFunds.AddThemeColorOverride("font_color", affordable ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCoral);
 		}
 		_placementCostPanel.ResetSize();
@@ -314,16 +334,16 @@ public partial class WorkshopHud : Control
 
 	private static string EngineCostText(EngineStock engines) => engines switch
 	{
-		{ Level1: 0 } => $"引擎 II ×{engines.Level2}",
-		{ Level2: 0 } => $"引擎 I ×{engines.Level1}",
-		_ => $"引擎 I ×{engines.Level1} / II ×{engines.Level2}",
+		{ Level1: 0 } => L10n.Format("引擎 II ×{0}", engines.Level2),
+		{ Level2: 0 } => L10n.Format("引擎 I ×{0}", engines.Level1),
+		_ => L10n.Format("引擎 I ×{0} / II ×{1}", engines.Level1, engines.Level2),
 	};
 
 	internal static string PartsCostText(InstallationParts parts)
 	{
 		string text = parts.Engines.Total == 0 ? "" : EngineCostText(parts.Engines);
-		if (parts.SmallEngines > 0) text += (text.Length == 0 ? "" : " + ") + $"小型折叠引擎 ×{parts.SmallEngines}";
-		if (parts.Transceivers > 0) text += (text.Length == 0 ? "" : " + ") + $"引力波收发器 ×{parts.Transceivers}";
+		if (parts.SmallEngines > 0) text += (text.Length == 0 ? "" : " + ") + L10n.Format("小型折叠引擎 ×{0}", parts.SmallEngines);
+		if (parts.Transceivers > 0) text += (text.Length == 0 ? "" : " + ") + L10n.Format("引力波收发器 ×{0}", parts.Transceivers);
 		return text;
 	}
 
@@ -377,7 +397,7 @@ public partial class WorkshopHud : Control
 		{
 			_cursorCoordLabel.Text = position.ToString();
 			_cursorCoordLabel.Visible = true;
-			_cursorTargetLabel.Text = $"· {(building != null ? building.Definition.Name : "空地")}";
+			_cursorTargetLabel.Text = $"· {(building != null ? building.Definition.Name : L10n.Text("空地"))}";
 			_cursorTargetLabel.AddThemeColorOverride(
 				"font_color",
 				building != null ? StyleManager.Instance.InkPrimary : StyleManager.Instance.InkSecondary);
@@ -385,7 +405,7 @@ public partial class WorkshopHud : Control
 		else
 		{
 			_cursorCoordLabel.Visible = false;
-			_cursorTargetLabel.Text = $"设备 {totalBuildings}";
+			_cursorTargetLabel.Text = L10n.Format("设备 {0}", totalBuildings);
 			_cursorTargetLabel.AddThemeColorOverride("font_color", StyleManager.Instance.InkSecondary);
 		}
 	}
@@ -403,7 +423,7 @@ public partial class WorkshopHud : Control
 		_timePaused = paused;
 		if (_pauseKeyChip != null)
 		{
-			_pauseKeyChip.ActionText = paused ? "已暂停" : "暂停";
+			_pauseKeyChip.ActionText = L10n.Text(paused ? "已暂停" : "暂停");
 			_pauseKeyChip.ActiveAccent = paused ? StyleManager.Instance.SignalAmber : null;
 		}
 		RefreshTimeReadout();
@@ -423,7 +443,7 @@ public partial class WorkshopHud : Control
 	internal void ShowNotice(string text)
 	{
 		_noticeTimer?.Kill();
-		_notice.Text = text;
+		_notice.Text = L10n.Text(text);
 		_notice.ResetSize();
 		_notice.Position = new Vector2((Size.X - _notice.Size.X) * 0.5f, Size.Y - 84).Round();
 		_notice.Show();
@@ -594,7 +614,7 @@ public partial class WorkshopHud : Control
 		if (building.Definition.SourceItemId != null)
 		{
 			var rate = InspectorReadoutScene.Instantiate<Label>();
-			rate.Text = $"物流上限：{ProcessingStage.LogisticsItemsPerMinute:G4}物品/min";
+			rate.Text = L10n.Format("物流上限：{0:G4}物品/min", ProcessingStage.LogisticsItemsPerMinute);
 			_inspectorBody.AddChild(rate);
 			_inspectorDynamic.Add(rate);
 		}
@@ -678,14 +698,14 @@ public partial class WorkshopHud : Control
 		var dialog = LoadWarningsScene.Instantiate<AcceptDialog>();
 		dialog.Confirmed += dialog.QueueFree;
 		dialog.Canceled += dialog.QueueFree;
-		dialog.GetNode<Label>("Scroll/Warnings").Text = string.Join("\n\n", warnings);
+		dialog.GetNode<Label>("Scroll/Warnings").Text = string.Join("\n\n", warnings.Select(warning => L10n.Text(warning)));
 		AddChild(dialog);
 		Callable.From(() => dialog.PopupCentered()).CallDeferred();
 	}
 
 	internal static string PortSide(Vector2I facing) => facing switch
 	{
-		{ X: 1 } => "右", { X: -1 } => "左", { Y: 1 } => "下", _ => "上"
+		{ X: 1 } => L10n.Text("右"), { X: -1 } => L10n.Text("左"), { Y: 1 } => L10n.Text("下"), _ => L10n.Text("上")
 	};
 
 	private void UpdateInspectionReadouts(PlacedBuilding building)
@@ -711,24 +731,25 @@ public partial class WorkshopHud : Control
 	{
 		if (building.Definition.IsBox)
 			return building.Box != null
-				? $"盒子 Lv.{building.Definition.BoxLevel} · {building.ProcessingCores.Length} 个加工核心"
-				: $"盒子 Lv.{building.Definition.BoxLevel}";
+				? L10n.Format("盒子 Lv.{0} · {1} 个加工核心", building.Definition.BoxLevel, building.ProcessingCores.Length)
+				: L10n.Format("盒子 Lv.{0}", building.Definition.BoxLevel);
 		if (building.Definition.SourceItemId is string id)
 		{
 			var item = ItemManager.Instance.GetInfo(id);
-			return $"{item.Name}储量 ({building.RemainingStock}/{building.InputCapacity}) · 难度 {item.ProcessingDifficulty}";
+			return L10n.Format("{0}储量 ({1}/{2}) · 难度 {3}", L10n.Text(item.Name), building.RemainingStock, building.InputCapacity, item.ProcessingDifficulty);
 		}
 		if (building.Kind is BuildingKind.ResearchLab or BuildingKind.Uploader)
-			return $"进料 ({building.InputCount}/{building.InputCapacity})";
+			return L10n.Format("进料 ({0}/{1})", building.InputCount, building.InputCapacity);
 		if (building.Definition.ProcessingLevel is int level)
-			return $"加工等级 {level} · 输入 {building.InputCount}/{building.InputCapacity} · 输出 {building.OutputCount}/{building.OutputCapacity}";
+			return L10n.Format("加工等级 {0} · 输入 {1}/{2} · 输出 {3}/{4}", level, building.InputCount, building.InputCapacity,
+				building.OutputCount, building.OutputCapacity);
 		return building.Kind switch
 		{
-			BuildingKind.Warehouse => $"库存 ({building.InputCount}/{building.InputCapacity})",
-			BuildingKind.Market => "交易状态",
-			BuildingKind.Crossing => $"线路 {building.Definition.Variant % 3 + 1}/3 · {building.Definition.TransportRate}",
-			BuildingKind.Belt => $"运力 {building.Definition.ItemsPerMinute} 物品/min",
-			_ => "货物"
+			BuildingKind.Warehouse => L10n.Format("库存 ({0}/{1})", building.InputCount, building.InputCapacity),
+			BuildingKind.Market => L10n.Text("交易状态"),
+			BuildingKind.Crossing => L10n.Format("线路 {0}/3 · {1}", building.Definition.Variant % 3 + 1, building.Definition.TransportRate),
+			BuildingKind.Belt => L10n.Format("运力 {0} 物品/min", building.Definition.ItemsPerMinute),
+			_ => L10n.Text("货物")
 		};
 	}
 
@@ -761,12 +782,11 @@ public partial class WorkshopHud : Control
 		if (building.Kind == BuildingKind.Uploader)
 		{
 			var uploader = building.Machine!;
-			_inspectStatusText.Text = _freeBuildMode ? "仅在工厂中上传" : uploader.UploadTargetSlot == null ? "等待选择目标格"
-				: uploader.IsOutputBlocked ? "等待目标格可用" : "等待物品";
+			_inspectStatusText.Text = _freeBuildMode ? L10n.Text("仅在工厂中上传") : uploader.UploadTargetSlot == null ? L10n.Text("等待选择目标格")
+				: uploader.IsOutputBlocked ? L10n.Text("等待目标格可用") : L10n.Text("等待物品");
 		}
-		else _inspectStatusText.Text = running ? "运行中" : building.Machine is { } machine && ProductionStockView.HasStudyRecipe(machine)
+		else _inspectStatusText.Text = running ? L10n.Text("运行中") : building.Machine is { } machine && ProductionStockView.HasStudyRecipe(machine)
 			? ProductionStockView.ResearchWaitingStatus(machine) : IdleCoreStatus(cores);
-		_inspectStatusDot.StatusColor = StyleManager.Instance.ProductionLightColor(running);
 	}
 
 	private static string IdleCoreStatus(ReadOnlySpan<ProcessingCore> cores)
@@ -778,7 +798,7 @@ public partial class WorkshopHud : Control
 				if (stage.StudyPausedForStorage) return ProductionStockView.StudyStoragePause;
 				blocked |= stage.IsOutputBlocked;
 			}
-		return blocked ? "输出堵塞" : "等待原料";
+		return blocked ? L10n.Text("输出堵塞") : L10n.Text("等待原料");
 	}
 
 
@@ -861,7 +881,7 @@ public partial class WorkshopHud : Control
 		card.Disabled = locked;
 		UpdateCardResources(card, StockWorld?.AvailableParts ?? default);
 		string description = def.HoverDescription;
-		if (locked) description += blueprint!.CanInstall ? "\n包含未解锁的建筑" : "\n蓝图未通过扫描";
+		if (locked) description += L10n.Text(blueprint!.CanInstall ? "\n包含未解锁的建筑" : "\n蓝图未通过扫描");
 		InfoManager.Instance.Register(card, blueprint == null ? def.Name : $"{blueprint.Name} (Lv.{blueprint.Level})", description);
 		card.Pressed += () => SelectCard(card);
 		_cardRow.AddChild(card);
@@ -1005,7 +1025,7 @@ public partial class WorkshopHud : Control
 			if (current.ResearchOutputMultiplier > 0)
 			{
 				var study = content.GetNode<Label>("Study");
-				study.Text = $"研究配方：{RecipeInfo.ProductName(current)}";
+				study.Text = L10n.Format("研究配方：{0}", RecipeInfo.ProductName(current));
 				study.Show();
 			}
 			else
@@ -1050,17 +1070,17 @@ public partial class WorkshopHud : Control
 				if (current == recipe) row.Accent = BlueprintActionButton.AccentKind.Primary;
 				var strip = row.GetNode<RecipeInfo>("Recipe");
 				strip.SetRecipe(recipe);
-				row.TooltipText = $"{RecipeInfo.ProductName(recipe)} · 基础用时 {GameManager.FormatDuration(recipe.DurationTicks)}";
+				row.TooltipText = L10n.Format("{0} · 基础用时 {1}", RecipeInfo.ProductName(recipe), GameManager.FormatDuration(recipe.DurationTicks));
 				string names = "";
 				foreach (var product in sale ? recipe.Inputs : recipe.Outputs)
 				{
-					string name = product.ResourceId == RecipeManager.ResearchDataId ? "研究数据" : ItemManager.Instance.GetInfo(product.ResourceId).Name;
+					string name = product.ResourceId == RecipeManager.ResearchDataId ? L10n.Text("研究数据") : L10n.Text(ItemManager.Instance.GetInfo(product.ResourceId).Name);
 					names = names.Length == 0 ? name : $"{names} {name}";
 				}
 				menu.AddOption(row, () => Select(recipe), names, recipe.Id);
 				row.CustomMinimumSize = row.CustomMinimumSize.Max(strip.GetCombinedMinimumSize() + new Vector2(4, 4));
 			}
-		}, 1, sale ? "搜索出售物品名称" : "搜索产物名称", refreshOnCatalogChange: true, heading: "选择配方");
+		}, 1, L10n.Text(sale ? "搜索出售物品名称" : "搜索产物名称"), refreshOnCatalogChange: true, heading: L10n.Text("选择配方"));
 		TrackPicker(picker);
 		anchor.AddChild(picker);
 		return section;
@@ -1070,9 +1090,9 @@ public partial class WorkshopHud : Control
 	{
 		static string Caption(string? id)
 		{
-			if (id == null) return "选择采购配方";
+			if (id == null) return L10n.Text("选择采购配方");
 			var product = ItemManager.Instance.GetInfo(id);
-			return $"¥{(Credits)product.Value} >>> {product.Name}";
+			return $"¥{(Credits)product.Value} >>> {L10n.Text(product.Name)}";
 		}
 		var choices = new Dictionary<string, Button>(StringComparer.Ordinal);
 		var anchor = PurchaseSelectorScene.Instantiate<BlueprintActionButton>();
@@ -1101,10 +1121,10 @@ public partial class WorkshopHud : Control
 				row.ButtonPressed = building.GetInputSlotFilter(0) == product.Id;
 				choices.Add(product.Id, row);
 				row.GetNode<RecipeInfo>("Flow/Recipe").SetRecipe(recipe);
-				row.GetNode<Label>("Flow/Name").Text = product.Name;
-				menu.AddOption(row, () => Select(recipe), product.Name, recipe.Id);
+				row.GetNode<Label>("Flow/Name").Text = L10n.Text(product.Name);
+				menu.AddOption(row, () => Select(recipe), L10n.Text(product.Name), recipe.Id);
 			}
-		}, 1, "搜索采购品名称", refreshOnCatalogChange: true);
+		}, 1, L10n.Text("搜索采购品名称"), refreshOnCatalogChange: true);
 		TrackPicker(picker);
 		anchor.AddChild(picker);
 		return anchor;

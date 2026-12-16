@@ -48,13 +48,13 @@ autowrap_mode = 3
 
 [node name="PrincipalTerms" type="Label" parent="Panel/Inset/Content"]
 unique_name_in_owner = true
-text = "不过好消息是，你可以办理一笔贷款业务挽救你的工坊，只要你点头，{principal}信用点就会立刻打到你的账上"
+text = "不过好消息是，你可以办理一笔贷款业务挽救你的工坊，只要你点头，{0}信用点就会立刻打到你的账上"
 horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="RepaymentTerms" type="Label" parent="Panel/Inset/Content"]
 unique_name_in_owner = true
-text = "不过在你顺利赚到{repayment}信用点并成功还款之前，你将无法进行任何科研活动"
+text = "不过在你顺利赚到{0}信用点并成功还款之前，你将无法进行任何科研活动"
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -117,14 +117,14 @@ theme_override_font_sizes/font_size = 22
 
 [node name="DeleteWarning" type="Label" parent="DeleteConfirmation/Panel/Inset/Content"]
 unique_name_in_owner = true
-text = "拒绝贷款将永久删除当前存档（槽位 {slot}）并返回主菜单。此操作无法撤销。"
+text = "拒绝贷款将永久删除当前存档（槽位 {0}）并返回主菜单。此操作无法撤销。"
 horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="DeleteError" type="Label" parent="DeleteConfirmation/Panel/Inset/Content"]
 unique_name_in_owner = true
 visible = false
-text = "槽位 {slot} 删除失败。请检查文件权限后重试，或返回贷款页面。"
+text = "槽位 {0} 删除失败。请检查文件权限后重试，或返回贷款页面。"
 horizontal_alignment = 1
 autowrap_mode = 3
 

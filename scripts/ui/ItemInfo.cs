@@ -146,8 +146,14 @@ public partial class ItemInfo : BaseButton
 		RefreshTooltip();
 	}
 
+	public override void _Notification(int what)
+	{
+		if (what != NotificationTranslationChanged || !IsNodeReady() || IsQueuedForDeletion()) return;
+		RefreshDisplay();
+	}
+
 	private void RegisterTooltip(string title, string body) => InfoManager.Instance.Register(this, title,
-		_slotDetails.Length == 0 ? body : body.Length == 0 ? _slotDetails : $"{_slotDetails}\n{body}");
+		_slotDetails.Length == 0 ? body : body.Length == 0 ? L10n.Text(_slotDetails) : $"{L10n.Text(_slotDetails)}\n{body}");
 
 	private void RefreshDisplay()
 	{
@@ -164,7 +170,7 @@ public partial class ItemInfo : BaseButton
 		{
 			itemId = filter;
 			ghost = true;
-			RegisterTooltip("可放入", ItemManager.Instance.GetInfo(filter).Name);
+			RegisterTooltip("可放入", L10n.Text(ItemManager.Instance.GetInfo(filter).Name));
 		}
 		else if (_acceptedItemIds is { Count: > 0 } accepted)
 		{
@@ -174,7 +180,7 @@ public partial class ItemInfo : BaseButton
 			for (int i = 0; i < accepted.Count; i++)
 			{
 				if (i > 0) text.Append('\n');
-				text.Append(ItemManager.Instance.GetInfo(accepted[i]).Name);
+				text.Append(L10n.Text(ItemManager.Instance.GetInfo(accepted[i]).Name));
 			}
 			RegisterTooltip("可放入", text.ToString());
 		}
@@ -250,13 +256,14 @@ public partial class ItemInfo : BaseButton
 		if (ticks <= 0 && !manager.TryGetStudyDurationTicks(_itemId, _packingLevel, study.ResearchOutputMultiplier, out ticks))
 			research = RecipeInfo.StudyUnavailableText(_itemId);
 		else if (_itemId == ResearchManager.TransceiverId)
-			research = $"研究站燃料 · 全厂科研速度 +1/刻 · 持续 {ticks} 刻 · 0 数据。用完后加速结束，每件燃料效果相同。";
+			research = L10n.Format("研究站燃料 · 全厂科研速度 +1/刻 · 持续 {0} 刻 · 0 数据。用完后加速结束，每件燃料效果相同。", ticks);
 		else
 		{
-			research = $"每刻产出 1 研究数据，持续 {ticks} 刻，共 {ticks} 数据。";
-			if (full) research += "\n库存已满，样品暂停产出。队列消耗库存后继续。";
+			research = L10n.Format("每刻产出 1 研究数据，持续 {0} 刻，共 {0} 数据。", ticks);
+			if (full) research += L10n.Text("\n库存已满，样品暂停产出。队列消耗库存后继续。");
 		}
-		RegisterTooltip(item.Name, $"价值 ¥{(Credits)item.Value} · 加工难度 {item.ProcessingDifficulty} · 打包等级 {_packingLevel}\n{research}");
+		RegisterTooltip(L10n.Text(item.Name), L10n.Format("价值 ¥{0} · 加工难度 {1} · 打包等级 {2}\n{3}",
+			(Credits)item.Value, item.ProcessingDifficulty, _packingLevel, research));
 	}
 
 	private void DrawSlotBackground()

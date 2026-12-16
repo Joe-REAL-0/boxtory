@@ -39,6 +39,15 @@ internal sealed partial class UploaderTargetPicker : VBoxContainer
 		RefreshBag();
 	}
 
+
+	public override void _Notification(int what)
+	{
+		if (what != NotificationTranslationChanged || !IsNodeReady()) return;
+		for (int i = 0; i < _slots.Count; i++)
+			_slots[i].SetSlotDetails(L10n.Format("背包格 {0} · 点击设为上传目的地。格满或物品不匹配时等待，不转存。", i + 1));
+		_displayed = null;
+		RefreshTarget();
+	}
 	public override void _ExitTree()
 	{
 		if (_inventory != null) _inventory.Changed -= RefreshBag;
@@ -70,7 +79,7 @@ internal sealed partial class UploaderTargetPicker : VBoxContainer
 	{
 		var cell = InstantiateItemInfo();
 		cell.Name = $"UploadTargetSlot{index}";
-		cell.SetSlotDetails($"背包格 {index + 1} · 点击设为上传目的地。格满或物品不匹配时等待，不转存。");
+		cell.SetSlotDetails(L10n.Format("背包格 {0} · 点击设为上传目的地。格满或物品不匹配时等待，不转存。", index + 1));
 		cell.Pressed += () => Select(index);
 		_grid.AddChild(cell);
 		_slots.Add(cell);
@@ -93,7 +102,8 @@ internal sealed partial class UploaderTargetPicker : VBoxContainer
 		if (_displayed == (target, count)) return;
 		_displayed = (target, count);
 		for (int i = 0; i < _slots.Count; i++) _slots[i].SetPressedNoSignal(target == i && i < count);
-		string prompt = count == 0 ? "背包未解锁 · 科技 L02" : "请选择目标格，上传器将把来料送到这里";
-		_status.Text = target is not int slot ? prompt : (uint)slot < count ? $"目标：背包格 {slot + 1}" : $"目标：背包格 {slot + 1}（不可用）\n{prompt}";
+		string prompt = L10n.Text(count == 0 ? "背包未解锁 · 科技 L02" : "请选择目标格，上传器将把来料送到这里");
+		_status.Text = target is not int slot ? prompt : (uint)slot < count ? L10n.Format("目标：背包格 {0}", slot + 1)
+			: L10n.Format("目标：背包格 {0}（不可用）\n{1}", slot + 1, prompt);
 	}
 }

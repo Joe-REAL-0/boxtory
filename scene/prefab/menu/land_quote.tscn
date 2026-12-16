@@ -7,14 +7,14 @@
 
 [node name="Price" type="Label" parent="."]
 unique_name_in_owner = true
-text = "地价　¥{price}"
+text = "地价　¥{0}"
 theme_override_fonts/font = ExtResource("Bold")
 theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.961, 0.725, 0.259, 1)
 
 [node name="Allowance" type="Label" parent="."]
 unique_name_in_owner = true
-text = "剩余购买名额　{count}"
+text = "剩余购买名额　{0}"
 theme_override_colors/font_color = Color(0.561, 0.639, 0.722, 1)
 
 [node name="Actions" type="HBoxContainer" parent="."]

@@ -17,7 +17,7 @@ internal sealed partial class BlueprintInletControl : Control
 		var control = (_prefab ??= GD.Load<PackedScene>("res://scene/prefab/blueprint/blueprint_inlet.tscn")).Instantiate<BlueprintInletControl>();
 		control.Position = (Vector2)(port.Cell + port.Facing) * FactoryBoard.CellSize;
 		var item = control._item = control.GetNode<ItemInfo>("PreviewItem");
-		item.SetSlotDetails(string.Format(control.GetMeta("details").AsString(), label));
+		item.SetSlotDetails(L10n.Format(control.GetMeta("details").AsString(), label));
 		item.Pressed += inspect;
 		control._empty = item.GetNode<Label>("PortLabel");
 		control._empty.Text = label;

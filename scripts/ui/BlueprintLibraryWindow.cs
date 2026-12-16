@@ -250,11 +250,11 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		for (int i = count; count != 0 && i % _grid.Columns != 0; i++)
 			_grid.AddChild((_spacerPrefab ??= GD.Load<PackedScene>("res://scene/prefab/blueprint/blueprint_grid_spacer.tscn")).Instantiate<Control>());
 		_empty.Visible = count == 0;
-		_count.Text = _showAll ? string.Format(_count.GetMeta("all").AsString(), blueprints)
-			: string.Format(_count.GetMeta("directory").AsString(), folders, blueprints);
-		_heading.Text = _filter != null ? _heading.GetMeta("select").AsString() : _showAll ? _heading.GetMeta("preview").AsString() : _libraryTitle;
-		_preview.Text = _showAll ? _preview.GetMeta("back").AsString() : _previewCaption;
-		_location.Text = _showAll ? _location.GetMeta("all").AsString() : FolderPath(_folderId, _root.Text);
+		_count.Text = _showAll ? L10n.Format(_count.GetMeta("all").AsString(), blueprints)
+			: L10n.Format(_count.GetMeta("directory").AsString(), folders, blueprints);
+		_heading.Text = _filter != null ? L10n.Text(_heading.GetMeta("select").AsString()) : _showAll ? L10n.Text(_heading.GetMeta("preview").AsString()) : _libraryTitle;
+		_preview.Text = _showAll ? L10n.Text(_preview.GetMeta("back").AsString()) : _previewCaption;
+		_location.Text = _showAll ? L10n.Text(_location.GetMeta("all").AsString()) : FolderPath(_folderId, _root.Text);
 		_root.Visible = _up.Visible = !_showAll;
 		_fileTools.Visible = _detailsActions.Visible = _nameInput.Editable = CanManage;
 		_location.TooltipText = _location.Text;
@@ -266,7 +266,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 	{
 		if (!_selected.Contains(blueprint.Id)) Select(blueprint.Id, null);
 		var preview = (_dragPreviewPrefab ??= GD.Load<PackedScene>("res://scene/prefab/blueprint/blueprint_drag_preview.tscn")).Instantiate<Label>();
-		preview.Text = _selected.Count == 1 ? blueprint.Name : string.Format(preview.GetMeta("multiple").AsString(), _selected.Count);
+		preview.Text = _selected.Count == 1 ? blueprint.Name : L10n.Format(preview.GetMeta("multiple").AsString(), _selected.Count);
 		card.SetDragPreview(preview);
 		return new Godot.Collections.Dictionary { ["blueprint_ids"] = _selected.ToArray() };
 	}
@@ -384,15 +384,15 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		var bp = SelectedBlueprint();
 		var folder = BlueprintManager.Instance.GetFolder(_selectedFolderId);
 		_detailsHint.Visible = bp == null;
-		_detailsHint.Text = _selected.Count > 1 ? string.Format(_detailsHint.GetMeta("multiple").AsString(), _selected.Count)
+		_detailsHint.Text = _selected.Count > 1 ? L10n.Format(_detailsHint.GetMeta("multiple").AsString(), _selected.Count)
 			: folder == null ? _emptyHint : FolderPath(folder.Id, _root.Text);
 		_blueprintDetails.Visible = bp != null;
 		if (bp != null)
 		{
 			_nameInput.Text = bp.Name;
-			string price = IsInstalled(bp) ? _metadata.GetMeta("installed").AsString()
-				: string.Format(_metadata.GetMeta("cost").AsString(), WorkshopHud.PlacementCostText(bp.Compiled.InstallationCost, InstallParts(bp)));
-			_metadata.Text = string.Format(_metadata.GetMeta("details").AsString(), bp.Level, FolderPath(bp.FolderId, _root.Text),
+			string price = IsInstalled(bp) ? L10n.Text(_metadata.GetMeta("installed").AsString())
+				: L10n.Format(_metadata.GetMeta("cost").AsString(), WorkshopHud.PlacementCostText(bp.Compiled.InstallationCost, InstallParts(bp)));
+			_metadata.Text = L10n.Format(_metadata.GetMeta("details").AsString(), bp.Level, FolderPath(bp.FolderId, _root.Text),
 				bp.Buildings.Count, bp.Compiled.Cores.Count, bp.Compiled.ActiveInputPorts.Count, bp.Compiled.ActiveOutputPorts.Count, price);
 			_mosaicPreview.QueueRedraw();
 		}
@@ -445,17 +445,17 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		if (BlueprintManager.Instance.GetFolder(_selectedFolderId) is { } folder)
 		{
 			_pendingDelete = BlueprintManager.Instance.PlanFolderDeletion(folder.Id);
-			_deleteMessage.Text = string.Format(_deleteMessage.GetMeta("folder").AsString(), folder.Name,
+			_deleteMessage.Text = L10n.Format(_deleteMessage.GetMeta("folder").AsString(), folder.Name,
 				_pendingDelete.BlueprintIds.Length, _pendingDelete.FolderIds.Length - 1);
 		}
 		else if (_selected.Count != 0)
 		{
 			_pendingDelete = new BlueprintDeletion(_selected.ToArray(), []);
-			_deleteMessage.Text = SelectedBlueprint() is { } blueprint ? string.Format(_deleteMessage.GetMeta("single").AsString(), blueprint.Name)
-				: string.Format(_deleteMessage.GetMeta("multiple").AsString(), _selected.Count);
+			_deleteMessage.Text = SelectedBlueprint() is { } blueprint ? L10n.Format(_deleteMessage.GetMeta("single").AsString(), blueprint.Name)
+				: L10n.Format(_deleteMessage.GetMeta("multiple").AsString(), _selected.Count);
 		}
 		else return;
-		if (_pendingDelete.BlueprintIds.Length != 0) _deleteMessage.Text += _deleteMessage.GetMeta("warning").AsString();
+		if (_pendingDelete.BlueprintIds.Length != 0) _deleteMessage.Text += L10n.Text(_deleteMessage.GetMeta("warning").AsString());
 		_deleteDialog.Show();
 		_cancelDelete.GrabFocus();
 	}
