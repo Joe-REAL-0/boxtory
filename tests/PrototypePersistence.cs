@@ -12,6 +12,7 @@ public partial class PrototypePersistence : Node
 
     public override async void _Ready()
     {
+        TranslationServer.SetLocale(L10n.Chinese); // Assertions match the zh source copy regardless of user settings.
         var saves = SaveManager.Instance;
         string previousDirectory = saves.SaveDirectoryPath;
         var directory = Directory.CreateTempSubdirectory("boxtory-prototypes-");

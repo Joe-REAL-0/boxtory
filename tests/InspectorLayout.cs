@@ -6,6 +6,7 @@ public partial class InspectorLayout : Node
 {
 	public override async void _Ready()
 	{
+		TranslationServer.SetLocale(L10n.Chinese); // Assertions match the zh source copy regardless of user settings.
 		try
 		{
 			var area = new Control { Size = new Vector2(1080, 480) };

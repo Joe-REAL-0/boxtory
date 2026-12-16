@@ -10,6 +10,7 @@ public partial class LogisticsJunctions : Node
 
     public override void _Ready()
     {
+        TranslationServer.SetLocale(L10n.Chinese); // Assertions match the zh source copy regardless of user settings.
         try
         {
             ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);

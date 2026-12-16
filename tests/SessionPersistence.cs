@@ -8,6 +8,7 @@ public partial class SessionPersistence : Node
 {
     public override void _Ready()
     {
+        TranslationServer.SetLocale(L10n.Chinese); // Assertions match the zh source copy regardless of user settings.
         var saves = SaveManager.Instance;
         var directory = Directory.CreateTempSubdirectory("boxtory-session-");
         string originalDirectory = saves.SaveDirectoryPath;

@@ -7,6 +7,7 @@ public partial class EmergencyFinance : Node
 {
     public override async void _Ready()
     {
+        TranslationServer.SetLocale(L10n.Chinese); // Assertions match the zh source copy regardless of user settings.
         var saves = SaveManager.Instance;
         var directory = Directory.CreateTempSubdirectory("boxtory-finance-");
         string originalDirectory = saves.SaveDirectoryPath;
