@@ -85,10 +85,10 @@ public partial class MachineManager : Node
 		PrototypeCatalog.NotifyChanged();
 	}
 	public void SetUnlocked(BuildingKind kind, int variant, bool unlocked) => SetUnlocked(kind, unlocked, variant);
-	internal void Grant(BuildingKind kind)
+	internal void SetResearchGrant(BuildingKind kind, bool unlocked)
 	{
 		foreach (var key in _prototypes.Keys)
-			if (key.Kind == kind && BuildingDefinition.TransportLevelFor(kind, key.Variant) <= 1) _unlocked[key] = true;
+			if (key.Kind == kind && BuildingDefinition.TransportLevelFor(kind, key.Variant) <= 1) _unlocked[key] = unlocked;
 		PrototypeCatalog.NotifyChanged();
 	}
 	public List<MachinePrototypeSnapshot> ExportPrototypeSnapshot()

@@ -7,8 +7,95 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-msgid "DEBUG // 调试控制台　·　F2 / Esc 关闭"
-msgstr "DEBUG // Console · F2 / Esc to close"
+msgid "DEBUG // 调试控制台　·　↑ ↓ 选择　·　Tab 补全　·　Enter 执行　·　F2 / Esc 关闭"
+msgstr "DEBUG // Console · ↑ ↓ select · Tab complete · Enter run · F2 / Esc close"
+
+msgid "/resource <credit|data> <amount>：设置当前信用点或研究数据。"
+msgstr "/resource <credit|data> <amount>: set the current credit balance or stored research data."
+
+msgid "/item <bag-slot> <item-id> <amount>：向指定背包槽位添加物品。"
+msgstr "/item <bag-slot> <item-id> <amount>: add items to a specific backpack slot."
+
+msgid "/research <lock|unlock> <node-id>：跳转到科研图中目标列之前或之后。"
+msgstr "/research <lock|unlock> <node-id>: jump to just before or after the target research column."
+
+msgid "/logs：输出最近捕获的 Godot 日志。"
+msgstr "/logs: replay recently captured Godot log messages."
+
+msgid "请先进入车间。"
+msgstr "Start a workshop session first."
+
+msgid "用法: /research <lock|unlock> <node-id>"
+msgstr "Usage: /research <lock|unlock> <node-id>"
+
+msgid "已解锁至 {0} 所在列（含本列）。"
+msgstr "Unlocked through the column containing {0}, inclusive."
+
+msgid "已从 {0} 所在列起重新锁定。"
+msgstr "Relocked the column containing {0} and all later columns."
+
+msgid "科技跳转将锁定背包第 {0} 格，请先清空该格。"
+msgstr "This research jump would lock backpack slot {0}. Empty that slot first."
+
+msgid "科技跳转将降低堆叠上限，请先将背包第 {0} 格减至 {1} 件或更少。"
+msgstr "This research jump would lower the stack limit. Reduce backpack slot {0} to {1} items or fewer first."
+
+msgid "科技跳转将锁定盒子 {0} 的蓝图，请先移除蓝图或拆除盒子。"
+msgstr "This research jump would lock the blueprint in box {0}. Remove the blueprint or dismantle the box first."
+
+msgid "用法: /logs"
+msgstr "Usage: /logs"
+
+msgid "尚未捕获 Godot 日志。"
+msgstr "No Godot log messages captured yet."
+
+msgid "双引号未闭合。"
+msgstr "Unclosed double quote."
+
+msgid "名称不唯一：{0}。请使用内部 ID。"
+msgstr "Ambiguous name: {0}. Use the internal ID."
+
+msgid "未知科研节点：{0}。"
+msgstr "Unknown research node: {0}."
+
+msgid "未知物品：{0}。"
+msgstr "Unknown item: {0}."
+
+msgid "用法: /resource <credit|data> <数量>"
+msgstr "Usage: /resource <credit|data> <amount>"
+
+msgid "信用点余额必须是整数。"
+msgstr "The credit balance must be a whole number."
+
+msgid "信用点余额已设为 {0}。"
+msgstr "Credit balance set to {0}."
+
+msgid "研究数据必须是 0 至 {0} 之间的整数。"
+msgstr "Research data must be a whole number from 0 to {0}."
+
+msgid "研究数据已设为 {0}。"
+msgstr "Research data set to {0}."
+
+msgid "用法: /item <背包格> <物品 ID 或名称> <数量>"
+msgstr "Usage: /item <bag-slot> <item ID or name> <amount>"
+
+msgid "背包尚未解锁。"
+msgstr "The backpack is not unlocked yet."
+
+msgid "背包格编号必须在 1 至 {0} 之间。"
+msgstr "Backpack slots are numbered from 1 to {0}."
+
+msgid "物品数量必须是正整数。"
+msgstr "Item quantity must be a positive whole number."
+
+msgid "背包格 {0} 无法容纳这批物品；未添加任何物品。"
+msgstr "Backpack slot {0} cannot hold this stack. No items were added."
+
+msgid "两级折叠引擎合计不能超过 {0} 台。"
+msgstr "The two folding-engine tiers share a limit of {0} engines."
+
+msgid "已向背包格 {0} 添加 {1} 件{2}。"
+msgstr "Added {1} × {2} to backpack slot {0}."
 
 msgid "{0:0.##} 秒"
 msgstr "{0:0.##} s"

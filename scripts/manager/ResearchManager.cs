@@ -11,6 +11,14 @@ public sealed record ResearchNode(string Id, string Name, string Description, Re
 	public bool IsStartingTechnology => RequiredData == 0 && RequiredFunds == 0;
 	internal int RequiredProgress => RequiredFunds > 0 ? RequiredFunds : RequiredData;
 
+	// Authored Column orders cards within a tier; the tree's horizontal axis is prerequisite depth.
+	internal int MapColumn(Func<string, int> prerequisiteColumn)
+	{
+		int depth = 0;
+		foreach (string id in Prerequisites) depth = Math.Max(depth, prerequisiteColumn(id) + 1);
+		return depth;
+	}
+
 	internal ResearchNode Copy()
 	{
 		var buildings = new BuildingKind[Buildings.Count];
@@ -45,8 +53,11 @@ public partial class ResearchManager : Node
 	internal const int PlotPurchasesPerGrant = 2;
 	internal const int InitialBackpackSlots = 4, ExpandedBackpackSlots = 8;
 	internal const int InitialBackpackStack = 10, ExpandedBackpackStack = 20;
-	internal int BackpackSlotCount => !HasFeature(ResearchFeature.Backpack) ? 0 : HasFeature(ResearchFeature.BackpackSlots) ? ExpandedBackpackSlots : InitialBackpackSlots;
-	internal int BackpackStackCapacity => HasFeature(ResearchFeature.BackpackStack) ? ExpandedBackpackStack : InitialBackpackStack;
+	private static int BackpackSlotsFor(ReadOnlySpan<int> grants) => grants[(int)ResearchFeature.Backpack] == 0 ? 0 :
+		grants[(int)ResearchFeature.BackpackSlots] == 0 ? InitialBackpackSlots : ExpandedBackpackSlots;
+	private static int BackpackStackFor(ReadOnlySpan<int> grants) => grants[(int)ResearchFeature.BackpackStack] == 0 ? InitialBackpackStack : ExpandedBackpackStack;
+	internal int BackpackSlotCount => BackpackSlotsFor(_featureGrants);
+	internal int BackpackStackCapacity => BackpackStackFor(_featureGrants);
 	private static readonly string[] LandExpansionIds = ["T01", "T02", "T03", "T04"];
 	internal static ReadOnlySpan<string> LandExpansionTechnologies => LandExpansionIds;
 	public int UnlockedLandPairs => _featureGrants[(int)ResearchFeature.PlotPurchases];
@@ -72,6 +83,7 @@ public partial class ResearchManager : Node
 	}
 
 	private readonly List<ResearchNode> _nodes = new();
+	internal IReadOnlyList<ResearchNode> Definitions => _nodes;
 	public static IReadOnlyList<ResearchNode> Nodes
 	{
 		get
@@ -174,14 +186,14 @@ public partial class ResearchManager : Node
 			catalog.Recipes.Select(recipe => recipe.Id).ToHashSet(), catalog.Machines.Select(machine => machine.Kind).ToHashSet());
 	}
 	private readonly HashSet<string> _resourceUnlocks = new(StringComparer.Ordinal);
-	private void Grant(ResearchNode node)
+	private void SetGrants(ResearchNode node, bool unlocked)
 	{
 		PrototypeCatalog.BeginChange();
 		try
 		{
-			foreach (var building in node.Buildings) MachineManager.Instance.Grant(building);
-			foreach (string item in node.Items) ItemManager.Instance.SetUnlocked(item, true);
-			foreach (string recipe in node.Recipes) RecipeManager.Instance.SetUnlocked(recipe, true);
+			foreach (var building in node.Buildings) MachineManager.Instance.SetResearchGrant(building, unlocked);
+			foreach (string item in node.Items) ItemManager.Instance.SetUnlocked(item, unlocked);
+			foreach (string recipe in node.Recipes) RecipeManager.Instance.SetUnlocked(recipe, unlocked);
 		}
 		finally { PrototypeCatalog.EndChange(); }
 	}
@@ -245,10 +257,18 @@ public partial class ResearchManager : Node
 		return true;
 	}
 
+	internal static bool IsResearchable(ResearchNode node)
+	{
+#if BOXTORY_DEBUG
+		if (DebugMode.Enabled) return true;
+#endif
+		return !node.IsStartingTechnology;
+	}
+
 	public bool TryEnqueue(string id)
 	{
 		if (GameManager.Instance.ActiveWorld == null || id == null || !NodesById.TryGetValue(id, out var node) ||
-			node.IsStartingTechnology || IsUnlocked(node) || !HasPrerequisites(node) || _queue.Contains(id) ||
+			!IsResearchable(node) || IsUnlocked(node) || !HasPrerequisites(node) || _queue.Contains(id) ||
 			node.RequiredData > 0 && !HasResearchStation) return false;
 		_queue.Add(id);
 		return true;
@@ -328,7 +348,7 @@ public partial class ResearchManager : Node
 				StoredData -= applied;
 			}
 			world.RecordResearchSpend(project.RequiredFunds > 0, applied);
-			if (applied == 0) break;
+			if (applied == 0 && progress < project.RequiredProgress) break;
 			progress += applied;
 			speed -= applied;
 			if (progress < project.RequiredProgress)
@@ -338,7 +358,7 @@ public partial class ResearchManager : Node
 			}
 			_queue.RemoveAt(0);
 			Unlock(project);
-			Grant(project);
+			SetGrants(project, true);
 			unlocked = true;
 		}
 		if (unlocked) world.RefreshLockedBoxes();
@@ -356,7 +376,7 @@ public partial class ResearchManager : Node
 		if (ids == null || ids.Count == 0) return;
 		// The active world is attached after the saved queue has been restored.
 		foreach (var id in ids)
-			if (NodesById.TryGetValue(id, out var node) && !node.IsStartingTechnology && (allowCreditProjects || node.RequiredFunds == 0) &&
+			if (NodesById.TryGetValue(id, out var node) && IsResearchable(node) && (allowCreditProjects || node.RequiredFunds == 0) &&
 				!_unlocked.Contains(id) && !_queue.Contains(id) &&
 				CanFollowQueue(node, _queue.Count))
 				_queue.Add(id);
@@ -373,20 +393,20 @@ public partial class ResearchManager : Node
 	internal List<string> ExportUnlocks() => new(_unlocked);
 
 	// Completion is historical fact, not a new purchase under today's prerequisites.
-	internal void RestoreSavedUnlocks(IReadOnlyList<string> ids)
+	internal void RestoreSavedUnlocks(IReadOnlyList<string> ids, bool applyDefaults = true)
 	{
 		ClearUnlocked();
 		foreach (string id in ids)
 			if (NodesById.TryGetValue(id, out var node)) Unlock(node);
-		foreach (var node in _nodes)
+		if (applyDefaults) foreach (var node in _nodes)
 		{
 			bool enabled = node.IsStartingTechnology || _resourceUnlocks.Contains(node.Id);
 #if BOXTORY_DEBUG
-			if (DebugMode.Enabled) { Unlock(node); Grant(node); continue; }
+			if (DebugMode.Enabled) { Unlock(node); SetGrants(node, true); continue; }
 #endif
 			// Saved factory prototype flags are independent overrides. Grant defaults
 			// only for newly enabled nodes, not for research already represented in the slot.
-			if (enabled && Unlock(node)) Grant(node);
+			if (enabled && Unlock(node)) SetGrants(node, true);
 		}
 		PrototypeCatalog.NotifyChanged();
 	}
@@ -416,7 +436,7 @@ public partial class ResearchManager : Node
 			foreach (var node in _nodes)
 				if (saved.Contains(node.Id) && HasPrerequisites(node) && Unlock(node)) changed = true;
 		} while (changed);
-		if (applyGrants) foreach (var node in _nodes) if (IsUnlocked(node)) Grant(node);
+		if (applyGrants) foreach (var node in _nodes) if (IsUnlocked(node)) SetGrants(node, true);
 		PrototypeCatalog.NotifyChanged();
 	}
 

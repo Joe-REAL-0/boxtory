@@ -33,6 +33,7 @@ public sealed partial class ResearchTree : Control
 	private ResearchNode? _focus;
 	private int _shownProgress = -1;
 	private int _shownUnlocks = -1;
+	private long _shownPrototypeRevision;
 	private bool _cameraMoved;
 	private Vector2? _lastPointer;
 	private bool _dragging, _doubleClick;
@@ -245,7 +246,7 @@ public sealed partial class ResearchTree : Control
 	{
 		_detailEmpty.Visible = !open;
 		_close.Visible = _detailScroll.Visible = open;
-		_enqueue.Visible = _selected is { IsStartingTechnology: false };
+		_enqueue.Visible = open && _selected is { IsStartingTechnology: false };
 		_withdraw.Hide();
 	}
 
@@ -402,6 +403,7 @@ public sealed partial class ResearchTree : Control
 		var research = ResearchManager.Instance;
 		_shownProgress = research.CurrentProgress;
 		_shownUnlocks = research.UnlockCount;
+		_shownPrototypeRevision = PrototypeCatalog.Revision;
 		var world = GameManager.Instance.ActiveWorld;
 		_queueWaitReason = research.QueueWaitReason;
 		bool hasStation = research.HasResearchStation;
@@ -420,9 +422,7 @@ public sealed partial class ResearchTree : Control
 			else if (position > 0) card.State = position == 1 ? NodeState.Running : NodeState.Queued;
 			else
 			{
-				unavailable = node.RequiredFunds > 0
-					? world == null ? "未加载工厂" : null
-					: hasStation ? null : "尚未建造研究站";
+				unavailable = world == null ? "未加载工厂" : node.RequiredData > 0 && !hasStation ? "尚未建造研究站" : null;
 				card.State = unavailable == null ? NodeState.Ready : NodeState.Unavailable;
 			}
 			if (card.Button.Visible != revealed)
@@ -434,13 +434,18 @@ public sealed partial class ResearchTree : Control
 				card.Button.Disabled = !revealed;
 				card.Button.MouseFilter = revealed ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
 				InfoManager.Instance.Register(card.Button, revealed ? node.Name : "",
-					L10n.Text(node.RequiredData > 0 ? "单击查看 · 双击入队" : "查看详情后点击入队 · 逐刻支付信用点"));
+					L10n.Text(node.RequiredFunds > 0 ? "查看详情后点击入队 · 逐刻支付信用点" : "单击查看 · 双击入队"));
 			}
 			Color color = StateColor(card.State);
 			card.Panel.Modulate = card.State == NodeState.Unavailable ? new Color(0.65f, 0.65f, 0.65f) : Colors.White;
 			card.Panel.SpineColor = card.State is NodeState.Unlocked or NodeState.Running ? color : Colors.Transparent;
 			card.Panel.QueueRedraw();
-			if (!revealed || node.Id == WelcomeTechnology) continue;
+			if (!revealed) continue;
+			if (node.Id == WelcomeTechnology)
+			{
+				card.Panel.GetNode<Control>("%Indicator").Visible = card.State != NodeState.Unlocked;
+				if (card.State == NodeState.Unlocked) continue;
+			}
 			card.Lamp.StatusColor = LampColor(card.State);
 			card.Status.Text = unavailable ?? (card.State == NodeState.Running ? _queueWaitReason : null) ?? StateText(card.State, position);
 			card.Status.AddThemeColorOverride("font_color", color);
@@ -451,7 +456,12 @@ public sealed partial class ResearchTree : Control
 		if (_selected is not ResearchNode selected) return;
 		var current = _cards[selected.Id];
 		if (!current.Button.Visible) { Select(null); return; }
-		if (selected.Id == WelcomeTechnology) return;
+		_enqueue.Visible = !selected.IsStartingTechnology || current.State != NodeState.Unlocked && ResearchManager.IsResearchable(selected);
+		if (selected.Id == WelcomeTechnology)
+		{
+			_detailStatus.Visible = current.State != NodeState.Unlocked;
+			if (current.State == NodeState.Unlocked) { _withdraw.Hide(); return; }
+		}
 		_detailStatus.Text = current.Status.Text;
 		_detailStatus.AddThemeColorOverride("font_color", StateColor(current.State));
 		if (_nodeProgress.Visible) ShowProgress(selected, research.GetProgress(selected));
@@ -513,7 +523,7 @@ public sealed partial class ResearchTree : Control
 	public override void _Process(double delta)
 	{
 		var research = ResearchManager.Instance;
-		bool changed = _shownUnlocks != research.UnlockCount || _shownQueue.Count != research.Queue.Count ||
+		bool changed = _shownPrototypeRevision != PrototypeCatalog.Revision || _shownUnlocks != research.UnlockCount || _shownQueue.Count != research.Queue.Count ||
 			_queueWaitReason != research.QueueWaitReason;
 		for (int i = 0; !changed && i < _shownQueue.Count; i++) changed = _shownQueue[i] != research.Queue[i];
 		if (changed) RefreshMap();
@@ -554,7 +564,7 @@ public sealed partial class ResearchTree : Control
 				if (!_dragging && node != null && _mapViewport.GetGlobalRect().HasPoint(pointer) &&
 					target.GetGlobalRect().HasPoint(pointer) && ResearchManager.Instance.IsRevealed(node))
 				{
-					if (_doubleClick && node.RequiredData > 0) ResearchManager.Instance.TryEnqueue(node.Id);
+					if (_doubleClick && node.RequiredFunds == 0) ResearchManager.Instance.TryEnqueue(node.Id);
 					Select(node);
 				}
 			}
