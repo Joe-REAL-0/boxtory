@@ -27,7 +27,9 @@ public sealed partial class DebugManager : Node
 
 	public override void _Ready()
 	{
-		_console = new DebugConsole { Name = "Console", Log = _log, Submit = ExecuteCommand };
+		_console = GD.Load<PackedScene>("res://scene/prefab/menu/debug_console.tscn").Instantiate<DebugConsole>();
+		_console.Log = _log;
+		_console.Submit = ExecuteCommand;
 		AddChild(_console);
 	}
 

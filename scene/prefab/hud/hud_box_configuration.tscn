@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/BlueprintActionButton.cs" id="BlueprintActionButton"]
+[ext_resource type="Script" path="res://scripts/ui/TactileTabButton.cs" id="TactileTabButton"]
+
+[node name="BoxBlueprintSelector" type="VBoxContainer"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="Divider" type="ColorRect" parent="."]
+mouse_filter = 2
+color = Color(0.168627, 0.231373, 0.305882, 1)
+custom_minimum_size = Vector2(0,1)
+
+[node name="ChooseBoxBlueprint" type="Button" parent="."]
+script = ExtResource("BlueprintActionButton")
+text = "选择蓝图"
+custom_minimum_size = Vector2(236,32)
+Accent = 1
+
+[node name="ClearBoxBlueprint" type="Button" parent="."]
+script = ExtResource("TactileTabButton")
+text = "清空蓝图"
+custom_minimum_size = Vector2(236,28)
+
+[node name="Workbench" type="Button" parent="."]
+script = ExtResource("TactileTabButton")
+text = "打开蓝图工作台 [G]"
+custom_minimum_size = Vector2(236,28)

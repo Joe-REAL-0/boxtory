@@ -44,6 +44,8 @@ public sealed class ProcessingJobSaveData
 	public string ItemId { get; set; } = "";
 	public int ElapsedTicks { get; set; }
 	public int? DurationTicks { get; set; }
+	[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+	public bool StreamingStudy { get; set; }
 	[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
 	public double? ElapsedSeconds { get; set; }
 	[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -109,6 +111,7 @@ internal sealed class ProcessOption
 
 	internal Recipe Recipe { get; }
 	internal bool IsStudy => Recipe.ResearchOutputMultiplier != 0;
+	internal bool IsAccelerating => IsStudy && ActiveItemId == ResearchManager.TransceiverId;
 	internal int DurationTicks { get; set; }
 	internal int ElapsedTicks { get; set; }
 	internal bool Active { get; set; }
@@ -181,7 +184,9 @@ internal sealed class ProcessingStage
 	private Credits _pendingFunds;
 	internal bool IsPreview { get; set; }
 	internal int? UploadTargetSlot { get; set; }
-	internal bool StudyPausedForStorage => Definition.Kind == BuildingKind.ResearchLab && !IsPreview && ResearchManager.Instance.IsDataStorageFull;
+	internal bool IsAccelerating => FirstActive is { IsAccelerating: true } active && active.ElapsedTicks < active.DurationTicks;
+	internal bool StudyPausedForStorage => Definition.Kind == BuildingKind.ResearchLab && !IsPreview &&
+		ResearchManager.Instance.IsDataStorageFull && DisplayInput()?.Id != ResearchManager.TransceiverId;
 
 	internal BuildingDefinition Definition { get; }
 	internal IReadOnlyList<ProcessOption> Recipes => _recipes;
@@ -195,7 +200,7 @@ internal sealed class ProcessingStage
 		int total = 0;
 		foreach (ref readonly var slot in _inputs.AsSpan())
 			if (FoldingEngines.Count(slot.Item) != 0)
-				// A study may return its sample; an upload moves its engine without consuming it.
+				// Studies retain their engine until the last tick; uploads move their engine without consuming it.
 				total += Definition.Kind is BuildingKind.ResearchLab or BuildingKind.Uploader ? slot.Count : slot.Count - slot.Occupied;
 		foreach (ref readonly var slot in _outputs.AsSpan())
 			total += slot.Count * FoldingEngines.Count(slot.Item) + slot.Occupied * FoldingEngines.Count(slot.ClaimedItem);
@@ -650,14 +655,8 @@ internal sealed class ProcessingStage
 	internal bool Start(ref Credits funds, FactoryWorld? world = null)
 	{
 		_blockedOnStart = false;
-		if (StudyPausedForStorage) return false; // Keep in-progress samples claimed until data space is available again.
-		if (Definition.Kind == BuildingKind.ResearchLab && FirstActive is { IsStudy: true } study && !CanStudy(study))
-		{
-			CancelStudy(study);
-			_blockedOnStart = true;
-			return true;
-		}
-		if (_activeJobs == _recipes.Length) return false;
+		if (StudyPausedForStorage) return false;
+		if (_activeJobs == _recipes.Length || Definition.Kind == BuildingKind.ResearchLab && _activeJobs != 0) return false;
 		bool started = false;
 		foreach (var option in _recipes)
 		{
@@ -680,6 +679,7 @@ internal sealed class ProcessingStage
 				if (duration != 0 || !needsDestination && !OutputCanSettle(option, world)) break;
 				Settle(option, world);
 			}
+			if (started && Definition.Kind == BuildingKind.ResearchLab) break;
 		}
 		return started;
 	}
@@ -729,9 +729,20 @@ internal sealed class ProcessingStage
 		return true;
 	}
 
-	private bool PrepareClaims(ProcessOption option, out int duration)
+	private bool PrepareClaims(ProcessOption option, out int duration, int? savedStudyDuration = null)
 	{
-		if (!option.Recipe.TryGetDurationTicks(option.PackingLevel, out duration)) return false;
+		if (option.IsStudy)
+		{
+			// An active stream keeps its deadline even if another station has since exhausted this sample type.
+			if (savedStudyDuration is int saved)
+			{
+				duration = saved;
+				if (saved <= 0) return false;
+			}
+			else if (!ResearchManager.Instance.TryGetStudyDurationTicks(option.ActiveItemId!, option.PackingLevel,
+				option.Recipe.ResearchOutputMultiplier, out duration)) return false;
+		}
+		else if (!option.Recipe.TryGetDurationTicks(option.PackingLevel, out duration)) return false;
 		int outputIndex = 0;
 		foreach (var resource in option.Recipe.Outputs)
 		{
@@ -815,23 +826,13 @@ internal sealed class ProcessingStage
 		return true;
 	}
 
-	private bool CanStudy(ProcessOption study) => IsPreview ||
-		ResearchManager.Instance.CanApplySample(ResearchManager.Instance.GetSampleYield(study.ActiveItemId!, study.PackingLevel, study.Recipe.ResearchOutputMultiplier));
-
-	// No physical input is consumed until its data is accepted. Release the claim for hand pickup.
-	private void CancelStudy(ProcessOption study)
-	{
-		var sample = study.ActiveInputs[0];
-		_inputs[sample.Slot].Occupied -= sample.Amount;
-		if (study.ElapsedTicks < study.DurationTicks) _runningJobs--;
-		FinishJob(study);
-	}
+	private bool CanStudy(ProcessOption study) => IsPreview || study.IsAccelerating || !ResearchManager.Instance.IsDataStorageFull;
 
 	private void Settle(ProcessOption option, FactoryWorld? world)
 	{
-		if (option.IsStudy && !IsPreview && !ResearchManager.Instance.TryApplySample(option.ActiveInputs[0].Item, option.Recipe.ResearchOutputMultiplier))
-			CancelStudy(option);
-		else Complete(option, world);
+		if (option.IsStudy && !option.IsAccelerating && !IsPreview)
+			ResearchManager.Instance.AdjustResearchValue(option.ActiveItemId!, -ResearchManager.ResearchValueStep);
+		Complete(option, world);
 	}
 
 	private void Complete(ProcessOption option, FactoryWorld? world)
@@ -879,7 +880,10 @@ internal sealed class ProcessingStage
 		{
 			if (!option.Active) continue;
 			bool wasRunning = option.ElapsedTicks < option.DurationTicks;
-			option.ElapsedTicks += Math.Min(ticks, option.DurationTicks - option.ElapsedTicks);
+			int advanced = Math.Min(ticks, option.DurationTicks - option.ElapsedTicks);
+			if (option.IsStudy && !option.IsAccelerating && !IsPreview)
+				advanced = ResearchManager.Instance.ApplyData(advanced);
+			option.ElapsedTicks += advanced;
 			if (option.ElapsedTicks < option.DurationTicks) continue;
 			if (wasRunning) _runningJobs--;
 			if (!OutputCanSettle(option, world)) continue;
@@ -920,7 +924,8 @@ internal sealed class ProcessingStage
 		SaveSlots(_outputs, state.Outputs, saveReserved: true);
 		foreach (var option in _recipes)
 			if (option.Active)
-				state.Jobs.Add(new() { RecipeId = option.Recipe.Id, ItemId = option.ActiveItemId ?? "", PackingLevel = option.PackingLevel, ElapsedTicks = option.ElapsedTicks, DurationTicks = option.DurationTicks });
+				state.Jobs.Add(new() { RecipeId = option.Recipe.Id, ItemId = option.ActiveItemId ?? "", PackingLevel = option.PackingLevel,
+					ElapsedTicks = option.ElapsedTicks, DurationTicks = option.DurationTicks, StreamingStudy = option.IsStudy });
 		return state;
 	}
 
@@ -972,16 +977,19 @@ internal sealed class ProcessingStage
 			bool inputsReady = InputsReady(option, string.IsNullOrEmpty(job.ItemId) ? null : job.ItemId,
 				matchPacking ? job.PackingLevel : null, allowLocked: true);
 			int batchDuration = 0;
-			bool claimsReady = inputsReady && PrepareClaims(option, out batchDuration);
+			bool claimsReady = inputsReady && PrepareClaims(option, out batchDuration, option.IsStudy && job.StreamingStudy ? duration : null);
 			bool identityMatches = string.IsNullOrEmpty(job.ItemId) || option.ActiveItemId == job.ItemId;
 			bool outputsFit = claimsReady && CanClaimOutputs(option, includeBuffered: false);
-			// Older labs accepted any grade at loose speed. Leave an unprocessable legacy batch unclaimed.
-			if (inputsReady && identityMatches && option.IsStudy && option.PackingLevel > 0 && !claimsReady) continue;
+			// Legacy batches emitted no data. Unprocessable samples remain available for pickup.
+			if (inputsReady && identityMatches && option.IsStudy && !job.StreamingStudy && !claimsReady) continue;
 			if (!inputsReady || !claimsReady || !identityMatches || !outputsFit)
 				throw new ArgumentException($"Invalid saved recipe '{job.RecipeId}': inputs={inputsReady}, claims={claimsReady}, identity={identityMatches}, outputs={outputsFit}.", "state");
 			if (IsTradeStation) duration = 0; // Already paid: settle on the next tick without charging again.
-			// Packed studies saved under the flat-duration rule keep their elapsed work, not the shorter deadline.
-			if (option.IsStudy && option.PackingLevel > 0 && duration == option.Recipe.DurationTicks) duration = batchDuration;
+			if (option.IsStudy && !job.StreamingStudy)
+			{
+				duration = batchDuration;
+				elapsed = 0;
+			}
 			Claim(option, Math.Min(elapsed, duration), duration);
 		}
 		// An old uploader slot can include its ten buffered engines plus the engine held by its retired job.

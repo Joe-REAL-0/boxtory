@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="Font" path="res://assets/ui/ui_font.tres" id="ui_font"]
+
+[node name="LoadWarnings" type="AcceptDialog"]
+title = "存档迁移提示"
+ok_button_text = "知道了"
+visible = false
+
+[node name="Scroll" type="ScrollContainer" parent="."]
+custom_minimum_size = Vector2(380,140)
+horizontal_scroll_mode = 0
+
+[node name="Warnings" type="Label" parent="Scroll"]
+text = ""
+vertical_alignment = 1
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.960784, 0.725490, 0.258824, 1)
+autowrap_mode = 3
+size_flags_horizontal = 3

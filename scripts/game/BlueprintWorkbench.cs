@@ -16,6 +16,7 @@ public partial class BlueprintWorkbench : Node2D
 	private const float MinZoom = 1f;
 	private const float MaxZoom = 3f;
 	private static readonly Vector2I Outside = new(-1, -1);
+	private static PackedScene? _inletSettingsPrefab, _diagnosticLabelPrefab, _diagnosticButtonPrefab;
 
 	private FactoryWorld _world = null!;
 	private FactoryBoard _board = null!;
@@ -84,9 +85,8 @@ public partial class BlueprintWorkbench : Node2D
 	public override void _Ready()
 	{
 		_board = GetNode<FactoryBoard>("World/FactoryBoard");
-		_diagnosticOverlay = new Node2D { Name = "DiagnosticFlash", ZIndex = 6, Visible = false };
+		_diagnosticOverlay = _board.GetNode<Node2D>("DiagnosticFlash");
 		_diagnosticOverlay.Draw += DrawDiagnosticFlash;
-		_board.AddChild(_diagnosticOverlay);
 		_viewAnchor = GetNode<Marker2D>("World/ViewAnchor");
 		_camera = GetNode<Camera2D>("World/Camera2D");
 		_ui = GetNode<CanvasLayer>("UI");
@@ -107,7 +107,7 @@ public partial class BlueprintWorkbench : Node2D
 		_hud.BoxBlueprintSelected += OnBoxBlueprintSelected;
 		_hud.ConfigurationChanged += OnConfigurationChanged;
 
-		BuildBlueprintPanel();
+		BindBlueprintPanel();
 		StartNewBlueprint(1);
 	}
 
@@ -117,149 +117,30 @@ public partial class BlueprintWorkbench : Node2D
 		if (_world != null) UpdateCompilePreview(); // Refresh rules after returning from the research tree.
 	}
 
-	public override void _Notification(int what)
-	{
-		if (what != NotificationTranslationChanged || _world == null || !IsNodeReady()) return;
-		UpdateCompilePreview();
-		for (int i = 0; i < _inlets.Length; i++) _inlets[i]?.SetPortLabel(BoxGeometry.PortLabel(_boxLevel, i));
-		if (_inspectedInlet is int port) InspectInlet(port);
-	}
-
 	public override void _ExitTree() => BlueprintDiagnostics.RulesChanged -= UpdateCompilePreview;
 
-	private void BuildBlueprintPanel()
+	private void BindBlueprintPanel()
 	{
-		var style = StyleManager.Instance;
-		_panel = new ChamferPanelContainer
-		{
-			Name = "BlueprintPanel",
-			Cut = 8f,
-			AllCorners = false,
-			AccentSpine = StyleManager.Instance.SignalAmber,
-			AnchorLeft = 0f,
-			AnchorRight = 0f,
-			AnchorTop = 0f,
-			AnchorBottom = 1f,
-			OffsetLeft = 16f,
-			OffsetTop = GlobalSessionUI.HeaderHeight + 8f,
-			OffsetRight = 272f,
-			OffsetBottom = -16f,
-			CustomMinimumSize = new Vector2(256, 0),
-			MouseFilter = Control.MouseFilterEnum.Stop
-		};
-		_ui.AddChild(_panel);
-		_ui.MoveChild(_panel, _hud.GetIndex());
-
-		var margin = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-		margin.AddThemeConstantOverride("margin_left", 14);
-		margin.AddThemeConstantOverride("margin_top", 10);
-		margin.AddThemeConstantOverride("margin_right", 12);
-		margin.AddThemeConstantOverride("margin_bottom", 12);
-		_panel.AddChild(margin);
-
-		var col = new VBoxContainer();
-		col.AddThemeConstantOverride("separation", 6);
-		margin.AddChild(col);
-
-		col.AddChild(MakeLabel("封装终端", style.UiBoldFont, style.SizeTitlePanel, style.InkPrimary));
-
-		col.AddChild(MakeDivider());
-
-		// Box tier selector
-		col.AddChild(MakeLabel("盒体规格", style.UiBoldFont, style.SizeBodyMeta, style.InkSecondary));
-		var tierRow = new HBoxContainer();
-		tierRow.AddThemeConstantOverride("separation", 6);
-		col.AddChild(tierRow);
-
-		_lv1Btn = new TactileTabButton { Name = "TierLv1", LabelText = "Lv.1 (3×3→1×1)", CustomMinimumSize = new Vector2(110, 30), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+		_panel = _ui.GetNode<ChamferPanelContainer>("BlueprintPanel");
+		_lv1Btn = _panel.GetNode<TactileTabButton>("%TierLv1");
+		_lv2Btn = _panel.GetNode<TactileTabButton>("%TierLv2");
+		_saveBtn = _panel.GetNode<TactileTabButton>("%SaveBlueprint");
+		_deleteBtn = _panel.GetNode<TactileTabButton>("%DeleteBlueprint");
+		_nameInput = _panel.GetNode<LineEdit>("%BlueprintNameInput");
+		_mosaicEditor = _panel.GetNode<BlueprintMosaicEditor>("%BlueprintMosaicEditor");
+		_compileStatusLabel = _panel.GetNode<Label>("%CompileStatus");
+		_diagnosticsHeading = _panel.GetNode<Label>("%DiagnosticsHeading");
+		_diagnosticsScroll = _panel.GetNode<ScrollContainer>("%BlueprintDiagnosticsScroll");
+		_diagnosticsList = _panel.GetNode<VBoxContainer>("%BlueprintDiagnosticsList");
 		_lv1Btn.Pressed += () => StartNewBlueprint(1);
-		tierRow.AddChild(_lv1Btn);
-
-		_lv2Btn = new TactileTabButton { Name = "TierLv2", LabelText = "Lv.2 (5×5→2×2)", CustomMinimumSize = new Vector2(110, 30), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
 		_lv2Btn.Pressed += () => StartNewBlueprint(2);
-		tierRow.AddChild(_lv2Btn);
-
-		var identity = new HBoxContainer();
-		identity.AddThemeConstantOverride("separation", 8);
-		col.AddChild(identity);
-		_mosaicEditor = BlueprintMosaicEditor.Create();
-		_mosaicEditor.PickerCreated += _hud.TrackPicker;
-		identity.AddChild(_mosaicEditor);
-		var nameColumn = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
-		identity.AddChild(nameColumn);
-		nameColumn.AddChild(MakeLabel("蓝图名称", style.UiFont, style.SizeBodyMeta, style.InkSecondary));
-		_nameInput = new LineEdit
-		{
-			Name = "BlueprintNameInput",
-			PlaceholderText = "输入蓝图名称...",
-			CustomMinimumSize = new Vector2(0, 30)
-		};
-		_nameInput.AddThemeFontOverride("font", style.UiFont);
-		_nameInput.AddThemeFontSizeOverride("font_size", style.SizeLabelControl);
-		_nameInput.AddThemeColorOverride("font_color", style.InkPrimary);
-		_nameInput.AddThemeColorOverride("font_placeholder_color", style.InkSecondary);
-		_nameInput.AddThemeStyleboxOverride("normal", style.MakeFlatBox(style.SurfaceRecessed, style.BorderStruct, 1, 8, 4));
-		var focusBox = style.MakeFlatBox(style.SurfaceRecessed, style.SignalCyan, 1, 8, 4);
-		focusBox.DrawCenter = false;
-		_nameInput.AddThemeStyleboxOverride("focus", focusBox);
-		nameColumn.AddChild(_nameInput);
-
-		// Save / New / Delete buttons
-		var actionRow = new HBoxContainer();
-		actionRow.AddThemeConstantOverride("separation", 6);
-		col.AddChild(actionRow);
-
-		_saveBtn = new TactileTabButton { Name = "SaveBlueprint", LabelText = "保存蓝图", Active = true, CustomMinimumSize = new Vector2(110, 30), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
 		_saveBtn.Pressed += SaveCurrentBlueprint;
-		actionRow.AddChild(_saveBtn);
-
-		var newBtn = new TactileTabButton { Name = "NewBlueprint", LabelText = "新建空白", CustomMinimumSize = new Vector2(84, 30) };
-		newBtn.Pressed += () => StartNewBlueprint(_boxLevel);
-		actionRow.AddChild(newBtn);
-
-		_deleteBtn = new TactileTabButton { Name = "DeleteBlueprint", LabelText = "删除当前蓝图", CustomMinimumSize = new Vector2(0, 28), Visible = false };
 		_deleteBtn.Pressed += DeleteCurrentBlueprint;
-		col.AddChild(_deleteBtn);
-
-		// Live scan status
-		col.AddChild(MakeDivider());
-		col.AddChild(MakeLabel("产线概况", style.UiBoldFont, style.SizeLabelControl, style.InkPrimary));
-		_compileStatusLabel = MakeLabel("请放置建筑并连接至边界端口", StyleManager.Instance.UiFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
-		_compileStatusLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-		_compileStatusLabel.CustomMinimumSize = new Vector2(0, 36);
-		var scanWell = new RecessedSlotContainer();
-		var scanMargin = new MarginContainer();
-		scanMargin.AddThemeConstantOverride("margin_left", 8);
-		scanMargin.AddThemeConstantOverride("margin_right", 8);
-		scanMargin.AddThemeConstantOverride("margin_top", 6);
-		scanMargin.AddThemeConstantOverride("margin_bottom", 6);
-		col.AddChild(scanWell);
-		scanWell.AddChild(scanMargin);
-		scanMargin.AddChild(_compileStatusLabel);
-
-		_diagnosticsHeading = MakeLabel("", StyleManager.Instance.UiBoldFont, StyleManager.Instance.SizeBodyMeta, StyleManager.Instance.InkSecondary);
-		col.AddChild(_diagnosticsHeading);
-		_diagnosticsScroll = new ScrollContainer
-		{
-			Name = "BlueprintDiagnosticsScroll",
-			HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-			CustomMinimumSize = new Vector2(0, 36)
-		};
-		col.AddChild(_diagnosticsScroll);
-		_diagnosticsList = new VBoxContainer { Name = "BlueprintDiagnosticsList", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-		_diagnosticsScroll.AddChild(_diagnosticsList);
-
-		col.AddChild(MakeDivider());
-
-		var openLibrary = new TactileTabButton
-		{
-			Name = "OpenBlueprintLibrary", LabelText = "打开蓝图库", CustomMinimumSize = new Vector2(0, 32)
-		};
-		col.AddChild(openLibrary);
-		var libraryLayer = new CanvasLayer { Layer = 20 };
-		AddChild(libraryLayer);
-		_library = new BlueprintLibraryWindow(LoadBlueprint, SyncRenamedBlueprint, DeleteLibraryEntries);
-		libraryLayer.AddChild(_library);
+		_panel.GetNode<TactileTabButton>("%NewBlueprint").Pressed += () => StartNewBlueprint(_boxLevel);
+		_hud.TrackPicker(_mosaicEditor.Picker);
+		_library = GetNode<BlueprintLibraryWindow>("LibraryLayer/BlueprintLibraryWindow");
+		_library.BindLibrary(LoadBlueprint, SyncRenamedBlueprint, DeleteLibraryEntries);
+		var openLibrary = _panel.GetNode<TactileTabButton>("%OpenBlueprintLibrary");
 		openLibrary.Pressed += () =>
 		{
 			_nameInput.ReleaseFocus();
@@ -343,7 +224,7 @@ public partial class BlueprintWorkbench : Node2D
 
 		if (!result.Ok || saved == null)
 		{
-			SetStatusMessage("未保存 · 请先修正下列错误", StyleManager.Instance.SignalCoral);
+			SetStatusMessage(_compileStatusLabel.GetMeta("save_failure").AsString(), StyleManager.Instance.SignalCoral);
 			return;
 		}
 
@@ -351,7 +232,7 @@ public partial class BlueprintWorkbench : Node2D
 		_hud.RefreshFavoriteCards();
 		_nameInput.Text = saved.Name;
 		_deleteBtn.Visible = true;
-		SetStatusMessage(L10n.Format("已保存「{0}」\n{1}", saved.Name, saved.Compiled.Summary), StyleManager.Instance.SignalCyan);
+		SetStatusMessage(L10n.Format(_compileStatusLabel.GetMeta("saved").AsString(), saved.Name, saved.Compiled.Summary), StyleManager.Instance.SignalCyan);
 	}
 
 	private void DeleteCurrentBlueprint()
@@ -368,7 +249,7 @@ public partial class BlueprintWorkbench : Node2D
 	private void ResetAfterBlueprintDeletion()
 	{
 		StartNewBlueprint(_boxLevel);
-		SetStatusMessage("已删除蓝图", StyleManager.Instance.SignalAmber);
+		SetStatusMessage(_compileStatusLabel.GetMeta("deleted").AsString(), StyleManager.Instance.SignalAmber);
 	}
 
 	private void UpdateCompilePreview()
@@ -378,9 +259,9 @@ public partial class BlueprintWorkbench : Node2D
 		_compiledPreview = preview.Ok ? preview.Compiled : null;
 		ShowDiagnostics(preview);
 		if (_world.Buildings.Count == 0)
-			SetStatusMessage(L10n.Format("Lv.{0} · 空白蓝图", _boxLevel), StyleManager.Instance.InkSecondary);
+			SetStatusMessage(L10n.Format(_compileStatusLabel.GetMeta("blank").AsString(), _boxLevel), StyleManager.Instance.InkSecondary);
 		else if (!preview.Ok)
-			SetStatusMessage("无法保存 · 请先修正下列错误", StyleManager.Instance.SignalCoral);
+			SetStatusMessage(L10n.Text(_compileStatusLabel.GetMeta("invalid").AsString()), StyleManager.Instance.SignalCoral);
 		else
 			SetStatusMessage(preview.Compiled.Summary, StyleManager.Instance.SignalCyan);
 	}
@@ -445,38 +326,25 @@ public partial class BlueprintWorkbench : Node2D
 	{
 		Inspect(null);
 		_inspectedInlet = port;
-		var col = new VBoxContainer { Name = "InletSettings", CustomMinimumSize = new Vector2(230, 0) };
-		var style = StyleManager.Instance;
-		col.AddChild(MakeLabel("进料预览", style.UiBoldFont, style.SizeLabelControl, style.InkPrimary));
-		var row = new HBoxContainer();
-		col.AddChild(row);
+		var col = (_inletSettingsPrefab ??= GD.Load<PackedScene>("res://scene/prefab/blueprint/blueprint_inlet_settings.tscn")).Instantiate<VBoxContainer>();
 		var inlet = _inlets[port]!;
-		var select = _previewItemButton = ItemInfo.Create();
-		select.Name = "PreviewSelection";
-		select.AccessibilityName = "选择预览物品";
-		select.SetSlotDetails("选择预览物品");
-		row.AddChild(select);
-		var previewPicker = SearchDropdown.ItemGrid(id =>
+		var select = _previewItemButton = col.GetNode<ItemInfo>("%PreviewSelection");
+		select.SetSlotDetails(select.AccessibilityName);
+		var previewPicker = select.GetNode<SearchDropdown>("SearchDropdown");
+		previewPicker.BindItemGrid(id =>
 		{
 			inlet.SetSelectedItem(id);
 			RefreshPlayback(port);
-		}, "清除预览物品", id => inlet.SelectedItem == id, closeOnSelect: true);
+		}, previewPicker.GetMeta("clear_hint").AsString(), id => inlet.SelectedItem == id, closeOnSelect: true);
 		_hud.TrackPicker(previewPicker);
-		select.AddChild(previewPicker);
-		_inspectorPlayback = new BlueprintActionButton { Name = "InspectorPlayback", SquareStyle = true, CustomMinimumSize = select.CustomMinimumSize, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+		_inspectorPlayback = col.GetNode<BlueprintActionButton>("%InspectorPlayback");
 		_inspectorPlayback.Pressed += () => TogglePreview(port);
-		row.AddChild(_inspectorPlayback);
 		RefreshPlayback(port);
-		col.AddChild(MakeDivider());
-		col.AddChild(MakeLabel("入口收料", style.UiBoldFont, style.SizeLabelControl, style.InkPrimary));
-		var button = new TactileTabButton { Name = "AdmissionItems", LabelText = "选择接收物品", CustomMinimumSize = new Vector2(230, 30) };
-		var summary = MakeLabel("", style.UiFont, style.SizeBodyMeta, style.InkSecondary);
-		summary.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-		col.AddChild(summary);
-		var admitted = new GridContainer { Name = "AdmissionIcons", Columns = 4 };
-		col.AddChild(admitted);
-		col.AddChild(button);
-		var picker = SearchDropdown.ItemGrid(id =>
+		var button = col.GetNode<TactileTabButton>("%AdmissionItems");
+		var summary = col.GetNode<Label>("%AdmissionSummary");
+		var admitted = col.GetNode<GridContainer>("%AdmissionIcons");
+		var picker = button.GetNode<SearchDropdown>("SearchDropdown");
+		picker.BindItemGrid(id =>
 		{
 			if (id == null) _admissionOverrides.Remove(port);
 			else
@@ -487,16 +355,15 @@ public partial class BlueprintWorkbench : Node2D
 			}
 			UpdateSummary();
 			UpdateCompilePreview();
-		}, "恢复按需收料", id => _admissionOverrides.TryGetValue(port, out var items) && Array.IndexOf(items, id) >= 0, closeOnSelect: false);
+		}, picker.GetMeta("clear_hint").AsString(), id => _admissionOverrides.TryGetValue(port, out var items) && Array.IndexOf(items, id) >= 0, closeOnSelect: false);
 		_hud.TrackPicker(picker);
-		button.AddChild(picker);
 		UpdateSummary();
-		_hud.ShowInspectionPanel("蓝图输入口", BoxGeometry.PortLabel(_boxLevel, port), col);
+		_hud.ShowInspectionPanel(col.AccessibilityName, BoxGeometry.PortLabel(_boxLevel, port), col);
 
 		void UpdateSummary()
 		{
 			_admissionOverrides.TryGetValue(port, out var ids);
-			summary.Text = ids == null ? "按产线需要收料" : ids.Length == 0 ? "拒绝所有物品" : "仅接收以下物品";
+			summary.Text = summary.GetMeta(ids == null ? "auto" : ids.Length == 0 ? "none" : "select").AsString();
 			foreach (var child in admitted.GetChildren())
 			{
 				admitted.RemoveChild(child);
@@ -537,33 +404,21 @@ public partial class BlueprintWorkbench : Node2D
 		{
 			bool error = issue.Severity == BlueprintDiagnosticSeverity.Error;
 			if (error) errors++; else warnings++;
-			string text = $"{L10n.Text(error ? "错误" : "警告")} · {issue.Message}";
-			var style = StyleManager.Instance;
-			var color = error ? style.SignalCoral : style.SignalAmber;
-			var fill = error ? style.SignalCoralBacking : style.SignalAmberBacking;
 			if (issue.Cells.Count == 0)
 			{
-				var label = MakeLabel(text, style.UiFont, style.SizeBodyMeta, color);
-				label.AddThemeStyleboxOverride("normal", style.MakeFlatBox(fill, style.BorderStruct, 1, 8, 4));
-				label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+				var label = (_diagnosticLabelPrefab ??= GD.Load<PackedScene>("res://scene/prefab/blueprint/blueprint_diagnostic_label.tscn")).Instantiate<Label>();
+				if (error) label.ThemeTypeVariation = "ErrorLabel";
+				label.Text = L10n.Format(label.GetMeta(error ? "error" : "warning").AsString(), issue.Message);
 				_diagnosticsList.AddChild(label);
 				continue;
 			}
-			var button = new Button
-			{
-				Text = text, Alignment = HorizontalAlignment.Left,
-				AutowrapMode = TextServer.AutowrapMode.WordSmart, MouseDefaultCursorShape = Control.CursorShape.PointingHand
-			};
-			button.AddThemeFontOverride("font", style.UiFont);
-			button.AddThemeFontSizeOverride("font_size", style.SizeBodyMeta);
-			button.AddThemeColorOverride("font_color", color);
-			button.AddThemeStyleboxOverride("normal", style.MakeFlatBox(fill, style.BorderStruct, 1, 8, 4));
-			button.AddThemeStyleboxOverride("hover", style.MakeFlatBox(fill, color, 1, 8, 4));
-			button.AddThemeStyleboxOverride("pressed", style.MakeFlatBox(style.SurfaceRecessed, color, 1, 8, 4));
+			var button = (_diagnosticButtonPrefab ??= GD.Load<PackedScene>("res://scene/prefab/blueprint/blueprint_diagnostic_button.tscn")).Instantiate<Button>();
+			if (error) button.ThemeTypeVariation = "ErrorButton";
+			button.Text = L10n.Format(button.GetMeta(error ? "error" : "warning").AsString(), issue.Message);
 			button.Pressed += () => FocusDiagnostic(issue);
 			_diagnosticsList.AddChild(button);
 		}
-		_diagnosticsHeading.Text = L10n.Format("蓝图检查 · {0} 错误 / {1} 警告", errors, warnings);
+		_diagnosticsHeading.Text = L10n.Format(_diagnosticsHeading.GetMeta("summary").AsString(), errors, warnings);
 		_diagnosticsHeading.Visible = _diagnosticsScroll.Visible = result.Diagnostics.Count != 0;
 	}
 
@@ -610,7 +465,7 @@ public partial class BlueprintWorkbench : Node2D
 
 	public override void _PhysicsProcess(double delta)
 	{
-		if (_preview.Playing && !GameManager.Instance.IsPaused)
+		if (_preview.Playing && !GameManager.Instance.IsPaused && !GameManager.Instance.IsEmergencyLoanPending)
 		{
 			if (_preview.AdvanceTicks(1)) RefreshWorld();
 			_hud.RefreshProcessingProgress();
@@ -619,6 +474,7 @@ public partial class BlueprintWorkbench : Node2D
 
 	public override void _Process(double delta)
 	{
+		if (GameManager.Instance.IsEmergencyLoanPending) return;
 		_board.UpdateItemAnimation(_preview.Playing && !GameManager.Instance.IsPaused
 			? Engine.GetPhysicsInterpolationFraction() : null);
 		bool typing = _nameInput.HasFocus();
@@ -638,11 +494,6 @@ public partial class BlueprintWorkbench : Node2D
 				FollowAxis(camera.Y, start.Y, end.Y, velocity.Y, delta, decay));
 			_camera.Position = start == end && next.DistanceSquaredTo(end) < 0.0001f ? end : next;
 			_camera.ForceUpdateScroll();
-		}
-		if (_hud.SessionUI is { } session)
-		{
-			float top = Mathf.Max(GlobalSessionUI.HeaderHeight, session.QueueBottom) + 8f;
-			if (_panel.OffsetTop != top) _panel.OffsetTop = top;
 		}
 		var pointer = GetViewport().GetMousePosition();
 		UpdateHover(CellAt(pointer));
@@ -701,6 +552,11 @@ public partial class BlueprintWorkbench : Node2D
 
 	public override void _Input(InputEvent e)
 	{
+		if (GameManager.Instance.IsEmergencyLoanPending)
+		{
+			GetViewport().SetInputAsHandled();
+			return;
+		}
 		if (_hud.IsPickerOpen) return;
 		if (IsLibraryOpen) return;
 		if (_nameInput.HasFocus())
@@ -739,6 +595,7 @@ public partial class BlueprintWorkbench : Node2D
 
 	public override void _UnhandledInput(InputEvent e)
 	{
+		if (GameManager.Instance.IsEmergencyLoanPending) return;
 		if (IsLibraryOpen) return;
 		if (_hud.IsPickerOpen)
 		{
@@ -916,22 +773,4 @@ public partial class BlueprintWorkbench : Node2D
 		}
 		_board.Refresh();
 	}
-
-	private static Label MakeLabel(string text, Font font, int size, Color color)
-	{
-		var label = new Label
-		{
-			Text = text,
-			VerticalAlignment = VerticalAlignment.Center,
-			MouseFilter = Control.MouseFilterEnum.Ignore
-		};
-		return StyleManager.Instance.ApplyLabelStyle(label, font, size, color);
-	}
-
-	private static Control MakeDivider() => new ColorRect
-	{
-		Color = StyleManager.Instance.BorderStruct,
-		CustomMinimumSize = new Vector2(0, 1),
-		MouseFilter = Control.MouseFilterEnum.Ignore
-	};
 }

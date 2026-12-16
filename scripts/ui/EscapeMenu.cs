@@ -25,47 +25,22 @@ public sealed partial class EscapeMenu : Control
 
 	public override void _Ready()
 	{
-		SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-		MouseFilter = MouseFilterEnum.Stop;
-		Visible = false;
-
-		var sm = StyleManager.Instance;
-		var center = SessionMenuLayout.AddModalCenter(this, out _mainCardAnchor);
-		var panel = new ChamferPanelContainer { AccentSpine = sm.BorderStruct, CustomMinimumSize = new Vector2(420, 0) };
-		center.AddChild(panel);
-		var body = new VBoxContainer();
-		body.AddThemeConstantOverride("separation", 12);
-		SessionMenuLayout.Pad(panel, 18, 16).AddChild(body);
-
-		body.AddChild(sm.ApplyLabelStyle(new Label { Text = "车间已暂停" }, sm.UiBoldFont, 22, sm.InkPrimary));
-
-		var summary = new VBoxContainer();
-		summary.AddThemeConstantOverride("separation", 8);
-		SessionMenuLayout.Pad(SessionMenuLayout.Well(body), 12, 10).AddChild(summary);
-		_slotInfoLabel = sm.ApplyLabelStyle(new Label { TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis }, sm.UiBoldFont, sm.SizeLabelControl, sm.InkPrimary);
-		summary.AddChild(_slotInfoLabel);
-		summary.AddChild(SessionMenuLayout.Divider());
-		var metrics = new GridContainer { Columns = 2 };
-		metrics.AddThemeConstantOverride("v_separation", 5);
-		summary.AddChild(metrics);
-		_fundsLabel = SessionMenuLayout.Readout(metrics, "持有资金", sm.SignalAmber);
-		_earnedLabel = SessionMenuLayout.Readout(metrics, "累计收入", sm.InkPrimary);
-		_playTimeLabel = SessionMenuLayout.Readout(metrics, "游玩时长", sm.InkPrimary);
-
-		_resumeBtn = new BlueprintActionButton("继续游戏", BlueprintActionButton.AccentKind.Primary, new Vector2(0, 42), "ESC");
+		_mainCardAnchor = GetNode<Control>("%Pause");
+		_slotInfoLabel = GetNode<Label>("%Slot");
+		_fundsLabel = GetNode<Label>("%Funds");
+		_earnedLabel = GetNode<Label>("%Earned");
+		_playTimeLabel = GetNode<Label>("%PlayTime");
+		_toastLabel = GetNode<Label>("%Status");
+		_resumeBtn = GetNode<BlueprintActionButton>("%Resume");
+		_savePanel = GetNode<SaveSelectPanel>("SaveSelectPanel");
+		_settingsPanel = GetNode<SettingsPanel>("SettingsPanel");
+		var saveSlotsBtn = GetNode<Button>("%SaveAs");
+		var settingsBtn = GetNode<Button>("%Settings");
 		_resumeBtn.Pressed += () => ResumeRequested?.Invoke();
-		body.AddChild(_resumeBtn);
-
-		var commands = new GridContainer { Columns = 2 };
-		commands.AddThemeConstantOverride("h_separation", 8);
-		commands.AddThemeConstantOverride("v_separation", 8);
-		body.AddChild(commands);
-		AddCommand(commands, "快速保存", QuickSave);
-		var saveSlotsBtn = AddCommand(commands, "另存为", OpenSaveSlots);
-		var settingsBtn = AddCommand(commands, "系统设置", OpenSettings);
-		AddCommand(commands, "返回主菜单", ReturnToMainMenu);
-		_toastLabel = SessionMenuLayout.StatusLine(body);
-		_savePanel = new SaveSelectPanel { Visible = false };
+		saveSlotsBtn.Pressed += OpenSaveSlots;
+		settingsBtn.Pressed += OpenSettings;
+		GetNode<Button>("%QuickSave").Pressed += QuickSave;
+		GetNode<Button>("%Return").Pressed += ReturnToMainMenu;
 		_savePanel.Closed += () =>
 		{
 			_mainCardAnchor.Visible = true;
@@ -77,24 +52,12 @@ public sealed partial class EscapeMenu : Control
 			SessionMenuLayout.SetStatus(_toastLabel, L10n.Format("已保存至槽位 {0:00}。", slot));
 			GameSaved?.Invoke();
 		};
-		AddChild(_savePanel);
-
-		_settingsPanel = new SettingsPanel { Visible = false };
 		_settingsPanel.Closed += () =>
 		{
 			_mainCardAnchor.Visible = true;
 			settingsBtn.GrabFocus();
 			RefreshSummary();
 		};
-		AddChild(_settingsPanel);
-	}
-
-	private static BlueprintActionButton AddCommand(Control parent, string caption, Action action)
-	{
-		var button = new BlueprintActionButton(caption, minSize: new Vector2(0, 36)) { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-		button.Pressed += action;
-		parent.AddChild(button);
-		return button;
 	}
 
 	public void OpenMenu()
@@ -153,9 +116,9 @@ public sealed partial class EscapeMenu : Control
 		}
 		else
 		{
-			SessionMenuLayout.SetStatus(_toastLabel, GameManager.Instance.ActiveWorld == null
+			SessionMenuLayout.SetStatus(_toastLabel, L10n.Text(GameManager.Instance.ActiveWorld == null
 				? "保存失败：未找到活动世界。"
-				: "保存失败：请检查磁盘空间和写入权限。", error: true);
+				: "保存失败：请检查磁盘空间和写入权限。"), error: true);
 		}
 	}
 
@@ -174,6 +137,6 @@ public sealed partial class EscapeMenu : Control
 	private void ReturnToMainMenu()
 	{
 		if (!GameManager.Instance.OpenMainMenu())
-			SessionMenuLayout.SetStatus(_toastLabel, "保存失败，未返回主菜单。", error: true);
+			SessionMenuLayout.SetStatus(_toastLabel, L10n.Text("保存失败，未返回主菜单。"), error: true);
 	}
 }

@@ -50,8 +50,8 @@ public static class BoxGeometry
 		return ports;
 	}
 
-	private static readonly StringName PortDirectionContext = new("port direction");
 
+	private static readonly StringName PortDirectionContext = new("port direction");
 	public static string PortLabel(int level, int portIndex)
 	{
 		int side = portIndex / level;
@@ -59,6 +59,7 @@ public static class BoxGeometry
 		string dir = side switch { 0 => "左", 1 => "上", 2 => "右", _ => "下" };
 		string label = L10n.Text(dir, PortDirectionContext);
 		return level == 1 ? label : $"{label}{slot + 1}";
+
 	}
 }
 
@@ -246,6 +247,7 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 	// are replaced on recompilation; runtime routing uses this shared, nonserialized snapshot only.
 	private BlueprintTransportGraph? _transportGraph;
 	private int? _packerCount;
+	private int? _researchLabCount;
 	[JsonIgnore]
 	internal BlueprintTransportGraph TransportGraph => _transportGraph ??= new(this);
 	public int Version { get; set; }
@@ -278,16 +280,21 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 	[JsonIgnore]
 	internal int PackerCount => _packerCount ??= Devices.Count(device => device.Layout.Kind == BuildingKind.Packer);
 	[JsonIgnore]
+	internal int ResearchLabCount => _researchLabCount ??= Devices.Count(device => device.Layout.Kind == BuildingKind.ResearchLab);
+	[JsonIgnore]
+	internal bool RequiresInstallationParts => PackerCount > 0 || ResearchLabCount > 0;
+	[JsonIgnore]
 	internal EngineStock ChildEngines => new(ChildLevel1Engines, ChildLevel2Engines);
 	[JsonIgnore]
-	internal InstallationParts InstallationParts => new(ChildEngines, PackerCount);
+	internal InstallationParts InstallationParts => new(ChildEngines, PackerCount, ResearchLabCount);
 	[JsonIgnore]
 	public string Summary
 	{
 		get
 		{
 			if (Version == 0) return L10n.Format("已放置 {0} 个建筑，蓝图暂不可用", TotalBuildingCount);
-			string summary = L10n.Format("连通 {0}/{1} 建筑 · {2} 入口 / {3} 出口 · {4} 加工核心 · 安装 ¥{5}", ConnectedBuildingCount, TotalBuildingCount, Inputs.Count, Outputs.Count, Cores.Count, InstallationCost);
+			string summary = L10n.Format("连通 {0}/{1} 建筑 · {2} 入口 / {3} 出口 · {4} 加工核心 · 安装 ¥{5}",
+				ConnectedBuildingCount, TotalBuildingCount, Inputs.Count, Outputs.Count, Cores.Count, InstallationCost);
 			return InstallationParts.IsEmpty ? summary : summary + " · " + WorkshopHud.PartsCostText(InstallationParts);
 		}
 	}

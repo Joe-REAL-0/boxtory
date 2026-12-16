@@ -1,0 +1,195 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/SaveSelectPanel.cs" id="SaveSelectPanel"]
+[ext_resource type="Script" path="res://scripts/ui/ChamferPanelContainer.cs" id="ChamferPanelContainer"]
+[ext_resource type="Font" path="res://assets/ui/ui_bold_font.tres" id="ui_bold_font"]
+[ext_resource type="Script" path="res://scripts/ui/BlueprintActionButton.cs" id="BlueprintActionButton"]
+[ext_resource type="Script" path="res://scripts/ui/RecessedSlotContainer.cs" id="RecessedSlotContainer"]
+[ext_resource type="Font" path="res://assets/ui/ui_font.tres" id="ui_font"]
+
+[node name="SaveSelectPanel" type="Control"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("SaveSelectPanel")
+
+[node name="Archive" type="Control" parent="."]
+unique_name_in_owner = true
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Scrim" type="ColorRect" parent="Archive"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.0431373, 0.0627451, 0.0862745, 0.64)
+
+[node name="Center" type="CenterContainer" parent="Archive"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Card" type="PanelContainer" parent="Archive/Center"]
+script = ExtResource("ChamferPanelContainer")
+SpineColor = Color(0.1686275, 0.2313725, 0.3058824, 1)
+custom_minimum_size = Vector2(0, 0)
+
+[node name="Padding" type="MarginContainer" parent="Archive/Center/Card"]
+mouse_filter = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="Body" type="VBoxContainer" parent="Archive/Center/Card/Padding"]
+theme_override_constants/separation = 12
+
+[node name="Header" type="HBoxContainer" parent="Archive/Center/Card/Padding/Body"]
+
+
+[node name="Title" type="Label" parent="Archive/Center/Card/Padding/Body/Header"]
+unique_name_in_owner = true
+text = "车间存档"
+theme_override_fonts/font = ExtResource("ui_bold_font")
+theme_override_font_sizes/font_size = 22
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+size_flags_horizontal = 3
+
+[node name="Back" type="Button" parent="Archive/Center/Card/Padding/Body/Header"]
+unique_name_in_owner = true
+script = ExtResource("BlueprintActionButton")
+custom_minimum_size = Vector2(118, 32)
+text = "返回"
+Accent = 0
+ShortcutTag = "ESC"
+
+[node name="Slots" type="HBoxContainer" parent="Archive/Center/Card/Padding/Body"]
+unique_name_in_owner = true
+theme_override_constants/separation = 10
+
+[node name="StatusWell" type="PanelContainer" parent="Archive/Center/Card/Padding/Body"]
+script = ExtResource("RecessedSlotContainer")
+
+[node name="Padding" type="MarginContainer" parent="Archive/Center/Card/Padding/Body/StatusWell"]
+mouse_filter = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_bottom = 4
+
+[node name="Status" type="Label" parent="Archive/Center/Card/Padding/Body/StatusWell/Padding"]
+unique_name_in_owner = true
+text = ""
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+custom_minimum_size = Vector2(0, 20)
+text_overrun_behavior = 3
+
+[node name="Confirmation" type="Control" parent="."]
+unique_name_in_owner = true
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+visible = false
+
+[node name="Scrim" type="ColorRect" parent="Confirmation"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.0431373, 0.0627451, 0.0862745, 0.64)
+
+[node name="Center" type="CenterContainer" parent="Confirmation"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Card" type="PanelContainer" parent="Confirmation/Center"]
+script = ExtResource("ChamferPanelContainer")
+SpineColor = Color(1.0, 0.3647059, 0.3215686, 1)
+custom_minimum_size = Vector2(444, 0)
+
+[node name="Padding" type="MarginContainer" parent="Confirmation/Center/Card"]
+mouse_filter = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="Body" type="VBoxContainer" parent="Confirmation/Center/Card/Padding"]
+theme_override_constants/separation = 12
+
+[node name="ConfirmationTitle" type="Label" parent="Confirmation/Center/Card/Padding/Body"]
+unique_name_in_owner = true
+text = "确认"
+theme_override_fonts/font = ExtResource("ui_bold_font")
+theme_override_font_sizes/font_size = 22
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+
+[node name="Details" type="VBoxContainer" parent="Confirmation/Center/Card/Padding/Body"]
+unique_name_in_owner = true
+
+[node name="ReplaceUnreadable" type="Label" parent="Confirmation/Center/Card/Padding/Body/Details"]
+visible = false
+text = "此存档将被新游戏替换，此操作无法撤销。"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+
+[node name="Overwrite" type="Label" parent="Confirmation/Center/Card/Padding/Body/Details"]
+visible = false
+text = "此槽位原有的进度将被当前车间替换。"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+
+[node name="Replace" type="Label" parent="Confirmation/Center/Card/Padding/Body/Details"]
+visible = false
+text = "此槽位原有的进度将被新游戏替换。"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+
+[node name="DeleteSlot" type="Label" parent="Confirmation/Center/Card/Padding/Body/Details"]
+visible = false
+text = "此槽位的存档将永久删除，无法恢复。"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+
+[node name="Divider" type="ColorRect" parent="Confirmation/Center/Card/Padding/Body"]
+custom_minimum_size = Vector2(0, 2)
+mouse_filter = 2
+color = Color(0.1686275, 0.2313725, 0.3058824, 1)
+
+[node name="Actions" type="HBoxContainer" parent="Confirmation/Center/Card/Padding/Body"]
+theme_override_constants/separation = 8
+alignment = 2
+
+[node name="Cancel" type="Button" parent="Confirmation/Center/Card/Padding/Body/Actions"]
+unique_name_in_owner = true
+script = ExtResource("BlueprintActionButton")
+custom_minimum_size = Vector2(118, 34)
+text = "取消"
+Accent = 0
+ShortcutTag = "ESC"
+
+[node name="Confirm" type="Button" parent="Confirmation/Center/Card/Padding/Body/Actions"]
+unique_name_in_owner = true
+script = ExtResource("BlueprintActionButton")
+custom_minimum_size = Vector2(118, 34)
+text = "确认"
+Accent = 3
+ShortcutTag = ""

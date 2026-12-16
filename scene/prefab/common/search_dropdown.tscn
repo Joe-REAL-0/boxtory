@@ -1,0 +1,121 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/SearchDropdown.cs" id="1"]
+
+[ext_resource type="Script" path="res://scripts/ui/ChamferPanelContainer.cs" id="ChamferPanelContainer"]
+[ext_resource type="Font" path="res://assets/ui/ui_font.tres" id="ui"]
+[ext_resource type="Font" path="res://assets/ui/ui_bold_font.tres" id="ui_bold"]
+[ext_resource type="Font" path="res://assets/ui/mono_bold_font.tres" id="mono_bold"]
+
+[sub_resource type="StyleBoxFlat" id="SearchNormal"]
+bg_color = Color(0.039216, 0.058824, 0.082353, 1)
+border_color = Color(0.168627, 0.231373, 0.305882, 1)
+border_width_left = 1
+content_margin_left = 8.0
+border_width_right = 1
+content_margin_right = 8.0
+border_width_top = 1
+content_margin_top = 3.0
+border_width_bottom = 1
+content_margin_bottom = 3.0
+
+[sub_resource type="StyleBoxFlat" id="SearchFocus"]
+bg_color = Color(0, 0, 0, 0)
+border_color = Color(0.235294, 0.886275, 0.752941, 1)
+border_width_left = 1
+content_margin_left = 8.0
+border_width_right = 1
+content_margin_right = 8.0
+border_width_top = 1
+content_margin_top = 3.0
+border_width_bottom = 1
+content_margin_bottom = 3.0
+
+[node name="SearchDropdown" type="CanvasLayer"]
+layer = 3
+visible = false
+script = ExtResource("1")
+
+[node name="Backdrop" type="Control" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_force_pass_scroll_events = false
+
+
+[node name="Shade" type="ColorRect" parent="Backdrop"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.023529, 0.035294, 0.05098, 0.42)
+
+[node name="Dropdown" type="PanelContainer" parent="Backdrop"]
+script = ExtResource("ChamferPanelContainer")
+Cut = 8.0
+AllCorners = true
+mouse_filter = 0
+mouse_force_pass_scroll_events = false
+
+[node name="Padding" type="MarginContainer" parent="Backdrop/Dropdown"]
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_bottom = 10
+
+[node name="Content" type="VBoxContainer" parent="Backdrop/Dropdown/Padding"]
+theme_override_constants/separation = 6
+
+[node name="Header" type="HBoxContainer" parent="Backdrop/Dropdown/Padding/Content"]
+mouse_filter = 2
+
+[node name="Heading" type="Label" parent="Backdrop/Dropdown/Padding/Content/Header"]
+text = "选择物品"
+theme_override_fonts/font = ExtResource("ui_bold")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
+size_flags_horizontal = 3
+
+[node name="Results" type="Label" parent="Backdrop/Dropdown/Padding/Content/Header"]
+theme_override_fonts/font = ExtResource("mono_bold")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.235294, 0.886275, 0.752941, 1)
+
+[node name="Search" type="LineEdit" parent="Backdrop/Dropdown/Padding/Content"]
+custom_minimum_size = Vector2(0, 32)
+clear_button_enabled = true
+placeholder_text = "搜索物品名称或 ID"
+theme_override_fonts/font = ExtResource("ui")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
+theme_override_colors/font_placeholder_color = Color(0.560784, 0.639216, 0.721569, 1)
+theme_override_colors/caret_color = Color(0.235294, 0.886275, 0.752941, 1)
+theme_override_styles/normal = SubResource("SearchNormal")
+theme_override_styles/focus = SubResource("SearchFocus")
+
+[node name="Divider" type="ColorRect" parent="Backdrop/Dropdown/Padding/Content"]
+mouse_filter = 2
+custom_minimum_size = Vector2(0, 1)
+color = Color(0.168627, 0.231373, 0.305882, 1)
+
+[node name="NoMatches" type="Label" parent="Backdrop/Dropdown/Padding/Content"]
+text = "没有匹配项"
+theme_override_fonts/font = ExtResource("ui")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+visible = false
+
+[node name="Scroll" type="ScrollContainer" parent="Backdrop/Dropdown/Padding/Content"]
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 4
+mouse_force_pass_scroll_events = false
+follow_focus = true
+
+[node name="Options" type="GridContainer" parent="Backdrop/Dropdown/Padding/Content/Scroll"]
+size_flags_horizontal = 3
+columns = 4
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4

@@ -1,18 +1,15 @@
-[gd_resource type="Resource" script_class="RecipeResource" load_steps=5 format=3]
+[gd_resource type="Resource" script_class="RecipeResource" format=3 uid="uid://syswj8ykolgw"]
 
-[ext_resource type="Script" path="res://scripts/resources/RecipeResource.cs" id="Recipe"]
-[ext_resource type="Script" path="res://scripts/resources/AmountResource.cs" id="Amount"]
+[ext_resource type="Script" uid="uid://cq1f7rd5jge2s" path="res://scripts/resources/AmountResource.cs" id="Amount"]
+[ext_resource type="Script" uid="uid://dxpa61hu1uw8s" path="res://scripts/resources/RecipeResource.cs" id="Recipe"]
 
 [sub_resource type="Resource" id="Input"]
 script = ExtResource("Amount")
-ResourceId = ""
 Amount = 100
 WildcardIds = PackedStringArray("can_pack")
 
 [sub_resource type="Resource" id="Output"]
 script = ExtResource("Amount")
-ResourceId = ""
-Amount = 1
 WildcardIds = PackedStringArray("any_item")
 InputIndex = 0
 

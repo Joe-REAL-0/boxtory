@@ -18,7 +18,7 @@ public sealed partial class SaveSelectPanel : Control
 	private Control _archive = null!;
 	private Control _confirmation = null!;
 	private Label _confirmationTitle = null!;
-	private Label _confirmationDetail = null!;
+	private VBoxContainer _confirmationDetails = null!;
 	private BlueprintActionButton _cancelConfirmation = null!;
 	private BlueprintActionButton _confirmActionButton = null!;
 	private Control? _confirmationTrigger;
@@ -40,72 +40,53 @@ public sealed partial class SaveSelectPanel : Control
 		public BlueprintActionButton DeleteBtn = null!;
 	}
 
+	private static readonly PackedScene SlotTemplate = GD.Load<PackedScene>("res://scene/prefab/menu/save_slot_card.tscn");
+
 	public override void _Ready()
 	{
-		SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-		MouseFilter = MouseFilterEnum.Stop;
-
-		var sm = StyleManager.Instance;
-		var archiveCenter = SessionMenuLayout.AddModalCenter(this, out _archive);
-		var panel = new ChamferPanelContainer { AccentSpine = sm.BorderStruct };
-		archiveCenter.AddChild(panel);
-		var body = new VBoxContainer();
-		body.AddThemeConstantOverride("separation", 12);
-		SessionMenuLayout.Pad(panel, 18, 16).AddChild(body);
-
-		var header = new HBoxContainer();
-		body.AddChild(header);
-		_headerTitleLabel = sm.ApplyLabelStyle(new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill }, sm.UiBoldFont, 22, sm.InkPrimary);
-		header.AddChild(_headerTitleLabel);
-		var back = new BlueprintActionButton("返回", minSize: new Vector2(118, 32), shortcutTag: "ESC");
-		back.Pressed += Close;
-		header.AddChild(back);
-
-		var slots = new HBoxContainer();
-		slots.AddThemeConstantOverride("separation", 10);
-		body.AddChild(slots);
-		for (int i = 0; i < _cards.Length; i++)
-		{
-			var card = BuildSlotCard(i + 1);
-			_cards[i] = card;
-			slots.AddChild(card.Card);
-		}
-
-		_feedbackLabel = SessionMenuLayout.StatusLine(body);
-		var confirmationCenter = SessionMenuLayout.AddModalCenter(this, out _confirmation);
-		_confirmation.Hide();
-		BuildConfirmation(confirmationCenter);
-		RefreshSlots();
-	}
-
-	private void BuildConfirmation(CenterContainer center)
-	{
-		var sm = StyleManager.Instance;
-		var panel = new ChamferPanelContainer { AccentSpine = sm.SignalCoral, CustomMinimumSize = new Vector2(444, 0) };
-		center.AddChild(panel);
-		var body = new VBoxContainer();
-		body.AddThemeConstantOverride("separation", 12);
-		SessionMenuLayout.Pad(panel, 18, 16).AddChild(body);
-		_confirmationTitle = sm.ApplyLabelStyle(new Label(), sm.UiBoldFont, 22, sm.InkPrimary);
-		body.AddChild(_confirmationTitle);
-		_confirmationDetail = sm.ApplyLabelStyle(new Label(), sm.UiFont, sm.SizeLabelControl, sm.InkSecondary);
-		body.AddChild(_confirmationDetail);
-		body.AddChild(SessionMenuLayout.Divider());
-
-		var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
-		buttons.AddThemeConstantOverride("separation", 8);
-		body.AddChild(buttons);
-		_cancelConfirmation = new BlueprintActionButton("取消", minSize: new Vector2(118, 34), shortcutTag: "ESC");
+		_archive = GetNode<Control>("%Archive");
+		_confirmation = GetNode<Control>("%Confirmation");
+		_headerTitleLabel = GetNode<Label>("%Title");
+		_feedbackLabel = GetNode<Label>("%Status");
+		_confirmationTitle = GetNode<Label>("%ConfirmationTitle");
+		_confirmationDetails = GetNode<VBoxContainer>("%Details");
+		_cancelConfirmation = GetNode<BlueprintActionButton>("%Cancel");
+		_confirmActionButton = GetNode<BlueprintActionButton>("%Confirm");
+		var slots = GetNode<HBoxContainer>("%Slots");
+		GetNode<Button>("%Back").Pressed += Close;
 		_cancelConfirmation.Pressed += CancelConfirmation;
-		buttons.AddChild(_cancelConfirmation);
-		_confirmActionButton = new BlueprintActionButton("确认", BlueprintActionButton.AccentKind.Danger, new Vector2(118, 34));
 		_confirmActionButton.Pressed += () =>
 		{
 			var action = _confirmedAction;
 			CancelConfirmation();
 			action?.Invoke();
 		};
-		buttons.AddChild(_confirmActionButton);
+		for (int i = 0; i < _cards.Length; i++)
+		{
+			int slot = i + 1;
+			var card = SlotTemplate.Instantiate<ChamferPanelContainer>();
+			slots.AddChild(card);
+			card.GetNode<Label>("%Number").Text = $"{slot:00}";
+			var widgets = new SlotCardWidgets
+			{
+				Card = card,
+				NameEdit = card.GetNode<LineEdit>("%SaveName"),
+				StatusBadgeLabel = card.GetNode<Label>("%BadgeLabel"),
+				SavedTimeLabel = card.GetNode<Label>("%SavedTime"),
+				FundsValueLabel = card.GetNode<Label>("%Funds"),
+				EarnedValueLabel = card.GetNode<Label>("%Earned"),
+				PlayTimeValueLabel = card.GetNode<Label>("%PlayTime"),
+				BuildingsValueLabel = card.GetNode<Label>("%Buildings"),
+				PrimaryBtn = card.GetNode<BlueprintActionButton>("%Primary"),
+				SecondaryBtn = card.GetNode<BlueprintActionButton>("%Secondary"),
+				DeleteBtn = card.GetNode<BlueprintActionButton>("%Delete"),
+			};
+			widgets.PrimaryBtn.Pressed += () => OnPrimarySlotAction(slot);
+			widgets.SecondaryBtn.Pressed += () => OnSecondarySlotAction(slot);
+			widgets.DeleteBtn.Pressed += () => OnDeleteSlotAction(slot);
+			_cards[i] = widgets;
+		}
+		RefreshSlots();
 	}
 
 	private void Confirm(Control trigger, int slot, string actionLabel, string detail, Action action)
@@ -113,8 +94,9 @@ public sealed partial class SaveSelectPanel : Control
 		_confirmationTrigger = trigger;
 		_confirmedAction = action;
 		_confirmationTitle.Text = L10n.Format("{0} · 槽位 {1:00}", L10n.Text(actionLabel), slot);
-		_confirmationDetail.Text = detail;
-		_confirmActionButton.LabelText = actionLabel;
+		foreach (Label description in _confirmationDetails.GetChildren())
+			description.Visible = description.Name == detail;
+		_confirmActionButton.Text = L10n.Text(actionLabel);
 		_archive.Hide();
 		_confirmation.Show();
 		_cancelConfirmation.GrabFocus();
@@ -128,76 +110,6 @@ public sealed partial class SaveSelectPanel : Control
 		_confirmationTrigger = null;
 		_confirmedAction = null;
 	}
-
-	private SlotCardWidgets BuildSlotCard(int slotIndex)
-	{
-		var sm = StyleManager.Instance;
-		var widgets = new SlotCardWidgets
-		{
-			Card = new ChamferPanelContainer
-			{
-				Cut = 6f,
-				AccentSpine = sm.BorderStruct,
-				CustomMinimumSize = new Vector2(232, 0),
-				SizeFlagsHorizontal = SizeFlags.ExpandFill
-			}
-		};
-		var body = new VBoxContainer();
-		body.AddThemeConstantOverride("separation", 8);
-		SessionMenuLayout.Pad(widgets.Card, 12, 10).AddChild(body);
-
-		var top = new HBoxContainer();
-		body.AddChild(top);
-		top.AddChild(sm.ApplyLabelStyle(new Label { Text = $"{slotIndex:00}", SizeFlagsHorizontal = SizeFlags.ExpandFill }, sm.MonoBoldFont, 24, sm.InkPrimary));
-		widgets.StatusBadgeLabel = sm.ApplyLabelStyle(new Label(), sm.UiBoldFont, sm.SizeBodyMeta, sm.InkSecondary);
-		var badge = SessionMenuLayout.Well(top);
-		badge.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-		SessionMenuLayout.Pad(badge, 8, 3).AddChild(widgets.StatusBadgeLabel);
-
-		widgets.NameEdit = new LineEdit
-		{
-			PlaceholderText = "存档名称",
-			MaxLength = 24,
-			CustomMinimumSize = new Vector2(0, 34)
-		};
-		widgets.NameEdit.AddThemeFontOverride("font", sm.UiBoldFont);
-		widgets.NameEdit.AddThemeFontSizeOverride("font_size", sm.SizeLabelControl);
-		widgets.NameEdit.AddThemeColorOverride("font_color", sm.InkPrimary);
-		widgets.NameEdit.AddThemeColorOverride("font_placeholder_color", sm.InkSecondary);
-		widgets.NameEdit.AddThemeColorOverride("caret_color", sm.InkPrimary);
-		widgets.NameEdit.AddThemeColorOverride("selection_color", sm.BorderStruct);
-		widgets.NameEdit.AddThemeStyleboxOverride("normal", sm.MakeFlatBox(sm.SurfaceRecessed, sm.BorderStruct, 1, 8, 4));
-		widgets.NameEdit.AddThemeStyleboxOverride("focus", sm.MakeFlatBox(sm.SurfaceRecessed, sm.SignalCyan, 1, 8, 4));
-		body.AddChild(widgets.NameEdit);
-
-		widgets.SavedTimeLabel = sm.ApplyLabelStyle(new Label { TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis }, sm.MonoFont, sm.SizeBodyMeta, sm.InkSecondary);
-		body.AddChild(widgets.SavedTimeLabel);
-
-		var metrics = new GridContainer { Columns = 2 };
-		metrics.AddThemeConstantOverride("h_separation", 12);
-		metrics.AddThemeConstantOverride("v_separation", 6);
-		SessionMenuLayout.Pad(SessionMenuLayout.Well(body), 10, 8).AddChild(metrics);
-		widgets.FundsValueLabel = SessionMenuLayout.Readout(metrics, "持有资金", sm.SignalAmber);
-		widgets.EarnedValueLabel = SessionMenuLayout.Readout(metrics, "累计收入", sm.InkPrimary);
-		widgets.PlayTimeValueLabel = SessionMenuLayout.Readout(metrics, "游玩时长", sm.InkPrimary);
-		widgets.BuildingsValueLabel = SessionMenuLayout.Readout(metrics, "建筑数量", sm.InkPrimary);
-
-		widgets.PrimaryBtn = new BlueprintActionButton("新建游戏", BlueprintActionButton.AccentKind.Primary, new Vector2(0, 36));
-		widgets.PrimaryBtn.Pressed += () => OnPrimarySlotAction(slotIndex);
-		body.AddChild(widgets.PrimaryBtn);
-
-		var secondary = new HBoxContainer { CustomMinimumSize = new Vector2(0, 30) };
-		secondary.AddThemeConstantOverride("separation", 6);
-		body.AddChild(secondary);
-		widgets.SecondaryBtn = new BlueprintActionButton("覆盖新开", minSize: new Vector2(0, 30)) { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-		widgets.SecondaryBtn.Pressed += () => OnSecondarySlotAction(slotIndex);
-		secondary.AddChild(widgets.SecondaryBtn);
-		widgets.DeleteBtn = new BlueprintActionButton("删除", minSize: new Vector2(80, 30)) { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-		widgets.DeleteBtn.Pressed += () => OnDeleteSlotAction(slotIndex);
-		secondary.AddChild(widgets.DeleteBtn);
-		return widgets;
-	}
-
 
 	public void Open(PanelMode mode)
 	{
@@ -220,13 +132,18 @@ public sealed partial class SaveSelectPanel : Control
 		Visible = false;
 		Closed?.Invoke();
 	}
+	public override void _Notification(int what)
+	{
+		if (what == NotificationTranslationChanged && IsNodeReady() && Visible) RefreshSlots();
+	}
+
 
 	private void RefreshSlots()
 	{
 		var sm = StyleManager.Instance;
 		var gm = GameManager.Instance;
 
-		_headerTitleLabel.Text = _mode == PanelMode.StartOrLoad ? "车间存档" : "保存车间进度";
+		_headerTitleLabel.Text = L10n.Text(_mode == PanelMode.StartOrLoad ? "车间存档" : "保存车间进度");
 
 		var summaries = SaveManager.Instance.GetAllSlotSummaries();
 		for (int i = 0; i < SaveManager.MaxSlots; i++)
@@ -239,9 +156,9 @@ public sealed partial class SaveSelectPanel : Control
 
 			bool unavailable = summary.IsCorrupted || summary.IsIncompatible;
 			Color statusColor = unavailable ? sm.SignalCoral : isActiveSlot ? sm.SignalCyan : summary.Exists ? sm.InkPrimary : sm.InkSecondary;
-			card.Card.AccentSpine = unavailable || isActiveSlot ? statusColor : sm.BorderStruct;
+			card.Card.SpineColor = unavailable || isActiveSlot ? statusColor : sm.BorderStruct;
 			card.Card.QueueRedraw();
-			card.StatusBadgeLabel.Text = summary.IsIncompatible ? "旧版存档" : summary.IsCorrupted ? "已损坏" : isActiveSlot ? "当前槽位" : summary.Exists ? "已存档" : "空槽位";
+			card.StatusBadgeLabel.Text = L10n.Text(summary.IsIncompatible ? "旧版存档" : summary.IsCorrupted ? "已损坏" : isActiveSlot ? "当前槽位" : summary.Exists ? "已存档" : "空槽位");
 			card.StatusBadgeLabel.AddThemeColorOverride("font_color", statusColor);
 
 			if (_mode == PanelMode.SaveCurrent && isActiveSlot && !summary.Exists)
@@ -249,7 +166,7 @@ public sealed partial class SaveSelectPanel : Control
 			else
 				card.NameEdit.Text = summary.SaveName;
 
-			card.SavedTimeLabel.Text = summary.Exists ? summary.SavedAtDisplay : summary.IsCorrupted ? "无法读取存档" : "尚未保存";
+			card.SavedTimeLabel.Text = summary.Exists ? summary.SavedAtDisplay : L10n.Text(summary.IsCorrupted ? "无法读取存档" : "尚未保存");
 
 			if (summary.Exists)
 			{
@@ -280,19 +197,19 @@ public sealed partial class SaveSelectPanel : Control
 			if (_mode == PanelMode.StartOrLoad)
 			{
 				bool canLoad = summary.Exists && !summary.IsIncompatible;
-				card.PrimaryBtn.LabelText = canLoad ? "读取存档" : occupied ? "覆盖新开" : "新建游戏";
+				card.PrimaryBtn.Text = L10n.Text(canLoad ? "读取存档" : occupied ? "覆盖新开" : "新建游戏");
 				card.PrimaryBtn.Accent = occupied && !canLoad ? BlueprintActionButton.AccentKind.Neutral : BlueprintActionButton.AccentKind.Primary;
 				card.SecondaryBtn.Visible = canLoad;
 				card.DeleteBtn.Visible = occupied;
-				card.DeleteBtn.LabelText = summary.IsCorrupted ? "清理" : "删除";
+				card.DeleteBtn.Text = L10n.Text(summary.IsCorrupted ? "清理" : "删除");
 			}
 			else
 			{
-				card.PrimaryBtn.LabelText = summary.Exists && active ? "保存当前进度" : occupied ? "覆盖保存" : "保存到此槽位";
+				card.PrimaryBtn.Text = L10n.Text(summary.Exists && active ? "保存当前进度" : occupied ? "覆盖保存" : "保存到此槽位");
 				card.PrimaryBtn.Accent = active || !occupied ? BlueprintActionButton.AccentKind.Primary : BlueprintActionButton.AccentKind.Neutral;
 				card.SecondaryBtn.Visible = false;
 				card.DeleteBtn.Visible = summary.Exists && !active;
-				card.DeleteBtn.LabelText = "删除";
+				card.DeleteBtn.Text = L10n.Text("删除");
 			}
 		}
 	}
@@ -318,7 +235,7 @@ public sealed partial class SaveSelectPanel : Control
 			}
 			else if (summary.IsCorrupted || summary.IsIncompatible)
 			{
-				Confirm(card.PrimaryBtn, slotIndex, "覆盖新开", "此存档将被新游戏替换，此操作无法撤销。", () => StartSavedSession(slotIndex, name));
+				Confirm(card.PrimaryBtn, slotIndex, "覆盖新开", "ReplaceUnreadable", () => StartSavedSession(slotIndex, name));
 			}
 			else
 			{
@@ -330,7 +247,7 @@ public sealed partial class SaveSelectPanel : Control
 		bool otherSlot = GameManager.Instance.CurrentSaveSlot != slotIndex;
 		if (otherSlot && (summary.Exists || summary.IsCorrupted))
 		{
-			Confirm(card.PrimaryBtn, slotIndex, "覆盖保存", "此槽位原有的进度将被当前车间替换。", () => SaveToSlot(slotIndex, name));
+			Confirm(card.PrimaryBtn, slotIndex, "覆盖保存", "Overwrite", () => SaveToSlot(slotIndex, name));
 			return;
 		}
 		SaveToSlot(slotIndex, name);
@@ -358,7 +275,7 @@ public sealed partial class SaveSelectPanel : Control
 	{
 		if (_mode != PanelMode.StartOrLoad) return;
 		string name = SlotName(slotIndex);
-		Confirm(_cards[slotIndex - 1].SecondaryBtn, slotIndex, "覆盖新开", "此槽位原有的进度将被新游戏替换。", () => StartSavedSession(slotIndex, name));
+		Confirm(_cards[slotIndex - 1].SecondaryBtn, slotIndex, "覆盖新开", "Replace", () => StartSavedSession(slotIndex, name));
 	}
 
 	private void StartSavedSession(int slotIndex, string chosenName)
@@ -375,7 +292,7 @@ public sealed partial class SaveSelectPanel : Control
 	private void OnDeleteSlotAction(int slotIndex)
 	{
 		var card = _cards[slotIndex - 1];
-		Confirm(card.DeleteBtn, slotIndex, "删除存档", "此槽位的存档将永久删除，无法恢复。", () =>
+		Confirm(card.DeleteBtn, slotIndex, "删除存档", "DeleteSlot", () =>
 		{
 			if (!SaveManager.Instance.DeleteSave(slotIndex))
 			{

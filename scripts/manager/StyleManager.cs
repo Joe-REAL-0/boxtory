@@ -5,12 +5,11 @@ using Godot;
 /// Centralized Tactile Blueprint design tokens, typography, chamfered geometry primitives,
 /// tactile keycap/well rendering, hazard hatching, and native-free control styling.
 /// </summary>
-public partial class StyleManager : Node
+public sealed class StyleManager
 {
-	public static StyleManager Instance { get; private set; } = null!;
-
-	public override void _EnterTree() => Instance = this;
-	public override void _ExitTree() => Instance = null!;
+	// Drawing primitives and fonts do not depend on a running game or on autoload order.
+	public static StyleManager Instance { get; } = new();
+	private StyleManager() { }
 
 	// 3.1 Blueprint Surfaces
 	public Color BgCanvas { get; } = new("0B1016");
@@ -53,34 +52,11 @@ public partial class StyleManager : Node
 	public int SizeBodyMeta => 12;
 	public int SizeMicroTag => 11;
 
-	private SystemFont? _uiFont;
-	private SystemFont? _uiBoldFont;
-	private SystemFont? _monoFont;
-	private SystemFont? _monoBoldFont;
-
-	public Font UiFont => _uiFont ??= new SystemFont
-	{
-		FontNames = new[] { "HarmonyOS Sans SC", "Source Han Sans SC", "Microsoft YaHei UI", "Noto Sans CJK SC", "PingFang SC" },
-		FontWeight = 400
-	};
-
-	public Font UiBoldFont => _uiBoldFont ??= new SystemFont
-	{
-		FontNames = new[] { "HarmonyOS Sans SC", "Source Han Sans SC", "Microsoft YaHei UI", "Noto Sans CJK SC", "PingFang SC" },
-		FontWeight = 700
-	};
-
-	public Font MonoFont => _monoFont ??= new SystemFont
-	{
-		FontNames = new[] { "JetBrains Mono", "Cascadia Mono", "Consolas", "Menlo", "DejaVu Sans Mono", "Courier New" },
-		FontWeight = 500
-	};
-
-	public Font MonoBoldFont => _monoBoldFont ??= new SystemFont
-	{
-		FontNames = new[] { "JetBrains Mono", "Cascadia Mono", "Consolas", "Menlo", "DejaVu Sans Mono", "Courier New" },
-		FontWeight = 700
-	};
+	private Font? _uiFont, _uiBoldFont, _monoFont, _monoBoldFont;
+	public Font UiFont => _uiFont ??= GD.Load<Font>("res://assets/ui/ui_font.tres");
+	public Font UiBoldFont => _uiBoldFont ??= GD.Load<Font>("res://assets/ui/ui_bold_font.tres");
+	public Font MonoFont => _monoFont ??= GD.Load<Font>("res://assets/ui/mono_font.tres");
+	public Font MonoBoldFont => _monoBoldFont ??= GD.Load<Font>("res://assets/ui/mono_bold_font.tres");
 
 	/// <summary>Builds polygon vertices for a chamfered rectangle with individual 45-degree corner cuts.</summary>
 	public Vector2[] BuildChamferPolygon(Rect2 rect, float topLeft, float topRight, float bottomRight, float bottomLeft)

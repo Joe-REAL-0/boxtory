@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/prefab/machine/port_slot.tscn" id="port_slot"]
+[ext_resource type="PackedScene" path="res://scene/prefab/common/search_dropdown.tscn" id="search_dropdown"]
+
+[node name="FilterSlot" instance=ExtResource("port_slot")]
+
+[node name="SearchDropdown" parent="Item" instance=ExtResource("search_dropdown")]

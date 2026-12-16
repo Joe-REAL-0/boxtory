@@ -61,15 +61,15 @@ internal sealed class PlayerInventory
 		return total;
 	}
 
-	internal int LooseSmallEngines
+	internal int LooseSmallEngines => LooseCount(InstallationParts.SmallEngineId);
+	internal int LooseTransceivers => LooseCount(ResearchManager.TransceiverId);
+
+	private int LooseCount(string id)
 	{
-		get
-		{
-			int count = 0;
-			for (int i = 0, n = Math.Min(_slots.Length, SlotCount); i < n; i++)
-				if (_slots[i].Item is { Id: InstallationParts.SmallEngineId, PackingLevel: 0 }) count += _slots[i].Count;
-			return count;
-		}
+		int count = 0;
+		for (int i = 0, n = Math.Min(_slots.Length, SlotCount); i < n; i++)
+			if (_slots[i].Item is { PackingLevel: 0 } item && item.Id == id) count += _slots[i].Count;
+		return count;
 	}
 
 	// Undo can debit one part and refund another into the same vacated slot. Preflight the
@@ -77,14 +77,15 @@ internal sealed class PlayerInventory
 	internal bool TryChangeBagParts(InstallationParts delta)
 	{
 		if (delta.IsEmpty) return true;
-		int first = delta.Engines.Level1, second = delta.Engines.Level2, small = delta.SmallEngines;
+		int first = delta.Engines.Level1, second = delta.Engines.Level2, small = delta.SmallEngines, transceivers = delta.Transceivers;
 		int slots = SlotCount;
 		Span<int> debit = stackalloc int[slots];
 		debit.Clear();
-		bool refund = first > 0 || second > 0 || small > 0;
+		bool refund = first > 0 || second > 0 || small > 0 || transceivers > 0;
 		if (!PlanDebit(FoldingEngines.Level1Id, -first, debit, refund) ||
 			!PlanDebit(FoldingEngines.Level2Id, -second, debit, refund) ||
-			!PlanDebit(InstallationParts.SmallEngineId, -small, debit, refund)) return false;
+			!PlanDebit(InstallationParts.SmallEngineId, -small, debit, refund) ||
+			!PlanDebit(ResearchManager.TransceiverId, -transceivers, debit, refund)) return false;
 		if (refund)
 		{
 			int empty = 0, capacity = StackCapacity;
@@ -100,16 +101,18 @@ internal sealed class PlayerInventory
 					case FoldingEngines.Level1Id: first -= room; break;
 					case FoldingEngines.Level2Id: second -= room; break;
 					case InstallationParts.SmallEngineId: small -= room; break;
+					case ResearchManager.TransceiverId: transceivers -= room; break;
 				}
 			}
 			int SlotsFor(int count) => (Math.Max(0, count) + capacity - 1) / capacity;
-			if (SlotsFor(first) + SlotsFor(second) + SlotsFor(small) > empty) return false;
+			if (SlotsFor(first) + SlotsFor(second) + SlotsFor(small) + SlotsFor(transceivers) > empty) return false;
 		}
 		for (int i = 0; i < slots; i++)
 			if (debit[i] != 0) _slots[i] = _slots[i].Remove(debit[i]);
-		if (delta.Engines.Level1 > 0) StoreEngines(FoldingEngines.Level1Id, delta.Engines.Level1);
-		if (delta.Engines.Level2 > 0) StoreEngines(FoldingEngines.Level2Id, delta.Engines.Level2);
-		if (delta.SmallEngines > 0) StoreEngines(InstallationParts.SmallEngineId, delta.SmallEngines);
+		if (delta.Engines.Level1 > 0) StoreLoose(FoldingEngines.Level1Id, delta.Engines.Level1);
+		if (delta.Engines.Level2 > 0) StoreLoose(FoldingEngines.Level2Id, delta.Engines.Level2);
+		if (delta.SmallEngines > 0) StoreLoose(InstallationParts.SmallEngineId, delta.SmallEngines);
+		if (delta.Transceivers > 0) StoreLoose(ResearchManager.TransceiverId, delta.Transceivers);
 		return true;
 	}
 
@@ -137,7 +140,7 @@ internal sealed class PlayerInventory
 		return true;
 	}
 
-	private int StoreEngines(string id, int count, ItemDefinition? item = null)
+	private int StoreLoose(string id, int count, ItemDefinition? item = null)
 	{
 		int remaining = count, slots = SlotCount, capacity = StackCapacity;
 		for (int i = 0; i < slots && remaining > 0; i++)
@@ -166,7 +169,7 @@ internal sealed class PlayerInventory
 		{
 			var stack = _deferredEngines[i];
 			if (stack.Item == null) continue;
-			int moved = StoreEngines(stack.Item.Id, stack.Count, stack.Item);
+			int moved = StoreLoose(stack.Item.Id, stack.Count, stack.Item);
 			_deferredEngines[i] = stack.Remove(moved);
 			changed |= moved != 0;
 			waiting |= moved < stack.Count;

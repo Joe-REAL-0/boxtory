@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Font" path="res://assets/ui/mono_font.tres" id="mono"]
+
+[node name="RecipeLabel" type="Label"]
+theme_override_fonts/font = ExtResource("mono")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+mouse_filter = 2
+size_flags_vertical = 4

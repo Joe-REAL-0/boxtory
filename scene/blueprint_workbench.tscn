@@ -2,7 +2,9 @@
 
 [ext_resource type="Script" path="res://scripts/game/BlueprintWorkbench.cs" id="1"]
 [ext_resource type="Script" path="res://scripts/game/FactoryBoard.cs" id="2"]
-[ext_resource type="Script" path="res://scripts/ui/WorkshopHud.cs" id="3"]
+[ext_resource type="PackedScene" path="res://scene/prefab/hud/workshop_hud.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://scene/prefab/blueprint/blueprint_panel.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://scene/prefab/blueprint/blueprint_library_window.tscn" id="5"]
 
 [node name="BlueprintWorkbench" type="Node2D"]
 script = ExtResource("1")
@@ -13,6 +15,10 @@ script = ExtResource("1")
 mouse_filter = 2
 script = ExtResource("2")
 
+[node name="DiagnosticFlash" type="Node2D" parent="World/FactoryBoard"]
+visible = false
+z_index = 6
+
 [node name="ViewAnchor" type="Marker2D" parent="World"]
 
 [node name="Camera2D" type="Camera2D" parent="World"]
@@ -20,11 +26,11 @@ script = ExtResource("2")
 [node name="UI" type="CanvasLayer" parent="."]
 layer = 1
 
-[node name="WorkshopHud" type="Control" parent="UI"]
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-script = ExtResource("3")
+[node name="BlueprintPanel" parent="UI" instance=ExtResource("4")]
+
+[node name="WorkshopHud" parent="UI" instance=ExtResource("3")]
+
+[node name="LibraryLayer" type="CanvasLayer" parent="."]
+layer = 20
+
+[node name="BlueprintLibraryWindow" parent="LibraryLayer" instance=ExtResource("5")]

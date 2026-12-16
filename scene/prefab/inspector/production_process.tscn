@@ -1,0 +1,43 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://assets/ui/production_readouts.tres" id="Theme"]
+[ext_resource type="Script" path="res://scripts/ui/ProcessTickBar.cs" id="ProcessTickBar"]
+
+[node name="Process" type="VBoxContainer"]
+theme = ExtResource("Theme")
+visible = false
+theme_override_constants/separation = 2
+
+[node name="Top" type="HBoxContainer" parent="."]
+mouse_filter = 2
+
+[node name="Target" type="HBoxContainer" parent="Top"]
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Product" type="Label" parent="Top/Target"]
+theme_type_variation = &"StockCaption"
+horizontal_alignment = 1
+text = "生产:"
+
+[node name="Purchase" type="Label" parent="Top/Target"]
+theme_type_variation = &"StockCaption"
+horizontal_alignment = 1
+text = "正在采购:"
+visible = false
+
+[node name="Sample" type="Label" parent="Top/Target"]
+theme_type_variation = &"StockCaption"
+horizontal_alignment = 1
+text = "研究样品:"
+visible = false
+
+[node name="Status" type="Label" parent="Top"]
+theme_type_variation = &"ProcessStatus"
+horizontal_alignment = 2
+mouse_filter = 1
+
+[node name="Ticks" type="Control" parent="."]
+mouse_filter = 2
+custom_minimum_size = Vector2(0, 6)
+script = ExtResource("ProcessTickBar")

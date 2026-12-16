@@ -1,5 +1,4 @@
 #nullable enable
-using System;
 using Godot;
 
 public partial class Workshop : Node2D
@@ -26,8 +25,6 @@ public partial class Workshop : Node2D
 	private WorkshopHud ActiveHud => _editingBlueprint ? _blueprints.Hud : _hud;
 	private EscapeMenu _escapeMenu = null!;
 	private int _offeredPlot = -1;
-	private string? _suspendedLocale;
-	private Action? _refreshLandQuote;
 	private Control? _focusBeforeMenu;
 	private BuildingKind? _selected;
 	private Vector2I _hover = Outside;
@@ -37,6 +34,7 @@ public partial class Workshop : Node2D
 	private bool _timePaused;
 	private bool _worldChanged;
 	private long _lastRenderedTick = -1;
+	private Credits _shownMoney;
 	private bool _prototypeUiDirty;
 	private bool _phaseOneComplete;
 	private MapEditor _editor = null!;
@@ -71,17 +69,23 @@ public partial class Workshop : Node2D
 		_factoryUi = GetNode<CanvasLayer>("UI");
 		_blueprints = GetNode<BlueprintWorkbench>("BlueprintWorkbench");
 		_blueprints.SetActive(false);
-		if (GameManager.Instance.ActiveWorld != null)
+		var manager = GameManager.Instance;
+		if (manager.ActiveWorld == null)
 		{
-			_world = GameManager.Instance.ActiveWorld;
+			// Standalone launch: resume the selected slot or create its initial save before enabling play.
+			var saves = SaveManager.Instance;
+			int slot = manager.CurrentSaveSlot;
+			bool opened = System.IO.File.Exists(saves.GetSlotFilePath(slot))
+				? saves.TryLoadGame(slot, out _) : saves.TryStartNewSavedSession(slot, manager.CurrentSaveName);
+			if (!opened)
+			{
+				ProcessMode = ProcessModeEnum.Disabled;
+				GD.PushWarning(L10n.Format("无法打开槽位 {0:00}，请在主菜单选择存档。", slot));
+				Callable.From(() => manager.OpenMainMenu()).CallDeferred();
+				return;
+			}
 		}
-		else
-		{
-			var manager = GameManager.Instance;
-			ResearchManager.Instance.Reset();
-			_world = FactoryWorld.CreateForSession(manager);
-			manager.AttachSession(manager.CurrentSaveSlot, manager.CurrentSaveName, 0, _world);
-		}
+		_world = manager.ActiveWorld!;
 		_world.Inventory.Changed += OnInventoryChanged;
 		_board.World = _world;
 		_floor = _board.GetNode<TileMapLayer>("Floor");
@@ -91,8 +95,8 @@ public partial class Workshop : Node2D
 		_hud.RebuildCategoryCards();
 		_hud.StockWorld = _world;
 		_hud.StockChanged += RefreshWorld;
-		_backpack = new BackpackView(_world) { Name = "Backpack" };
-		_factoryUi.AddChild(_backpack);
+		_backpack = _factoryUi.GetNode<BackpackView>("Backpack");
+		_backpack.Bind(_world);
 		_hud.ConfigurationChanged += RefreshWorld;
 		_hud.BuildSelected += Select;
 		_hud.FavoriteBlueprintSelected += blueprint => Select(blueprint.BoxKind, blueprint);
@@ -127,12 +131,12 @@ public partial class Workshop : Node2D
 		_timePaused = GameManager.Instance.IsPaused;
 		_hud.SetPlayTime(GameManager.Instance.PlayTimeTicks);
 		_hud.SetTimePaused(_timePaused);
-		_hud.ShowLoadWarnings(_world);
+		_hud.ShowLoadWarnings(_world.LoadWarnings);
 	}
 
 	private void HandleWorkspaceRequested(WorkspaceKind kind)
 	{
-		if (_escapeMenu.Visible) return;
+		if (_escapeMenu.Visible || GameManager.Instance.IsEmergencyLoanPending) return;
 		switch (kind)
 		{
 			case WorkspaceKind.Factory: ShowWorkspace(blueprints: false); break;
@@ -143,7 +147,7 @@ public partial class Workshop : Node2D
 
 	internal void ShowWorkspace(bool blueprints)
 	{
-		if (_editingBlueprint == blueprints || _escapeMenu.Visible) return;
+		if (_editingBlueprint == blueprints || _escapeMenu.Visible || GameManager.Instance.IsEmergencyLoanPending) return;
 		_editor.Clear();
 		_editingBlueprint = blueprints;
 		_factoryRoot.Visible = _factoryUi.Visible = _camera.Enabled = !blueprints;
@@ -166,7 +170,7 @@ public partial class Workshop : Node2D
 			var parts = FactoryWorld.BlueprintRebindParts(box.Box?.Definition, blueprint?.Compiled);
 			if (_world.HasPackedCargo(box)) _hud.ShowNotice("先运走或解包盒内打包货");
 			else if (!_world.HasParts(parts))
-				_hud.ShowNotice(() => L10n.Format("安装需要{0}", WorkshopHud.PartsCostText(parts)));
+				_hud.ShowNotice(L10n.Format("安装需要{0}", WorkshopHud.PartsCostText(parts)));
 			else _sessionUi.PulseInsufficientFunds();
 		}
 		RefreshWorld();
@@ -175,25 +179,24 @@ public partial class Workshop : Node2D
 	public override void _PhysicsProcess(double delta)
 	{
 		var game = GameManager.Instance;
-		if (_escapeMenu.Visible || _timePaused || game.IsPaused) return;
+		if (_escapeMenu.Visible || _timePaused || game.IsPaused || game.IsEmergencyLoanPending) return;
 		_worldChanged |= _world.AdvanceTicks(1);
 		if (game.IsInSession) game.AdvancePlayTime(1);
 	}
 
 	public override void _Process(double delta)
 	{
-		_board.UpdateItemAnimation(_escapeMenu.Visible || _timePaused || GameManager.Instance.IsPaused
+		_board.UpdateItemAnimation(_escapeMenu.Visible || _timePaused || GameManager.Instance.IsPaused || GameManager.Instance.IsEmergencyLoanPending
 			? null : Engine.GetPhysicsInterpolationFraction());
 		if (_prototypeUiDirty)
 		{
 			_prototypeUiDirty = false;
 			_hud.RebuildCategoryCards();
-			_hud.RefreshEngineUsage();
 			_blueprints.Hud.RebuildCategoryCards();
 			_board.Refresh();
 		}
 		if (_escapeMenu.Visible) return;
-		if (!_editingBlueprint) UpdateFactoryView(delta);
+		if (!_editingBlueprint && !GameManager.Instance.IsEmergencyLoanPending) UpdateFactoryView(delta);
 		if (_lastRenderedTick == _world.CurrentTick && !_worldChanged) return;
 		_lastRenderedTick = _world.CurrentTick;
 		ActiveHud.SetPlayTime(GameManager.Instance.PlayTimeTicks);
@@ -207,6 +210,12 @@ public partial class Workshop : Node2D
 		if (changed) RefreshWorld();
 		else
 		{
+			// Credit research changes affordability even on ticks with no building or cargo changes.
+			if (_shownMoney != _world.Money)
+			{
+				_hud.SetEconomy(_shownMoney = _world.Money);
+				RefreshPlacementCost();
+			}
 			_hud.RefreshProcessingProgress();
 		}
 	}
@@ -287,6 +296,11 @@ public partial class Workshop : Node2D
 
 	public override void _Input(InputEvent e)
 	{
+		if (GameManager.Instance.IsEmergencyLoanPending)
+		{
+			GetViewport().SetInputAsHandled();
+			return;
+		}
 		if (_escapeMenu.Visible || _blueprints.IsLibraryOpen || ActiveHud.IsPickerOpen) return;
 		if (e is InputEventKey { Keycode: Key.Space } space &&
 			GetViewport().GuiGetFocusOwner() is not LineEdit)
@@ -301,7 +315,7 @@ public partial class Workshop : Node2D
 			(bagKey.Keycode == Key.E || bagKey.Keycode == Key.Escape && _backpack.IsOpen) &&
 			GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit))
 		{
-			if (_world.Inventory.SlotCount == 0) _hud.ShowNotice("背包未解锁：请先购买物流科技 L02");
+			if (_world.Inventory.SlotCount == 0) _hud.ShowNotice("背包未解锁：请先完成物流科技 L02");
 			else _backpack.Toggle();
 			GetViewport().SetInputAsHandled();
 			return;
@@ -334,6 +348,7 @@ public partial class Workshop : Node2D
 
 	public override void _UnhandledInput(InputEvent e)
 	{
+		if (GameManager.Instance.IsEmergencyLoanPending) return;
 		if (_escapeMenu.Visible)
 		{
 			if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } && _escapeMenu.HandleEscapeKey())
@@ -499,6 +514,9 @@ public partial class Workshop : Node2D
 		});
 	}
 
+	private static PackedScene? _landQuote;
+	private static PackedScene LandQuote => _landQuote ??= GD.Load<PackedScene>("res://scene/prefab/menu/land_quote.tscn");
+
 	private void OfferLandPurchase(int plot)
 	{
 		Inspect(null);
@@ -511,43 +529,26 @@ public partial class Workshop : Node2D
 		if (_world.Money < price)
 		{
 			_sessionUi.PulseInsufficientFunds();
-			var shortfall = price - _world.Money;
-			_hud.ShowNotice(() => L10n.Format("地价 ¥{0}，还差 ¥{1}", price, shortfall));
+			_hud.ShowNotice(L10n.Format("地价 ¥{0}，还差 ¥{1}", price, price - _world.Money));
 			return;
 		}
 		_offeredPlot = plot;
-		var style = StyleManager.Instance;
-		var quote = new VBoxContainer { Name = "LandQuote" };
-		var priceLabel = style.ApplyLabelStyle(new Label { Name = "Price" }, style.UiBoldFont, style.SizeLabelControl, style.SignalAmber);
-		var allowance = style.ApplyLabelStyle(new Label(), style.UiFont, style.SizeBodyMeta, style.InkSecondary);
-		quote.AddChild(priceLabel);
-		quote.AddChild(allowance);
-		var actions = new HBoxContainer();
-		quote.AddChild(actions);
-		var buy = new BlueprintActionButton("确认购买", BlueprintActionButton.AccentKind.Amber) { Name = "Buy" };
-		var cancel = new BlueprintActionButton("取消") { Name = "Cancel" };
-		actions.AddChild(buy);
-		actions.AddChild(cancel);
+		var quote = LandQuote.Instantiate<VBoxContainer>();
+		var priceLabel = quote.GetNode<Label>("%Price");
+		priceLabel.Text = L10n.Format(priceLabel.Text, price);
+		var allowance = quote.GetNode<Label>("%Allowance");
+		allowance.Text = L10n.Format(allowance.Text, _world.AvailablePlotPurchases);
+		var buy = quote.GetNode<Button>("%Buy");
+		var cancel = quote.GetNode<Button>("%Cancel");
 		buy.Pressed += ConfirmLandPurchase;
 		cancel.Pressed += () => Inspect(null);
-		_hud.ShowInspectionPanel("", "5×5", quote);
-		_refreshLandQuote = () =>
-		{
-			_hud.SetInspectionPanelTitle(L10n.Format("{0}侧地块", L10n.Text(FactoryWorld.PlotNames[plot])));
-			priceLabel.Text = L10n.Format("地价　¥{0}", price);
-			allowance.Text = L10n.Format("剩余购买名额　{0}", _world.AvailablePlotPurchases);
-		};
-		_refreshLandQuote();
+		_hud.ShowInspectionPanel(L10n.Format("{0}侧地块", L10n.Text(FactoryWorld.PlotNames[plot])), "5×5", quote);
 	}
 
 	private void ConfirmLandPurchase()
 	{
 		if (_world.TryPurchasePlot(_offeredPlot))
-		{
-			string side = FactoryWorld.PlotNames[_offeredPlot];
-			int available = _world.PurchasedPlotCount + 1;
-			_hud.ShowNotice(() => L10n.Format("已购入{0}侧地块 · 可用地块 {1}/9", L10n.Text(side), available));
-		}
+			_hud.ShowNotice(L10n.Format("已购入{0}侧地块 · 可用地块 {1}/9", L10n.Text(FactoryWorld.PlotNames[_offeredPlot]), _world.PurchasedPlotCount + 1));
 		else
 			_hud.ShowNotice("未成交，请重新查看地块和余额");
 		Inspect(null);
@@ -557,13 +558,13 @@ public partial class Workshop : Node2D
 	private void Inspect(PlacedBuilding? building)
 	{
 		_offeredPlot = -1;
-		_refreshLandQuote = null;
 		_inspected = _board.Inspected = building;
 		_hud.SetInspection(building, _world.WarehouseInputMask(building));
 	}
 
 	private bool Place(BuildingKind kind, Vector2I cell)
 	{
+		if (GameManager.Instance.IsEmergencyLoanPending) return false;
 		var layout = new BlueprintBuildingData { Kind = kind, Rotation = _rotation,
 			Variant = _board.PlacementVariant, Mirrored = _board.PlacementMirrored, BlueprintId = _board.PlacementBlueprintId };
 		if (!_world.EditPlace(layout, cell))
@@ -592,8 +593,7 @@ public partial class Workshop : Node2D
 
 	private void RefreshWorld()
 	{
-		_hud.SetEconomy(_world.Money);
-		_hud.RefreshEngineUsage();
+		_hud.SetEconomy(_shownMoney = _world.Money);
 		if (!_phaseOneComplete && ResearchManager.Instance.PhaseOneComplete)
 		{
 			_phaseOneComplete = true;
@@ -615,11 +615,6 @@ public partial class Workshop : Node2D
 
 	private void OnInventoryChanged() => _worldChanged = true;
 
-	public override void _Notification(int what)
-	{
-		if (what == NotificationTranslationChanged && _offeredPlot >= 0) _refreshLandQuote?.Invoke();
-	}
-
 	public override void _EnterTree()
 	{
 		_hud = GetNode<WorkshopHud>("UI/WorkshopHud");
@@ -633,14 +628,10 @@ public partial class Workshop : Node2D
 			RefreshWorkspaceStatus();
 		}
 		if (_escapeMenu != null) AttachEscapeMenuHandlers();
-		if (_suspendedLocale != null && _suspendedLocale != TranslationServer.GetLocale())
-			Callable.From(() => PropagateNotification((int)NotificationTranslationChanged)).CallDeferred();
-		_suspendedLocale = null;
 	}
 
 	public override void _ExitTree()
 	{
-		_suspendedLocale = TranslationServer.GetLocale();
 		if (_sessionUi != null) _sessionUi.WorkspaceRequested -= HandleWorkspaceRequested;
 		if (_escapeMenu != null) DetachEscapeMenuHandlers();
 		GameManager.Instance.PauseChanged -= OnGamePauseChanged;
@@ -683,6 +674,7 @@ public partial class Workshop : Node2D
 
 	public void SetTimePaused(bool paused)
 	{
+		if (GameManager.Instance.IsEmergencyLoanPending) return;
 		_timePaused = paused;
 		ActiveHud.SetTimePaused(_timePaused);
 		GameManager.Instance.IsPaused = _timePaused || _escapeMenu.Visible;
@@ -698,7 +690,7 @@ public partial class Workshop : Node2D
 
 	private void EnterResearchScene()
 	{
-		if (!IsInsideTree() || !SceneManager.Instance.IsCurrentScene(this)) return;
+		if (!IsInsideTree() || !SceneManager.Instance.IsCurrentScene(this) || GameManager.Instance.IsEmergencyLoanPending) return;
 		var tree = (_researchScene ??= GD.Load<PackedScene>("res://scene/research_tree.tscn")).Instantiate<ResearchTree>();
 		tree.OpenFromWorkshop();
 		SceneManager.Instance.PushScene(this, tree);
@@ -715,7 +707,7 @@ public partial class Workshop : Node2D
 
 	public void OpenEscapeMenu()
 	{
-		if (_escapeMenu.Visible) return;
+		if (_escapeMenu.Visible || GameManager.Instance.IsEmergencyLoanPending) return;
 		_backpack.Hide();
 		_editor.Clear();
 		_focusBeforeMenu = GetViewport().GuiGetFocusOwner();

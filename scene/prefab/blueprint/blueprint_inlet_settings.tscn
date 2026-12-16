@@ -1,0 +1,73 @@
+[gd_scene format=3]
+
+[ext_resource type="Font" path="res://assets/ui/ui_bold_font.tres" id="bold"]
+[ext_resource type="Script" path="res://scripts/ui/BlueprintActionButton.cs" id="BlueprintActionButton"]
+[ext_resource type="Script" path="res://scripts/ui/TactileTabButton.cs" id="TactileTabButton"]
+[ext_resource type="PackedScene" path="res://scene/prefab/common/item_info.tscn" id="item_info"]
+[ext_resource type="PackedScene" path="res://scene/prefab/common/search_dropdown.tscn" id="search_dropdown"]
+
+[node name="InletSettings" type="VBoxContainer"]
+custom_minimum_size = Vector2(230, 0)
+accessibility_name = "蓝图输入口"
+
+[node name="PreviewTitle" type="Label" parent="."]
+mouse_filter = 2
+vertical_alignment = 1
+theme_override_fonts/font = ExtResource("bold")
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+theme_override_font_sizes/font_size = 13
+text = "进料预览"
+
+[node name="Preview" type="HBoxContainer" parent="."]
+
+[node name="PreviewSelection" parent="Preview" instance=ExtResource("item_info")]
+unique_name_in_owner = true
+accessibility_name = "选择预览物品"
+
+[node name="SearchDropdown" parent="Preview/PreviewSelection" instance=ExtResource("search_dropdown")]
+metadata/clear_hint = "清除预览物品"
+
+[node name="InspectorPlayback" type="Button" parent="Preview"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(48, 48)
+size_flags_vertical = 4
+script = ExtResource("BlueprintActionButton")
+SquareStyle = true
+
+[node name="Divider" type="ColorRect" parent="."]
+custom_minimum_size = Vector2(0, 1)
+mouse_filter = 2
+color = Color(0.1686275, 0.2313725, 0.3058824, 1)
+
+[node name="AdmissionTitle" type="Label" parent="."]
+mouse_filter = 2
+vertical_alignment = 1
+theme_override_fonts/font = ExtResource("bold")
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+theme_override_font_sizes/font_size = 13
+text = "入口收料"
+
+[node name="AdmissionSummary" type="Label" parent="."]
+unique_name_in_owner = true
+mouse_filter = 2
+vertical_alignment = 1
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+theme_override_font_sizes/font_size = 12
+autowrap_mode = 3
+metadata/auto = "按产线需要收料"
+metadata/none = "拒绝所有物品"
+metadata/select = "仅接收以下物品"
+
+[node name="AdmissionIcons" type="GridContainer" parent="."]
+unique_name_in_owner = true
+columns = 4
+
+[node name="AdmissionItems" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(230, 30)
+mouse_default_cursor_shape = 2
+text = "选择接收物品"
+script = ExtResource("TactileTabButton")
+
+[node name="SearchDropdown" parent="AdmissionItems" instance=ExtResource("search_dropdown")]
+metadata/clear_hint = "恢复按需收料"

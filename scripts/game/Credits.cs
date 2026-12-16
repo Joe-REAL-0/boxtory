@@ -48,6 +48,13 @@ public readonly struct Credits : IEquatable<Credits>, IComparable<Credits>
 		return new(digits, value < 0 ? -count : count);
 	}
 
+	internal int ToInt32Checked()
+	{
+		int value = 0, sign = Math.Sign(_length);
+		for (int i = Count - 1; i >= 0; i--) value = checked(value * Radix + sign * _digits.Get(i));
+		return value;
+	}
+
 	public int CompareTo(Credits other)
 	{
 		if (_length != other._length) return _length.CompareTo(other._length);

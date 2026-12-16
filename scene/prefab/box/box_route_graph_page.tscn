@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://assets/ui/production_readouts.tres" id="Theme"]
+[ext_resource type="Script" path="res://scripts/ui/BoxRouteGraph.cs" id="BoxRouteGraph"]
+
+[node name="BoxGraphScroll" type="ScrollContainer"]
+theme = ExtResource("Theme")
+vertical_scroll_mode = 0
+horizontal_scroll_mode = 1
+mouse_force_pass_scroll_events = false
+
+[node name="BoxRouteGraph" type="Control" parent="."]
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(248, 144)
+script = ExtResource("BoxRouteGraph")

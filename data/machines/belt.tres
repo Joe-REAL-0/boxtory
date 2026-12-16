@@ -1,47 +1,33 @@
-[gd_resource type="Resource" script_class="MachineResource" load_steps=9 format=3]
+[gd_resource type="Resource" script_class="MachineResource" format=3 uid="uid://bunot3kgie56x"]
 
-[ext_resource type="Script" path="res://scripts/resources/MachineResource.cs" id="Machine"]
-[ext_resource type="Script" path="res://scripts/resources/PortResource.cs" id="Port"]
-[ext_resource type="Script" path="res://scripts/resources/BufferSlotResource.cs" id="Slot"]
-[ext_resource type="Script" path="res://scripts/resources/AmountResource.cs" id="Amount"]
+[ext_resource type="Script" uid="uid://cq1f7rd5jge2s" path="res://scripts/resources/AmountResource.cs" id="Amount"]
+[ext_resource type="Script" uid="uid://dxn54fl64v4tg" path="res://scripts/resources/MachineResource.cs" id="Machine"]
+[ext_resource type="Script" uid="uid://c0e1gv87n6xru" path="res://scripts/resources/PortResource.cs" id="Port"]
+[ext_resource type="Script" uid="uid://b7d8ey5fe8nwd" path="res://scripts/resources/BufferSlotResource.cs" id="Slot"]
 
 [sub_resource type="Resource" id="InputPort_0"]
 script = ExtResource("Port")
-Cell = Vector2i(0, 0)
 Facing = Vector2i(-1, 0)
 
 [sub_resource type="Resource" id="InputPort_1"]
 script = ExtResource("Port")
-Cell = Vector2i(0, 0)
 Facing = Vector2i(0, -1)
 
 [sub_resource type="Resource" id="InputPort_2"]
 script = ExtResource("Port")
-Cell = Vector2i(0, 0)
 Facing = Vector2i(0, 1)
 
 [sub_resource type="Resource" id="OutputPort_0"]
 script = ExtResource("Port")
-Cell = Vector2i(0, 0)
 Facing = Vector2i(1, 0)
 
 [resource]
 script = ExtResource("Machine")
 Kind = 1
-Variant = 0
 DisplayName = "传送带"
 Description = "沿指定方向输送物品。"
 Price = 5
-Size = Vector2i(1, 1)
 InputPorts = Array[ExtResource("Port")]([SubResource("InputPort_0"), SubResource("InputPort_1"), SubResource("InputPort_2")])
 OutputPorts = Array[ExtResource("Port")]([SubResource("OutputPort_0")])
 AcceptedItemIds = PackedStringArray("basic_control_board", "box_core", "box_housing", "carbon_ore", "copper_coil", "copper_foil", "copper_heat_sink", "copper_ingot", "copper_ore", "copper_wire", "electric_motor", "etched_singularity_circuit", "gold_contacts", "gold_ingot", "gold_ore", "graphite", "gravity_wave_transceiver", "iron_ingot", "iron_ore", "iron_plate", "iron_rotor", "silicon_ore", "silicon_stock", "silicon_wafer", "singularity_battery", "singularity_crystal", "refined_singularity_crystal", "singularity_plate", "singularity_wafer", "folding_iris", "folding_engine", "folding_engine_mk2", "industrial_diamond", "array_tuner", "opposed_crystal_core", "small_folding_engine")
-SourceItemId = ""
-ProcessingLevel = 0
-RecipeIds = PackedStringArray()
-AllowsConcurrentInputs = false
-InputBufferSlots = Array[ExtResource("Slot")]([])
-OutputBufferSlots = Array[ExtResource("Slot")]([])
-InitialItems = Array[ExtResource("Amount")]([])
 InputStackLimit = 1
-OutputStackLimit = 1

@@ -6,44 +6,41 @@ using Godot;
 internal sealed partial class PortDiagram : GridContainer
 {
 	private readonly Control[] _ports = new Control[4];
-	private readonly MachineThumbControl _sprite = null!;
+	private MachineThumbControl _sprite = null!;
+	private static readonly (string Node, Vector2I Facing)[] Arms =
+	{
+		("North", Vector2I.Up), ("West", Vector2I.Left), ("East", Vector2I.Right), ("South", Vector2I.Down)
+	};
+	private static PackedScene? _prefab;
+	private static PortDiagram InstantiatePortDiagram() =>
+		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/machine/port_diagram.tscn")).Instantiate<PortDiagram>();
+	internal static PortDiagram Create(PlacedBuilding building, Func<Vector2I, int, Control> createPort)
+	{
+		var diagram = InstantiatePortDiagram();
+		diagram.Bind(building, createPort);
+		return diagram;
+	}
 
-	// The selector receives the world-facing outlet index, or -1 on an input-only side.
-	internal PortDiagram(PlacedBuilding building, Func<Vector2I, int, Control> createPort)
+	internal void Bind(PlacedBuilding building, Func<Vector2I, int, Control> createPort)
 	{
 		Name = building.Kind + "Ports";
-		Columns = 3;
-		SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
-		AddThemeConstantOverride("h_separation", 2);
-		AddThemeConstantOverride("v_separation", 6);
-		MouseFilter = MouseFilterEnum.Ignore;
+		_sprite = GetNode<MachineThumbControl>("Sprite");
+		_sprite.Name = building.Kind + "Sprite";
+		_sprite.Configure(building.Kind, building.Rotation, building.Definition.Variant, building.Mirrored);
 		SortChildren += QueueRedraw;
-		int arm = 0;
-		for (int y = -1; y <= 1; y++)
-		for (int x = -1; x <= 1; x++)
+		for (int i = 0; i < Arms.Length; i++)
 		{
-			if (x == 0 && y == 0)
-			{
-				var sprite = new MachineThumbControl { Name = building.Kind + "Sprite", CustomMinimumSize = new Vector2(56, 56),
-					SizeFlagsHorizontal = SizeFlags.ShrinkCenter, SizeFlagsVertical = SizeFlags.ShrinkCenter };
-				sprite.Configure(building.Kind, building.Rotation, building.Definition.Variant, building.Mirrored);
-				_sprite = sprite;
-				AddChild(sprite);
-			}
-			else if (x != 0 && y != 0) AddChild(new Control { MouseFilter = MouseFilterEnum.Ignore });
-			else
-			{
-				var facing = new Vector2I(x, y);
-				int port = 0;
-				while (port < building.OutputPorts.Count && building.OutputPorts[port].Facing != facing) port++;
-				var control = _ports[arm++] = createPort(facing, port < building.OutputPorts.Count ? port : -1);
-				AddChild(control);
-			}
+			var (node, facing) = Arms[i];
+			int port = 0;
+			while (port < building.OutputPorts.Count && building.OutputPorts[port].Facing != facing) port++;
+			var arm = _ports[i] = GetNode<CenterContainer>(node);
+			arm.AddChild(createPort(facing, port < building.OutputPorts.Count ? port : -1));
 		}
 	}
 
 	public override void _Draw()
 	{
+		if (_sprite == null) return;
 		var style = StyleManager.Instance;
 		var center = _sprite.Position + _sprite.Size * 0.5f;
 		foreach (var port in _ports)

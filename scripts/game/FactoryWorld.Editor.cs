@@ -117,7 +117,7 @@ public sealed partial class FactoryWorld
 			cost += sale;
 			if (sale != 0)
 			{
-				Money += sale;
+				SetMoney(Money + sale, saleIncome: true);
 				Earned += sale;
 				FundsGained?.Invoke(replaced, sale);
 				if (edit != null) { edit.Proceeds += sale; edit.Sales += sale; }
@@ -146,7 +146,7 @@ public sealed partial class FactoryWorld
 
 	private int _pendingPurchaseCount;
 	private bool _settlingPurchases;
-	private bool SettlePendingPurchases(LayoutEdit? edit = null)
+	private bool SettlePendingPurchases(LayoutEdit? edit = null, bool allowStationDelivery = false)
 	{
 		if (_pendingPurchaseCount == 0 || _settlingPurchases) return false;
 		bool changed = false;
@@ -158,7 +158,13 @@ public sealed partial class FactoryWorld
 				var building = _buildings[i];
 				if (building.PendingPurchasePrice is not Credits cost || building.BlueprintLocked || !CanAffordPlacement(Money, cost)) continue;
 				var demand = building.PendingPartsDemand;
-				if (!TryPayParts(demand, out var legacy)) continue;
+				if (!TryPayParts(demand, out var legacy))
+				{
+					// Before the backpack unlocks, the commissioning part can come from the line
+					// facing the station. Take it only when this purchase can settle in full.
+					if (!allowStationDelivery || building.Kind != BuildingKind.ResearchLab || !TryDeliverStationPart(building)) continue;
+					demand = default;
+				}
 				var delivered = building.DeliveredParts;
 				building.DeliveredParts = default;
 				_pendingPurchaseCount--;
@@ -173,6 +179,25 @@ public sealed partial class FactoryWorld
 		}
 		finally { _settlingPurchases = false; }
 		return changed;
+	}
+
+	private bool TryDeliverStationPart(PlacedBuilding station)
+	{
+		for (int inlet = 0; inlet < station.InputPorts.Count; inlet++)
+		{
+			var facing = station.InputPorts[inlet].Opposite;
+			if (At(facing.Cell) is not { PendingPurchase: false } neighbor) continue;
+			for (int port = 0; port < neighbor.OutputPorts.Count; port++)
+			{
+				if (neighbor.OutputPorts[port] != facing || !TryResolvePort(neighbor, port, input: false, out var sender, out int outlet, out var resources) ||
+					_inFlight.ContainsKey(new Outlet(sender, outlet)) || sender.GetDispatchItem(outlet, station, inlet, resources, CurrentTick) is not { } item) continue;
+				sender.BeginDelivery(outlet, item, CurrentTick, inFlight: false);
+				sender.CompleteOutputDelivery(outlet, item);
+				FeedMachine(station, item, 1);
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static bool ContainsAddition(LayoutEdit edit, PlacedBuilding building)
@@ -204,7 +229,7 @@ public sealed partial class FactoryWorld
 			edit.Sales += sale;
 			if (sale + refund > 0) FundsGained?.Invoke(building, sale + refund);
 		}
-		Money += edit.Proceeds;
+		SetMoney(Money + edit.Proceeds, saleIncome: edit.Sales > 0);
 		Earned += edit.Sales;
 		_editHistory.Push(edit);
 		if (deposits != default) Inventory.BagChanged();

@@ -6,6 +6,7 @@ public partial class GroupRotation : Node
 {
 	public override void _Ready()
 	{
+		TranslationServer.SetLocale(L10n.Chinese); // Assertions match the zh source copy regardless of user settings.
 		var world = new FactoryWorld(12, 8, freeBuild: true);
 		var board = new FactoryBoard { World = world };
 		try

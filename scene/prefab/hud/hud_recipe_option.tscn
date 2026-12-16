@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/BlueprintActionButton.cs" id="BlueprintActionButton"]
+[ext_resource type="PackedScene" path="res://scene/prefab/common/recipe_info.tscn" id="recipe_info"]
+
+[node name="Option" type="Button"]
+script = ExtResource("BlueprintActionButton")
+text = ""
+custom_minimum_size = Vector2(180,40)
+size_flags_horizontal = 3
+
+[node name="Recipe"  parent="." instance=ExtResource("recipe_info")]
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 2.0
+offset_top = 2.0
+offset_right = -2.0
+offset_bottom = -2.0
+mouse_behavior_recursive = 1

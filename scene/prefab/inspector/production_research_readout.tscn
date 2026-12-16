@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://assets/ui/production_readouts.tres" id="Theme"]
+
+[node name="ResearchReadout" type="VBoxContainer"]
+theme = ExtResource("Theme")
+
+[node name="Divider" type="ColorRect" parent="."]
+mouse_filter = 2
+custom_minimum_size = Vector2(0, 1)
+color = Color(0.168627, 0.231373, 0.305882, 1)
+
+[node name="Heading" type="Label" parent="."]
+theme_type_variation = &"StockHeading"
+text = "当前研究项目"
+
+[node name="Progress" type="ProgressBar" parent="."]
+theme_type_variation = &"ResearchBar"
+custom_minimum_size = Vector2(76, 8)
+show_percentage = false
+
+[node name="ResearchProject" type="Label" parent="."]
+theme_type_variation = &"StockCaption"
+text_overrun_behavior = 3
+
+[node name="Gain" type="Label" parent="."]
+theme_type_variation = &"ResearchGain"
+autowrap_mode = 3

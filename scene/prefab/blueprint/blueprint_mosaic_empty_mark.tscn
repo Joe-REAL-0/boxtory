@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="Font" path="res://assets/ui/mono_bold_font.tres" id="font"]
+
+[node name="EmptyMark" type="Label"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "+"
+horizontal_alignment = 1
+vertical_alignment = 1
+mouse_filter = 2
+theme_override_font_sizes/font_size = 16
+theme_override_fonts/font = ExtResource("font")
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)

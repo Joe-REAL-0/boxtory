@@ -3,6 +3,9 @@
 [ext_resource type="Script" path="res://scripts/game/MainScene.cs" id="1"]
 [ext_resource type="PackedScene" path="res://scene/main_menu.tscn" id="2"]
 [ext_resource type="PackedScene" path="res://scene/global_ui.tscn" id="3"]
+[ext_resource type="Font" path="res://assets/ui/ui_bold_font.tres" id="bold"]
+[ext_resource type="Font" path="res://assets/ui/ui_font.tres" id="body_font"]
+[ext_resource type="Texture2D" path="res://assets/ui/hover_panel.svg" id="hover_panel"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1")
@@ -27,16 +30,51 @@ mouse_filter = 2
 visible = false
 mouse_filter = 2
 clip_contents = true
+offset_right = 360.0
+offset_bottom = 66.0
+
+[node name="Background" type="NinePatchRect" parent="UI/info_canvas/HoverInfo"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = ExtResource("hover_panel")
+patch_margin_left = 8
+patch_margin_right = 8
+patch_margin_top = 8
+patch_margin_bottom = 8
 
 [node name="Title" type="Label" parent="UI/info_canvas/HoverInfo"]
 mouse_filter = 2
 autowrap_mode = 3
+anchor_right = 1.0
+offset_left = 10.0
+offset_top = 6.0
+offset_bottom = 25.0
+offset_right = -10.0
+theme_override_fonts/font = ExtResource("bold")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
 
 [node name="Divider" type="ColorRect" parent="UI/info_canvas/HoverInfo"]
 mouse_filter = 2
+anchor_right = 1.0
+offset_left = 10.0
+offset_right = -10.0
+offset_top = 30.0
+offset_bottom = 31.0
+color = Color(0.168627, 0.231373, 0.305882, 1)
 
 [node name="Body" type="RichTextLabel" parent="UI/info_canvas/HoverInfo"]
 mouse_filter = 2
 autowrap_mode = 3
 scroll_active = false
 texture_filter = 1
+anchor_right = 1.0
+offset_left = 10.0
+offset_right = -10.0
+offset_top = 36.0
+offset_bottom = 60.0
+fit_content = true
+theme_override_fonts/normal_font = ExtResource("body_font")
+theme_override_font_sizes/normal_font_size = 12
+theme_override_colors/default_color = Color(0.560784, 0.639216, 0.721569, 1)

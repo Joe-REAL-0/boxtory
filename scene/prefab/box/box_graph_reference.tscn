@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/prefab/box/box_graph_node.tscn" id="Base"]
+
+[node name="GraphCoreRef" instance=ExtResource("Base")]
+
+[node name="Category" parent="." index="0"]
+text = "回到核心"

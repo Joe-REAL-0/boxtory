@@ -1,15 +1,16 @@
-[gd_resource type="Resource" script_class="MachineResource" load_steps=6 format=3]
+[gd_resource type="Resource" script_class="MachineResource" format=3 uid="uid://bat0gisn264u7"]
 
-[ext_resource type="Script" path="res://scripts/resources/MachineResource.cs" id="Machine"]
-[ext_resource type="Script" path="res://scripts/resources/PortResource.cs" id="Port"]
-[ext_resource type="Script" path="res://scripts/resources/BufferSlotResource.cs" id="Slot"]
+[ext_resource type="Script" uid="uid://cq1f7rd5jge2s" path="res://scripts/resources/AmountResource.cs" id="1_vquf2"]
+[ext_resource type="Script" uid="uid://dxn54fl64v4tg" path="res://scripts/resources/MachineResource.cs" id="Machine"]
+[ext_resource type="Script" uid="uid://c0e1gv87n6xru" path="res://scripts/resources/PortResource.cs" id="Port"]
+[ext_resource type="Script" uid="uid://b7d8ey5fe8nwd" path="res://scripts/resources/BufferSlotResource.cs" id="Slot"]
+
+[sub_resource type="Resource" id="CargoSlot"]
+script = ExtResource("Slot")
 
 [sub_resource type="Resource" id="Input"]
 script = ExtResource("Port")
 Facing = Vector2i(-1, 0)
-
-[sub_resource type="Resource" id="CargoSlot"]
-script = ExtResource("Slot")
 
 [resource]
 script = ExtResource("Machine")
@@ -19,5 +20,5 @@ Description = "将散件或打包货物原样送到选中的背包格。未选�
 Price = 30
 InputPorts = Array[ExtResource("Port")]([SubResource("Input")])
 ProcessingLevel = 1
-InputBufferSlots = Array[ExtResource("Slot")]([SubResource("CargoSlot"), SubResource("CargoSlot")])
 RecipeIds = PackedStringArray("upload")
+InputBufferSlots = Array[ExtResource("Slot")]([SubResource("CargoSlot"), SubResource("CargoSlot")])

@@ -1,12 +1,138 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://scripts/ui/MainMenu.cs" id="1"]
+[ext_resource type="Script" path="res://scripts/ui/MainMenu.cs" id="MainMenu"]
+[ext_resource type="Script" path="res://scripts/ui/MainMenuArtwork.cs" id="MainMenuArtwork"]
+[ext_resource type="Font" path="res://assets/ui/mono_bold_font.tres" id="mono_bold_font"]
+[ext_resource type="Font" path="res://assets/ui/ui_bold_font.tres" id="ui_bold_font"]
+[ext_resource type="Script" path="res://scripts/ui/ChamferPanelContainer.cs" id="ChamferPanelContainer"]
+[ext_resource type="Font" path="res://assets/ui/ui_font.tres" id="ui_font"]
+[ext_resource type="Script" path="res://scripts/ui/BlueprintActionButton.cs" id="BlueprintActionButton"]
+[ext_resource type="PackedScene" path="res://scene/prefab/menu/save_select_panel.tscn" id="save_select_panel"]
+[ext_resource type="PackedScene" path="res://scene/prefab/menu/settings_panel.tscn" id="settings_panel"]
 
 [node name="MainMenu" type="Control"]
-layout_mode = 3
-anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-script = ExtResource("1")
+script = ExtResource("MainMenu")
+
+[node name="Artwork" type="Control" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("MainMenuArtwork")
+
+[node name="Hero" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+theme_override_constants/separation = 20
+anchor_left = 0.082
+anchor_right = 0.082
+anchor_top = 0.48
+anchor_bottom = 0.48
+offset_top = -142.08
+offset_bottom = -142.08
+offset_right = 328
+
+[node name="Brand" type="VBoxContainer" parent="Hero"]
+theme_override_constants/separation = 0
+
+[node name="Name" type="Label" parent="Hero/Brand"]
+text = "BOXTORY"
+theme_override_fonts/font = ExtResource("mono_bold_font")
+theme_override_font_sizes/font_size = 62
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+
+[node name="Subtitle" type="Label" parent="Hero/Brand"]
+text = "奇点工坊"
+theme_override_fonts/font = ExtResource("ui_bold_font")
+theme_override_font_sizes/font_size = 26
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+
+[node name="Terminal" type="PanelContainer" parent="Hero"]
+script = ExtResource("ChamferPanelContainer")
+SpineColor = Color(0.1686275, 0.2313725, 0.3058824, 1)
+custom_minimum_size = Vector2(0, 0)
+Cut = 8
+
+[node name="Padding" type="MarginContainer" parent="Hero/Terminal"]
+mouse_filter = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_bottom = 14
+
+[node name="Controls" type="VBoxContainer" parent="Hero/Terminal/Padding"]
+theme_override_constants/separation = 10
+
+[node name="Archive" type="HBoxContainer" parent="Hero/Terminal/Padding/Controls"]
+custom_minimum_size = Vector2(0, 20)
+
+[node name="Caption" type="Label" parent="Hero/Terminal/Padding/Controls/Archive"]
+text = "存档槽位"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+size_flags_horizontal = 3
+
+[node name="Summary" type="Label" parent="Hero/Terminal/Padding/Controls/Archive"]
+unique_name_in_owner = true
+text = "00 / 03"
+theme_override_fonts/font = ExtResource("mono_bold_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+
+[node name="Divider" type="ColorRect" parent="Hero/Terminal/Padding/Controls"]
+custom_minimum_size = Vector2(0, 2)
+mouse_filter = 2
+color = Color(0.1686275, 0.2313725, 0.3058824, 1)
+
+[node name="Start" type="Button" parent="Hero/Terminal/Padding/Controls"]
+unique_name_in_owner = true
+script = ExtResource("BlueprintActionButton")
+custom_minimum_size = Vector2(0, 44)
+text = "进入车间"
+Accent = 1
+ShortcutTag = ""
+
+[node name="Utilities" type="HBoxContainer" parent="Hero/Terminal/Padding/Controls"]
+theme_override_constants/separation = 8
+
+[node name="Settings" type="Button" parent="Hero/Terminal/Padding/Controls/Utilities"]
+unique_name_in_owner = true
+script = ExtResource("BlueprintActionButton")
+custom_minimum_size = Vector2(0, 36)
+text = "系统设置"
+Accent = 0
+ShortcutTag = ""
+size_flags_horizontal = 3
+
+[node name="Quit" type="Button" parent="Hero/Terminal/Padding/Controls/Utilities"]
+unique_name_in_owner = true
+script = ExtResource("BlueprintActionButton")
+custom_minimum_size = Vector2(0, 36)
+text = "退出游戏"
+Accent = 0
+ShortcutTag = ""
+size_flags_horizontal = 3
+
+[node name="FixtureLabel" type="Label" parent="."]
+text = "奇点约束台"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+mouse_filter = 2
+anchor_left = 0.712
+anchor_right = 0.712
+anchor_top = 0.49
+anchor_bottom = 0.49
+offset_left = 82
+offset_top = 168
+
+[node name="SaveSelectPanel"  parent="." instance=ExtResource("save_select_panel")]
+visible = false
+
+[node name="SettingsPanel"  parent="." instance=ExtResource("settings_panel")]
+visible = false

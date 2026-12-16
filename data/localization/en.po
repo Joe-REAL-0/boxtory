@@ -2292,3 +2292,216 @@ msgstr "R"
 msgctxt "port direction"
 msgid "下"
 msgstr "B"
+
+msgid "0 座"
+msgstr "0"
+
+msgid "Lv.{0}  ·  {1}\n\n建筑 {2}  ·  加工核心 {3}\n入口 {4}  ·  出口 {5}\n{6}"
+msgstr "Lv.{0}  ·  {1}\n\nBuildings {2}  ·  Cores {3}\nInlets {4}  ·  Outlets {5}\n{6}"
+
+msgid "\n使用这些蓝图的盒子可能会失去当前配置。"
+msgstr "\nBoxes using these blueprints may lose their current configuration."
+
+msgid "\n包含未解锁的建筑"
+msgstr "\nContains locked buildings"
+
+msgid "\n库存已满，样品暂停产出。队列消耗库存后继续。"
+msgstr "\nStorage full; sample output paused until the queue consumes data."
+
+msgid "\n库存已满，样品暂停产出。队列消耗数据后继续；加速不受影响。"
+msgstr "\nStorage full; sample output paused until the queue consumes data. Acceleration is unaffected."
+
+msgid "\n蓝图未通过扫描"
+msgstr "\nBlueprint failed validation"
+
+msgid "{0}\n{1}。队列消耗库存后继续。"
+msgstr "{0}\n{1}. Production resumes once the queue consumes stored data."
+
+msgid "{0}\n全厂科研速度 +1/刻，燃料用完后结束。"
+msgstr "{0}\nFactory research speed +1/tick until the fuel runs out."
+
+msgid "{0}\n已完成，等待输出"
+msgstr "{0}\nDone, waiting for output"
+
+msgid "{0}（打包等级 {1}）：每刻 +1 数据 · 共 {2} 刻"
+msgstr "{0} (packing level {1}): +1 data/tick · {2} ticks total"
+
+msgid "{0}：{1} · 科研速度 +1/刻 · {2} 刻 · 0 数据"
+msgstr "{0}: {1} · research speed +1/tick · {2} ticks · 0 data"
+
+msgid "下方显示全厂每秒可推进的科研点数。"
+msgstr "Shows how many research points the factory advances per second."
+
+msgid "下方显示最近 20 刻的每秒净收入。支出计为负数。"
+msgstr "Shows net income per second over the last 20 ticks. Expenses count as negative."
+
+msgid "不过在你顺利赚到{0}信用点并成功还款之前，你将无法进行任何科研活动"
+msgstr "Until you earn {0} credits and repay the loan, no research can be conducted."
+
+msgid "不过好消息是，你可以办理一笔贷款业务挽救你的工坊，只要你点头，{0}信用点就会立刻打到你的账上"
+msgstr "The good news is that a loan can save your workshop. Say yes and {0} credits land in your account immediately."
+
+msgid "从队列撤下，保留已投入的进度。再次加入后继续研究。"
+msgstr "Remove from the queue; invested progress is kept and resumes if re-added."
+
+msgid "你的信用点已经不足以支持你继续经营这间工坊，而且你也没有任何盈利的现金流能够起死回生"
+msgstr "You no longer have enough credits to keep this workshop running, and no profitable cash flow to turn things around."
+
+msgid "你破产了"
+msgstr "You are bankrupt"
+
+msgid "信用点总费用"
+msgstr "Total credit cost"
+
+msgid "出售物品："
+msgstr "Selling:"
+
+msgid "出售范围：全部可售散件"
+msgstr "Selling: all sellable loose items"
+
+msgid "加速中"
+msgstr "Accelerating"
+
+msgid "加速燃料"
+msgstr "Acceleration fuel"
+
+msgid "同意"
+msgstr "Agree"
+
+msgid "已完成"
+msgstr "Done"
+
+msgid "已解锁 0 / 0"
+msgstr "Unlocked 0 / 0"
+
+msgid "库存已满 · 样品产出暂停"
+msgstr "Storage full · sample output paused"
+
+msgid "引力波收发器 ×{0}"
+msgstr "Gravitational wave transceiver ×{0}"
+
+msgid "拒绝"
+msgstr "Decline"
+
+msgid "拒绝贷款将永久删除当前存档（槽位 {0}）并返回主菜单。此操作无法撤销。"
+msgstr "Declining the loan permanently deletes this save (slot {0}) and returns to the main menu. This cannot be undone."
+
+msgid "按样品"
+msgstr "Per sample"
+
+msgid "接受这个条款吗？"
+msgstr "Accept these terms?"
+
+msgid "搜索出售物品名称"
+msgstr "Search sellable items"
+
+msgid "撤下研究"
+msgstr "Withdraw research"
+
+msgid "数据 +1/刻"
+msgstr "Data +1/tick"
+
+msgid "数据 +1/刻 · 共 {0}"
+msgstr "Data +1/tick · {0} total"
+
+msgid "数据 +1/刻 或科研加速"
+msgstr "Data +1/tick or research acceleration"
+
+msgid "数据需求"
+msgstr "Data required"
+
+msgid "无法打开槽位 {0:00}，请在主菜单选择存档。"
+msgstr "Could not open slot {0:00}. Pick a save from the main menu."
+
+msgid "无法更换配方"
+msgstr "Cannot change recipe"
+
+msgid "未分配数据：{0} / {1}{2}\n{3}"
+msgstr "Unallocated data: {0} / {1}{2}\n{3}"
+
+msgid "未加载工厂"
+msgstr "No factory loaded"
+
+msgid "未解锁"
+msgstr "Locked"
+
+msgid "查看详情后点击入队 · 逐刻支付信用点"
+msgstr "Open the details and enqueue · credits are paid per tick"
+
+msgid "样品每刻产出 1 数据，耗时等于开工时的总研究价值。引力波收发器每件加速 {0} 刻，不产出数据。"
+msgstr "Each tick produces 1 data; the duration equals the total research value at start. Each transceiver fuels {0} ticks of acceleration and produces no data."
+
+msgid "槽位"
+msgstr "Slot"
+
+msgid "槽位 {0} 删除失败。请检查文件权限后重试，或返回贷款页面。"
+msgstr "Could not delete slot {0}. Check file permissions and retry, or return to the loan page."
+
+msgid "每刻产出 1 研究数据，持续 {0} 刻，共 {0} 数据。"
+msgstr "Produces 1 research data per tick for {0} ticks, {0} data in total."
+
+msgid "物流上限："
+msgstr "Throughput limit: "
+
+msgid "生产："
+msgstr "Production: "
+
+msgid "研究数据（库存 / 容量）· 科研速度"
+msgstr "Research data (stored / capacity) · research speed"
+
+msgid "研究站燃料 · 全厂科研速度 +1/刻 · 持续 {0} 刻 · 0 数据。用完后加速结束，每件燃料效果相同。"
+msgstr "Research station fuel · factory research speed +1/tick · lasts {0} ticks · 0 data. Acceleration ends when it runs out; every unit behaves the same."
+
+msgid "研究进度：{0} / {1}"
+msgstr "Progress: {0} / {1}"
+
+msgid "研究队列每刻最多推进 {0} 点；每点消耗 1 数据或 1 信用点。信用点余额为零时等待收入。基础速度为 1，每座正在使用引力波收发器的研究站额外加 1。"
+msgstr "The research queue advances at most {0} points per tick; each point costs 1 data or 1 credit. Credit projects wait while the balance is zero. Base speed is 1, plus 1 for each research station currently fueled by a transceiver."
+
+msgid "确认删除存档"
+msgstr "Delete save"
+
+msgid "科技项目"
+msgstr "Research project"
+
+msgid "科研加速中"
+msgstr "Accelerating"
+
+msgid "科研速度 +1/刻 · 0 数据"
+msgstr "Research speed +1/tick · 0 data"
+
+msgid "科研速度 +{0}/刻"
+msgstr "Research speed +{0}/tick"
+
+msgid "等待信用点"
+msgstr "Waiting for credits"
+
+msgid "等待样品或加速燃料"
+msgstr "Waiting for a sample or fuel"
+
+msgid "等待科研加速"
+msgstr "Waiting for acceleration"
+
+msgid "等待还款"
+msgstr "Waiting for loan repayment"
+
+msgid "背包未解锁：请先完成物流科技 L02"
+msgstr "Backpack locked: complete logistics tech L02 first"
+
+msgid "自动出售全部散件"
+msgstr "Auto-sell all loose items"
+
+msgid "解锁内容"
+msgstr "Unlocks"
+
+msgid "警告 · {0}"
+msgstr "Warning · {0}"
+
+msgid "逐刻支付，每点进度消耗 1 信用点；余额为零时等待收入。"
+msgstr "Paid per tick: 1 credit per point of progress; waits for income while the balance is zero."
+
+msgid "错误 · {0}"
+msgstr "Error · {0}"
+
+msgid "项目说明"
+msgstr "Project description"

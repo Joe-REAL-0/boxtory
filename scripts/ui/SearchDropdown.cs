@@ -5,7 +5,7 @@ using Godot;
 /// <summary>A searchable modal anchored to a button; the owner supplies options on first open.</summary>
 public partial class SearchDropdown : CanvasLayer
 {
-	private static PackedScene? _prefab;
+	private static PackedScene? _prefab, _clearScene, _optionScene;
 	private const int ResultsWidth = 224;
 	private const int ResultsMaxHeight = 264;
 	private BaseButton _anchor = null!;
@@ -21,7 +21,6 @@ public partial class SearchDropdown : CanvasLayer
 	private readonly System.Collections.Generic.List<(BaseButton Button, string Name, string Id)> _searchable = new();
 	private Action<SearchDropdown> _populate = null!;
 	private bool _refreshOnCatalogChange;
-	private string _heading = "选择物品";
 	private long _shownCatalogRevision = -1;
 	public event Action<bool>? OpenChanged;
 
@@ -29,12 +28,17 @@ public partial class SearchDropdown : CanvasLayer
 		bool refreshOnCatalogChange = false, string heading = "选择物品")
 	{
 		var picker = InstantiateGrid();
-		picker._populate = populate;
-		picker._refreshOnCatalogChange = refreshOnCatalogChange;
-		picker._heading = heading;
-		picker.GetNode<GridContainer>("Backdrop/Dropdown/Content/Scroll/Options").Columns = columns;
-		picker.GetNode<LineEdit>("Backdrop/Dropdown/Content/Search").PlaceholderText = hint;
+		picker.BindOptions(populate, refreshOnCatalogChange);
+		picker.GetNode<Label>("Backdrop/Dropdown/Padding/Content/Header/Heading").Text = L10n.Text(heading);
+		picker.GetNode<GridContainer>("Backdrop/Dropdown/Padding/Content/Scroll/Options").Columns = columns;
+		picker.GetNode<LineEdit>("Backdrop/Dropdown/Padding/Content/Search").PlaceholderText = L10n.Text(hint);
 		return picker;
+	}
+
+	internal void BindOptions(Action<SearchDropdown> populate, bool refreshOnCatalogChange)
+	{
+		_populate = populate;
+		_refreshOnCatalogChange = refreshOnCatalogChange;
 	}
 
 	internal static SearchDropdown ItemGrid(Action<string?> choose, string clearHint, Func<string, bool> selected, bool closeOnSelect)
@@ -45,7 +49,7 @@ public partial class SearchDropdown : CanvasLayer
 	}
 
 	private static SearchDropdown InstantiateGrid() =>
-		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/search_dropdown.tscn")).Instantiate<SearchDropdown>();
+		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/common/search_dropdown.tscn")).Instantiate<SearchDropdown>();
 
 	internal void BindItemGrid(Action<string?> choose, string clearHint, Func<string, bool> isSelected, bool closeOnSelect)
 	{
@@ -56,18 +60,15 @@ public partial class SearchDropdown : CanvasLayer
 		OpenChanged += open => { if (open) RefreshSelection(); };
 		_populate = menu =>
 		{
-			var clear = ItemInfo.Create();
-			clear.Name = "Clear";
-			clear.SetEmptyMark("×");
+			var clear = (_clearScene ??= GD.Load<PackedScene>("res://scene/prefab/common/dropdown_clear_item.tscn")).Instantiate<ItemInfo>();
 			clear.TooltipText = clearHint;
 			menu.AddOption(clear, () => { choose(null); RefreshSelection(); }, closeOnSelect: closeOnSelect);
 
 			foreach (string id in ItemManager.Instance.ItemIds)
 			{
 				if (!ItemManager.Instance.IsUnlocked(id)) continue;
-				var tile = ItemInfo.Create();
+				var tile = (_optionScene ??= GD.Load<PackedScene>("res://scene/prefab/common/dropdown_item_option.tscn")).Instantiate<ItemInfo>();
 				tile.Name = id;
-				tile.ToggleMode = true;
 				tile.SetItem(id);
 				menu.AddOption(tile, () => { choose(id); RefreshSelection(); }, L10n.Text(ItemManager.Instance.GetInfo(id).Name), id,
 					closeOnSelect: closeOnSelect);
@@ -84,28 +85,13 @@ public partial class SearchDropdown : CanvasLayer
 		if (_populate == null) return; // An input port has no picker actions.
 		_trigger = GetParent() as BaseButton;
 		var backdrop = GetNode<Control>("Backdrop");
-		var oldPanel = backdrop.GetNode<PanelContainer>("Dropdown");
-		var content = oldPanel.GetNode<VBoxContainer>("Content");
+		_panel = backdrop.GetNode<PanelContainer>("Dropdown");
+		var content = _panel.GetNode<VBoxContainer>("Padding/Content");
 		_search = content.GetNode<LineEdit>("Search");
 		_scroll = content.GetNode<ScrollContainer>("Scroll");
 		_grid = _scroll.GetNode<GridContainer>("Options");
-		backdrop.RemoveChild(oldPanel);
-		oldPanel.RemoveChild(content);
-		oldPanel.QueueFree();
-		var shade = new ColorRect { Color = new Color(StyleManager.Instance.OutlineHard, 0.42f), MouseFilter = Control.MouseFilterEnum.Ignore };
-		backdrop.AddChild(shade);
-		shade.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-		_panel = new ChamferPanelContainer { Name = "Dropdown", Cut = 8f, AllCorners = true,
-			MouseFilter = Control.MouseFilterEnum.Stop, MouseForcePassScrollEvents = false };
-		backdrop.AddChild(_panel);
-		var padding = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-		padding.AddThemeConstantOverride("margin_left", 12);
-		padding.AddThemeConstantOverride("margin_top", 10);
-		padding.AddThemeConstantOverride("margin_right", 12);
-		padding.AddThemeConstantOverride("margin_bottom", 10);
-		_panel.AddChild(padding);
-		padding.AddChild(content);
-		StyleContents(content);
+		_results = content.GetNode<Label>("Header/Results");
+		_noMatches = content.GetNode<Label>("NoMatches");
 		if (_trigger != null)
 		{
 			_trigger.FocusMode = Control.FocusModeEnum.All;
@@ -114,36 +100,6 @@ public partial class SearchDropdown : CanvasLayer
 		}
 		backdrop.GuiInput += OnBackdropInput;
 		_search.TextChanged += Filter;
-	}
-
-	private void StyleContents(VBoxContainer content)
-	{
-		var style = StyleManager.Instance;
-		var head = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-		content.AddChild(head);
-		content.MoveChild(head, 0);
-		head.AddChild(style.ApplyLabelStyle(new Label { Text = _heading, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill },
-			style.UiBoldFont, style.SizeLabelControl, style.InkPrimary));
-		_results = style.ApplyLabelStyle(new Label(), style.MonoBoldFont, style.SizeBodyMeta, style.SignalCyan);
-		head.AddChild(_results);
-		var divider = new ColorRect { Color = style.BorderStruct, CustomMinimumSize = new Vector2(0, 1), MouseFilter = Control.MouseFilterEnum.Ignore };
-		content.AddChild(divider);
-		content.MoveChild(divider, _scroll.GetIndex());
-		_noMatches = style.ApplyLabelStyle(new Label { Text = "没有匹配项", Visible = false },
-			style.UiFont, style.SizeBodyMeta, style.InkSecondary);
-		content.AddChild(_noMatches);
-		content.MoveChild(_noMatches, _scroll.GetIndex());
-		_search.CustomMinimumSize = new Vector2(0, 32);
-		_search.ClearButtonEnabled = true;
-		_search.AddThemeFontOverride("font", style.UiFont);
-		_search.AddThemeFontSizeOverride("font_size", style.SizeLabelControl);
-		_search.AddThemeColorOverride("font_color", style.InkPrimary);
-		_search.AddThemeColorOverride("font_placeholder_color", style.InkSecondary);
-		_search.AddThemeColorOverride("caret_color", style.SignalCyan);
-		_search.AddThemeStyleboxOverride("normal", style.MakeFlatBox(style.SurfaceRecessed, style.BorderStruct, 1, 8, 3));
-		_search.AddThemeStyleboxOverride("focus", style.MakeFlatBox(Colors.Transparent, style.SignalCyan, 1, 8, 3));
-		_grid.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-		_scroll.VerticalScrollMode = ScrollContainer.ScrollMode.Reserve;
 	}
 
 	private void Open() => OpenFor(_trigger!);
@@ -256,6 +212,7 @@ public partial class SearchDropdown : CanvasLayer
 	{
 		if (e is not InputEventKey { Pressed: true, Keycode: Key.Escape }) return;
 		GetViewport().SetInputAsHandled();
+		if (GameManager.Instance.IsEmergencyLoanPending) return;
 		Close(restoreFocus: true);
 	}
 

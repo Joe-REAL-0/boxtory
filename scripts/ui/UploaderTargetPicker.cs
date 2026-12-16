@@ -5,25 +5,31 @@ using Godot;
 
 internal sealed partial class UploaderTargetPicker : VBoxContainer
 {
-	private readonly ProcessingStage _machine;
-	private readonly PlayerInventory? _inventory;
-	private readonly Action _changed;
-	private readonly GridContainer _grid = new() { Name = "UploadTargetSlots", Columns = 4 };
-	private readonly Label _status = new() { Name = "UploadTargetStatus", MouseFilter = MouseFilterEnum.Ignore };
+	private static PackedScene? _prefab;
+	private static UploaderTargetPicker InstantiateUploaderTargetPicker() =>
+		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/machine/uploader_target_picker.tscn")).Instantiate<UploaderTargetPicker>();
+	private ProcessingStage _machine = null!;
+	private PlayerInventory? _inventory;
+	private Action _changed = null!;
+	private GridContainer _grid = null!;
+	private Label _status = null!;
 	private readonly List<ItemInfo> _slots = new();
 	private (int? Target, int Count)? _displayed;
 
-	internal UploaderTargetPicker(ProcessingStage machine, PlayerInventory? inventory, Action changed)
+	internal static UploaderTargetPicker Create(ProcessingStage machine, PlayerInventory? inventory, Action changed)
 	{
-		Name = "UploaderTargetPicker";
+		var view = InstantiateUploaderTargetPicker();
+		view.Bind(machine, inventory, changed);
+		return view;
+	}
+
+	private void Bind(ProcessingStage machine, PlayerInventory? inventory, Action changed)
+	{
 		_machine = machine;
 		_inventory = inventory;
 		_changed = changed;
-		var style = StyleManager.Instance;
-		AddChild(style.ApplyLabelStyle(new Label { Text = "上传到背包" },
-			style.UiBoldFont, style.SizeLabelControl, style.InkPrimary));
-		AddChild(style.ApplyLabelStyle(_status, style.UiFont, style.SizeBodyMeta, style.InkSecondary));
-		AddChild(_grid);
+		_grid = GetNode<GridContainer>("UploadTargetSlots");
+		_status = GetNode<Label>("UploadTargetStatus");
 	}
 
 	public override void _EnterTree()
@@ -33,22 +39,20 @@ internal sealed partial class UploaderTargetPicker : VBoxContainer
 		RefreshBag();
 	}
 
+
+	public override void _Notification(int what)
+	{
+		if (what != NotificationTranslationChanged || !IsNodeReady()) return;
+		for (int i = 0; i < _slots.Count; i++)
+			_slots[i].SetSlotDetails(L10n.Format("背包格 {0} · 点击设为上传目的地。格满或物品不匹配时等待，不转存。", i + 1));
+		_displayed = null;
+		RefreshTarget();
+	}
 	public override void _ExitTree()
 	{
 		if (_inventory != null) _inventory.Changed -= RefreshBag;
 		PrototypeCatalog.Changed -= RefreshBag;
 	}
-
-	public override void _Notification(int what)
-	{
-		if (what != NotificationTranslationChanged || !IsNodeReady()) return;
-		_displayed = null;
-		RefreshTarget();
-		for (int i = 0; i < _slots.Count; i++) UpdateSlotHint(_slots[i], i);
-	}
-
-	private static void UpdateSlotHint(ItemInfo cell, int index) => cell.SetSlotDetails(
-		L10n.Format("背包格 {0} · 点击设为上传目的地。格满或物品不匹配时等待，不转存。", index + 1));
 
 	private void RefreshBag()
 	{
@@ -67,14 +71,15 @@ internal sealed partial class UploaderTargetPicker : VBoxContainer
 		RefreshTarget();
 	}
 
+	private static PackedScene? _slotPrefab;
+	private static ItemInfo InstantiateItemInfo() =>
+		(_slotPrefab ??= GD.Load<PackedScene>("res://scene/prefab/machine/upload_target_slot.tscn")).Instantiate<ItemInfo>();
+
 	private void AddSlot(int index)
 	{
-		var cell = ItemInfo.Create();
+		var cell = InstantiateItemInfo();
 		cell.Name = $"UploadTargetSlot{index}";
-		cell.ToggleMode = true;
-		cell.MouseFilter = MouseFilterEnum.Stop;
-		cell.MouseDefaultCursorShape = CursorShape.PointingHand;
-		UpdateSlotHint(cell, index);
+		cell.SetSlotDetails(L10n.Format("背包格 {0} · 点击设为上传目的地。格满或物品不匹配时等待，不转存。", index + 1));
 		cell.Pressed += () => Select(index);
 		_grid.AddChild(cell);
 		_slots.Add(cell);

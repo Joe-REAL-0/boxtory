@@ -6,11 +6,12 @@ public partial class InspectorLayout : Node
 {
 	public override async void _Ready()
 	{
+		TranslationServer.SetLocale(L10n.Chinese); // Assertions match the zh source copy regardless of user settings.
 		try
 		{
 			var area = new Control { Size = new Vector2(1080, 480) };
 			AddChild(area);
-			var hud = new WorkshopHud();
+			var hud = WorkshopHud.Create();
 			area.AddChild(hud);
 			var warehouse = new PlacedBuilding(MachineManager.Instance.Create(BuildingKind.Warehouse), Vector2I.Zero, 0, false);
 			hud.SetInspection(warehouse, 0);

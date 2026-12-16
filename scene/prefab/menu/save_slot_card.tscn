@@ -1,0 +1,208 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/ChamferPanelContainer.cs" id="ChamferPanelContainer"]
+[ext_resource type="Font" path="res://assets/ui/mono_bold_font.tres" id="mono_bold_font"]
+[ext_resource type="Script" path="res://scripts/ui/RecessedSlotContainer.cs" id="RecessedSlotContainer"]
+[ext_resource type="Font" path="res://assets/ui/ui_bold_font.tres" id="ui_bold_font"]
+[ext_resource type="Font" path="res://assets/ui/mono_font.tres" id="mono_font"]
+[ext_resource type="Font" path="res://assets/ui/ui_font.tres" id="ui_font"]
+[ext_resource type="Script" path="res://scripts/ui/BlueprintActionButton.cs" id="BlueprintActionButton"]
+
+[sub_resource type="StyleBoxFlat" id="Input"]
+bg_color = Color(0.0392157, 0.0588235, 0.0823529, 1)
+border_color = Color(0.1686275, 0.2313725, 0.3058824, 1)
+draw_center = true
+border_width_left = 1
+content_margin_left = 8
+border_width_right = 1
+content_margin_right = 8
+border_width_top = 1
+content_margin_top = 4
+border_width_bottom = 1
+content_margin_bottom = 4
+
+[sub_resource type="StyleBoxFlat" id="Focus"]
+bg_color = Color(0.0392157, 0.0588235, 0.0823529, 1)
+border_color = Color(0.2352941, 0.8862745, 0.7529412, 1)
+draw_center = true
+border_width_left = 1
+content_margin_left = 8
+border_width_right = 1
+content_margin_right = 8
+border_width_top = 1
+content_margin_top = 4
+border_width_bottom = 1
+content_margin_bottom = 4
+
+[node name="SaveSlotCard" type="PanelContainer"]
+script = ExtResource("ChamferPanelContainer")
+custom_minimum_size = Vector2(232, 0)
+size_flags_horizontal = 3
+Cut = 6
+SpineColor = Color(0.1686275, 0.2313725, 0.3058824, 1)
+
+[node name="Padding" type="MarginContainer" parent="."]
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_bottom = 10
+
+[node name="Body" type="VBoxContainer" parent="Padding"]
+theme_override_constants/separation = 8
+
+[node name="Header" type="HBoxContainer" parent="Padding/Body"]
+
+
+[node name="Number" type="Label" parent="Padding/Body/Header"]
+unique_name_in_owner = true
+text = "01"
+theme_override_fonts/font = ExtResource("mono_bold_font")
+theme_override_font_sizes/font_size = 24
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+size_flags_horizontal = 3
+
+[node name="Badge" type="PanelContainer" parent="Padding/Body/Header"]
+script = ExtResource("RecessedSlotContainer")
+size_flags_vertical = 4
+
+[node name="Padding" type="MarginContainer" parent="Padding/Body/Header/Badge"]
+mouse_filter = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_top = 3
+theme_override_constants/margin_bottom = 3
+
+[node name="BadgeLabel" type="Label" parent="Padding/Body/Header/Badge/Padding"]
+unique_name_in_owner = true
+text = "空槽位"
+theme_override_fonts/font = ExtResource("ui_bold_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+
+[node name="SaveName" type="LineEdit" parent="Padding/Body"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+placeholder_text = "存档名称"
+max_length = 24
+theme_override_fonts/font = ExtResource("ui_bold_font")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+theme_override_colors/font_placeholder_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+theme_override_colors/caret_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+theme_override_colors/selection_color = Color(0.1686275, 0.2313725, 0.3058824, 1)
+theme_override_styles/normal = SubResource("Input")
+theme_override_styles/focus = SubResource("Focus")
+
+[node name="SavedTime" type="Label" parent="Padding/Body"]
+unique_name_in_owner = true
+text = "尚未保存"
+theme_override_fonts/font = ExtResource("mono_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+text_overrun_behavior = 3
+
+[node name="MetricsWell" type="PanelContainer" parent="Padding/Body"]
+script = ExtResource("RecessedSlotContainer")
+
+[node name="Padding" type="MarginContainer" parent="Padding/Body/MetricsWell"]
+mouse_filter = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="Metrics" type="GridContainer" parent="Padding/Body/MetricsWell/Padding"]
+columns = 2
+theme_override_constants/v_separation = 6
+theme_override_constants/h_separation = 12
+
+[node name="FundsCaption" type="Label" parent="Padding/Body/MetricsWell/Padding/Metrics"]
+text = "持有资金"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+
+[node name="Funds" type="Label" parent="Padding/Body/MetricsWell/Padding/Metrics"]
+unique_name_in_owner = true
+text = "¥0"
+theme_override_fonts/font = ExtResource("mono_bold_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.9607843, 0.7254902, 0.2588235, 1)
+size_flags_horizontal = 3
+horizontal_alignment = 2
+
+[node name="EarnedCaption" type="Label" parent="Padding/Body/MetricsWell/Padding/Metrics"]
+text = "累计收入"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+
+[node name="Earned" type="Label" parent="Padding/Body/MetricsWell/Padding/Metrics"]
+unique_name_in_owner = true
+text = "¥0"
+theme_override_fonts/font = ExtResource("mono_bold_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+size_flags_horizontal = 3
+horizontal_alignment = 2
+
+[node name="PlayTimeCaption" type="Label" parent="Padding/Body/MetricsWell/Padding/Metrics"]
+text = "游玩时长"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+
+[node name="PlayTime" type="Label" parent="Padding/Body/MetricsWell/Padding/Metrics"]
+unique_name_in_owner = true
+text = "00:00:00"
+theme_override_fonts/font = ExtResource("mono_bold_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+size_flags_horizontal = 3
+horizontal_alignment = 2
+
+[node name="BuildingsCaption" type="Label" parent="Padding/Body/MetricsWell/Padding/Metrics"]
+text = "建筑数量"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+
+[node name="Buildings" type="Label" parent="Padding/Body/MetricsWell/Padding/Metrics"]
+unique_name_in_owner = true
+text = "0 座"
+theme_override_fonts/font = ExtResource("mono_bold_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+size_flags_horizontal = 3
+horizontal_alignment = 2
+
+[node name="Primary" type="Button" parent="Padding/Body"]
+unique_name_in_owner = true
+script = ExtResource("BlueprintActionButton")
+custom_minimum_size = Vector2(0, 36)
+text = "新建游戏"
+Accent = 1
+ShortcutTag = ""
+
+[node name="SecondaryActions" type="HBoxContainer" parent="Padding/Body"]
+custom_minimum_size = Vector2(0, 30)
+theme_override_constants/separation = 6
+
+[node name="Secondary" type="Button" parent="Padding/Body/SecondaryActions"]
+unique_name_in_owner = true
+script = ExtResource("BlueprintActionButton")
+custom_minimum_size = Vector2(0, 30)
+text = "覆盖新开"
+Accent = 0
+ShortcutTag = ""
+size_flags_horizontal = 3
+
+[node name="Delete" type="Button" parent="Padding/Body/SecondaryActions"]
+unique_name_in_owner = true
+script = ExtResource("BlueprintActionButton")
+custom_minimum_size = Vector2(80, 30)
+text = "删除"
+Accent = 0
+ShortcutTag = ""
+size_flags_horizontal = 3

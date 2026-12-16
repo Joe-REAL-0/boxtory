@@ -1,0 +1,52 @@
+[gd_scene format=3]
+
+[ext_resource type="Font" path="res://assets/ui/ui_bold_font.tres" id="ui_bold_font"]
+[ext_resource type="Script" path="res://scripts/ui/BlueprintActionButton.cs" id="BlueprintActionButton"]
+
+[node name="RecipeSection" type="VBoxContainer"]
+
+
+[node name="Products" type="HBoxContainer" parent="."]
+
+
+[node name="AllSales" type="Label" parent="Products"]
+text = "出售范围：全部可售散件"
+vertical_alignment = 1
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("ui_bold_font")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.925490, 0.949020, 0.972549, 1)
+visible = false
+
+[node name="Sale" type="Label" parent="Products"]
+text = "出售物品："
+vertical_alignment = 1
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("ui_bold_font")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.925490, 0.949020, 0.972549, 1)
+visible = false
+
+[node name="Study" type="Label" parent="Products"]
+text = ""
+vertical_alignment = 1
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("ui_bold_font")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.925490, 0.949020, 0.972549, 1)
+visible = false
+
+[node name="Production" type="Label" parent="Products"]
+text = "正在生产："
+vertical_alignment = 1
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("ui_bold_font")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.925490, 0.949020, 0.972549, 1)
+visible = false
+
+[node name="MachineRecipeSelector" type="Button" parent="."]
+script = ExtResource("BlueprintActionButton")
+text = "选择配方"
+custom_minimum_size = Vector2(180,40)
+ShortcutTag = "▾"

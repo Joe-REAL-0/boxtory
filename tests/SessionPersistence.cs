@@ -8,6 +8,7 @@ public partial class SessionPersistence : Node
 {
     public override void _Ready()
     {
+        TranslationServer.SetLocale(L10n.Chinese); // Assertions match the zh source copy regardless of user settings.
         var saves = SaveManager.Instance;
         var directory = Directory.CreateTempSubdirectory("boxtory-session-");
         string originalDirectory = saves.SaveDirectoryPath;
@@ -43,22 +44,33 @@ public partial class SessionPersistence : Node
             Require(world.Money == 8000 && fresh.World.Money == 8000 && fresh.World.WorldTick == 0 && fresh.PlayTimeTicks == 0,
                 "New save did not use the configured start state");
             var research = ResearchManager.Instance;
-            Require(ResearchSystem.StationTechnologies.All(research.TryPurchase),
+            Require(ResearchSystem.StationTechnologies.All(ResearchSystem.CompleteCredit),
                 "Could not unlock the research station");
-            Require(world.TryPlace(BuildingKind.ResearchLab, new(8, 6), 0) &&
-                world.At(new(8, 6)) is { PendingPurchase: false }, "Could not build a paid research station");
+            ResearchSystem.BuildStation(world, new(8, 6));
             Require(!research.IsUnlocked(ResearchManager.GetNode(ResearchManager.DataStorageTechnology)) && research.StoredDataCapacity == 1000 &&
                 research.TryEnqueue(ResearchManager.DataStorageTechnology), "New session inherited expanded storage or could not research it");
-            research.ApplyData(1000);
+            ResearchSystem.FundAndAdvance(1000);
             Require(research.StoredDataCapacity == 5000, "Completed storage research did not expand the session's bank");
             Require(research.TryEnqueue("M08"), "Could not start the first box's research chain");
-            research.ApplyData(5250); // Pay for M08 and bank the rest of the first box's research budget.
+            ResearchSystem.FundAndAdvance(5250); // Pay for M08 and bank the rest of the first box's research budget.
             foreach (string id in new[] { "M09", "M15", "M16", "M17", "M18", "P04", "K04" })
-                Require(research.TryEnqueue(id) && research.IsUnlocked(ResearchManager.GetNode(id)), $"Could not fund {id} from stored data");
+            {
+                Require(research.TryEnqueue(id), $"Could not enqueue {id}");
+                ResearchSystem.SpendBank(ResearchManager.GetNode(id).RequiredData);
+                Require(research.IsUnlocked(ResearchManager.GetNode(id)), $"Could not fund {id} from stored data");
+            }
             Require(research.TryEnqueue("L05"), "Could not queue buyer research");
-            research.ApplyData(1750);
+            ResearchSystem.FundAndAdvance(ResearchManager.GetNode("L05").RequiredData);
+            Require(research.TryEnqueue("L02"), "Could not start the pausable credit project");
+            Credits beforePause = world.Money;
+            world.AdvanceTicks(17);
+            Require(research.TryWithdraw("L02") && research.CurrentProgress == 0 && world.Money == beforePause - 17 &&
+                saves.SaveCurrentGame() && saves.TryLoadGame(1, out _), "Could not round-trip a withdrawn project with an empty queue");
+            world = gm.ActiveWorld!;
+            Require(research.GetProgress(ResearchManager.GetNode("L02")) == 17 && research.Queue.Count == 0 && world.Money == beforePause - 17,
+                "An empty queue lost the saved credit progress or refunded its cost");
             Require(research.TryEnqueue("L04") && research.TryEnqueue("M30"), "Could not queue rollback fixture");
-            research.ApplyData(123);
+            ResearchSystem.FundAndAdvance(123);
             research.SetResearchValue("gravity_wave_transceiver", 91);
             Require(world.TryPlace(BuildingKind.Buyer, new(5, 5), 0), "Could not place buyer");
             gm.AdvancePlayTime(350);
@@ -73,7 +85,7 @@ public partial class SessionPersistence : Node
             Require(!saves.TryStartNewSavedSession(2, "Failed restart"), "Failed write reported new session success");
             Require(gm.CurrentSaveSlot == 1 && gm.CurrentSaveName == "Original" && gm.ActiveWorld == world && gm.Funds == world.Money && gm.PlayTimeTicks == 350 && gm.IsPaused, "Write failure changed the active session");
             Require(!MachineManager.Instance.Create(BuildingKind.Buyer).Locked && research.CurrentProject?.Id == "L04" &&
-                research.Queue.Count == 2 && research.Queue[1] == "M30" && research.CurrentData == 123 &&
+                research.Queue.Count == 2 && research.Queue[1] == "M30" && research.CurrentProgress == 123 && research.GetProgress(ResearchManager.GetNode("L02")) == 17 &&
                 research.StoredDataCapacity == 5000 && research.GetResearchValue("gravity_wave_transceiver") == 91,
                 "Failed restart lost the active session's research state");
             Require(File.ReadAllBytes(saves.GetSlotFilePath(1)).AsSpan().SequenceEqual(oldBytes), "Write failure changed the original slot");
@@ -81,6 +93,14 @@ public partial class SessionPersistence : Node
             Require(saves.TrySaveCurrentGameAs(2, "Renamed") && gm.IsPaused && gm.ActiveWorld == world, "Retry did not preserve paused world");
             var committed = saves.ReadSaveDocument(2)!;
             Require(gm.CurrentSaveSlot == 2 && committed.SaveName == "Renamed" && committed.PlayTimeTicks == 350 && committed.World.Money == world.Money, "Save-as retry wrote the wrong session");
+            Require(saves.TryLoadGame(2, out _) && research.TryEnqueue("L02") && research.TryWithdraw("M30") && research.CurrentProgress == 123 &&
+                research.TryWithdraw("L04") && research.CurrentProgress == 17 && research.GetProgress(ResearchManager.GetNode("L04")) == 123,
+                "Switching heads after save-as transferred or erased another node's progress");
+            gm.ActiveWorld!.AdvanceTicks(1);
+            Require(research.CurrentProgress == 18 && gm.Funds == world.Money - 1, "Resuming a credit project recharged old work");
+            Require(saves.TryLoadGame(2, out _), "Could not restore the original queue for the next fixture");
+            world = gm.ActiveWorld!;
+            gm.IsPaused = true;
 
             var buyer = committed.World.Buildings.Single(b => b.Kind == BuildingKind.Buyer);
             buyer.InputSlotFilters = [ItemManager.CopperIngotId];
@@ -132,7 +152,7 @@ public partial class SessionPersistence : Node
             byte[] legacyBytes = File.ReadAllBytes(legacyPath);
             Require(!saves.TryLoadGame(3, out var rejected) && rejected == null, "Loaded a v4 session against the Demo catalog");
             Require(gm.ActiveWorld == world && gm.IsPaused && gm.CurrentSaveSlot == 2 && gm.CurrentSaveName == "Renamed" &&
-                gm.PlayTimeTicks == 350 && research.CurrentProject?.Id == "L04" && research.CurrentData == 123,
+                gm.PlayTimeTicks == 350 && research.CurrentProject?.Id == "L04" && research.CurrentProgress == 123,
                 "Rejecting a v4 session changed the active session");
             Require(File.ReadAllBytes(legacyPath).AsSpan().SequenceEqual(legacyBytes), "Rejecting a v4 session rewrote its slot");
             var inFlightWorld = new FactoryWorld(3, 3, freeBuild: true);

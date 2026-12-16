@@ -7,6 +7,7 @@ public partial class PackingSystem : Node
 {
     public override void _Ready()
     {
+        TranslationServer.SetLocale(L10n.Chinese); // Assertions match the zh source copy regardless of user settings.
         try
         {
             ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
@@ -343,7 +344,7 @@ public partial class PackingSystem : Node
         Require(onlySmall.TryPlace(BuildingKind.BoxLv1, new(4, 4), 0) && onlySmall.At(new(4, 4)) is { PendingPurchase: true } &&
             onlySmall.TryPlace(BuildingKind.Packer, cell, 0),
             "A small engine deployed a factory box instead of a packer");
-        var card = new BuildCard { Kind = BuildingKind.Packer };
+        var card = BuildCard.Create(BuildingKind.Packer);
         Require(card.RequiredParts == new InstallationParts(default, 1) && card.PlacementCostText.Contains("30") &&
             card.PlacementCostText.Contains("小型折叠引擎 ×1"), "Packer card omitted an upfront cost");
         card.Free();

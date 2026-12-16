@@ -1,7 +1,7 @@
-[gd_resource type="Resource" script_class="RecipeResource" load_steps=7 format=3]
+[gd_resource type="Resource" script_class="RecipeResource" format=3 uid="uid://bt1qdjgvcree8"]
 
-[ext_resource type="Script" path="res://scripts/resources/RecipeResource.cs" id="1"]
-[ext_resource type="Script" path="res://scripts/resources/AmountResource.cs" id="2"]
+[ext_resource type="Script" uid="uid://dxpa61hu1uw8s" path="res://scripts/resources/RecipeResource.cs" id="1"]
+[ext_resource type="Script" uid="uid://cq1f7rd5jge2s" path="res://scripts/resources/AmountResource.cs" id="2"]
 
 [sub_resource type="Resource" id="Amount_0"]
 script = ExtResource("2")
@@ -16,12 +16,10 @@ Amount = 2
 [sub_resource type="Resource" id="Amount_2"]
 script = ExtResource("2")
 ResourceId = "array_tuner"
-Amount = 1
 
 [sub_resource type="Resource" id="Amount_3"]
 script = ExtResource("2")
 ResourceId = "folding_engine_mk2"
-Amount = 1
 
 [resource]
 script = ExtResource("1")

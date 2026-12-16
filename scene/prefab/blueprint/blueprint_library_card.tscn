@@ -1,0 +1,119 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/BlueprintLibraryCard.cs" id="BlueprintLibraryCard"]
+
+[sub_resource type="StyleBoxFlat" id="FolderFrame"]
+bg_color = Color(0.03921569, 0.05882353, 0.08235294, 1)
+border_color = Color(0.1686275, 0.2313725, 0.3058824, 1)
+border_width_left = 1
+border_width_right = 1
+border_width_top = 1
+border_width_bottom = 1
+content_margin_left = 0
+content_margin_right = 0
+content_margin_top = 0
+content_margin_bottom = 0
+
+[node name="BlueprintLibraryCard" type="Button"]
+flat = true
+focus_mode = 0
+custom_minimum_size = Vector2(100, 102)
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+script = ExtResource("BlueprintLibraryCard")
+NormalFill = Color(0.1019608, 0.1411765, 0.1882353, 1)
+HoverFill = Color(0.1372549, 0.1921569, 0.2588235, 1)
+ActiveFill = Color(0.08627451, 0.1686275, 0.1882353, 1)
+DisabledFill = Color(0.03921569, 0.05882353, 0.08235294, 1)
+NormalBorder = Color(0.1686275, 0.2313725, 0.3058824, 1)
+ActiveBorder = Color(0.2352941, 0.8862745, 0.7529412, 1)
+BevelLight = Color(0.2235294, 0.3058824, 0.4, 1)
+BevelDark = Color(0.03137255, 0.04705882, 0.06666667, 1)
+CornerCut = 4.0
+metadata/locked = "包含未解锁科技的建筑，需先解锁：{0}"
+metadata/installed = "当前蓝图已安装"
+metadata/price = "本次安装：{0}"
+
+[node name="Thumbnail" type="Control" parent="."]
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -24
+offset_top = 14
+offset_right = 24
+offset_bottom = 62
+mouse_filter = 2
+
+[node name="Folder" type="Panel" parent="Thumbnail"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("FolderFrame")
+
+[node name="Tab" type="ColorRect" parent="Thumbnail/Folder"]
+offset_left = 8
+offset_right = 22
+offset_top = 10
+offset_bottom = 18
+color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+mouse_filter = 2
+
+[node name="Body" type="ColorRect" parent="Thumbnail/Folder"]
+offset_left = 8
+offset_right = 40
+offset_top = 16
+offset_bottom = 38
+color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+mouse_filter = 2
+
+[node name="Inset" type="ColorRect" parent="Thumbnail/Folder"]
+offset_left = 10
+offset_right = 38
+offset_top = 20
+offset_bottom = 36
+color = Color(0.1019608, 0.1411765, 0.1882353, 1)
+mouse_filter = 2
+
+[node name="EntryName" type="Label" parent="."]
+mouse_filter = 2
+vertical_alignment = 1
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+theme_override_font_sizes/font_size = 12
+anchor_right = 1
+offset_left = 3
+offset_right = -3
+offset_top = 65
+offset_bottom = 82
+horizontal_alignment = 1
+text_overrun_behavior = 3
+
+[node name="Caption" type="Label" parent="."]
+mouse_filter = 2
+vertical_alignment = 1
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+theme_override_font_sizes/font_size = 11
+anchor_right = 1
+offset_left = 3
+offset_right = -3
+offset_top = 81
+offset_bottom = 94
+horizontal_alignment = 1
+text_overrun_behavior = 3
+metadata/folder = "文件夹"
+metadata/installed = "已安装"
+
+[node name="Parts" type="Label" parent="."]
+mouse_filter = 2
+vertical_alignment = 1
+theme_override_colors/font_color = Color(0.9607843, 0.7254902, 0.2588235, 1)
+theme_override_font_sizes/font_size = 10
+anchor_right = 1
+offset_left = 3
+offset_right = -3
+offset_top = 94
+offset_bottom = 107
+horizontal_alignment = 1
+text_overrun_behavior = 3
+visible = false
