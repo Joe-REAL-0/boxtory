@@ -50,8 +50,10 @@ public sealed partial class FactoryWorld
 	private readonly Dictionary<Inlet, DispatchLink> _incoming = new();
 	private readonly Dictionary<Outlet, DispatchLink> _outgoing = new();
 	private readonly Dictionary<PlacedBuilding, (PlacedBuilding Owner, string Id)> _owners = new();
-	private readonly List<string> _loadWarnings = new();
-	public IReadOnlyList<string> LoadWarnings { get; }
+	private readonly List<(string Source, Vector2I? Coordinate)> _loadWarnings = new();
+	public IReadOnlyList<string> LoadWarnings => _loadWarnings.Count == 0 ? Array.Empty<string>() :
+		_loadWarnings.ConvertAll(warning => warning.Coordinate is { } coordinate
+			? L10n.Format(warning.Source, coordinate) : L10n.Text(warning.Source));
 	private readonly List<Outlet> _arrivals = new();
 	private readonly Queue<PlacedBuilding> _openReceivers = new();
 	private readonly Dictionary<Outlet, byte> _warehouseRequests = new();
@@ -180,7 +182,6 @@ public sealed partial class FactoryWorld
 		FreeBuild = freeBuild;
 		_cells = new PlacedBuilding?[width, height];
 		Buildings = _buildings.AsReadOnly();
-		LoadWarnings = _loadWarnings.AsReadOnly();
 		_money = bindToGameManager ? GameManager.Instance.StartingFunds : StartingMoney;
 		BindToGameManager(bindToGameManager);
 	}
@@ -1081,7 +1082,7 @@ public sealed partial class FactoryWorld
 		world.RestoreUploadedEngines(data);
 		world.Inventory.Restore(data.Inventory);
 		if (world.Inventory.HasDeferredEngines)
-			world._loadWarnings.Add("旧存档中的折叠引擎暂未全部放入背包。解锁背包或腾出格子后，剩余引擎会自动放入。");
+			world._loadWarnings.Add(("旧存档中的折叠引擎暂未全部放入背包。解锁背包或腾出格子后，剩余引擎会自动放入。", null));
 		world._buildingManager.CurrentTick = Math.Max(0L, data.WorldTick ?? checked((long)Math.Floor(data.WorldTime * BuildingManager.TicksPerSecond)));
 
 		var migratedMachines = new Dictionary<PlacedBuilding, bool>();
@@ -1137,11 +1138,12 @@ public sealed partial class FactoryWorld
 						if (building.Box?.Definition.PackerCount > 0)
 							building.SetBlueprint(building.Blueprint, building.BlueprintLocked, null);
 						resetBoxes.Add(building);
-						world._loadWarnings.Add(building.BlueprintLocked
-							? $"盒子 {world.MapCoordinate(building.Cell)} 的蓝图包含未解锁科技的建筑，解锁后自动运行。"
+						string warning = building.BlueprintLocked
+							? "盒子 {0} 的蓝图包含未解锁科技的建筑，解锁后自动运行。"
 							: building.Box == null && building.CompiledBox?.PackerCount > 0
-								? $"盒子 {world.MapCoordinate(building.Cell)} 的蓝图已更新，需重新选择蓝图并支付安装费用。"
-								: $"盒子 {world.MapCoordinate(building.Cell)} 未能恢复原有生产进度。请检查盒内设备和供料。");
+								? "盒子 {0} 的蓝图已更新，需重新选择蓝图并支付安装费用。"
+								: "盒子 {0} 未能恢复原有生产进度。请检查盒内设备和供料。";
+						world._loadWarnings.Add((warning, world.MapCoordinate(building.Cell)));
 					}
 				}
 			}

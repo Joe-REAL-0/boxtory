@@ -44,12 +44,10 @@ internal sealed partial class SplitterView : VBoxContainer
 			var slot = _outputs[port] = FilterSlot.Create("SplitterOutput" + port);
 			var priority = _priorities[port] = new BlueprintActionButton("设为优先", minSize: new Vector2(0, priorityHeight))
 			{
-				Name = $"SplitterPriority{port}", SquareStyle = true, ToggleMode = true,
-				TooltipText = $"优先从{WorkshopHud.PortSide(facing)}侧发货"
+				Name = $"SplitterPriority{port}", SquareStyle = true, ToggleMode = true
 			};
 			priority.Pressed += () => SelectPriority(_building.PriorityOutputPort == port ? null : port);
 			side.AddChild(priority);
-			slot.Item.SetSlotDetails(WorkshopHud.PortSide(facing) + "侧出口");
 			slot.Item.BindStock(Location(port), interact);
 			var filterButton = new BlueprintActionButton("筛选", minSize: new Vector2(42, priorityHeight))
 			{
@@ -60,7 +58,24 @@ internal sealed partial class SplitterView : VBoxContainer
 			side.AddChild(filterButton);
 			return side;
 		}));
+		RefreshCaptions();
 		Refresh();
+	}
+
+	public override void _Notification(int what)
+	{
+		if (what != NotificationTranslationChanged || !IsNodeReady() || IsQueuedForDeletion()) return;
+		RefreshCaptions();
+	}
+
+	private void RefreshCaptions()
+	{
+		for (int port = 0; port < _outputs.Length; port++)
+		{
+			string side = WorkshopHud.PortSide(_building.OutputPorts[port].Facing);
+			_priorities[port].TooltipText = L10n.Format("优先从{0}侧发货", side);
+			_outputs[port].Item.SetSlotDetails(L10n.Format("{0}侧出口", side));
+		}
 	}
 
 	private StockLocation Location(int port) => new(_building, _building, port < 0 ? StockArea.Input : StockArea.Output, Math.Max(0, port));

@@ -10,6 +10,7 @@ internal sealed partial class FilterSlot : HBoxContainer
 	private static StyleBoxFlat? _priorityStyle;
 	internal ItemInfo Item { get; private set; } = null!;
 	private VerticalSwitch _toggle = null!;
+	private Vector2I? _outputFacing;
 	private SearchDropdown _picker = null!;
 	internal Panel PriorityOutline { get; private set; } = null!;
 
@@ -53,9 +54,20 @@ internal sealed partial class FilterSlot : HBoxContainer
 			closeOnSelect: !multi);
 		trackPicker(_picker);
 		if (!multi) Item.SetEmptyMark("+");
-		_toggle.TooltipText = WorkshopHud.PortSide(building.OutputPorts[port].Facing) + "侧出口开关";
+		_outputFacing = building.OutputPorts[port].Facing;
+		RefreshSwitchHint();
 		_toggle.Toggled += enabled => { building.SetOutputEnabled(port, enabled); changed(); };
 		RefreshOutput(building, port);
+	}
+
+	private void RefreshSwitchHint()
+	{
+		if (_outputFacing is { } facing) _toggle.TooltipText = L10n.Format("{0}侧出口开关", WorkshopHud.PortSide(facing));
+	}
+
+	public override void _Notification(int what)
+	{
+		if (what == NotificationTranslationChanged) RefreshSwitchHint();
 	}
 
 	internal void RefreshOutput(PlacedBuilding building, int port, bool incoming = false)

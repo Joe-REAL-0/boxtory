@@ -65,6 +65,11 @@ public sealed partial class BlueprintActionButton : Button
 		QueueRedraw();
 	}
 
+	public override void _Notification(int what)
+	{
+		if (what == NotificationTranslationChanged) QueueRedraw();
+	}
+
 	public override void _Draw()
 	{
 		var sm = StyleManager.Instance;
@@ -144,7 +149,7 @@ public sealed partial class BlueprintActionButton : Button
 		DrawString(
 			sm.UiBoldFont,
 			new Vector2(0, baselineY),
-			_labelText,
+			L10n.Text(_labelText),
 			HorizontalAlignment.Center,
 			Size.X,
 			fontSize,

@@ -227,11 +227,10 @@ public static class BlueprintCompiler
 		context.Compiled = compiled;
 		diagnostics.AddRange(BlueprintDiagnostics.Evaluate(context));
 		var error = diagnostics.FirstOrDefault(diagnostic => diagnostic.Severity == BlueprintDiagnosticSeverity.Error);
-		if (error == null) return new(true, $"蓝图可用：{compiled!.Summary}", compiled, diagnostics);
+		if (error == null) return new(true, L10n.Format("蓝图可用：{0}", compiled!.Summary), compiled, diagnostics);
 		return new(false, error.Message, new()
 		{
 			TotalBuildingCount = world.Buildings.Count,
-			Summary = $"已放置 {world.Buildings.Count} 个建筑，蓝图暂不可用",
 		}, diagnostics);
 	}
 
@@ -239,10 +238,10 @@ public static class BlueprintCompiler
 		string? selfBlueprintId, IReadOnlyDictionary<int, string[]>? admissionOverrides, List<BlueprintDiagnostic> diagnostics, BlueprintDiagnosticContext context)
 	{
 		int expectedSize = BoxGeometry.InteriorSize(boxLevel);
-		if (boxLevel is not (1 or 2)) return Fail($"不支持 Lv.{boxLevel} 蓝图。");
+		if (boxLevel is not (1 or 2)) return Fail(L10n.Format("不支持 Lv.{0} 蓝图。", boxLevel));
 		if (world.Width != expectedSize || world.Height != expectedSize)
-			return Fail($"蓝图尺寸不匹配：期望 {expectedSize}×{expectedSize}。");
-		if (world.Buildings.Count == 0) return Fail("蓝图为空，请先放置建筑。");
+			return Fail(L10n.Format("蓝图尺寸不匹配：期望 {0}×{0}。", expectedSize));
+		if (world.Buildings.Count == 0) return Fail(L10n.Text("蓝图为空，请先放置建筑。"));
 
 		var graph = new LayoutGraph();
 		Credits installationCost = 0;
@@ -257,7 +256,7 @@ public static class BlueprintCompiler
 			{
 				if (building.Definition.RequiresRecipeSelection && building.SelectedRecipeId == null)
 				{
-					Fail($"请为 {world.MapCoordinate(building.Cell)} 的{building.Definition.Name}选择配方。", building.Cell);
+					Fail(L10n.Format("请为 {0} 的{1}选择配方。", world.MapCoordinate(building.Cell), building.Definition.Name), building.Cell);
 					continue;
 				}
 				graph.AddNative(id, building);
@@ -265,7 +264,7 @@ public static class BlueprintCompiler
 			}
 			if (building.Blueprint is not { } child)
 			{
-				Fail($"{world.MapCoordinate(building.Cell)} 的盒子没有可用蓝图，请为它选择蓝图。", building.Cell);
+				Fail(L10n.Format("{0} 的盒子没有可用蓝图，请为它选择蓝图。", world.MapCoordinate(building.Cell)), building.Cell);
 				continue;
 			}
 			int before = diagnostics.Count;
@@ -276,8 +275,8 @@ public static class BlueprintCompiler
 			if (child.Level != building.Definition.BoxLevel || !TryLoadChild(child, out var devices))
 			{
 				Fail(child.Level != building.Definition.BoxLevel
-					? $"{location} 的盒子需要 Lv.{building.Definition.BoxLevel} 蓝图，「{child.Name}」为 Lv.{child.Level}。"
-					: $"{location} 的盒子无法使用「{child.Name}」的产线，请打开这张蓝图并重新保存。", building.Cell);
+					? L10n.Format("{0} 的盒子需要 Lv.{1} 蓝图，「{2}」为 Lv.{3}。", location, building.Definition.BoxLevel, child.Name, child.Level)
+					: L10n.Format("{0} 的盒子无法使用「{1}」的产线，请打开这张蓝图并重新保存。", location, child.Name), building.Cell);
 				continue;
 			}
 			graph.AddChild(id, building, child.Compiled, devices);
@@ -402,10 +401,7 @@ public static class BlueprintCompiler
 			InstallationCost = installationCost,
 			ChildLevel1Engines = childEngines.Level1,
 			ChildLevel2Engines = childEngines.Level2,
-			Summary = $"连通 {connected}/{total} 建筑 · {inputs.Count} 入口 / {outputs.Count} 出口 · {cores.Count} 加工核心 · 安装 ¥{installationCost}",
 		};
-		if (!compiled.InstallationParts.IsEmpty)
-			compiled.Summary += " · " + WorkshopHud.PartsCostText(compiled.InstallationParts);
 		compiled.Revision = ComputeRevision(compiled);
 		return compiled;
 
@@ -460,7 +456,7 @@ public static class BlueprintCompiler
 					usedInputs.Add(resourcePort.Endpoint.Port);
 					if (targets.TryGetValue(step, out var stages)) consumers.UnionWith(stages);
 					if (drains.Contains(step)) continue;
-					blocked.Add(ItemManager.Instance.GetInfo(resourcePort.ResourceId).Name);
+					blocked.Add(L10n.Text(ItemManager.Instance.GetInfo(resourcePort.ResourceId).Name));
 					foreach (var feed in feeds)
 					{
 						blockedOrigins.Add(feed.Label);
@@ -472,9 +468,9 @@ public static class BlueprintCompiler
 				}
 			if (blocked.Count == 0 || consumers.Count == 0 || usedInputs.Count < 2 && !atDivergence) continue;
 			string location = Location(lane.Key.DeviceId);
-			if (lane.Key.Port >= 0) location += $"（通道 {lane.Key.Port + 1}）";
-			yield return new(location, string.Join("、", blockedOrigins), string.Join("、", blocked),
-				string.Join("、", consumers.Select(Location)),
+			if (lane.Key.Port >= 0) location = L10n.Format("{0}（通道 {1}）", location, lane.Key.Port + 1);
+			yield return new(location, string.Join(L10n.Text("、"), blockedOrigins), string.Join(L10n.Text("、"), blocked),
+				string.Join(L10n.Text("、"), consumers.Select(Location)),
 				consumers.Select(BoardCell).Concat(originCells).Prepend(BoardCell(lane.Key.DeviceId)).Distinct().ToArray());
 		}
 
@@ -521,7 +517,7 @@ public static class BlueprintCompiler
 	{
 		if (child.Id == selfId || !stack.Add(child.Id))
 		{
-			Error(location, $"不能在蓝图「{child.Name}」里再使用它自己，请更换盒子的蓝图。");
+			Error(location, L10n.Format("不能在蓝图「{0}」里再使用它自己，请更换盒子的蓝图。", child.Name));
 			return;
 		}
 		if (!validated.Contains(child.Id))
@@ -534,13 +530,13 @@ public static class BlueprintCompiler
 				string path = $"{location}/{BoxGeometry.MapCoordinate(new(building.X, building.Y), child.Level)}";
 				if (definition.RequiresRecipeSelection)
 				{
-					Error(path, $"请为{definition.Name}选择配方。");
+					Error(path, L10n.Format("请为{0}选择配方。", definition.Name));
 					continue;
 				}
 				string? id = building.BlueprintId;
 				if (id != null && (id == selfId || stack.Contains(id)))
 				{
-					Error(path, "这个盒子使用了外层的蓝图，请为盒子选择另一张蓝图。");
+					Error(path, L10n.Text("这个盒子使用了外层的蓝图，请为盒子选择另一张蓝图。"));
 					continue;
 				}
 				var next = string.IsNullOrEmpty(id) ? null : resolver?.Invoke(id);
@@ -549,21 +545,21 @@ public static class BlueprintCompiler
 					// A directly assigned graph can stand alone if it already contains this nested placement.
 					string prefix = string.Create(CultureInfo.InvariantCulture, $"{building.X},{building.Y}/");
 					if (checkMissing || string.IsNullOrEmpty(id) || !child.Compiled.Devices.Any(device => device.Id.StartsWith(prefix, StringComparison.Ordinal)))
-						Error(path, string.IsNullOrEmpty(id) ? "请为盒子选择蓝图。" : "原先选择的蓝图已不存在，请为盒子选择另一张蓝图。");
+						Error(path, string.IsNullOrEmpty(id) ? L10n.Text("请为盒子选择蓝图。") : L10n.Text("原先选择的蓝图已不存在，请为盒子选择另一张蓝图。"));
 					continue;
 				}
-				if (next.Id != id) Error(path, "盒子的蓝图与原先选择的不符，请重新选择。");
+				if (next.Id != id) Error(path, L10n.Text("盒子的蓝图与原先选择的不符，请重新选择。"));
 				else if (next.Level != (building.Kind == BuildingKind.BoxLv1 ? 1 : 2) || next.Compiled.Version != CompiledBoxData.CurrentVersion)
 					Error(path, next.Level != definition.BoxLevel
-						? $"盒子需要 Lv.{definition.BoxLevel} 蓝图，「{next.Name}」为 Lv.{next.Level}。"
-						: $"蓝图「{next.Name}」无法使用，请打开这张蓝图并重新保存。");
+						? L10n.Format("盒子需要 Lv.{0} 蓝图，「{1}」为 Lv.{2}。", definition.BoxLevel, next.Name, next.Level)
+						: L10n.Format("蓝图「{0}」无法使用，请打开这张蓝图并重新保存。", next.Name));
 				else CheckChildReferences(next, path, boardCell, resolver, selfId, stack, validated, checkMissing: true, diagnostics);
 			}
 			if (checkMissing && diagnostics.Count == before) validated.Add(child.Id);
 		}
 		stack.Remove(child.Id);
 
-		void Error(string path, string message) => diagnostics.Add(new(BlueprintDiagnosticSeverity.Error, $"{path}：{message}") { Cells = [boardCell] });
+		void Error(string path, string message) => diagnostics.Add(new(BlueprintDiagnosticSeverity.Error, L10n.Format("{0}：{1}", path, message)) { Cells = [boardCell] });
 	}
 
 	private static bool TryLoadChild(BoxBlueprint child, out Dictionary<string, PlacedBuilding> devices)
@@ -961,20 +957,20 @@ public static class BlueprintCompiler
 			var port = boundary[i];
 			var building = world.At(port.Cell);
 			string reason;
-			if (building == null) reason = "空位";
+			if (building == null) reason = L10n.Text("空位");
 			else
 			{
 				var details = new List<string>();
 				if (graph.Inputs.ContainsKey(port)) details.Add(inputs.Any(input => input.Index == i)
-					? "入口未通向可运行的出售站、研究站或其他出口" : "入口无可接收物品");
+					? L10n.Text("入口未通向可运行的出售站、研究站或其他出口") : L10n.Text("入口无可接收物品"));
 				if (graph.Outputs.ContainsKey(port)) details.Add(outputs.Any(output => output.Index == i)
-					? "产线缺少供货来源或配方原料" : "出口没有可供货的物品");
-				reason = details.Count != 0 ? string.Join("、", details) : building.Definition.IsBox
-					? "子蓝图未开放这一侧端口" : "没有朝向边界的端口";
+					? L10n.Text("产线缺少供货来源或配方原料") : L10n.Text("出口没有可供货的物品"));
+				reason = details.Count != 0 ? string.Join(L10n.Text("、"), details) : building.Definition.IsBox
+					? L10n.Text("子蓝图未开放这一侧端口") : L10n.Text("没有朝向边界的端口");
 			}
-			reasons.Add($"{BoxGeometry.PortLabel(level, i)} {world.MapCoordinate(port.Cell)}：{reason}");
+			reasons.Add(L10n.Format("{0} {1}：{2}", BoxGeometry.PortLabel(level, i), world.MapCoordinate(port.Cell), reason));
 		}
-		return $"没有连通的产线，请检查边界端口。{string.Join("；", reasons)}。";
+		return L10n.Format("没有连通的产线，请检查边界端口。{0}。", string.Join(L10n.Text("；"), reasons));
 	}
 
 	private enum CatalogEra { Current, BeforeCargoDrive, BeforeIris, BeforeEngines }

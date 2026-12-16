@@ -23,7 +23,7 @@ public partial class MachineManager : Node
 		get
 		{
 			foreach (var definition in _prototypes.Values)
-				yield return (definition.Kind, definition.Variant, definition.Name);
+				yield return (definition.Kind, definition.Variant, definition.BaseName);
 		}
 	}
 
