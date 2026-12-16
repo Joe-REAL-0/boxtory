@@ -617,7 +617,7 @@ public partial class WorkshopHud : Control
 		if (building.Definition.SourceItemId != null)
 		{
 			var rate = InspectorReadoutScene.Instantiate<Label>();
-			rate.Text = L10n.Format("物流上限：{0:G4}物品/min", ProcessingStage.LogisticsItemsPerMinute);
+			rate.Text = L10n.Format("物流上限：{0:G4}物品/min", BuildingManager.TicksPerSecond * 60);
 			_inspectorBody.AddChild(rate);
 			_inspectorDynamic.Add(rate);
 		}

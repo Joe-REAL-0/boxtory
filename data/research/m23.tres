@@ -13,4 +13,4 @@ RequiredData = 600
 Buildings = Array[int]([21])
 Prerequisites = PackedStringArray("K04")
 Items = PackedStringArray("silicon_ore", "silicon_stock")
-Recipes = PackedStringArray("source:silicon_ore", "purchase:silicon_ore", "sale:silicon_ore", "silicon_stock", "sale:silicon_stock")
+Recipes = PackedStringArray("purchase:silicon_ore", "sale:silicon_ore", "silicon_stock", "sale:silicon_stock")

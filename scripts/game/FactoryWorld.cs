@@ -287,9 +287,9 @@ public sealed partial class FactoryWorld
 		foreach (var (outlet, shipment) in _inFlight)
 			if ((ShipmentOwnsItem(outlet.Sender) && BelongsTo(outlet.Sender, building)) ||
 				includeBeltIntakes && IsIncomingBeltDelivery(building, outlet, shipment))
-				value += shipment.Item.Value;
+				value += shipment.Item.LiquidationValue;
 		foreach (var (cargo, _) in _processCargo.UnorderedItems)
-			if (cargo.Owner == building) value += cargo.Delivery.Item.Value;
+			if (cargo.Owner == building) value += cargo.Delivery.Item.LiquidationValue;
 		return value;
 	}
 

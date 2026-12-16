@@ -7,7 +7,7 @@
 script = ExtResource("1")
 Id = "iron_rotor"
 DisplayName = "铁芯转子"
-Value = 10
+Value = 5
 ProcessingDifficulty = 1
 PackingLevel = 0
 Icon = ExtResource("Icon")

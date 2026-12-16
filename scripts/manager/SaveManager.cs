@@ -244,7 +244,9 @@ public partial class SaveManager : Node
 	internal const int PrePlotSaveVersion = 15;
 	private const int CreditQueueSaveVersion = 25;
 	private const int NodeProgressSaveVersion = 27;
-	public const int CurrentSaveVersion = NodeProgressSaveVersion;
+	private const int RecipeFreeCratesSaveVersion = 28;
+	private const int SampleValueSaveVersion = 29;
+	public const int CurrentSaveVersion = SampleValueSaveVersion;
 	private static bool SupportsVersion(int version) => version is >= LegacyResearchSaveVersion and <= CurrentSaveVersion;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
@@ -450,7 +452,16 @@ public partial class SaveManager : Node
 			PrototypeCatalog.BeginChange();
 			try
 			{
-				if (doc.Version < 24) // v24 already uses the current factory catalog.
+				if (doc.Version < RecipeFreeCratesSaveVersion)
+				{
+					static bool CrateRecipe(string id) => id is "source:iron_ore" or "source:copper_ore" or "source:singularity_crystal"
+						or "source:carbon_ore" or "source:gold_ore" or "source:silicon_ore";
+					doc.Prototypes.Recipes.RemoveAll(recipe => CrateRecipe(recipe.Id));
+					foreach (var machine in doc.Prototypes.Machines) machine.RecipeIds.RemoveAll(CrateRecipe);
+					if (doc.Version <= 21)
+						foreach (var node in doc.Prototypes.Research) node.Recipes.RemoveAll(CrateRecipe);
+				}
+				if (doc.Version < 24)
 				{
 					// Only pre-plot worlds need their original five-by-five floor moved to the center.
 					if (doc.Version < 19 && !doc.World.PurchasedPlots.HasValue && !doc.Prototypes.Research.Exists(node => ResearchManager.LandExpansionTechnologies.Contains(node.Id)))
@@ -459,6 +470,8 @@ public partial class SaveManager : Node
 					ResearchSaveMigration.Apply(doc, PrototypeCatalog.Capture());
 				}
 				var catalog = CatalogLoader.Load();
+				if (doc.Version < SampleValueSaveVersion)
+					ResearchSaveMigration.UpgradeSampleValues(doc.Prototypes.Items, catalog);
 				PrototypeCatalog.RestoreFactory(doc.Prototypes, catalog);
 				research.LoadDefinitions(catalog);
 				var unlocks = doc.UnlockedResearch;

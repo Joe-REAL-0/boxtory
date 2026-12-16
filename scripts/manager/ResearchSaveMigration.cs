@@ -23,6 +23,22 @@ internal static class ResearchSaveMigration
 		["r_b1"] = ["L04"], ["r_b2"] = ["L05", "K05"], ["r_b3"] = ["L08"], ["r_b4"] = ["M28"]
 	};
 
+	internal static void UpgradeSampleValues(List<ItemPrototypeSnapshot> saved, CatalogResource catalog)
+	{
+		var historicalDefaults = ItemManager.DefaultResearchValues(catalog);
+		var snapshots = saved.ToDictionary(item => item.Id, StringComparer.Ordinal);
+		foreach (var resource in catalog.Items)
+		{
+			if (resource.InitialResearchValue <= 0) continue;
+			var item = snapshots[resource.Id];
+			if (item.ResearchValue <= 0) continue; // An exhausted sample stays exhausted.
+			int spent = historicalDefaults[resource.Id] - item.ResearchValue;
+			// Outside the old range or decay grid: custom value, or a current default supplied by an earlier migration.
+			if (spent >= 0 && spent % ResearchManager.ResearchValueStep == 0)
+				item.ResearchValue = Math.Max(0, resource.InitialResearchValue - spent);
+		}
+	}
+
 	// Machine prototypes are restored even from current-version saves. Replace only the
 	// descriptions shipped by earlier catalogs, not players' customized prototype text.
 	internal static void RefreshMachineDescriptions(List<MachinePrototypeSnapshot> saved, CatalogResource baseline)

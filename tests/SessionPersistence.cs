@@ -30,12 +30,13 @@ public partial class SessionPersistence : Node
             }
             Require(Engine.PhysicsTicksPerSecond == BuildingManager.TicksPerSecond && Engine.PhysicsTicksPerSecond == 20,
                 "Physics and simulation must use the same fixed rate");
-            Require(MachineManager.Instance.GetInfo(BuildingKind.Belt).HalfTransferTicks == 10 && RecipeManager.Instance.GetInfo(RecipeManager.SourceId(ItemManager.CopperOreId)).DurationTicks == 13, "Applying player preferences changed the simulation timing");
+            Require(MachineManager.Instance.GetInfo(BuildingKind.Belt).HalfTransferTicks == 10, "Applying player preferences changed the belt timing");
             ResearchManager.Instance.ImportUnlocks(["K01"]);
             CheckExactCredits();
             CheckResourceBoxPersistence();
             ResearchManager.Instance.ImportUnlocks(["K01", ResearchManager.BackpackTechnology]);
             CheckBackpackPersistence();
+            CheckSampleValueMigration(saves);
 
             gm.StartingFunds = 8000;
             Require(saves.TryStartNewSavedSession(1, "Original"), "Could not start saved session");
@@ -92,10 +93,18 @@ public partial class SessionPersistence : Node
             Directory.Delete(blockedTarget);
             Require(saves.TrySaveCurrentGameAs(2, "Renamed") && gm.IsPaused && gm.ActiveWorld == world, "Retry did not preserve paused world");
             var committed = saves.ReadSaveDocument(2)!;
+            committed.Version = 27;
+            const string legacySupply = "source:copper_ore";
+            committed.Prototypes!.Recipes.Add(new() { Id = legacySupply, DurationTicks = 13, Outputs = [new() { ResourceId = ItemManager.CopperOreId, Amount = 1 }] });
+            foreach (var crate in committed.Prototypes.Machines.Where(machine => machine.Kind == BuildingKind.CopperSource)) crate.RecipeIds.Add(legacySupply);
+            committed.World.Buildings.Add(new() { Kind = BuildingKind.CopperSource, CellX = 9, CellY = 9, RemainingStock = 3 });
+            File.WriteAllText(saves.GetSlotFilePath(2), JsonSerializer.Serialize(committed, SaveManager.JsonOptions));
             Require(gm.CurrentSaveSlot == 2 && committed.SaveName == "Renamed" && committed.PlayTimeTicks == 350 && committed.World.Money == world.Money, "Save-as retry wrote the wrong session");
             Require(saves.TryLoadGame(2, out _) && research.TryEnqueue("L02") && research.TryWithdraw("M30") && research.CurrentProgress == 123 &&
                 research.TryWithdraw("L04") && research.CurrentProgress == 17 && research.GetProgress(ResearchManager.GetNode("L04")) == 123,
                 "Switching heads after save-as transferred or erased another node's progress");
+            Require(!RecipeManager.Instance.TryGetInfo(legacySupply, out _) && gm.ActiveWorld!.At(new(9, 9)) is { RemainingStock: 3 } crateStock &&
+                crateStock.Definition.Recipes.Count == 0, "Retiring the supply recipe lost saved stock or left the crate with a recipe");
             gm.ActiveWorld!.AdvanceTicks(1);
             Require(research.CurrentProgress == 18 && gm.Funds == world.Money - 1, "Resuming a credit project recharged old work");
             Require(saves.TryLoadGame(2, out _), "Could not restore the original queue for the next fixture");
@@ -181,6 +190,55 @@ public partial class SessionPersistence : Node
         {
             saves.SaveDirectoryPath = originalDirectory;
             directory.Delete(recursive: true);
+        }
+    }
+
+    private static void CheckSampleValueMigration(SaveManager saves)
+    {
+        const int slot = 3;
+        const string contacts = "gold_contacts", project = ResearchManager.DataStorageTechnology;
+        var research = ResearchManager.Instance;
+        research.ImportUnlocks(ResearchSystem.StationTechnologies);
+        var legacy = new GameSaveDocument
+        {
+            Version = 28, SlotIndex = slot, SaveName = "Sample values",
+            Prototypes = PrototypeCatalog.CaptureFactory(), UnlockedResearch = research.ExportUnlocks(),
+            StoredResearchData = 126, ResearchQueue = [project], ResearchProgress = new() { [project] = 37 },
+            World = new() { Money = 317, Buildings = [new() { Kind = BuildingKind.ResearchLab, Processing = new()
+            {
+                Inputs = [new() { SlotIndex = 0, ItemId = contacts, Count = 1 }],
+                Jobs = [new() { RecipeId = RecipeManager.StudyRecipeId, ItemId = contacts,
+                    StreamingStudy = true, ElapsedTicks = 11, DurationTicks = 120 }]
+            } }] }
+        };
+        var items = legacy.Prototypes.Items.ToDictionary(item => item.Id);
+        items[contacts].ResearchValue = 120; // Three completed studies from the old default of 150.
+        items["gold_ingot"].ResearchValue = 100;
+        items["gold_ore"].ResearchValue = 50;
+        items["silicon_ore"].ResearchValue = 0;
+        items["silicon_stock"].ResearchValue = 95; // Within the old range, but off the decay grid.
+        items["silicon_wafer"].ResearchValue = 160; // On the grid, but above the old default of 150.
+        items[ItemManager.CopperOreId].ResearchValue = 40;
+        File.WriteAllText(saves.GetSlotFilePath(slot), JsonSerializer.Serialize(legacy, SaveManager.JsonOptions));
+
+        Require(saves.TryLoadGame(slot, out var world), "Could not load the v28 sample snapshot");
+        CheckState(world!, 800);
+        // A current-version value can eventually fall back into the old range. Do not rebase it again.
+        research.SetResearchValue("gold_ore", 40);
+        Require(saves.SaveCurrentGame() && saves.ReadSaveDocument(slot)!.Version == SaveManager.CurrentSaveVersion &&
+            saves.TryLoadGame(slot, out world), "Could not round-trip migrated sample values");
+        CheckState(world!, 40);
+
+        void CheckState(FactoryWorld loaded, int oreValue)
+        {
+            Require(research.GetResearchValue(contacts) == 4970 && research.GetResearchValue("gold_ingot") == 2000 &&
+                research.GetResearchValue("gold_ore") == oreValue, "Migration lost previous sample decay or applied the bonus twice");
+            Require(research.GetResearchValue("silicon_ore") == 0 && research.GetResearchValue("silicon_stock") == 95 &&
+                research.GetResearchValue("silicon_wafer") == 160 && research.GetResearchValue(ItemManager.CopperOreId) == 40,
+                "Migration replenished an exhausted sample or changed a custom or unmodified value");
+            Require(loaded.Money == 317 && research.StoredData == 126 && research.CurrentProject?.Id == project &&
+                research.CurrentProgress == 37 && loaded.At(Vector2I.Zero) is { ProcessingDurationTicks: 120, ProcessingElapsedTicks: 11 },
+                "Sample migration changed the bank, project progress, or an active station's captured job");
         }
     }
 
@@ -289,14 +347,22 @@ public partial class SessionPersistence : Node
             }
             Require(PlacedBuilding.Deserialize(source.Serialize()).RemainingStock == 0,
                 $"Loading an exhausted {kind} replenished its stock");
-            CheckResourceBoxDispatchEveryTick(kind);
+        }
+        foreach (var kind in Enum.GetValues<BuildingKind>())
+        {
+            if (MachineManager.Instance.GetInfo(kind).SourceItemId == null) continue;
+            for (int variant = 0; variant < MachineManager.Instance.VariantCount(kind); variant++)
+            {
+                Require(MachineManager.Instance.GetInfo(kind, variant).Recipes.Count == 0, $"{kind}:{variant} exposes a supply recipe");
+                CheckResourceBoxDispatchEveryTick(kind, variant);
+            }
         }
     }
 
-    private static void CheckResourceBoxDispatchEveryTick(BuildingKind kind)
+    private static void CheckResourceBoxDispatchEveryTick(BuildingKind kind, int variant)
     {
         var world = new FactoryWorld(2, 1, freeBuild: true);
-        Require(world.TryPlace(kind, Vector2I.Zero, 0) && world.TryPlace(BuildingKind.Warehouse, Vector2I.Right, 0),
+        Require(world.TryPlace(kind, Vector2I.Zero, 0, variant) && world.TryPlace(BuildingKind.Warehouse, Vector2I.Right, 0),
             $"Could not build the {kind} dispatch fixture");
         var source = world.At(Vector2I.Zero)!;
         world.AdvanceTicks(1);

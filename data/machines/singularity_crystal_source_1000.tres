@@ -30,7 +30,6 @@ DisplayName = "奇点原矿资源箱（1000 件）"
 Description = "供应奇点原矿。"
 OutputPorts = Array[ExtResource("Port")]([SubResource("OutputPort_0")])
 SourceItemId = "singularity_crystal"
-RecipeIds = PackedStringArray("source:singularity_crystal")
 InputBufferSlots = Array[ExtResource("Slot")]([SubResource("InputSlot_0")])
 OutputBufferSlots = Array[ExtResource("Slot")]([SubResource("OutputSlot_0")])
 InitialItems = Array[ExtResource("Amount")]([SubResource("Stock_0")])

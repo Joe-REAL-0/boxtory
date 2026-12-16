@@ -166,7 +166,7 @@ public partial class ResearchSystem : Node
 		var recipes = RecipeManager.Instance;
 		const string reservedOre = "transcendence_crystal_ore";
 		Require(items.ItemIds.Count == 37 && items.TryGetInfo(reservedOre, out var ore) && !ore!.Unlocked &&
-			!recipes.TryGetInfo(RecipeManager.SourceId(reservedOre), out _) && !recipes.TryGetInfo(RecipeManager.PurchaseId(reservedOre), out _),
+			!MachineManager.Instance.ExportPrototypeSnapshot().Any(machine => machine.SourceItemId == reservedOre) && !recipes.TryGetInfo(RecipeManager.PurchaseId(reservedOre), out _),
 			"Expected 36 demo items and one registered but unavailable future ore");
 		Require(items.ItemIds.Contains(ItemManager.SingularityOreId) && !items.ItemIds.Contains("singularity_ore") &&
 			!items.TryGetInfo(RecipeManager.ResearchDataId, out _), "Retired ore ID or non-inventory research data leaked into the item catalog");
@@ -181,8 +181,32 @@ public partial class ResearchSystem : Node
 			packing.Any(recipe => recipe.Id == RecipeManager.UnpackId && recipe.PackingLevelDelta == -1),
 			"Expected 31 recipes for 30 products, including two ways to assemble the same level-one engine");
 		Require(definitions.Count(recipe => recipe.Id.StartsWith("sale:", StringComparison.Ordinal)) == 29 &&
-			definitions.Count(recipe => recipe.Id.StartsWith("source:", StringComparison.Ordinal)) == 6 && recipes.PurchaseRecipes.Count == 6,
-			"Wrong sale or natural-supply recipe count");
+			recipes.PurchaseRecipes.Count == 6, "Wrong sale or purchase recipe count");
+		foreach (var (id, value) in new (string, int)[] {
+			(ItemManager.IronOreId, 2), (ItemManager.CopperOreId, 2), ("carbon_ore", 2), ("silicon_ore", 2),
+			("gold_ore", 3), (ItemManager.SingularityOreId, 5) })
+			Require(items.GetInfo(id).Value == value, $"Wrong raw material price for {id}");
+		var unitCosts = new System.Collections.Generic.Dictionary<string, int>();
+		foreach (var kind in new[] { BuildingKind.Furnace, BuildingKind.Processor, BuildingKind.Assembler })
+			foreach (var recipe in MachineManager.Instance.GetInfo(kind).Recipes)
+			{
+				var output = recipe.Outputs.Single();
+				int batch = recipe.Inputs.Sum(input => input.Amount * items.GetInfo(input.ResourceId).Value) + (kind == BuildingKind.Furnace ? 1 : 2);
+				int unit = (batch + output.Amount - 1) / output.Amount;
+				if (!unitCosts.TryGetValue(output.ResourceId, out int previous) || unit < previous) unitCosts[output.ResourceId] = unit;
+			}
+		foreach (var (id, cost) in unitCosts)
+			Require(items.GetInfo(id).Value == cost, $"Expected {id} to cost {cost} per unit");
+		Require(unitCosts["copper_wire"] == 3 && unitCosts[FoldingEngines.Level1Id] == 41 && unitCosts[FoldingEngines.Level2Id] == 152,
+			"Wire must round up, and both engine levels must use the cheaper level-one route");
+		foreach (var id in items.ItemIds)
+		{
+			int value = items.GetInfo(id).Value;
+			if (recipes.TryGetInfo(RecipeManager.SaleId(id), out var sale))
+				Require(sale!.Outputs.Single() is { ResourceId: RecipeManager.FundsId } proceeds && proceeds.Amount == value, $"Sale price differs for {id}");
+			if (recipes.TryGetInfo(RecipeManager.PurchaseId(id), out var purchase))
+				Require(purchase!.Inputs.Single() is { ResourceId: RecipeManager.FundsId } funds && funds.Amount == value, $"Purchase price differs for {id}");
+		}
 		var studies = MachineManager.Instance.GetInfo(BuildingKind.ResearchLab).Recipes;
 		Require(studies.Count == 1 && studies[0].Id == RecipeManager.StudyRecipeId &&
 			studies[0].Inputs.Count == 1 && studies[0].Inputs[0].Amount == 1 && studies[0].Inputs[0].WildcardIds.SequenceEqual([RecipeManager.AnyItemWildcard]) &&
@@ -192,7 +216,8 @@ public partial class ResearchSystem : Node
 			"The station must have one wildcard study that produces research data, not cargo");
 		foreach (var (id, expected) in new (string, int)[] {
 			(ItemManager.CopperOreId, 50), (reservedOre, 50), (ItemManager.CopperIngotId, 100), ("copper_wire", 150),
-			("copper_coil", 200), ("electric_motor", 250), (FoldingEngines.Level1Id, 300), (FoldingEngines.Level2Id, 350) })
+			("copper_coil", 200), ("electric_motor", 250), (FoldingEngines.Level1Id, 1_500), ("small_folding_engine", 4_000),
+			("basic_control_board", 12_000), ("array_tuner", 24_000), (FoldingEngines.Level2Id, 48_000) })
 			Require(items.GetInfo(id).ResearchValue == expected && research.GetResearchValue(id) == expected, $"Wrong initial research value for {id}: expected {expected}");
 		Require(research.AdjustResearchValue(SampleId, -10) == SampleYield - 10, "AdjustResearchValue failed");
 		research.SetResearchValue(SampleId, 5000);
@@ -268,15 +293,23 @@ public partial class ResearchSystem : Node
 					Require(world.At(crate.Cell) == null, "Iron crate was not exhausted");
 				}
 			}
-			SellIronCrates(7);
-			Require(world.Money == 195 && ResearchSystem.CompleteCredit("P02"), "Seven iron crates did not fund metal forming");
+			SellIronCrates(14);
+			Require(world.Money == 195 && ResearchSystem.CompleteCredit("P02"), "Fourteen iron crates did not fund metal forming");
 			// Move the empty market one cell down the line by undoing its placement at full price.
 			Require(world.UndoEdit(), "Could not move the empty market");
 			Place(world, BuildingKind.Market, new(5, 7), 2);
 			var press = Place(world, BuildingKind.Processor, new(6, 7), 2);
 			Require(press.TrySelectRecipe("iron_plate") && world.Money == 55, "Could not afford the plate line");
-			SellIronCrates(48);
-			Require(world.Money == 1975 && ResearchSystem.CompleteCredit("P03") && ResearchSystem.CompleteCredit("M12") && !research.TryEnqueue("M25") &&
+			int researchBudget = StationTechnologies.Where(id => id != "P02").Sum(FundsCost);
+			BuildingKind[] newEquipment = [BuildingKind.IronSource, BuildingKind.CopperSource, BuildingKind.SingularityOreSource,
+				BuildingKind.Furnace, BuildingKind.Furnace, BuildingKind.Processor, BuildingKind.Assembler, BuildingKind.Assembler, BuildingKind.Assembler];
+			Credits budget = newEquipment.Aggregate((Credits)researchBudget, (sum, kind) => sum + MachineManager.Instance.GetInfo(kind).PlacementPrice);
+			budget += MachineManager.Instance.GetInfo(BuildingKind.ResearchLab).PlacementPrice;
+			int plateMargin = 10 * (ItemManager.Instance.GetInfo("iron_plate").Value - ItemManager.Instance.GetInfo(ItemManager.IronOreId).Value);
+			int crates = ((budget - world.Money).ToInt32Checked() + plateMargin - 1) / plateMargin;
+			Credits saleBalance = world.Money + crates * plateMargin;
+			SellIronCrates(crates);
+			Require(world.Money == saleBalance && ResearchSystem.CompleteCredit("P03") && ResearchSystem.CompleteCredit("M12") && !research.TryEnqueue("M25") &&
 				ResearchSystem.CompleteCredit("K01") && ResearchSystem.CompleteCredit("M25"), "Iron plates did not fund both independent transceiver branches");
 
 			// Reuse the plate press for rotors and the original furnace for intact crystals.
@@ -304,12 +337,12 @@ public partial class ResearchSystem : Node
 			Require(assembly.GetOutputSlot(0) is { Count: 1, Item.Id: ResearchManager.TransceiverId } && !Unlocked("K03") && !Unlocked("L02") &&
 				!Unlocked("M08") && !Unlocked("M09") && !Unlocked("M23") && research.StoredData == 0,
 				"Three ores must yield the construction component before research starts");
-			Require(ResearchSystem.CompleteCredit("K03") && world.Money == 160 && !research.TryEnqueue("M08"),
+			Require(ResearchSystem.CompleteCredit("K03") && world.Money == saleBalance - budget + MachineManager.Instance.GetInfo(BuildingKind.ResearchLab).PlacementPrice && !research.TryEnqueue("M08"),
 				"Buying the sixth technology did not leave enough to build the station or enabled the queue early");
 			var lab = Place(world, BuildingKind.ResearchLab, new(8, 6));
 			Require(lab.PendingPurchase && !research.TryEnqueue("M08"), "An unsupplied station plan enabled research");
 			for (int tick = 0; tick < 200 && lab.PendingPurchase; tick++) world.AdvanceTicks(1);
-			Require(!lab.PendingPurchase && lab.InputCount == 0 && world.Money == 115 && research.StoredData == 0 && research.SpeedPerTick == 1,
+			Require(!lab.PendingPurchase && lab.InputCount == 0 && world.Money == saleBalance - budget && research.StoredData == 0 && research.SpeedPerTick == 1,
 				"The first assembled transceiver must build the station, not fuel it or generate data");
 		}
 		finally { manager.EndSession(); research.Reset(); }
@@ -602,6 +635,8 @@ public partial class ResearchSystem : Node
 		Stock(tuner, "etched_singularity_circuit", 1);
 		Stock(mk2, first, 2);
 		Stock(mk2, "basic_control_board", 2);
+		Require(world.RemovalRefund(mk2) == mk2.Definition.Price / 2 + 2 * ItemManager.Instance.GetInfo("basic_control_board").Value,
+			"Demolishing a stocked assembler must refund its boards but not its unsellable folding engines");
 		world.AdvanceTicks(140);
 		Require(!tuner.IsProducing && tuner.InputCount == 2 && !mk2.IsProducing, "Tuner started with only one circuit");
 		Stock(tuner, "etched_singularity_circuit", 1);
@@ -1054,7 +1089,7 @@ public partial class ResearchSystem : Node
 			Place(world, BuildingKind.Furnace, new Vector2I(1, 2));
 			Place(world, BuildingKind.Market, new Vector2I(3, 2), 0);
 			world.AdvanceTicks(1200);
-			Require(world.Earned == 120, $"The unlocked box did not sell two copper wires per ingot: {world.Earned}");
+			Require(world.Earned == 60, $"The unlocked box did not sell two copper wires per ingot: {world.Earned}");
 
 			var purchasing = new FactoryWorld(3, 3, freeBuild: true);
 			var buyerBuilding = Place(purchasing, BuildingKind.Buyer, new Vector2I(2, 1), 0);
@@ -1774,9 +1809,9 @@ public partial class ResearchSystem : Node
 			Require(supply.RemainingStock == 10 && world.Money == 35 && manager.Funds == 35,
 				"The first production line did not consume 65 credits and start with ten ore");
 			world.AdvanceTicks(1200);
-			Require(world.At(supply.Cell) == null && world.Earned == 40 && world.Money == 75 && manager.Funds == 75,
-				"The first shipment did not exhaust its crate and credit 40");
-			for (int batch = 0; batch < 4; batch++)
+			Require(world.At(supply.Cell) == null && world.Earned == 30 && world.Money == 65 && manager.Funds == 65,
+				"The first shipment did not exhaust its crate and credit 30");
+			for (int batch = 0; batch < 9; batch++)
 			{
 				Place(world, BuildingKind.CopperSource, new(5, 5));
 				world.AdvanceTicks(1200);
@@ -1792,7 +1827,7 @@ public partial class ResearchSystem : Node
 			Require(research.CurrentProgress == 101 && world.Money == 54 && !Unlocked("P02"), "Research did not continue below the price of a starter line");
 			Place(world, BuildingKind.CopperSource, new(5, 5));
 			world.AdvanceTicks(1200);
-			Require(Unlocked("P02") && world.Money == 65 && !research.TryEnqueue("P02") && research.Queue.Count == 0,
+			Require(Unlocked("P02") && world.Money == 55 && !research.TryEnqueue("P02") && research.Queue.Count == 0,
 				"Finishing the credit project or selling the final crate settled the wrong balance");
 
 			Require(MachineManager.Instance.IsUnlocked(BuildingKind.Processor) && ItemManager.Instance.IsUnlocked("copper_wire") &&
@@ -1841,7 +1876,7 @@ public partial class ResearchSystem : Node
 
 			if (!saveManager.TryLoadGame(1, out var loaded) || loaded == null)
 				throw new InvalidOperationException("TryLoadGame failed");
-			Require(loaded.Money == 0 && loaded.Earned == 240 && manager.Funds == 0 &&
+			Require(loaded.Money == 0 && loaded.Earned == 330 && manager.Funds == 0 &&
 				Unlocked("P02") && Unlocked("P03") && Unlocked("K03") && Unlocked("K04") && !Unlocked("K05") &&
 				MachineManager.Instance.IsUnlocked(BuildingKind.Processor) && MachineManager.Instance.IsUnlocked(BuildingKind.Assembler) &&
 				MachineManager.Instance.IsUnlocked(BuildingKind.ResearchLab) && ItemManager.Instance.IsUnlocked(SampleId) &&
