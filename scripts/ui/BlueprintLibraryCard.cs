@@ -46,20 +46,24 @@ internal sealed partial class BlueprintLibraryCard : Button
 		MouseDefaultCursorShape = Disabled ? CursorShape.Arrow : CursorShape.PointingHand;
 		if (_blueprint is { } blueprint)
 		{
-			string description = Disabled ? $"包含未解锁科技的建筑，需先解锁：{missing}" : _showPrice
-				? _installed ? "当前蓝图已安装" : "本次安装：" + WorkshopHud.PlacementCostText(blueprint.Compiled.InstallationCost, _parts)
+			string description = Disabled ? L10n.Format("包含未解锁科技的建筑，需先解锁：{0}", missing) : _showPrice
+				? _installed ? L10n.Text("当前蓝图已安装") : L10n.Format("本次安装：{0}", WorkshopHud.PlacementCostText(blueprint.Compiled.InstallationCost, _parts))
 				: blueprint.Compiled.Summary;
 			InfoManager.Instance.Register(this, $"{blueprint.Name} (Lv.{blueprint.Level})", description);
 		}
-		else TooltipText = _folder!.Name;
+		else
+		{
+			AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+			TooltipText = _folder!.Name;
+		}
 		MouseEntered += QueueRedraw;
 		MouseExited += QueueRedraw;
 		ButtonDown += QueueRedraw;
 		ButtonUp += QueueRedraw;
 
 		const int top = 65;
-		AddCaption(_blueprint?.Name ?? _folder!.Name, top, 17, style.SizeBodyMeta, Disabled ? style.InkMuted : style.InkPrimary);
-		string caption = _folder != null ? "文件夹" : !_showPrice ? $"Lv.{_blueprint!.Level}" :
+		AddCaption(_blueprint?.Name ?? _folder!.Name, top, 17, style.SizeBodyMeta, Disabled ? style.InkMuted : style.InkPrimary, userName: true);
+		string caption = _folder != null ? L10n.Text("文件夹") : !_showPrice ? $"Lv.{_blueprint!.Level}" :
 			_installed ? "已安装" : $"¥{_blueprint!.Compiled.InstallationCost}";
 		AddCaption(caption, top + 16, 13, style.SizeMicroTag, Disabled ? style.InkMuted : _showPrice ? style.SignalAmber : style.InkSecondary);
 		if (_showPrice && !_parts.IsEmpty)
@@ -113,11 +117,11 @@ internal sealed partial class BlueprintLibraryCard : Button
 		DrawRect(new Rect2(origin + new Vector2(2, 10), new Vector2(28, 16)), style.SurfaceKeycap);
 	}
 
-	private void AddCaption(string text, int top, int height, int fontSize, Color ink)
+	private void AddCaption(string text, int top, int height, int fontSize, Color ink, bool userName = false)
 	{
 		var label = new Label
 		{
-			Text = text,
+			Text = text, AutoTranslateMode = userName ? AutoTranslateModeEnum.Disabled : AutoTranslateModeEnum.Inherit,
 			HorizontalAlignment = HorizontalAlignment.Center,
 			VerticalAlignment = VerticalAlignment.Center,
 			TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,

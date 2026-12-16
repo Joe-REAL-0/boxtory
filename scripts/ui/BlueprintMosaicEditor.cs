@@ -52,6 +52,12 @@ public partial class BlueprintMosaicEditor : GridContainer
 		}
 	}
 
+	public override void _Notification(int what)
+	{
+		if (what == NotificationTranslationChanged && IsNodeReady())
+			for (int i = 0; i < _buttons.Length; i++) Refresh(i);
+	}
+
 	public override void _Draw() => MosaicArt.Draw(this, new Rect2(Vector2.Zero, Size), _mosaic, markEmpty: true);
 
 	private void Populate(SearchDropdown menu)
@@ -77,8 +83,8 @@ public partial class BlueprintMosaicEditor : GridContainer
 	private void Refresh(int quadrant)
 	{
 		var button = _buttons[quadrant];
-		string name = MosaicArt.TryGet(_mosaic.At(quadrant), out var tile) ? tile.Name : "未选图像";
-		button.TooltipText = $"{Quadrants[quadrant]} · {name}";
+		string name = MosaicArt.TryGet(_mosaic.At(quadrant), out var tile) ? tile.Name : L10n.Text("未选图像");
+		button.TooltipText = $"{L10n.Text(Quadrants[quadrant])} · {name}";
 	}
 
 	private static Button MakeTile(string name, int size) => new()

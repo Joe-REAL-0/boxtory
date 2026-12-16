@@ -5,6 +5,7 @@ using Godot;
 /// <summary>User-configurable runtime preferences persisted alongside save data.</summary>
 public sealed class GameSettingsData
 {
+	public string Locale { get; set; } = L10n.Chinese;
 	public double MasterVolume { get; set; } = 0.8;
 	public bool Fullscreen { get; set; }
 	public bool AutoSaveOnExit { get; set; } = true;
@@ -36,7 +37,7 @@ public partial class GameManager : Node
 	private bool _isPaused;
 	private bool _isInSession;
 	private int _currentSaveSlot = 1;
-	private string _currentSaveName = "存档 01";
+	private string _currentSaveName = string.Empty;
 
 	public Credits StartingFunds { get; set; } = DefaultStartingFunds;
 	public int BoardWidth => ActiveWorld?.Width ?? FactoryWorld.DefaultWidth;
@@ -62,8 +63,8 @@ public partial class GameManager : Node
 	public int CurrentSaveSlot => _currentSaveSlot;
 	public string CurrentSaveName
 	{
-		get => _currentSaveName;
-		set => _currentSaveName = string.IsNullOrWhiteSpace(value) ? $"存档 {_currentSaveSlot:00}" : value.Trim();
+		get => _currentSaveName.Length == 0 ? DefaultSaveName(_currentSaveSlot) : _currentSaveName;
+		set => _currentSaveName = value?.Trim() ?? string.Empty;
 	}
 
 	public FactoryWorld? ActiveWorld { get; private set; }
@@ -111,13 +112,15 @@ public partial class GameManager : Node
 	}
 
 	internal static string FormatDuration(int ticks, int? maxTicks = null) => maxTicks is int max && max != ticks
-		? $"{ticks * BuildingManager.TickSeconds:0.##}–{max * BuildingManager.TickSeconds:0.##} 秒"
-		: $"{ticks * BuildingManager.TickSeconds:0.##} 秒";
+		? L10n.Format("{0:0.##}–{1:0.##} 秒", ticks * BuildingManager.TickSeconds, max * BuildingManager.TickSeconds)
+		: L10n.Format("{0:0.##} 秒", ticks * BuildingManager.TickSeconds);
+
+	internal static string DefaultSaveName(int slot) => L10n.Format("存档 {0:00}", slot);
 
 	internal void SetSaveIdentity(int slotIndex, string saveName)
 	{
 		_currentSaveSlot = Math.Clamp(slotIndex, 1, SaveManager.MaxSlots);
-		CurrentSaveName = saveName ?? $"存档 {_currentSaveSlot:00}";
+		CurrentSaveName = saveName;
 	}
 
 	internal void AttachSession(int slotIndex, string saveName, long playTimeTicks, FactoryWorld world)
@@ -159,6 +162,9 @@ public partial class GameManager : Node
 	public void ApplySettings(GameSettingsData updated, bool persist = true)
 	{
 		Settings = updated;
+		Settings.Locale = updated.Locale == L10n.English ? L10n.English : L10n.Chinese;
+		if (TranslationServer.GetLocale() != Settings.Locale)
+			TranslationServer.SetLocale(Settings.Locale);
 		ApplyAudioAndWindowSettings();
 		SettingsChanged?.Invoke();
 
@@ -207,22 +213,20 @@ public partial class GameManager : Node
 
 	public void LoadSettingsFromDisk()
 	{
+		var settings = new GameSettingsData();
 		try
 		{
 			string globalPath = ProjectSettings.GlobalizePath(SettingsPath);
-			if (!System.IO.File.Exists(globalPath))
+			if (System.IO.File.Exists(globalPath))
 			{
-				ApplyAudioAndWindowSettings();
-				return;
+				string json = System.IO.File.ReadAllText(globalPath);
+				settings = System.Text.Json.JsonSerializer.Deserialize<GameSettingsData>(json, SaveManager.JsonOptions) ?? settings;
 			}
-			string json = System.IO.File.ReadAllText(globalPath);
-			var loaded = System.Text.Json.JsonSerializer.Deserialize<GameSettingsData>(json, SaveManager.JsonOptions);
-			if (loaded != null)
-				ApplySettings(loaded, persist: false);
 		}
 		catch (Exception ex)
 		{
 			GD.PushWarning($"Failed to load settings: {ex.Message}");
 		}
+		ApplySettings(settings, persist: false);
 	}
 }

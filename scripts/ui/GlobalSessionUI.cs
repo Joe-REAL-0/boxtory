@@ -6,13 +6,13 @@ public enum WorkspaceKind { Factory, Blueprints, Research }
 
 public sealed partial class GlobalSessionUI : CanvasLayer
 {
-	private const float TabWidth = 52f;
+	private const float TabWidth = 76f;
 	private const float TabHeight = 24f;
 	private const float TabPaddingY = 4f;
 	private const float TabsHeight = TabHeight + 2 * TabPaddingY;
 	internal const float HeaderHeight = TabsHeight + 24f;
 	private const float TabGap = 8f;
-	private const float HeaderWidth = 224f;
+	private const float HeaderWidth = 296f;
 	private const float HeaderTaper = 25f;
 	private const float PauseLabelTop = 102f;
 	private const float PauseLabelHeight = 26f;

@@ -86,6 +86,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		_up.TooltipText = "返回上一级 · 拖到这里移至上一级";
 		EnableDrop(_up, ParentFolder, () => _folderId != null);
 		_location = MakeLabel("", style.InkSecondary);
+		_location.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
 		_location.SizeFlagsHorizontal = SizeFlags.ExpandFill;
 		tools.AddChild(_location);
 		var fileTools = new HBoxContainer();
@@ -129,6 +130,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		sidebar.AddChild(MakeLabel("详情", style.InkPrimary, title: true));
 		sidebar.AddChild(SessionMenuLayout.Divider());
 		_detailsHint = MakeLabel("未选择蓝图", style.InkSecondary);
+		_detailsHint.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
 		sidebar.AddChild(_detailsHint);
 		_blueprintDetails = new VBoxContainer();
 		_blueprintDetails.AddThemeConstantOverride("separation", 8);
@@ -297,10 +299,10 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		for (int i = count; count != 0 && i % Columns != 0; i++)
 			_grid.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
 		_empty.Visible = count == 0;
-		_count.Text = _showAll ? $"{blueprints} 张蓝图" : $"{folders} 个文件夹  ·  {blueprints} 张蓝图";
+		_count.Text = _showAll ? L10n.Format("{0} 张蓝图", blueprints) : L10n.Format("{0} 个文件夹  ·  {1} 张蓝图", folders, blueprints);
 		_heading.Text = _filter != null ? "选择蓝图" : _showAll ? "全部蓝图预览" : "蓝图库";
 		_preview.LabelText = _showAll ? "返回目录" : "全部预览";
-		_location.Text = _showAll ? "全部蓝图" : FolderPath(_folderId, "根目录");
+		_location.Text = _showAll ? L10n.Text("全部蓝图") : FolderPath(_folderId, L10n.Text("根目录"));
 		_root.Visible = _up.Visible = !_showAll;
 		_fileTools.Visible = _detailsActions.Visible = _nameInput.Editable = CanManage;
 		_location.TooltipText = _location.Text;
@@ -311,7 +313,8 @@ internal sealed partial class BlueprintLibraryWindow : Control
 	private Variant StartDrag(BlueprintLibraryCard card, BoxBlueprint blueprint)
 	{
 		if (!_selected.Contains(blueprint.Id)) Select(blueprint.Id, null);
-		var preview = MakeLabel(_selected.Count == 1 ? blueprint.Name : $"{_selected.Count} 张蓝图", StyleManager.Instance.InkPrimary);
+		var preview = MakeLabel(_selected.Count == 1 ? blueprint.Name : L10n.Format("{0} 张蓝图", _selected.Count), StyleManager.Instance.InkPrimary);
+		preview.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
 		preview.CustomMinimumSize = new Vector2(100, 26);
 		preview.AddThemeStyleboxOverride("normal", StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceActive, StyleManager.Instance.SignalCyan, 1, 8, 4));
 		card.SetDragPreview(preview);
@@ -426,20 +429,28 @@ internal sealed partial class BlueprintLibraryWindow : Control
 	private InstallationParts InstallParts(BoxBlueprint bp) => _shell == null ? bp.Compiled.InstallationParts :
 		FactoryWorld.BlueprintRebindParts(_shell.Box?.Definition, bp.Compiled);
 
-	private void RefreshDetails()
+	public override void _Notification(int what)
+	{
+		if (what != NotificationTranslationChanged || !IsNodeReady()) return;
+		RefreshGrid();
+		RefreshDetails(preserveName: true);
+		if (_pendingDelete != null) RequestDelete();
+	}
+
+	private void RefreshDetails(bool preserveName = false)
 	{
 		var bp = SelectedBlueprint();
 		var folder = BlueprintManager.Instance.GetFolder(_selectedFolderId);
 		_detailsHint.Visible = bp == null;
-		_detailsHint.Text = _selected.Count > 1 ? $"已选中 {_selected.Count} 张蓝图" : folder == null ? "未选择蓝图" : FolderPath(folder.Id, "根目录");
+		_detailsHint.Text = _selected.Count > 1 ? L10n.Format("已选中 {0} 张蓝图", _selected.Count) : folder == null ? L10n.Text("未选择蓝图") : FolderPath(folder.Id, L10n.Text("根目录"));
 		_blueprintDetails.Visible = bp != null;
 		if (bp != null)
 		{
-			_nameInput.Text = bp.Name;
-			_metadata.Text = $"Lv.{bp.Level}  ·  {FolderPath(bp.FolderId, "根目录")}\n\n" +
-				$"建筑 {bp.Buildings.Count}  ·  加工核心 {bp.Compiled.Cores.Count}\n" +
-				$"入口 {bp.Compiled.ActiveInputPorts.Count}  ·  出口 {bp.Compiled.ActiveOutputPorts.Count}\n" +
-				(IsInstalled(bp) ? "当前蓝图已安装" : $"安装费用 {WorkshopHud.PlacementCostText(bp.Compiled.InstallationCost, InstallParts(bp))}");
+			if (!preserveName) _nameInput.Text = bp.Name;
+			_metadata.Text = $"Lv.{bp.Level}  ·  {FolderPath(bp.FolderId, L10n.Text("根目录"))}\n\n" +
+				L10n.Format("建筑 {0}  ·  加工核心 {1}\n", bp.Buildings.Count, bp.Compiled.Cores.Count) +
+				L10n.Format("入口 {0}  ·  出口 {1}\n", bp.Compiled.ActiveInputPorts.Count, bp.Compiled.ActiveOutputPorts.Count) +
+				(IsInstalled(bp) ? L10n.Text("当前蓝图已安装") : L10n.Format("安装费用 {0}", WorkshopHud.PlacementCostText(bp.Compiled.InstallationCost, InstallParts(bp))));
 			_mosaicPreview.QueueRedraw();
 		}
 		UpdateActions();
@@ -492,15 +503,15 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		if (BlueprintManager.Instance.GetFolder(_selectedFolderId) is { } folder)
 		{
 			_pendingDelete = BlueprintManager.Instance.PlanFolderDeletion(folder.Id);
-			_deleteMessage.Text = $"永久删除文件夹「{folder.Name}」及其内容？\n包含 {_pendingDelete.BlueprintIds.Length} 张蓝图、{_pendingDelete.FolderIds.Length - 1} 个子文件夹。";
+			_deleteMessage.Text = L10n.Format("永久删除文件夹「{0}」及其内容？\n包含 {1} 张蓝图、{2} 个子文件夹。", folder.Name, _pendingDelete.BlueprintIds.Length, _pendingDelete.FolderIds.Length - 1);
 		}
 		else if (_selected.Count != 0)
 		{
 			_pendingDelete = new BlueprintDeletion(_selected.ToArray(), []);
-			_deleteMessage.Text = SelectedBlueprint() is { } blueprint ? $"永久删除「{blueprint.Name}」？" : $"永久删除选中的 {_selected.Count} 张蓝图？";
+			_deleteMessage.Text = SelectedBlueprint() is { } blueprint ? L10n.Format("永久删除「{0}」？", blueprint.Name) : L10n.Format("永久删除选中的 {0} 张蓝图？", _selected.Count);
 		}
 		else return;
-		if (_pendingDelete.BlueprintIds.Length != 0) _deleteMessage.Text += "\n使用这些蓝图的盒子可能会失去当前配置。";
+		if (_pendingDelete.BlueprintIds.Length != 0) _deleteMessage.Text += "\n" + L10n.Text("使用这些蓝图的盒子可能会失去当前配置。");
 		_deleteDialog.Show();
 		_cancelDelete.GrabFocus();
 	}

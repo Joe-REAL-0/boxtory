@@ -26,8 +26,6 @@ internal sealed partial class InspectorStockView : VBoxContainer
 			for (int lane = 0; lane < building.InputPorts.Count; lane++)
 			{
 				char name = (char)('A' + lane);
-				_crossingCaptions[2 * lane] = $"{WorkshopHud.PortSide(building.InputPorts[lane].Facing)}侧输入";
-				_crossingCaptions[2 * lane + 1] = $"{WorkshopHud.PortSide(building.OutputPorts[lane].Facing)}侧输出";
 				var style = StyleManager.Instance;
 				Color accent = lane == 0 ? style.SignalCyan : style.SignalAmber;
 				var badge = style.ApplyLabelStyle(new Label { Text = name.ToString(), CustomMinimumSize = new Vector2(28, 0),
@@ -43,7 +41,25 @@ internal sealed partial class InspectorStockView : VBoxContainer
 			_grid.Columns = 1;
 		AddChild(_grid);
 		AddChild(_empty);
+		RefreshCaptions();
 		Refresh(building);
+	}
+
+	public override void _Notification(int what)
+	{
+		if (what != NotificationTranslationChanged || !IsNodeReady() || IsQueuedForDeletion()) return;
+		RefreshCaptions();
+		Refresh(_building);
+	}
+
+	private void RefreshCaptions()
+	{
+		if (_crossingCaptions == null) return;
+		for (int lane = 0; lane < _building.InputPorts.Count; lane++)
+		{
+			_crossingCaptions[2 * lane] = L10n.Format("{0}侧输入", WorkshopHud.PortSide(_building.InputPorts[lane].Facing));
+			_crossingCaptions[2 * lane + 1] = L10n.Format("{0}侧输出", WorkshopHud.PortSide(_building.OutputPorts[lane].Facing));
+		}
 	}
 
 	private static Label MakeCaption(string text) => StyleManager.Instance.ApplyLabelStyle(new Label
@@ -98,7 +114,7 @@ internal sealed partial class InspectorStockView : VBoxContainer
 			var output = building.OutputBuffer;
 			if (output.Count != 0) ShowItem(output[0].Id, output.Count, "出口待发", StockArea.Output, packingLevel: output[0].PackingLevel);
 			else if (building.GetInputSlotFilter(0) is { } id)
-				ShowItem(id, 0, $"单价 ¥{(Credits)ItemManager.Instance.GetInfo(id).Value}", StockArea.Output);
+				ShowItem(id, 0, L10n.Format("单价 ¥{0}", (Credits)ItemManager.Instance.GetInfo(id).Value), StockArea.Output);
 			else ShowItem(null, 0, "未选择采购品", StockArea.Output);
 		}
 		else if (building.Kind == BuildingKind.Belt)

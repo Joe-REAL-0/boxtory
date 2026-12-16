@@ -55,16 +55,16 @@ public sealed class BuildingDefinition
     internal int HalfTransferTicks => HalfTransferTicksFor(Kind, Variant);
     internal int TravelTicksTo(BuildingDefinition receiver) => TravelTicksBetween(Kind, Variant, receiver.Kind, receiver.Variant);
     internal int ItemsPerMinute => BuildingManager.TicksPerSecond * 60 / HalfTransferTicks;
-    internal string TransportRate => $"{ItemsPerMinute} 件/min · 每格 {GameManager.FormatDuration(TransferTicks)}";
+    internal string TransportRate => L10n.Format("{0} 件/min · 每格 {1}", ItemsPerMinute, GameManager.FormatDuration(TransferTicks));
     internal bool IsBox => Kind is BuildingKind.BoxLv1 or BuildingKind.BoxLv2;
     public int BoxLevel => Kind switch { BuildingKind.BoxLv1 => 1, BuildingKind.BoxLv2 => 2, _ => 0 };
     internal string BaseName { get; }
-    public string Name { get; }
+    public string Name => IsTransport ? $"{L10n.Text(BaseName)} Lv.{TransportLevel}" : L10n.Text(BaseName);
     public int Price { get; }
     internal IReadOnlyList<ResourceAmount> InitialItems { get; }
     internal Credits PlacementPrice { get; }
     public bool Locked => !MachineManager.Instance.IsUnlocked(Kind, Variant);
-    internal string HoverDescription => Description;
+    internal string HoverDescription => L10n.Text(Description);
 
     internal string Description { get; }
     public Vector2I Size { get; }
@@ -92,7 +92,6 @@ public sealed class BuildingDefinition
         Kind = kind;
         Variant = variant;
         BaseName = name;
-        Name = IsTransport ? $"{name} Lv.{TransportLevel}" : name;
         Price = price;
         Description = description;
         if (inputStackLimit < 1 || outputStackLimit < 1) throw new ArgumentOutOfRangeException(nameof(inputStackLimit));

@@ -89,6 +89,14 @@ public partial class ItemInfo : BaseButton
 		PrototypeCatalog.Changed += RefreshDisplay;
 	}
 
+	public override void _Notification(int what)
+	{
+		if (what != NotificationTranslationChanged || !IsNodeReady() || IsQueuedForDeletion()) return;
+		if (_itemId != null || _slotFilter != null || _acceptedItemIds is { Count: > 0 } || _slotDetails.Length > 0)
+			RefreshDisplay();
+		else QueueRedraw();
+	}
+
 	public override void _GuiInput(InputEvent @event)
 	{
 		if (_interact == null || @event is not InputEventMouseButton { ButtonIndex: MouseButton.Left or MouseButton.Right } click) return;
@@ -148,7 +156,7 @@ public partial class ItemInfo : BaseButton
 	}
 
 	private void RegisterTooltip(string title, string body) => InfoManager.Instance.Register(this, title,
-		_slotDetails.Length == 0 ? body : body.Length == 0 ? _slotDetails : $"{_slotDetails}\n{body}");
+		_slotDetails.Length == 0 ? body : body.Length == 0 ? L10n.Text(_slotDetails) : $"{L10n.Text(_slotDetails)}\n{body}");
 
 	private void RefreshDisplay()
 	{
@@ -165,7 +173,7 @@ public partial class ItemInfo : BaseButton
 		{
 			itemId = filter;
 			ghost = true;
-			RegisterTooltip("可放入", ItemManager.Instance.GetInfo(filter).Name);
+			RegisterTooltip(L10n.Text("可放入"), L10n.Text(ItemManager.Instance.GetInfo(filter).Name));
 		}
 		else if (_acceptedItemIds is { Count: > 0 } accepted)
 		{
@@ -175,11 +183,11 @@ public partial class ItemInfo : BaseButton
 			for (int i = 0; i < accepted.Count; i++)
 			{
 				if (i > 0) text.Append('\n');
-				text.Append(ItemManager.Instance.GetInfo(accepted[i]).Name);
+				text.Append(L10n.Text(ItemManager.Instance.GetInfo(accepted[i]).Name));
 			}
-			RegisterTooltip("可放入", text.ToString());
+			RegisterTooltip(L10n.Text("可放入"), text.ToString());
 		}
-		else RegisterTooltip(_slotDetails.Length == 0 ? "" : "缓存槽", _slotDetails.Length == 0 ? "" : "不限物品");
+		else RegisterTooltip(_slotDetails.Length == 0 ? "" : L10n.Text("缓存槽"), _slotDetails.Length == 0 ? "" : L10n.Text("不限物品"));
 		_icon ??= GetNode<TextureRect>("Icon");
 		_icon.Texture = itemId == null ? null : FactoryBoard.GetItemTexture(itemId);
 		_icon.SelfModulate = ghost ? new Color(1f, 1f, 1f, 0.36f) : Colors.White;
@@ -251,13 +259,13 @@ public partial class ItemInfo : BaseButton
 		var item = ItemManager.Instance.Create(_itemId, _packingLevel);
 		string research = _sampleYield switch
 		{
-			0 => "这类样品已不能产出研究数据，请换一种样品。",
-			null => "样品包过大，请先解包。",
-			_ => $"每{(_packingLevel == 0 ? "件" : "包")}预计产出 {_sampleYield} 研究数据 · {RecipeInfo.StudyDurationText(study, _packingLevel)}"
+			0 => L10n.Text("这类样品已不能产出研究数据，请换一种样品。"),
+			null => L10n.Text("样品包过大，请先解包。"),
+			_ => L10n.Format("每{0}预计产出 {1} 研究数据 · {2}", (_packingLevel == 0 ? L10n.Text("件") : L10n.Text("包")), _sampleYield, RecipeInfo.StudyDurationText(study, _packingLevel))
 		};
-		if (_sampleYield is > 0 && full) research += "\n研究数据已存满，工厂研究暂停。请将科研项目加入队列。";
-		else if (_sampleYield is > 0 && !canSettle) research += "\n工厂放不下这批数据。请将科研项目加入队列或换一种样品。";
-		RegisterTooltip(item.Name, $"价值 ¥{(Credits)item.Value} · 加工难度 {item.ProcessingDifficulty} · 打包等级 {_packingLevel}\n{research}");
+		if (_sampleYield is > 0 && full) research += L10n.Text("\n研究数据已存满，工厂研究暂停。请将科研项目加入队列。");
+		else if (_sampleYield is > 0 && !canSettle) research += L10n.Text("\n工厂放不下这批数据。请将科研项目加入队列或换一种样品。");
+		RegisterTooltip(L10n.Text(item.Name), L10n.Format("价值 ¥{0} · 加工难度 {1} · 打包等级 {2}\n{3}", (Credits)item.Value, item.ProcessingDifficulty, _packingLevel, research));
 	}
 
 	private void DrawSlotBackground()
@@ -279,7 +287,7 @@ public partial class ItemInfo : BaseButton
 		{
 			int fontSize = style.SizeTitlePanel;
 			float baseline = Mathf.Round((Size.Y + style.UiBoldFont.GetAscent(fontSize) - style.UiBoldFont.GetDescent(fontSize)) / 2f);
-			DrawString(style.UiBoldFont, new Vector2(0, baseline), _emptyMark, HorizontalAlignment.Center, Size.X,
+			DrawString(style.UiBoldFont, new Vector2(0, baseline), L10n.Text(_emptyMark), HorizontalAlignment.Center, Size.X,
 				fontSize, highlighted ? style.InkPrimary : style.InkSecondary);
 		}
 	}
