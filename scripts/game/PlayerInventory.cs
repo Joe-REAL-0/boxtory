@@ -296,6 +296,14 @@ internal sealed class PlayerInventory
 		return false;
 	}
 
+#if BOXTORY_DEBUG
+	// The research jump checks every stack before removing any backing slots.
+	internal void TrimEmptyDebugSlots(int count)
+	{
+		if (_slots.Length > count) Array.Resize(ref _slots, count);
+	}
+#endif
+
 	internal PlayerInventorySaveData? Serialize()
 	{
 		if (!HasDeferredEngines && Hand.Item == null && Array.TrueForAll(_slots, static slot => slot.Item == null)) return null;

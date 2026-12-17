@@ -56,6 +56,7 @@ public partial class ItemManager : Node
 	private readonly Dictionary<string, ItemDefinition> _prototypes = new(StringComparer.Ordinal);
 	private readonly Dictionary<string, Texture2D> _icons = new(StringComparer.Ordinal);
 	internal Texture2D GetIcon(string id) => _icons[id];
+	internal string GetDisplayName(string id) => _prototypes[id].Name;
 	public IReadOnlyList<string> ItemIds { get; private set; } = Array.Empty<string>();
 
 	public override void _EnterTree()

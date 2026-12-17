@@ -97,9 +97,11 @@ internal sealed partial class BackpackView : Control
 		{
 			if (i == _cells.Count) AddSlot(i);
 			var slot = Inventory.Slot(i);
+			_cells[i].Show();
 			_cells[i].ShowCapacity(limit);
 			_cells[i].SetItem(slot.Item?.Id, slot.Count, packingLevel: slot.Item?.PackingLevel ?? 0);
 		}
+		for (int i = count; i < _cells.Count; i++) _cells[i].Hide();
 	}
 
 	private void AddSlot(int index)
