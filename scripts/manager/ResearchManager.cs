@@ -37,8 +37,11 @@ public partial class ResearchManager : Node
 	internal const int MinimumTechPrice = 100;
 	internal const string DataStorageTechnology = "M29";
 	internal const int BaseStoredDataCapacity = 1000;
-	internal const int ExpandedStoredDataCapacity = 5000;
-	internal int StoredDataCapacity => HasFeature(ResearchFeature.DataStorage) ? ExpandedStoredDataCapacity : BaseStoredDataCapacity;
+	internal const int Tier1StoredDataCapacity = 3_000, Tier2StoredDataCapacity = 6_000, Tier3StoredDataCapacity = 10_000;
+	internal const int LegacyStoredDataCapacity = 5_000;
+	internal int StoredDataCapacity => HasFeature(ResearchFeature.DataStorageIII) ? Tier3StoredDataCapacity
+		: HasFeature(ResearchFeature.DataStorageII) ? Tier2StoredDataCapacity
+		: HasFeature(ResearchFeature.DataStorage) ? Tier1StoredDataCapacity : BaseStoredDataCapacity;
 	internal bool IsDataStorageFull => StoredData >= StoredDataCapacity;
 	internal const int InitialResearchValuePerStep = 50;
 	internal const int ResearchValueStep = 10;
@@ -224,6 +227,7 @@ public partial class ResearchManager : Node
 	public static ResearchNode GetNode(string id) => Instance.NodesById[id].Copy();
 	public ResearchNode Create(string id) => NodesById[id].Copy();
 	public bool IsUnlocked(ResearchNode node) => _unlocked.Contains(node.Id);
+	internal bool IsUnlocked(string id) => _unlocked.Contains(id);
 
 	internal bool IsRevealed(ResearchNode node) => IsUnlocked(node) || HasPrerequisites(node);
 	internal bool IsBlueprintLocked(BoxBlueprint blueprint)
@@ -326,7 +330,7 @@ public partial class ResearchManager : Node
 
 	internal int ApplyData(int amount)
 	{
-		int accepted = Math.Clamp(amount, 0, StoredDataCapacity - StoredData);
+		int accepted = Math.Max(0, Math.Min(amount, StoredDataCapacity - StoredData));
 		StoredData += accepted;
 		return accepted;
 	}
@@ -369,7 +373,16 @@ public partial class ResearchManager : Node
 	{
 		_queue.Clear();
 		_progress.Clear();
-		StoredData = Math.Clamp(storedData, 0, StoredDataCapacity);
+		int capacity = StoredDataCapacity;
+		// Older saves could bank 5k / 10k / 50k. Surplus remains spendable but blocks new deposits.
+		int savedLimit = capacity switch
+		{
+			Tier1StoredDataCapacity => LegacyStoredDataCapacity,
+			Tier2StoredDataCapacity => 10_000,
+			Tier3StoredDataCapacity => 50_000,
+			_ => capacity
+		};
+		StoredData = Math.Clamp(storedData, 0, savedLimit);
 		if (progressById != null)
 			foreach (var (id, progress) in progressById)
 				if (NodesById.TryGetValue(id, out var node) && !IsUnlocked(node)) RestoreProgress(node, progress);

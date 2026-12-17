@@ -50,7 +50,7 @@ public partial class DebugConsoleCommands : Node
 			Check(input.Text == "/resource ", "Could not select and insert the second command match");
 			Type("/resource cr"); Press(Key.Tab); input.InsertTextAtCaret("123456789012345678901"); Press(Key.Enter);
 			Check(world.Money.ToExactString() == "123456789012345678901" && game.Funds == world.Money && world.Earned == 0, "Balance was rounded or credited as earnings");
-			Run("/resource data 27"); Run("/resource data 5001");
+			Run("/resource data 27"); Run($"/resource data {research.StoredDataCapacity + 1}");
 			Check(research.StoredData == 27, "Out-of-range data replaced a valid balance");
 
 			Type("/item 2 Copper O 3"); input.CaretColumn = "/item 2 Copper O".Length;

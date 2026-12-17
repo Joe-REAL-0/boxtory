@@ -38,6 +38,11 @@ public partial class MapEdits : Node
 			Click(3, 1);
 			Check(world.Buildings.Count == 1 && world.At(new(3, 1)) == null, "Plain clicks kept placing the cutter");
 			var cutter = world.At(new(1, 1))!;
+			var factoryHud = workshop.GetNode<WorkshopHud>("UI/WorkshopHud");
+			Check(factoryHud.Mode == HudMode.Build, "Clicking empty ground closed the build catalog");
+			Click(1, 1);
+			Check(factoryHud.Mode == HudMode.Inspect && board.Inspected == cutter &&
+				factoryHud.GetNode<Control>("BuildingInspectorAnchor").IsVisibleInTree(), "An idle build click did not open the cutter inspector");
 			workshop.Select((int)BuildingKind.Processor);
 			KeyPress(Key.R); Click(1, 1);
 			Check(board.Selected == null && world.At(new(1, 1)) == cutter && cutter.Rotation == 1 && !cutter.Mirrored && world.Money == 70,
@@ -116,6 +121,11 @@ public partial class MapEdits : Node
 			Click(3, 2);
 			var ghost = world.At(new(3, 2));
 			Check(ghost is { PendingPurchase: true } && world.Money == 10, "Pending placement charged money");
+			Click(3, 2);
+			var cashOnly = (Control)factoryHud.FindChild("ConstructionSite", true, false);
+			Check(factoryHud.Mode == HudMode.Inspect && board.Inspected == ghost && cashOnly.IsVisibleInTree() &&
+				cashOnly.GetNode<Label>("Funds").Text == "尚缺信用点：¥20" && !cashOnly.GetNode<Control>("MissingParts").IsVisibleInTree(),
+				"Clicking an unfunded cutter from the build catalog did not show its actual cash shortfall");
 			workshop.Select((int)BuildingKind.Processor); KeyPress(Key.R); Click(3, 2);
 			Check(world.At(new(3, 2)) == ghost && ghost is { PendingPurchase: true, Rotation: 1 } && world.Money == 10,
 				"Rebuilding an unpaid cutter changed its purchase status or price");
@@ -128,9 +138,62 @@ public partial class MapEdits : Node
 			Check(world.Money == 17 && purchases == 0, "Partial funds activated ghost");
 			Click(1, 1);
 			Check(ghost is { PendingPurchase: false } && purchases == 1 && world.Money == 2, "Paused refund failed to purchase exactly once");
-			workshop.ShowWorkspace(blueprints: true);
-			board = workshop.GetNode<FactoryBoard>("BlueprintWorkbench/World/FactoryBoard");
+			var research = ResearchManager.Instance;
+			research.ImportUnlocks([], applyGrants: false);
+			workshop.ShowWorkspace(WorkspaceKind.Blueprints);
+			var bench = workshop.GetNode<BlueprintWorkbench>("BlueprintWorkbench");
+			board = bench.GetNode<FactoryBoard>("World/FactoryBoard");
+			var panel = bench.GetNode<Control>("UI/BlueprintPanel");
+			var lockScreen = bench.GetNode<ColorRect>("UI/ResearchLock");
+			KeyPress(Key.B);
+			Check(lockScreen.IsVisibleInTree() && lockScreen.Color == Colors.Black && !board.IsVisibleInTree() &&
+				!panel.IsVisibleInTree() && !bench.Hud.IsVisibleInTree() && !bench.CanProcess(), "Locked workbench exposed the draft or accepted input");
+			KeyPress(Key.H);
+			Check(!lockScreen.IsVisibleInTree(), "Locked workbench trapped the factory shortcut");
+			KeyPress(Key.G);
+			research.ImportUnlocks(["K04"], applyGrants: false);
+			var lv2 = panel.GetNode<Button>("%TierLv2");
+			Check(!lockScreen.IsVisibleInTree() && panel.IsVisibleInTree() && bench.CanProcess() && lv2.Disabled && board.World.Width == 3,
+				"Basic compression did not immediately unlock only 3×3 drafts");
+			lv2.EmitSignal(BaseButton.SignalName.Pressed);
+			Check(board.World.Width == 3, "Locked tier action created a 5×5 draft");
+			var largeLayout = new FactoryWorld(5, 5, freeBuild: true);
+			for (int x = 0; x < 5; x++) Check(largeLayout.TryPlace(BuildingKind.Belt, new(x, 1), 0), "Could not seed large library blueprint");
+			var manager = BlueprintManager.Instance;
+			var saved = manager.SaveFromWorld(null, "Large test blueprint", 2, largeLayout, out var large, savePath: null);
+			Check(saved.Ok, saved.Message);
+			var library = bench.GetNode<BlueprintLibraryWindow>("LibraryLayer/BlueprintLibraryWindow");
+			library.Open();
+			string cardName = "Bp_" + large!.Id;
+			Check(library.FindChild(cardName, true, false) == null, "Library offered a locked large blueprint");
+			research.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
+			Check(!lv2.Disabled && library.FindChild(cardName, true, false) != null, "Unlock did not refresh the open library and tier selector");
+			library.Close();
+			lv2.EmitSignal(BaseButton.SignalName.Pressed);
+			Check(board.World.Width == 5, "Advanced compression did not permit a 5×5 draft");
+			panel.GetNode<Button>("%TierLv1").EmitSignal(BaseButton.SignalName.Pressed);
+			manager.Delete(large.Id, savePath: null);
 			var draft = board.World;
+			var beforeDraft = draft.Money;
+			KeyPress(Key.B);
+			Check(!panel.IsVisibleInTree(), "Blueprint settings overlap the build dock");
+			var dock = bench.Hud.GetNode<Control>("FloatingBuildDockAnchor");
+			Check(dock.OffsetLeft == workshop.GetNode<Control>("UI/WorkshopHud/FloatingBuildDockAnchor").OffsetLeft,
+				"Blueprint build dock was shifted relative to the factory dock");
+			dock.GetNode<Button>("BuildCategoryBar/Margin/Categories/Category2").EmitSignal(BaseButton.SignalName.Pressed);
+			((Button)dock.FindChild("Packer", true, false)).EmitSignal(BaseButton.SignalName.Pressed);
+			var packerCost = MachineManager.Instance.GetInfo(BuildingKind.Packer).PlacementPrice;
+			var packerParts = new InstallationParts(default, 1);
+			Check(board.PlacementQuote() == (packerCost, packerParts) &&
+				bench.Hud.GetNode<Label>("PlacementCost/Quote/PlacementFunds").Text == $"¥{packerCost}", "Draft cursor hid real placement requirements");
+			Click(0, 0);
+			Click(0, 1); // Hit the other cell of the packer's footprint with no placement tool selected.
+			Check(bench.Hud.Mode == HudMode.Inspect && board.Inspected == draft.At(Vector2I.Zero) &&
+				bench.Hud.GetNode<Control>("BuildingInspectorAnchor").IsVisibleInTree(), "An idle blueprint click did not open the packer inspector");
+			Check(panel.IsVisibleInTree() && draft.At(Vector2I.Zero) is { Kind: BuildingKind.Packer, PendingPurchase: false } &&
+				draft.Money == beforeDraft && world.Money == 2 && panel.GetNode<Label>("%InstallationQuote").Text.Contains(WorkshopHud.PlacementCostText(packerCost, packerParts)),
+				"Unfunded draft construction was delayed, charged, or omitted from its installation quote");
+			KeyPress(Key.Z, true);
 			Check(draft.TryPlace(BuildingKind.Processor, Vector2I.Zero, 0), "Could not seed blueprint draft");
 			Button(0, 0, true, true); Button(0, 0, false);
 			KeyPress(Key.C, true); Click(1, 1);
@@ -142,11 +205,34 @@ public partial class MapEdits : Node
 			KeyPress(Key.Z, true);
 			Check(draft.Buildings.Count == 1 && world.Money == 2, "Draft undo leaked into factory");
 			world.AdvanceTicks(2);
-			workshop.ShowWorkspace(blueprints: false);
+			workshop.ShowWorkspace(WorkspaceKind.Factory);
 			KeyPress(Key.Z, true);
 			Check(ghost is { PendingPurchase: true } && world.Money == 17 && world.At(new(1, 1))?.Kind == BuildingKind.Processor,
 				"An idle simulation frame blocked undo of the demolition that funded a ghost");
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			board = workshop.GetNode<FactoryBoard>("World/FactoryBoard");
+			workshop.SetMode((int)HudMode.Inspect);
+			Check(world.TryPlace(BuildingKind.Packer, Vector2I.Zero, 0), "Could not plan the unfunded packer");
+			Click(0, 1);
+			var site = (Control)factoryHud.FindChild("ConstructionSite", true, false);
+			var engine = site.GetNode<ItemInfo>("MissingParts/Small");
+			Check(site.IsVisibleInTree() && site.GetNode<Label>("Funds").Text == "尚缺信用点：¥13" &&
+				engine.IsVisibleInTree() && engine.ItemId == InstallationParts.SmallEngineId && engine.GetNode<Label>("Quantity").Text == "×1",
+				"Packer site did not show its missing part as an item tile alongside its funding gap");
+			Check(world.Inventory.TryChangeBagParts(new InstallationParts(default, 1)), "Could not stock the construction part");
+			world.Inventory.BagChanged();
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Check(!engine.IsVisibleInTree() && site.GetNode<Label>("Funds").IsVisibleInTree(), "A part available in the bag was still listed as missing");
+			Check(world.Inventory.TakeFromBag(0), "Could not pick up the construction part");
+			Click(0, 0);
+			var packer = world.At(Vector2I.Zero)!;
+			Check(packer.DeliveredParts.SmallEngines == 1 && !engine.IsVisibleInTree(), "Clicking the site with a held part did not deliver it");
+			world.CreditPlayerSale(43); // Both the earlier cutter and this packer can now settle.
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Check(!packer.PendingPurchase && board.Inspected == packer && factoryHud.FindChild("ConstructionSite", true, false) == null &&
+				factoryHud.GetNode<Control>("BuildingInspectorAnchor").IsVisibleInTree(), "Completing the selected site did not replace its shortfall with building details");
 			var journal = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 15 });
 			Check(journal.EditPlace(new BlueprintBuildingData { Kind = BuildingKind.Market }, Vector2I.Right), "Cannot place sale station");
 			Check(journal.EditPlace(new BlueprintBuildingData { Kind = BuildingKind.CopperSource }, Vector2I.Zero), "Cannot plan wood source");

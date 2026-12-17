@@ -11,4 +11,4 @@ Category = 1
 Column = 0
 Buildings = Array[int]([7, 6])
 Items = PackedStringArray("iron_ore", "copper_ore")
-Recipes = PackedStringArray("source:iron_ore", "purchase:iron_ore", "sale:iron_ore", "source:copper_ore", "purchase:copper_ore", "sale:copper_ore")
+Recipes = PackedStringArray("purchase:iron_ore", "sale:iron_ore", "purchase:copper_ore", "sale:copper_ore")

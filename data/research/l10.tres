@@ -9,6 +9,6 @@ DisplayName = "紧密堆叠"
 Description = "每个背包格可堆叠二十件同类物品。手持上限仍为十件。"
 Category = 2
 Column = 15
-RequiredData = 1500
+RequiredData = 9000
 Prerequisites = PackedStringArray("L09", "K05")
 Features = Array[int]([4])

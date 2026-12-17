@@ -9,5 +9,5 @@ DisplayName = "敬请期待"
 Description = "游戏的抢先体验部分就到此为止了，希望你喜欢这个游戏"
 Category = 0
 Column = 21
-RequiredData = 500
+RequiredData = 40000
 Prerequisites = PackedStringArray("K06")

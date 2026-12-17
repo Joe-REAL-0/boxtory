@@ -351,8 +351,8 @@ msgstr " · Total line cores: {0}"
 msgid " · 本批数据空间不足"
 msgstr " · Not enough space for batch"
 
-msgid "Lv.{0} · 空白蓝图"
-msgstr "Lv.{0} · Blank blueprint"
+msgid "空白蓝图（Lv.{0}）"
+msgstr "Blank blueprint (Lv.{0})"
 
 msgid "Lv.{0} 蓝图 {1}"
 msgstr "Lv.{0} Blueprint {1}"
@@ -441,9 +441,6 @@ msgstr "{0} outlet"
 msgid "{0}侧出口开关"
 msgstr "{0} output switch"
 
-msgid "{0}侧地块"
-msgstr "{0} plot"
-
 msgid "{0}侧输入"
 msgstr "{0} input"
 
@@ -453,8 +450,8 @@ msgstr "{0} output"
 msgid "{0}储量 ({1}/{2}) · 难度 {3}"
 msgstr "{0} reserves ({1}/{2}) · Difficulty {3}"
 
-msgid "{0}入口 · 点击预览或选择接收物品"
-msgstr "{0} inlet · Click to preview or choose accepted items"
+msgid "{0}入口\n点击预览或选择接收物品"
+msgstr "{0} inlet\nClick to preview or choose accepted items"
 
 msgid "{0}入口 → 核心 {1}"
 msgstr "{0} inlet → Core {1}"
@@ -603,8 +600,8 @@ msgstr "Make iris blades from singularity wafers and use a motor to close them t
 msgid "件"
 msgstr "item"
 
-msgid "价值 ¥{0} · 加工难度 {1} · 打包等级 {2}\n{3}"
-msgstr "Value ¥{0} · Processing difficulty {1} · Packing level {2}\n{3}"
+msgid "价值 ¥{0}\n加工难度 {1}\n打包等级 {2}"
+msgstr "Value ¥{0}\nProcessing difficulty {1}\nPacking level {2}"
 
 msgid "优先从{0}侧发货"
 msgstr "Prefer {0} outlet"
@@ -792,9 +789,6 @@ msgstr "Locked"
 msgid "前置科技"
 msgstr "Prerequisites"
 
-msgid "剩余购买名额　{0}"
-msgstr "Purchases remaining: {0}"
-
 msgid "剪切"
 msgstr "Cut"
 
@@ -915,8 +909,8 @@ msgstr "Top right"
 msgid "右下"
 msgstr "Bottom right"
 
-msgid "右键拿 1 件 · Shift + 右键最多拿 10 件 · 左键放入，放不下时出售手持散件"
-msgstr "Right-click to take 1; Shift + right-click for up to 10. Left-click to store; if full, sell the held loose items."
+msgid "右键拿 1 件\nShift + 右键最多拿 10 件\n左键放入，放不下时出售手持散件"
+msgstr "Right-click to take 1\nShift + right-click to take up to 10\nLeft-click to store; if full, sell the held loose items."
 
 msgid "各部署一座新设备（含初始供料）：{0} 信用点"
 msgstr "One of each, with starter supplies: {0} credits"
@@ -935,9 +929,6 @@ msgstr "Back to core"
 
 msgid "地价 ¥{0}，还差 ¥{1}"
 msgstr "Plot price: ¥{0} · Short by ¥{1}"
-
-msgid "地价　¥{0}"
-msgstr "Plot price: ¥{0}"
 
 msgid "地块购买额度 +{0} 次（可累积，地价另付）"
 msgstr "Buy {0} more plots (allowances stack; land costs extra)"
@@ -1065,8 +1056,14 @@ msgstr "Industry"
 msgid "工业金刚石"
 msgstr "Industrial Diamond"
 
-msgid "工作台免费"
-msgstr "Free in workbench"
+msgid "请先解锁「初级空间压缩技术」以使用蓝图工作台。"
+msgstr "Unlock Basic Space Compression to use the blueprint workbench."
+
+msgid "解锁「进阶空间压缩技术」后可创建 5×5 蓝图。"
+msgstr "Unlock Advanced Space Compression to create 5×5 blueprints."
+
+msgid "装载需求：{0}"
+msgstr "Installation requirements: {0}"
 
 msgid "工厂盒子 Lv.1"
 msgstr "Factory Box Lv.1"
@@ -1209,8 +1206,8 @@ msgstr "Open blueprint workbench [G]"
 msgid "打开蓝图库"
 msgstr "Open blueprint library"
 
-msgid "扩建全厂共用的数据档案库，将未分配科研数据的存储上限从 1,000 提高到 5,000。"
-msgstr "Expand the factory-wide data archive, raising unallocated research data capacity from 1,000 to 5,000."
+msgid "扩建全厂共用的数据档案库，提高未分配科研数据的存储上限。"
+msgstr "Expand the factory-wide data archive to increase capacity for unallocated research data."
 
 msgid "把两片奇点薄片反向装在铜箔触点上：一片折出货舱，另一片让开口合拢。配成的对向晶核是小型折叠引擎的核心。"
 msgstr "Mount two singularity wafers facing opposite directions on copper foil contacts. One folds the cargo hold, while the other closes its opening. Together they form the opposed crystal core of a small folding engine."
@@ -1383,8 +1380,8 @@ msgstr "No processing cores"
 msgid "无外部路线"
 msgstr "No external route"
 
-msgid "无法保存 · 请先修正下列错误"
-msgstr "Cannot save · Fix the errors below"
+msgid "无法保存\n请先修正下列错误"
+msgstr "Cannot save\nFix the errors below"
 
 msgid "无法更换加工配方"
 msgstr "Cannot change recipe"
@@ -1416,17 +1413,14 @@ msgstr "Right →"
 msgid "朝左 ←"
 msgstr "Left ←"
 
-msgid "未保存 · 请先修正下列错误"
-msgstr "Not saved · Fix the errors below"
+msgid "未保存\n请先修正下列错误"
+msgstr "Not saved\nFix the errors below"
 
 msgid "未分配数据：{0} / {1}"
 msgstr "Unallocated data: {0} / {1}"
 
 msgid "未分配数据：{0} / {1} · 满库暂停"
 msgstr "Stored data: {0} / {1} · Full, paused"
-
-msgid "未成交，请重新查看地块和余额"
-msgstr "Purchase failed. Check the plot and your balance."
 
 msgid "未揭示科技"
 msgstr "Unknown tech"
@@ -1758,9 +1752,6 @@ msgstr "Silicon Ore Box (1000)"
 msgid "确认删除"
 msgstr "Confirm deletion"
 
-msgid "确认购买"
-msgstr "Confirm purchase"
-
 msgid "碳矿加工"
 msgstr "Carbon Ore Processing"
 
@@ -1791,8 +1782,14 @@ msgstr "Research data"
 msgid "科研数据容量：{0} → {1}"
 msgstr "Data capacity: {0} → {1}"
 
-msgid "科研数据扩容"
-msgstr "Research Data Expansion"
+msgid "科研数据扩容 I"
+msgstr "Research Data Expansion I"
+
+msgid "科研数据扩容 II"
+msgstr "Research Data Expansion II"
+
+msgid "科研数据扩容 III"
+msgstr "Research Data Expansion III"
 
 msgid "空位"
 msgstr "empty cell"
@@ -1917,8 +1914,8 @@ msgstr "Backpack locked · Tech L02"
 msgid "背包未解锁：请先购买物流科技 L02"
 msgstr "Backpack locked: research Logistics L02 first."
 
-msgid "背包格 {0} · 点击设为上传目的地。格满或物品不匹配时等待，不转存。"
-msgstr "Slot {0} · Click to make this the upload target. If full or incompatible, the uploader waits instead of using another slot."
+msgid "背包格 {0}\n点击设为上传目的地。\n格满或物品不匹配时等待，不转存。"
+msgstr "Slot {0}\nClick to make this the upload target.\nIf full or incompatible, the uploader waits instead of using another slot."
 
 msgid "背包格数：{0} → {1} 格"
 msgstr "Backpack slots: {0} → {1}"
@@ -1977,8 +1974,8 @@ msgstr "Blueprint library"
 msgid "蓝图未通过扫描"
 msgstr "Blueprint failed its scan"
 
-msgid "蓝图检查 · {0} 错误 / {1} 警告"
-msgstr "Blueprint check · Errors: {0} / Warnings: {1}"
+msgid "蓝图检查\n{0} 错误 / {1} 警告"
+msgstr "Blueprint check\nErrors: {0} / Warnings: {1}"
 
 msgid "蓝图端口"
 msgstr "Blueprint ports"
@@ -2124,8 +2121,8 @@ msgstr "Input slot"
 msgid "输入端口"
 msgstr "Input port"
 
-msgid "输入端口 · 不可配置"
-msgstr "Input port · Not configurable"
+msgid "输入端口\n不可配置"
+msgstr "Input port\nNot configurable"
 
 msgid "输入缓存"
 msgstr "Input buffer"
@@ -2199,8 +2196,8 @@ msgstr "Advanced Space Compression"
 msgid "远辰矿业集团提供的矿石，装箱与配送都不要钱，但是箱子用完后会自动传送回收。据说在你所在的星域刚通了高精度虫洞之前，最小的采购单位是500，现在也是可以选购10枚装的小盒装了 。"
 msgstr "Yuanchen Mining Group provides free packaging and delivery for its ore, and empty boxes are automatically teleported back for recycling. Before high-precision wormholes reached your sector, the minimum order was 500. Now you can buy small boxes of 10."
 
-msgid "连通 {0}/{1} 建筑 · {2} 入口 / {3} 出口 · {4} 加工核心 · 安装 ¥{5}"
-msgstr "Connected: {0}/{1} · Inlets: {2} / Outlets: {3} · Cores: {4} · Install: ¥{5}"
+msgid "连通 {0}/{1} 建筑\n{2} 入口 / {3} 出口\n{4} 加工核心\n安装 ¥{5}"
+msgstr "Connected: {0}/{1}\nInlets: {2} / Outlets: {3}\nCores: {4}\nInstall: ¥{5}"
 
 msgid "退出"
 msgstr "Exit"
@@ -2392,9 +2389,6 @@ msgstr "\nBoxes using these blueprints may lose their current configuration."
 msgid "\n包含未解锁的建筑"
 msgstr "\nContains locked buildings"
 
-msgid "\n库存已满，样品暂停产出。队列消耗库存后继续。"
-msgstr "\nStorage full; sample output paused until the queue consumes data."
-
 msgid "\n库存已满，样品暂停产出。队列消耗数据后继续；加速不受影响。"
 msgstr "\nStorage full; sample output paused until the queue consumes data. Acceleration is unaffected."
 
@@ -2404,23 +2398,23 @@ msgstr "\nBlueprint failed validation"
 msgid "{0}\n{1}。队列消耗库存后继续。"
 msgstr "{0}\n{1}. Production resumes once the queue consumes stored data."
 
-msgid "{0}\n全厂科研速度 +1/刻，燃料用完后结束。"
-msgstr "{0}\nFactory research speed +1/tick until the fuel runs out."
+msgid "{0}\n全厂科研速度 +{1} 点/秒，燃料用完后结束。"
+msgstr "{0}\nFactory research speed +{1} points/s until the fuel runs out."
 
 msgid "{0}\n已完成，等待输出"
 msgstr "{0}\nDone, waiting for output"
 
-msgid "{0}（打包等级 {1}）：每刻 +1 数据 · 共 {2} 刻"
-msgstr "{0} (packing level {1}): +1 data/tick · {2} ticks total"
+msgid "{0}（打包等级 {1}）\n每秒产出 {2} 数据\n持续 {3}"
+msgstr "{0} (packing level {1})\nProduces {2} research data per second\nDuration: {3}"
 
-msgid "{0}：{1} · 科研速度 +1/刻 · {2} 刻 · 0 数据"
-msgstr "{0}: {1} · research speed +1/tick · {2} ticks · 0 data"
+msgid "{0}：{1}\n科研速度 +{2} 点/秒\n持续 {3}\n产出 0 数据"
+msgstr "{0}: {1}\nResearch speed +{2} points/s\nDuration: {3}\nProduces 0 research data"
 
 msgid "下方显示全厂每秒可推进的科研点数。"
 msgstr "Shows how many research points the factory advances per second."
 
-msgid "下方显示最近 20 刻的每秒净收入。支出计为负数。"
-msgstr "Shows net income per second over the last 20 ticks. Expenses count as negative."
+msgid "下方显示最近 1 秒的净收入。支出计为负数。"
+msgstr "Shows net income over the last second. Expenses count as negative."
 
 msgid "不过在你顺利赚到{0}信用点并成功还款之前，你将无法进行任何科研活动"
 msgstr "Until you earn {0} credits and repay the loan, no research can be conducted."
@@ -2485,14 +2479,14 @@ msgstr "Search sellable items"
 msgid "撤下研究"
 msgstr "Withdraw research"
 
-msgid "数据 +1/刻"
-msgstr "Data +1/tick"
+msgid "数据 +{0}/秒"
+msgstr "Data +{0}/s"
 
-msgid "数据 +1/刻 · 共 {0}"
-msgstr "Data +1/tick · {0} total"
+msgid "数据 +{0}/秒 · 共 {1}"
+msgstr "Data +{0}/s · {1} total"
 
-msgid "数据 +1/刻 或科研加速"
-msgstr "Data +1/tick or research acceleration"
+msgid "数据 +{0}/秒 或科研加速"
+msgstr "Data +{0}/s or research acceleration"
 
 msgid "数据需求"
 msgstr "Data required"
@@ -2512,11 +2506,11 @@ msgstr "No factory loaded"
 msgid "未解锁"
 msgstr "Locked"
 
-msgid "查看详情后点击入队 · 逐刻支付信用点"
-msgstr "Open the details and enqueue · credits are paid per tick"
+msgid "查看详情后点击入队"
+msgstr "Open the details to add this project to the queue."
 
-msgid "样品每刻产出 1 数据，耗时等于开工时的总研究价值。引力波收发器每件加速 {0} 刻，不产出数据。"
-msgstr "Each tick produces 1 data; the duration equals the total research value at start. Each transceiver fuels {0} ticks of acceleration and produces no data."
+msgid "样品每秒产出 {0} 数据，总产量由开工时的研究价值决定。每件散装引力波收发器可加速 {1}，不产出数据。"
+msgstr "A sample produces {0} research data per second. Its research value at the start determines the total yield. Each loose transceiver fuels {1} of acceleration and produces no data."
 
 msgid "槽位"
 msgstr "Slot"
@@ -2524,8 +2518,8 @@ msgstr "Slot"
 msgid "槽位 {0} 删除失败。请检查文件权限后重试，或返回贷款页面。"
 msgstr "Could not delete slot {0}. Check file permissions and retry, or return to the loan page."
 
-msgid "每刻产出 1 研究数据，持续 {0} 刻，共 {0} 数据。"
-msgstr "Produces 1 research data per tick for {0} ticks, {0} data in total."
+msgid "科研价值 {0}"
+msgstr "Research value {0}"
 
 msgid "物流上限："
 msgstr "Throughput limit: "
@@ -2536,14 +2530,17 @@ msgstr "Production: "
 msgid "研究数据（库存 / 容量）· 科研速度"
 msgstr "Research data (stored / capacity) · research speed"
 
-msgid "研究站燃料 · 全厂科研速度 +1/刻 · 持续 {0} 刻 · 0 数据。用完后加速结束，每件燃料效果相同。"
-msgstr "Research station fuel · factory research speed +1/tick · lasts {0} ticks · 0 data. Acceleration ends when it runs out; every unit behaves the same."
+msgid "库存上限：{0}"
+msgstr "Storage capacity: {0}"
+
+msgid "引力波收发器可以用来加速研究，将额外的引力波收发器送到研究站，研究站将会消耗引力波收发器来为研究加速，场上每有一台装载了额外引力波收发器的研究站，将会提供{0}点/s的研究速度"
+msgstr "Gravitational wave transceivers can accelerate research. Send spare transceivers to a research station to use as fuel. Each station burning a transceiver adds {0} points/s to the factory’s research speed."
 
 msgid "研究进度：{0} / {1}"
 msgstr "Progress: {0} / {1}"
 
-msgid "研究队列每刻最多推进 {0} 点；每点消耗 1 数据或 1 信用点。信用点余额为零时等待收入。基础速度为 1，每座正在使用引力波收发器的研究站额外加 1。"
-msgstr "The research queue advances at most {0} points per tick; each point costs 1 data or 1 credit. Credit projects wait while the balance is zero. Base speed is 1, plus 1 for each research station currently fueled by a transceiver."
+msgid "研究队列每秒最多推进 {0} 点；每点消耗 1 数据或 1 信用点。信用点余额为零时等待收入。基础速度为每秒 {1} 点，每座正在使用引力波收发器的研究站额外增加每秒 {2} 点。"
+msgstr "The queue advances at up to {0} points per second. Each point costs 1 research data or 1 credit. Credit projects wait for income when the balance reaches zero. Base speed is {1} points/s; each station fueled by a transceiver adds {2} points/s."
 
 msgid "确认删除存档"
 msgstr "Delete save"
@@ -2554,11 +2551,11 @@ msgstr "Research project"
 msgid "科研加速中"
 msgstr "Accelerating"
 
-msgid "科研速度 +1/刻 · 0 数据"
-msgstr "Research speed +1/tick · 0 data"
+msgid "科研速度 +{0} 点/秒 · 0 数据"
+msgstr "Research speed +{0} points/s · 0 data"
 
-msgid "科研速度 +{0}/刻"
-msgstr "Research speed +{0}/tick"
+msgid "科研速度 +{0} 点/秒"
+msgstr "Research speed +{0} points/s"
 
 msgid "等待信用点"
 msgstr "Waiting for credits"
@@ -2584,11 +2581,33 @@ msgstr "Unlocks"
 msgid "警告 · {0}"
 msgstr "Warning · {0}"
 
-msgid "逐刻支付，每点进度消耗 1 信用点；余额为零时等待收入。"
-msgstr "Paid per tick: 1 credit per point of progress; waits for income while the balance is zero."
 
 msgid "错误 · {0}"
 msgstr "Error · {0}"
 
 msgid "项目说明"
 msgstr "Project description"
+
+msgid "建设中"
+msgstr "Under construction"
+
+msgid "尚缺信用点：¥{0}"
+msgstr "Credits short: ¥{0}"
+
+msgid "缺少材料"
+msgstr "Missing materials"
+
+msgid "等待蓝图所需科技解锁"
+msgstr "Waiting for the technology required by this blueprint"
+
+msgid "建造需要 1 个散装引力波收发器，可由对接输入口的产线供给。研究样品时每秒产出 20 点科研数据；改送收发器后，每件散装燃料使全厂科研速度提高 20 点/秒，持续 20 秒。"
+msgstr "Construction requires one loose gravitational wave transceiver, which a connected production line can supply. Studying samples produces 20 research data per second. Each loose transceiver used as fuel instead increases factory research speed by 20 points/s for 20 seconds."
+
+msgid "科研价值过高，请先解包"
+msgstr "Research value too high; unpack first."
+
+msgid "研究速度"
+msgstr "Research speed"
+
+msgid "净收入"
+msgstr "Net income"

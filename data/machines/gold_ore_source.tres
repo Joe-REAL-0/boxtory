@@ -29,7 +29,6 @@ DisplayName = "金矿石资源箱"
 Description = "供应金矿石。"
 OutputPorts = Array[ExtResource("Port")]([SubResource("OutputPort_0")])
 SourceItemId = "gold_ore"
-RecipeIds = PackedStringArray("source:gold_ore")
 InputBufferSlots = Array[ExtResource("Slot")]([SubResource("InputSlot_0")])
 OutputBufferSlots = Array[ExtResource("Slot")]([SubResource("OutputSlot_0")])
 InitialItems = Array[ExtResource("Amount")]([SubResource("Stock_0")])

@@ -30,7 +30,6 @@ DisplayName = "铁矿石资源箱（100 件）"
 Description = "供应铁矿石。"
 OutputPorts = Array[ExtResource("Port")]([SubResource("OutputPort_0")])
 SourceItemId = "iron_ore"
-RecipeIds = PackedStringArray("source:iron_ore")
 InputBufferSlots = Array[ExtResource("Slot")]([SubResource("InputSlot_0")])
 OutputBufferSlots = Array[ExtResource("Slot")]([SubResource("OutputSlot_0")])
 InitialItems = Array[ExtResource("Amount")]([SubResource("Stock_0")])

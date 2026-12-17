@@ -171,7 +171,6 @@ public partial class RecipeManager : Node
 
 	public static string PurchaseId(string itemId) => "purchase:" + itemId;
 	public static string SaleId(string itemId) => "sale:" + itemId;
-	public static string SourceId(string itemId) => "source:" + itemId;
 	public const string StudyRecipeId = "study";
 	internal Recipe StudyRecipe => _recipes[StudyRecipeId];
 	internal int UnitsPerPack => _recipes[UnpackId].Outputs[0].Amount;

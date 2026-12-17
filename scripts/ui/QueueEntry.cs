@@ -69,7 +69,7 @@ internal sealed partial class QueueEntry : Control
 			_unitIcon.Texture = funds ? GD.Load<Texture2D>("res://assets/funds.svg") : _fallbackIcon;
 		_shownFunds = funds;
 		_shownConsumption = amount;
-		_amount.Text = funds ? ((Credits)amount).ToString() : amount.ToString();
+		_amount.Text = ((Credits)amount).ToString();
 	}
 
 	public void SetProgress(float fraction)

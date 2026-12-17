@@ -44,7 +44,7 @@ internal sealed partial class UploaderTargetPicker : VBoxContainer
 	{
 		if (what != NotificationTranslationChanged || !IsNodeReady()) return;
 		for (int i = 0; i < _slots.Count; i++)
-			_slots[i].SetSlotDetails(L10n.Format("背包格 {0} · 点击设为上传目的地。格满或物品不匹配时等待，不转存。", i + 1));
+			_slots[i].SetSlotDetails(SlotHint(i));
 		_displayed = null;
 		RefreshTarget();
 	}
@@ -75,11 +75,14 @@ internal sealed partial class UploaderTargetPicker : VBoxContainer
 	private static ItemInfo InstantiateItemInfo() =>
 		(_slotPrefab ??= GD.Load<PackedScene>("res://scene/prefab/machine/upload_target_slot.tscn")).Instantiate<ItemInfo>();
 
+	private static string SlotHint(int index) =>
+		L10n.Format("背包格 {0}\n点击设为上传目的地。\n格满或物品不匹配时等待，不转存。", index + 1);
+
 	private void AddSlot(int index)
 	{
 		var cell = InstantiateItemInfo();
 		cell.Name = $"UploadTargetSlot{index}";
-		cell.SetSlotDetails(L10n.Format("背包格 {0} · 点击设为上传目的地。格满或物品不匹配时等待，不转存。", index + 1));
+		cell.SetSlotDetails(SlotHint(index));
 		cell.Pressed += () => Select(index);
 		_grid.AddChild(cell);
 		_slots.Add(cell);

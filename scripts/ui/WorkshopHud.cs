@@ -30,6 +30,7 @@ public partial class WorkshopHud : Control
 	public static WorkshopHud Create() => (_scene ??= GD.Load<PackedScene>("res://scene/prefab/hud/workshop_hud.tscn")).Instantiate<WorkshopHud>();
 	private static readonly PackedScene BoxConfigurationScene = GD.Load<PackedScene>("res://scene/prefab/hud/hud_box_configuration.tscn");
 	private static readonly PackedScene InspectorReadoutScene = GD.Load<PackedScene>("res://scene/prefab/hud/hud_inspector_readout.tscn");
+	private static readonly PackedScene ConstructionSiteScene = GD.Load<PackedScene>("res://scene/prefab/inspector/construction_site.tscn");
 	private static readonly PackedScene BeltConfigurationScene = GD.Load<PackedScene>("res://scene/prefab/hud/hud_belt_configuration.tscn");
 	private static readonly PackedScene LoadWarningsScene = GD.Load<PackedScene>("res://scene/prefab/hud/hud_load_warnings.tscn");
 	private static readonly PackedScene RecipeBlockedScene = GD.Load<PackedScene>("res://scene/prefab/hud/hud_recipe_blocked.tscn");
@@ -103,6 +104,9 @@ public partial class WorkshopHud : Control
 	private Label? _stockHeading;
 	private BlueprintActionButton? _purchaseSelector;
 	private ProductionStockView? _productionView;
+	private ConstructionMaterials? _missingParts;
+	private Label? _missingFunds, _missingPartsHeading, _constructionNotice;
+	private (Credits Funds, InstallationParts Parts, bool Locked)? _shownShortfall;
 	private int _inspectionData = -1, _inspectionCapacity = -1;
 	private BoxPortInspector? _boxPortInspector;
 	private WarehouseView? _warehouseView;
@@ -243,6 +247,7 @@ public partial class WorkshopHud : Control
 			_inspectTitle.Text = L10n.Text(building.Definition.Name);
 			_inspectTitle.TooltipText = building.Kind == BuildingKind.Belt ? "" : L10n.Text(building.Definition.HoverDescription);
 			if (_purchaseSelector != null) _purchaseSelector.Text = PurchaseCaption(building.GetInputSlotFilter(0));
+			_shownShortfall = null;
 			UpdateInspectionReadouts(building);
 		}
 	}
@@ -324,11 +329,11 @@ public partial class WorkshopHud : Control
 	internal void SetPlacementCost(Credits cost, InstallationParts parts)
 	{
 		bool affordable = _freeBuildMode || FactoryWorld.CanAffordPlacement(_money, cost);
-		_placementMaterials.Display(parts, _freeBuildMode ? parts : StockWorld?.AvailableParts ?? default);
+		_placementMaterials.DisplayQuote(parts, _freeBuildMode ? parts : StockWorld?.AvailableParts ?? default);
 		if (_displayedFunds != (cost, affordable))
 		{
 			_displayedFunds = (cost, affordable);
-			_placementFunds.Text = _freeBuildMode ? L10n.Text("工作台免费") : $"¥{cost}";
+			_placementFunds.Text = $"¥{cost}";
 			_placementFunds.AddThemeColorOverride("font_color", affordable ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCoral);
 		}
 		_placementCostPanel.ResetSize();
@@ -550,6 +555,9 @@ public partial class WorkshopHud : Control
 		}
 		_inspectorDynamic.Clear();
 		_inspectorScroll.ScrollVertical = 0;
+		_missingParts = null;
+		_missingFunds = _missingPartsHeading = _constructionNotice = null;
+		_shownShortfall = null;
 		_stockView = null;
 		_stockHeading = null;
 		_purchaseSelector = null;
@@ -565,7 +573,6 @@ public partial class WorkshopHud : Control
 		ItemInfo.StockInteraction? interact = !_freeBuildMode && StockWorld is { FreeBuild: false } ? InteractWithStock : null;
 		_inspectTitle.Text = building.Definition.Name;
 		_inspectTitle.TooltipText = building.Kind == BuildingKind.Belt ? "" : building.Definition.HoverDescription;
-		RefreshProductionLight();
 		ClearInspectorContent();
 
 		_inspectedRecipeKey = RecipeSelectionKey(building);
@@ -573,6 +580,25 @@ public partial class WorkshopHud : Control
 		_inspectedCompiledBox = building.CompiledBox;
 		_inspectedBox = building.Box;
 		_boxBlueprintOptionsDirty = false;
+
+		RefreshProductionLight();
+		if (building.PendingPurchase)
+		{
+			var site = ConstructionSiteScene.Instantiate<VBoxContainer>();
+			_missingFunds = site.GetNode<Label>("Funds");
+			_missingPartsHeading = site.GetNode<Label>("MaterialsHeading");
+			_constructionNotice = site.GetNode<Label>("Notice");
+			_missingParts = site.GetNode<ConstructionMaterials>("MissingParts");
+			foreach (ItemInfo slot in _missingParts.GetChildren())
+			{
+				slot.Disabled = true;
+				slot.MouseFilter = MouseFilterEnum.Pass; // Read-only, but expose the normal item tooltip.
+			}
+			_inspectorBody.AddChild(site);
+			_inspectorDynamic.Add(site);
+			RefreshConstructionSite(building);
+			return;
+		}
 
 		if (building.Definition.RequiresRecipeSelection || building.Kind == BuildingKind.Market)
 		{
@@ -617,7 +643,7 @@ public partial class WorkshopHud : Control
 		if (building.Definition.SourceItemId != null)
 		{
 			var rate = InspectorReadoutScene.Instantiate<Label>();
-			rate.Text = L10n.Format("物流上限：{0:G4}物品/min", ProcessingStage.LogisticsItemsPerMinute);
+			rate.Text = L10n.Format("物流上限：{0:G4}物品/min", BuildingManager.TicksPerSecond * 60);
 			_inspectorBody.AddChild(rate);
 			_inspectorDynamic.Add(rate);
 		}
@@ -711,15 +737,33 @@ public partial class WorkshopHud : Control
 		{ X: 1 } => L10n.Text("右"), { X: -1 } => L10n.Text("左"), { Y: 1 } => L10n.Text("下"), _ => L10n.Text("上")
 	};
 
+	private void RefreshConstructionSite(PlacedBuilding building)
+	{
+		if (building.PendingPurchasePrice is not Credits price || StockWorld is not { } world) return;
+		var demand = building.PendingPartsDemand;
+		var missing = demand.IsEmpty ? default : demand.MissingFrom(world.AvailableParts);
+		Credits funds = FactoryWorld.CanAffordPlacement(world.Money, price) ? 0 : price - world.Money;
+		var shortfall = (funds, missing, building.BlueprintLocked);
+		if (_shownShortfall == shortfall) return;
+		_shownShortfall = shortfall;
+		_missingFunds!.Visible = funds > 0;
+		if (funds > 0) _missingFunds.Text = L10n.Format("尚缺信用点：¥{0}", funds);
+		_missingPartsHeading!.Visible = !missing.IsEmpty;
+		_missingParts!.Display(missing);
+		_constructionNotice!.Visible = building.BlueprintLocked || funds == 0 && missing.IsEmpty;
+		if (_constructionNotice.Visible) _constructionNotice.Text = building.BlueprintLocked ? "等待蓝图所需科技解锁" : "等待结算";
+	}
+
 	private void UpdateInspectionReadouts(PlacedBuilding building)
 	{
-		if (_inspectedRecipeKey != RecipeSelectionKey(building) || _boxBlueprintOptionsDirty || _inspectedBlueprint != building.Blueprint ||
+		if ((_missingParts != null) != building.PendingPurchase || _inspectedRecipeKey != RecipeSelectionKey(building) || _boxBlueprintOptionsDirty || _inspectedBlueprint != building.Blueprint ||
 			_inspectedCompiledBox != building.CompiledBox || _inspectedBox != building.Box)
 		{
 			RebuildInspectorContent(building);
 			FitInspector();
 			return;
 		}
+		if (building.PendingPurchase) { RefreshConstructionSite(building); return; }
 		RefreshProductionLight();
 		if (_stockHeading != null) _stockHeading.Text = StockHeading(building);
 		_productionView?.Refresh();
@@ -777,6 +821,13 @@ public partial class WorkshopHud : Control
 	private void RefreshProductionLight()
 	{
 		if (_inspected is not { } building) return;
+		if (building.PendingPurchase)
+		{
+			_inspectStatusText.Text = "建设中";
+			_inspectStatusText.Show();
+			_inspectStatusDot.Hide();
+			return;
+		}
 		var cores = building.ProcessingCores;
 		_inspectStatusText.Visible = !cores.IsEmpty;
 		_inspectStatusDot.Visible = !cores.IsEmpty && GameManager.Instance.Settings.ShowsProductionLight(building);
@@ -911,8 +962,7 @@ public partial class WorkshopHud : Control
 		{
 			if (!_buildDockAnchor.Visible)
 			{
-				// Keep the card strip above telemetry and outside the blueprint terminal.
-				float left = _freeBuildMode ? 288f : 16f;
+				const float left = 16f;
 				float bottom = _bottomRightAnchor.OffsetBottom - _bottomRightAnchor.GetCombinedMinimumSize().Y - 8f;
 				if (animate)
 					AnimateAnchorIn(_buildDockAnchor, ref _dockTween, left, 0f, -16f, bottom, new Vector2(0, 8f));
@@ -930,7 +980,6 @@ public partial class WorkshopHud : Control
 			_placementStrip.ResetSize();
 			if (!_placementStripAnchor.Visible)
 			{
-				// The blueprint terminal ends above this strip; only the shortcut row needs clearance.
 				float right = -16f - _keybindLegend.GetCombinedMinimumSize().X - 8f;
 				if (animate)
 					AnimateAnchorIn(_placementStripAnchor, ref _stripTween, 16f, -16f, right, -16f, new Vector2(0, 8f));

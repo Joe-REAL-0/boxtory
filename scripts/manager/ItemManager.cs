@@ -9,6 +9,7 @@ public sealed record ItemDefinition
 	public string Id { get; }
 	public string Name { get; }
 	public int Value { get; internal init; }
+	internal int LiquidationValue => FoldingEngines.LevelOf(Id) == 0 ? Value : 0;
 	public int BaseProcessingDifficulty { get; }
 	public int PackingLevel { get; }
 	public int ProcessingDifficulty => BaseProcessingDifficulty + PackingLevel;
@@ -115,12 +116,13 @@ public partial class ItemManager : Node
 		_prototypes.Clear();
 		var catalog = CatalogLoader.Load();
 		var resources = catalog.Items;
-		var researchValues = InitialResearchValues(catalog);
+		var defaultResearchValues = DefaultResearchValues(catalog);
 		var ids = new string[resources.Count];
 		for (int i = 0; i < resources.Count; i++)
 		{
 			var item = resources[i];
-			_prototypes.Add(item.Id, new(item.Id, item.DisplayName, item.Value, item.ProcessingDifficulty, researchValues[item.Id], item.PackingLevel, item.Unlocked));
+			int researchValue = item.InitialResearchValue > 0 ? item.InitialResearchValue : defaultResearchValues[item.Id];
+			_prototypes.Add(item.Id, new(item.Id, item.DisplayName, item.Value, item.ProcessingDifficulty, researchValue, item.PackingLevel, item.Unlocked));
 			_icons[item.Id] = item.Icon;
 			ids[i] = item.Id;
 		}
@@ -130,7 +132,7 @@ public partial class ItemManager : Node
 
 	// Depth is the number of successive manufacturing steps, not machine difficulty or packing level.
 	// For alternative recipes use the shallowest route; assembly waits for its deepest ingredient.
-	private static Dictionary<string, int> InitialResearchValues(CatalogResource catalog)
+	internal static Dictionary<string, int> DefaultResearchValues(CatalogResource catalog)
 	{
 		const int step = ResearchManager.InitialResearchValuePerStep;
 		var values = new Dictionary<string, int>(catalog.Items.Count, StringComparer.Ordinal);

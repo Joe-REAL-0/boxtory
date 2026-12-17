@@ -12,8 +12,9 @@ internal sealed partial class BlueprintLibraryWindow : Control
 	private Action<BlueprintDeletion>? _delete;
 	private Func<BoxBlueprint, bool>? _filter;
 	private bool _showPrice;
+	private bool _selectionBrowser;
 	private PlacedBuilding? _shell;
-	private bool CanManage => _filter == null && !_showAll;
+	private bool CanManage => !_selectionBrowser && !_showAll;
 	private ScrollContainer _scroll = null!;
 	private GridContainer _grid = null!;
 	private Label _location = null!, _count = null!, _empty = null!, _detailsHint = null!, _metadata = null!;
@@ -41,11 +42,12 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		return window;
 	}
 
-	internal void BindLibrary(Action<BoxBlueprint> open, Action<string, string, string> renamed, Action<BlueprintDeletion> delete)
+	internal void BindLibrary(Action<BoxBlueprint> open, Action<string, string, string> renamed, Action<BlueprintDeletion> delete, Func<BoxBlueprint, bool>? filter = null)
 	{
 		_open = open;
 		_renamed = renamed;
 		_delete = delete;
+		_filter = filter;
 	}
 
 	internal static BlueprintLibraryWindow Create(Action<BoxBlueprint> choose, Func<BoxBlueprint, bool> filter, bool showPrice)
@@ -55,6 +57,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		window._open = choose;
 		window._filter = filter;
 		window._showPrice = showPrice;
+		window._selectionBrowser = true;
 		return window;
 	}
 
@@ -188,7 +191,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 	private string? ParentFolder() => BlueprintManager.Instance.GetFolder(_folderId)?.ParentId;
 	private BoxBlueprint? SelectedBlueprint() => _selected.Count == 1 ? BlueprintManager.Instance.Get(_selected.First()) : null;
 
-	private void OnLibraryChanged()
+	internal void OnLibraryChanged()
 	{
 		if (!IsVisibleInTree()) return;
 		var manager = BlueprintManager.Instance;
@@ -252,7 +255,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		_empty.Visible = count == 0;
 		_count.Text = _showAll ? L10n.Format(_count.GetMeta("all").AsString(), blueprints)
 			: L10n.Format(_count.GetMeta("directory").AsString(), folders, blueprints);
-		_heading.Text = _filter != null ? L10n.Text(_heading.GetMeta("select").AsString()) : _showAll ? L10n.Text(_heading.GetMeta("preview").AsString()) : _libraryTitle;
+		_heading.Text = _selectionBrowser ? L10n.Text(_heading.GetMeta("select").AsString()) : _showAll ? L10n.Text(_heading.GetMeta("preview").AsString()) : _libraryTitle;
 		_preview.Text = _showAll ? _preview.GetMeta("back").AsString() : _previewCaption;
 		_location.Text = _showAll ? L10n.Text(_location.GetMeta("all").AsString()) : FolderPath(_folderId, _root.Text);
 		_root.Visible = _up.Visible = !_showAll;
@@ -273,7 +276,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 
 	private void EnableDrop(Control target, Func<string?> destination, Func<bool>? enabled = null)
 	{
-		if (_filter != null) return;
+		if (_selectionBrowser) return;
 		target.SetDragForwarding(default,
 			Callable.From<Vector2, Variant, bool>((_, data) =>
 				(enabled?.Invoke() ?? true) && destination() != _folderId && DragIds(data).VariantType == Variant.Type.PackedStringArray),
