@@ -8,7 +8,6 @@ public partial class SceneManager : Node
 	public static SceneManager Instance { get; private set; } = null!;
 	private Node? _host;
 	private GlobalSessionUI? _globalUI;
-	private Node? _suspendedScene;
 
 	public override void _EnterTree()
 	{
@@ -28,7 +27,7 @@ public partial class SceneManager : Node
 	internal GlobalSessionUI GetSessionUI(Node scene)
 	{
 		if (_globalUI != null) return _globalUI;
-		// F6 has no Main host. Keep the same overlay when swapping standalone scenes.
+		// Standalone (F6) scenes provide their own session overlay.
 		if (scene.GetNodeOrNull<GlobalSessionUI>("GlobalUI") is { } existing) return existing;
 		var overlay = GD.Load<PackedScene>("res://scene/global_ui.tscn").Instantiate<GlobalSessionUI>();
 		scene.AddChild(overlay);
@@ -37,7 +36,6 @@ public partial class SceneManager : Node
 	}
 	internal void DetachHost()
 	{
-		DiscardSuspendedScene();
 		_host = null;
 		_globalUI = null;
 	}
@@ -46,12 +44,10 @@ public partial class SceneManager : Node
 	{
 		if (_host is not { } host)
 		{
-			DiscardSuspendedScene();
 			GetTree().ChangeSceneToPacked(scene);
 			return;
 		}
 		var next = scene.Instantiate();
-		DiscardSuspendedScene();
 		if (host.GetChildCount() != 0)
 		{
 			var previous = host.GetChild(0);
@@ -60,41 +56,5 @@ public partial class SceneManager : Node
 		}
 		host.AddChild(next);
 		_globalUI!.SetSessionVisible(next is Workshop or ResearchTree);
-	}
-
-	internal bool IsCurrentScene(Node scene) => (_host == null
-		? scene.GetTree().CurrentScene
-		: _host.GetChildOrNull<Node>(0)) == scene;
-
-	internal void PushScene(Node current, Node next)
-	{
-		_suspendedScene = current;
-		ReplaceScene(current, next);
-	}
-
-	internal Node? PopScene(Node current)
-	{
-		if (_suspendedScene is not Node previous || !IsCurrentScene(current)) return null;
-		_suspendedScene = null;
-		ReplaceScene(current, previous);
-		current.QueueFree();
-		return previous;
-	}
-
-	private void ReplaceScene(Node current, Node next)
-	{
-		var parent = current.GetParent();
-		var tree = current.GetTree();
-		if (_host == null && current.GetNodeOrNull<GlobalSessionUI>("GlobalUI") is { } overlay)
-			overlay.Reparent(next, keepGlobalTransform: false);
-		parent.RemoveChild(current);
-		parent.AddChild(next);
-		if (_host == null) tree.CurrentScene = next;
-	}
-
-	private void DiscardSuspendedScene()
-	{
-		_suspendedScene?.QueueFree();
-		_suspendedScene = null;
 	}
 }

@@ -180,11 +180,18 @@ theme_override_font_sizes/font_size = 12
 text = "请放置建筑并连接至边界端口"
 autowrap_mode = 3
 custom_minimum_size = Vector2(0, 36)
-metadata/save_failure = "未保存 · 请先修正下列错误"
+metadata/save_failure = "未保存\n请先修正下列错误"
 metadata/saved = "已保存「{0}」\n{1}"
 metadata/deleted = "已删除蓝图"
-metadata/blank = "Lv.{0} · 空白蓝图"
-metadata/invalid = "无法保存 · 请先修正下列错误"
+metadata/blank = "空白蓝图（Lv.{0}）"
+metadata/invalid = "无法保存\n请先修正下列错误"
+
+[node name="InstallationQuote" type="Label" parent="Padding/Content"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 12
+autowrap_mode = 3
+metadata/format = "装载需求：{0}"
 
 [node name="DiagnosticsHeading" type="Label" parent="Padding/Content"]
 unique_name_in_owner = true
@@ -193,7 +200,7 @@ vertical_alignment = 1
 theme_override_fonts/font = ExtResource("bold")
 theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
 theme_override_font_sizes/font_size = 12
-metadata/summary = "蓝图检查 · {0} 错误 / {1} 警告"
+metadata/summary = "蓝图检查\n{0} 错误 / {1} 警告"
 
 [node name="BlueprintDiagnosticsScroll" type="ScrollContainer" parent="Padding/Content"]
 unique_name_in_owner = true

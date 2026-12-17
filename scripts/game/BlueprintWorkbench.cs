@@ -11,19 +11,19 @@ using Godot;
 public partial class BlueprintWorkbench : Node2D
 {
 	private enum Mode { Inspect, Build, Demolish }
-	private const float PanSpeed = 440f;
-	private const float CameraFollowRate = 12f;
-	private const float MinZoom = 1f;
-	private const float MaxZoom = 3f;
+	private readonly WorkspaceCamera _view = new();
 	private static readonly Vector2I Outside = new(-1, -1);
 	private static PackedScene? _inletSettingsPrefab, _diagnosticLabelPrefab, _diagnosticButtonPrefab;
 
 	private FactoryWorld _world = null!;
 	private FactoryBoard _board = null!;
-	private Marker2D _viewAnchor = null!;
 	private Camera2D _camera = null!;
 	private CanvasLayer _ui = null!;
 	private WorkshopHud _hud = null!;
+	private ColorRect _researchLock = null!;
+	private bool _interactive = true;
+	internal bool IsLocked => !ResearchManager.Instance.IsUnlocked("K04");
+	private bool CanEditTier(int level) => !IsLocked && (level == 1 || level == 2 && ResearchManager.Instance.IsUnlocked("K06"));
 
 	private int _boxLevel = 1;
 	private string? _editingBlueprintId;
@@ -49,6 +49,7 @@ public partial class BlueprintWorkbench : Node2D
 	private LineEdit _nameInput = null!;
 	private BlueprintMosaicEditor _mosaicEditor = null!;
 	private Label _compileStatusLabel = null!;
+	private Label _installationQuote = null!;
 	private TactileTabButton _saveBtn = null!;
 	private Label _diagnosticsHeading = null!;
 	private ScrollContainer _diagnosticsScroll = null!;
@@ -74,12 +75,13 @@ public partial class BlueprintWorkbench : Node2D
 
 	internal void SetInteractive(bool interactive)
 	{
-		if (!interactive)
+		_interactive = interactive;
+		if (!interactive || IsLocked)
 		{
 			_library.Close();
-			_editor.Clear();
+			_editor?.Clear();
 		}
-		ProcessMode = interactive ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
+		ProcessMode = interactive && !IsLocked ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
 	}
 
 	public override void _Ready()
@@ -87,14 +89,14 @@ public partial class BlueprintWorkbench : Node2D
 		_board = GetNode<FactoryBoard>("World/FactoryBoard");
 		_diagnosticOverlay = _board.GetNode<Node2D>("DiagnosticFlash");
 		_diagnosticOverlay.Draw += DrawDiagnosticFlash;
-		_viewAnchor = GetNode<Marker2D>("World/ViewAnchor");
 		_camera = GetNode<Camera2D>("World/Camera2D");
 		_ui = GetNode<CanvasLayer>("UI");
 		_hud = _ui.GetNode<WorkshopHud>("WorkshopHud");
+		_researchLock = _ui.GetNode<ColorRect>("ResearchLock");
 
 		_hud.FreeBuildMode = true;
 		_hud.RebuildCategoryCards();
-		_hud.BlueprintFilter = bp => bp.Id != _editingBlueprintId;
+		_hud.BlueprintFilter = bp => CanEditTier(bp.Level) && bp.Id != _editingBlueprintId;
 		_hud.BuildSelected += Select;
 		_hud.FavoriteBlueprintSelected += blueprint => Select(blueprint.BoxKind, blueprint);
 		_hud.ModeRequested += requested => SetMode(requested switch
@@ -108,16 +110,37 @@ public partial class BlueprintWorkbench : Node2D
 		_hud.ConfigurationChanged += OnConfigurationChanged;
 
 		BindBlueprintPanel();
-		StartNewBlueprint(1);
+		RefreshResearchAccess();
 	}
 
 	public override void _EnterTree()
 	{
 		BlueprintDiagnostics.RulesChanged += UpdateCompilePreview;
-		if (_world != null) UpdateCompilePreview(); // Refresh rules after returning from the research tree.
+		PrototypeCatalog.Changed += RefreshResearchAccess;
+		if (_panel != null) RefreshResearchAccess();
 	}
 
-	public override void _ExitTree() => BlueprintDiagnostics.RulesChanged -= UpdateCompilePreview;
+	public override void _ExitTree()
+	{
+		BlueprintDiagnostics.RulesChanged -= UpdateCompilePreview;
+		PrototypeCatalog.Changed -= RefreshResearchAccess;
+	}
+
+	private void RefreshResearchAccess()
+	{
+		if (_panel == null) return;
+		bool locked = IsLocked;
+		bool advancedLocked = !CanEditTier(2);
+		if (_researchLock.Visible == locked && _lv2Btn.Disabled == advancedLocked && (_world != null || locked)) return;
+		_researchLock.Visible = locked;
+		_board.Visible = _hud.Visible = !locked;
+		_panel.Visible = !locked && _mode != Mode.Build;
+		_lv2Btn.SetDisabledState(advancedLocked);
+		_lv2Btn.TooltipText = _lv2Btn.Disabled ? L10n.Text("解锁「进阶空间压缩技术」后可创建 5×5 蓝图。") : "";
+		SetInteractive(_interactive);
+		if (!locked && (_world == null || !CanEditTier(_boxLevel))) StartNewBlueprint(1);
+		_library.OnLibraryChanged();
+	}
 
 	private void BindBlueprintPanel()
 	{
@@ -129,6 +152,7 @@ public partial class BlueprintWorkbench : Node2D
 		_nameInput = _panel.GetNode<LineEdit>("%BlueprintNameInput");
 		_mosaicEditor = _panel.GetNode<BlueprintMosaicEditor>("%BlueprintMosaicEditor");
 		_compileStatusLabel = _panel.GetNode<Label>("%CompileStatus");
+		_installationQuote = _panel.GetNode<Label>("%InstallationQuote");
 		_diagnosticsHeading = _panel.GetNode<Label>("%DiagnosticsHeading");
 		_diagnosticsScroll = _panel.GetNode<ScrollContainer>("%BlueprintDiagnosticsScroll");
 		_diagnosticsList = _panel.GetNode<VBoxContainer>("%BlueprintDiagnosticsList");
@@ -139,7 +163,7 @@ public partial class BlueprintWorkbench : Node2D
 		_panel.GetNode<TactileTabButton>("%NewBlueprint").Pressed += () => StartNewBlueprint(_boxLevel);
 		_hud.TrackPicker(_mosaicEditor.Picker);
 		_library = GetNode<BlueprintLibraryWindow>("LibraryLayer/BlueprintLibraryWindow");
-		_library.BindLibrary(LoadBlueprint, SyncRenamedBlueprint, DeleteLibraryEntries);
+		_library.BindLibrary(LoadBlueprint, SyncRenamedBlueprint, DeleteLibraryEntries, bp => CanEditTier(bp.Level));
 		var openLibrary = _panel.GetNode<TactileTabButton>("%OpenBlueprintLibrary");
 		openLibrary.Pressed += () =>
 		{
@@ -151,7 +175,8 @@ public partial class BlueprintWorkbench : Node2D
 
 	private void StartNewBlueprint(int level)
 	{
-		_boxLevel = level == 2 ? 2 : 1;
+		if (!CanEditTier(level)) return;
+		_boxLevel = level;
 		_editingBlueprintId = null;
 		_admissionOverrides.Clear();
 		int size = BoxGeometry.InteriorSize(_boxLevel);
@@ -167,7 +192,7 @@ public partial class BlueprintWorkbench : Node2D
 
 	private void LoadBlueprint(BoxBlueprint blueprint)
 	{
-		if (BlueprintManager.Instance == null) return;
+		if (!CanEditTier(blueprint.Level) || BlueprintManager.Instance == null) return;
 		_boxLevel = blueprint.Level;
 		_editingBlueprintId = blueprint.Id;
 		_admissionOverrides.Clear();
@@ -199,8 +224,8 @@ public partial class BlueprintWorkbench : Node2D
 		_board.World = _world;
 		_editor = new MapEditor(_board, CellAt, () => SetMode(Mode.Inspect), RefreshLayout);
 		_editor.GroupRotationChanged += steps => { _hud.SetGroupRotation(steps); RefreshPlacementCost(); };
-		_camera.Position = _viewAnchor.Position = ClampViewPosition(_board.Position + _board.Size * 0.5f);
-		_camera.ForceUpdateScroll();
+		_view.Reset(ViewBounds.GetCenter(), _view.Zoom);
+		_view.ApplyTo(_camera);
 		SetMode(Mode.Inspect);
 		RefreshWorld();
 	}
@@ -213,7 +238,7 @@ public partial class BlueprintWorkbench : Node2D
 
 	private void SaveCurrentBlueprint()
 	{
-		if (BlueprintManager.Instance == null) return;
+		if (!CanEditTier(_boxLevel) || BlueprintManager.Instance == null) return;
 		var result = BlueprintManager.Instance.SaveFromWorld(
 			_editingBlueprintId,
 			_nameInput.Text,
@@ -254,9 +279,12 @@ public partial class BlueprintWorkbench : Node2D
 
 	private void UpdateCompilePreview()
 	{
+		if (_world == null) return;
 		RefreshInlets();
 		var preview = BlueprintCompiler.Compile(_world, _boxLevel, id => BlueprintManager.Instance?.Get(id), _editingBlueprintId, _admissionOverrides);
 		_compiledPreview = preview.Ok ? preview.Compiled : null;
+		var (cost, parts) = preview.InstallationQuote;
+		_installationQuote.Text = L10n.Format(_installationQuote.GetMeta("format").AsString(), WorkshopHud.PlacementCostText(cost, parts));
 		ShowDiagnostics(preview);
 		if (_world.Buildings.Count == 0)
 			SetStatusMessage(L10n.Format(_compileStatusLabel.GetMeta("blank").AsString(), _boxLevel), StyleManager.Instance.InkSecondary);
@@ -424,7 +452,7 @@ public partial class BlueprintWorkbench : Node2D
 
 	private void FocusDiagnostic(BlueprintDiagnostic issue)
 	{
-		_viewAnchor.Position = ClampViewPosition(_board.Position + ((Vector2)issue.Cells[0] + Vector2.One * 0.5f) * FactoryBoard.CellSize);
+		_view.AimAt(_board.Position + ((Vector2)issue.Cells[0] + Vector2.One * 0.5f) * FactoryBoard.CellSize);
 		_flash?.Kill();
 		_focusedIssue = issue;
 		_diagnosticOverlay.Modulate = Colors.White;
@@ -477,24 +505,8 @@ public partial class BlueprintWorkbench : Node2D
 		if (GameManager.Instance.IsEmergencyLoanPending) return;
 		_board.UpdateItemAnimation(_preview.Playing && !GameManager.Instance.IsPaused
 			? Engine.GetPhysicsInterpolationFraction() : null);
-		bool typing = _nameInput.HasFocus();
-		var direction = (_hud.IsPickerOpen || IsLibraryOpen || typing) ? Vector2.Zero : new Vector2(
-			(Input.IsPhysicalKeyPressed(Key.D) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.A) ? 1 : 0),
-			(Input.IsPhysicalKeyPressed(Key.S) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.W) ? 1 : 0));
-		var start = _viewAnchor.Position;
-		var velocity = direction.Normalized() * (PanSpeed / _camera.Zoom.X);
-		var end = ClampViewPosition(start + velocity * (float)delta);
-		_viewAnchor.Position = end;
-		var camera = _camera.Position;
-		if (camera != end || start != end)
-		{
-			double decay = Math.Exp(-CameraFollowRate * delta);
-			var next = new Vector2(
-				FollowAxis(camera.X, start.X, end.X, velocity.X, delta, decay),
-				FollowAxis(camera.Y, start.Y, end.Y, velocity.Y, delta, decay));
-			_camera.Position = start == end && next.DistanceSquaredTo(end) < 0.0001f ? end : next;
-			_camera.ForceUpdateScroll();
-		}
+		if (_view.Pan(delta, !_hud.IsPickerOpen && !IsLibraryOpen && !_nameInput.HasFocus(), ViewBounds))
+			_view.ApplyTo(_camera);
 		var pointer = GetViewport().GetMousePosition();
 		UpdateHover(CellAt(pointer));
 		if ((_selected.HasValue || _board.PlacementGroup != null) && _hover != Outside && !IsLibraryOpen)
@@ -502,29 +514,7 @@ public partial class BlueprintWorkbench : Node2D
 		else _hud.HidePlacementCursor();
 	}
 
-	private static float FollowAxis(float camera, float start, float end, float velocity, double delta, double decay)
-	{
-		double movingTime = velocity == 0 ? 0 : Math.Clamp(((double)end - start) / velocity, 0, delta);
-		double restDecay = movingTime > 0 ? Math.Exp(-CameraFollowRate * (delta - movingTime)) : decay;
-		return (float)(end + (camera - start) * decay - velocity / CameraFollowRate * (restDecay - decay));
-	}
-
-	private Vector2 ClampViewPosition(Vector2 position) =>
-		position.Clamp(_board.Position, _board.Position + _board.Size - Vector2.One);
-
-	private void ZoomAt(Vector2 pointer, float steps)
-	{
-		var before = _camera.GetCanvasTransform().AffineInverse() * pointer;
-		float zoom = Mathf.Clamp(_camera.Zoom.X + steps, MinZoom, MaxZoom);
-		if (Mathf.IsEqualApprox(zoom, _camera.Zoom.X)) return;
-		_camera.Zoom = Vector2.One * zoom;
-		_camera.ForceUpdateScroll();
-		var after = _camera.GetCanvasTransform().AffineInverse() * pointer;
-		var center = ClampViewPosition(_camera.Position + before - after);
-		_viewAnchor.Position = ClampViewPosition(_viewAnchor.Position + (center - _camera.Position));
-		_camera.Position = center;
-		_camera.ForceUpdateScroll();
-	}
+	private Rect2 ViewBounds => new(_board.Position, _board.Size - Vector2.One);
 
 	private bool BlocksWorld(Vector2 pointer)
 	{
@@ -604,17 +594,14 @@ public partial class BlueprintWorkbench : Node2D
 		}
 		if (_nameInput.HasFocus()) return;
 
+		if (WorkspaceCamera.TryGetZoomPointer(e, out var pointer) && !BlocksWorld(pointer))
+		{
+			if (_view.ZoomAt(e, pointer - GetViewportRect().GetCenter(), ViewBounds)) _view.ApplyTo(_camera);
+			GetViewport().SetInputAsHandled();
+			return;
+		}
 		if (e is InputEventMouseButton { Pressed: true } button)
 		{
-			if (button.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown)
-			{
-				if (!BlocksWorld(button.Position))
-				{
-					ZoomAt(button.Position, button.ButtonIndex == MouseButton.WheelUp ? 1 : -1);
-					GetViewport().SetInputAsHandled();
-				}
-				return;
-			}
 			var cell = CellAt(button.Position);
 			if (button.ButtonIndex == MouseButton.Right)
 			{
@@ -632,6 +619,11 @@ public partial class BlueprintWorkbench : Node2D
 			else if (cell != Outside && _selected is BuildingKind kind)
 			{
 				if (Place(kind, cell) && !button.ShiftPressed) ClearBuildSelection();
+			}
+			else if (_mode == Mode.Build && _board.PlacementGroup == null && _world.At(cell) is { } existing)
+			{
+				SetMode(Mode.Inspect);
+				Inspect(existing);
 			}
 			GetViewport().SetInputAsHandled();
 			return;
@@ -711,6 +703,7 @@ public partial class BlueprintWorkbench : Node2D
 	{
 		_editor.Clear();
 		_mode = mode;
+		_panel.Visible = mode != Mode.Build && !IsLocked;
 		foreach (var inlet in _inlets)
 			if (inlet != null) inlet.Visible = mode == Mode.Inspect;
 		ClearBuildSelection();

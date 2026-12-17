@@ -268,10 +268,8 @@ public sealed partial class FactoryWorld
 	public bool CanPlace(BuildingKind kind, Vector2I cell, int rotation, int variant = 0) =>
 		CanEditPlace(MachineManager.Instance.GetInfo(kind, variant), cell, rotation, null);
 
-	internal Credits PlacementCost(BuildingDefinition definition, Vector2I cell, out PlacedBuilding? replaced)
+	internal Credits PlacementCost(BuildingDefinition definition, PlacedBuilding? replaced)
 	{
-		replaced = ReplaceableBelt(definition, cell);
-		if (FreeBuild || MatchingBuilding(definition, cell) != null) return 0;
 		if (replaced == null || replaced.PendingPurchase) return definition.PlacementPrice;
 		// A crossing exchanges the belt body at full price; its cargo is still sold.
 		int exchangeCredit = definition.Kind == BuildingKind.Crossing ? replaced.Definition.Price : replaced.Definition.Price / 2;
@@ -287,9 +285,9 @@ public sealed partial class FactoryWorld
 		foreach (var (outlet, shipment) in _inFlight)
 			if ((ShipmentOwnsItem(outlet.Sender) && BelongsTo(outlet.Sender, building)) ||
 				includeBeltIntakes && IsIncomingBeltDelivery(building, outlet, shipment))
-				value += shipment.Item.Value;
+				value += shipment.Item.LiquidationValue;
 		foreach (var (cargo, _) in _processCargo.UnorderedItems)
-			if (cargo.Owner == building) value += cargo.Delivery.Item.Value;
+			if (cargo.Owner == building) value += cargo.Delivery.Item.LiquidationValue;
 		return value;
 	}
 
@@ -341,7 +339,7 @@ public sealed partial class FactoryWorld
 		At(cell) is { } building && building.Cell == cell && building.Kind == definition.Kind &&
 		building.Definition.Variant == definition.Variant ? building : null;
 
-	private PlacedBuilding? ReplaceableBelt(BuildingDefinition definition, Vector2I cell) =>
+	internal PlacedBuilding? ReplaceableBelt(BuildingDefinition definition, Vector2I cell) =>
 		definition.Size == Vector2I.One && definition.Kind is BuildingKind.Crossing or BuildingKind.Splitter &&
 		At(cell) is { Kind: BuildingKind.Belt } belt ? belt : null;
 

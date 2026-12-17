@@ -11,7 +11,7 @@ WildcardIds = PackedStringArray("packing_level_0")
 [sub_resource type="Resource" id="Amount_1"]
 script = ExtResource("2")
 ResourceId = "funds"
-Amount = 40
+Amount = 31
 
 [resource]
 script = ExtResource("1")

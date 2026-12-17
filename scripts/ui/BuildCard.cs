@@ -47,7 +47,7 @@ public partial class BuildCard : Button
 	internal void SetResources(bool hasFunds, InstallationParts available)
 	{
 		_available = available;
-		_materials?.Display(RequiredParts, available);
+		_materials?.DisplayQuote(RequiredParts, available);
 		if (_hasFunds == hasFunds) return;
 		_hasFunds = hasFunds;
 		QueueRedraw();
@@ -65,7 +65,7 @@ public partial class BuildCard : Button
 		_shortcutIdle = _shortcut.GetThemeColor("font_color");
 		_priceNormal = _price.GetThemeColor("font_color");
 		_materials = _content.GetNode<ConstructionMaterials>("RequiredItems");
-		_materials.Display(RequiredParts, _available);
+		_materials.DisplayQuote(RequiredParts, _available);
 		float width = _materials.GetCombinedMinimumSize().X;
 		if (width > CardWidth) _materials.Scale = Vector2.One * (CardWidth / width);
 		_shortcut.Visible = SlotNumber is > 0 and <= 10;

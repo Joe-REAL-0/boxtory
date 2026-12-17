@@ -17,6 +17,9 @@ internal readonly record struct InstallationParts(EngineStock Engines, int Small
 	internal const string SmallEngineId = "small_folding_engine";
 	internal bool IsEmpty => this == default;
 	internal bool Covers(InstallationParts cost) => Engines.Covers(cost.Engines) && SmallEngines >= cost.SmallEngines && Transceivers >= cost.Transceivers;
+	internal InstallationParts MissingFrom(InstallationParts available) => new(new(
+		Math.Max(0, Engines.Level1 - available.Engines.Level1), Math.Max(0, Engines.Level2 - available.Engines.Level2)),
+		Math.Max(0, SmallEngines - available.SmallEngines), Math.Max(0, Transceivers - available.Transceivers));
 	public static InstallationParts operator +(InstallationParts a, InstallationParts b) =>
 		new(a.Engines + b.Engines, a.SmallEngines + b.SmallEngines, a.Transceivers + b.Transceivers);
 	public static InstallationParts operator -(InstallationParts a, InstallationParts b) =>

@@ -39,7 +39,7 @@ internal sealed partial class SplitterView : VBoxContainer
 				var input = (_inputSide ??= GD.Load<PackedScene>("res://scene/prefab/machine/splitter_input_side.tscn")).Instantiate<VBoxContainer>();
 				_input = input.GetNode<FilterSlot>("Slot");
 				_input.BindName("SplitterInput");
-				_input.Item.SetSlotDetails("输入端口 · 不可配置");
+				_input.Item.SetSlotDetails("输入端口\n不可配置");
 				_input.Item.BindStock(Location(-1), interact);
 				return input;
 			}

@@ -314,24 +314,24 @@ public sealed class PlacedBuilding
 				for (int i = 0; i < machine.OutputSlotCount; i++) value += SlotValue(machine.GetOutputSlot(i));
 				return value;
 			}
-			foreach (var item in _input) value += item.Value;
-			foreach (var item in _output) value += item.Value;
+			foreach (var item in _input) value += item.LiquidationValue;
+			foreach (var item in _output) value += item.LiquidationValue;
 			if (_beltState is { } belt)
 			{
-				foreach (var item in belt.Inputs) value += item?.Value ?? 0;
-				value += belt.MovingItem?.Value ?? 0;
-				value += belt.Output?.Value ?? 0;
+				foreach (var item in belt.Inputs) value += item?.LiquidationValue ?? 0;
+				value += belt.MovingItem?.LiquidationValue ?? 0;
+				value += belt.Output?.LiquidationValue ?? 0;
 			}
-			foreach (var item in _crossingInputs) value += item?.Value ?? 0;
-			foreach (var item in _junctionOutputs) value += item?.Value ?? 0;
-			foreach (var motion in _junctionMotions) value += motion.Item?.Value ?? 0;
+			foreach (var item in _crossingInputs) value += item?.LiquidationValue ?? 0;
+			foreach (var item in _junctionOutputs) value += item?.LiquidationValue ?? 0;
+			foreach (var motion in _junctionMotions) value += motion.Item?.LiquidationValue ?? 0;
 			foreach (var slot in _warehouseStock) value += SlotValue(slot);
 			foreach (var slot in _warehouseOutputs) value += SlotValue(slot);
 			return value;
 		}
 	}
 
-	private static Credits SlotValue(BufferSlot slot) => (Credits)(slot.Item?.Value ?? 0) * slot.Count;
+	private static Credits SlotValue(BufferSlot slot) => (Credits)(slot.Item?.LiquidationValue ?? 0) * slot.Count;
 
 	internal IReadOnlyList<BufferSlot> InputSlots { get; }
 	public string? GetInputSlotFilter(int index) =>

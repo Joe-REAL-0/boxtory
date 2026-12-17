@@ -263,7 +263,12 @@ internal sealed partial class BoxRouteGraph : Control
 				var amount = amounts[i];
 				if (string.IsNullOrEmpty(amount.ResourceId)) text.Append(RecipeInfo.WildcardName(amount));
 				else AppendIcon(amount.ResourceId);
-				if (amount.Amount != 1) text.Append(" ×").Append(amount.Amount);
+				if (amount.Amount != 1)
+				{
+					text.Append(" ×");
+					if (amount.ResourceId == RecipeManager.ResearchDataId) text.Append(((Credits)amount.Amount).ToString());
+					else text.Append(amount.Amount);
+				}
 			}
 		}
 

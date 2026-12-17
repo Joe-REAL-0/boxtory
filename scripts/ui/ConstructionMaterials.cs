@@ -1,28 +1,32 @@
 #nullable enable
 using Godot;
 
-// Read-only ItemInfo slots shared by the placement quote and on-board ghosts.
+// Read-only item slots. Only placement quotes compare demand with available stock.
 internal sealed partial class ConstructionMaterials : HBoxContainer
 {
 	internal const int SlotSide = 32;
 	private static PackedScene? _prefab;
-	private static ConstructionMaterials InstantiateConstructionMaterials() =>
-		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/hud/construction_materials.tscn")).Instantiate<ConstructionMaterials>();
-	internal static ConstructionMaterials Create() => InstantiateConstructionMaterials();
-	private (InstallationParts Demand, bool Low1, bool Low2, bool LowSmall, bool LowTransceiver)? _shown;
-
-	internal void Display(InstallationParts demand, InstallationParts available)
+	internal static ConstructionMaterials CreateForBoard()
 	{
-		var state = (Demand: demand, Low1: available.Engines.Level1 < demand.Engines.Level1,
-			Low2: available.Engines.Level2 < demand.Engines.Level2, LowSmall: available.SmallEngines < demand.SmallEngines,
-			LowTransceiver: available.Transceivers < demand.Transceivers);
+		var row = (_prefab ??= GD.Load<PackedScene>("res://scene/prefab/hud/construction_materials.tscn")).Instantiate<ConstructionMaterials>();
+		foreach (ItemInfo slot in row.GetChildren()) slot.ShowSlotBackground = false;
+		return row;
+	}
+	private (InstallationParts Demand, InstallationParts Shortage)? _shown;
+
+	internal void DisplayQuote(InstallationParts demand, InstallationParts available) => Display(demand, demand.MissingFrom(available));
+	internal void Display(InstallationParts demand) => Display(demand, default);
+
+	private void Display(InstallationParts demand, InstallationParts shortage)
+	{
+		var state = (demand, shortage);
 		if (_shown == state) return;
 		_shown = state;
 		Visible = !demand.IsEmpty;
-		UpdateSlot(GetNode<ItemInfo>("Level1"), FoldingEngines.Level1Id, demand.Engines.Level1, state.Low1);
-		UpdateSlot(GetNode<ItemInfo>("Level2"), FoldingEngines.Level2Id, demand.Engines.Level2, state.Low2);
-		UpdateSlot(GetNode<ItemInfo>("Small"), InstallationParts.SmallEngineId, demand.SmallEngines, state.LowSmall);
-		UpdateSlot(GetNode<ItemInfo>("Transceiver"), ResearchManager.TransceiverId, demand.Transceivers, state.LowTransceiver);
+		UpdateSlot(GetNode<ItemInfo>("Level1"), FoldingEngines.Level1Id, demand.Engines.Level1, shortage.Engines.Level1 > 0);
+		UpdateSlot(GetNode<ItemInfo>("Level2"), FoldingEngines.Level2Id, demand.Engines.Level2, shortage.Engines.Level2 > 0);
+		UpdateSlot(GetNode<ItemInfo>("Small"), InstallationParts.SmallEngineId, demand.SmallEngines, shortage.SmallEngines > 0);
+		UpdateSlot(GetNode<ItemInfo>("Transceiver"), ResearchManager.TransceiverId, demand.Transceivers, shortage.Transceivers > 0);
 		ResetSize();
 	}
 

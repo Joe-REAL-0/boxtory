@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "M31"
+DisplayName = "科研数据扩容 II"
+Description = "扩建全厂共用的数据档案库，提高未分配科研数据的存储上限。"
+Category = 1
+Column = 17
+RequiredData = 5700
+Prerequisites = PackedStringArray("M29", "P07")
+Features = Array[int]([6])
