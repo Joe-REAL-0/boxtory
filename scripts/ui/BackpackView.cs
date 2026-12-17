@@ -93,16 +93,18 @@ internal sealed partial class BackpackView : Control
 		{
 			if (i == _cells.Count) AddSlot(i);
 			var slot = Inventory.Slot(i);
+			_cells[i].Show();
 			_cells[i].ShowCapacity(limit);
 			_cells[i].SetItem(slot.Item?.Id, slot.Count, packingLevel: slot.Item?.PackingLevel ?? 0);
 		}
+		for (int i = count; i < _cells.Count; i++) _cells[i].Hide();
 	}
 
 	private void AddSlot(int index)
 	{
 		var cell = ItemInfo.Create();
 		cell.Name = $"BagSlot{index}";
-		cell.SetSlotDetails("右键拿 1 件 · Shift + 右键最多拿 10 件 · 左键放入，放不下时出售手持散件");
+		cell.SetSlotDetails("右键拿 1 件\nShift + 右键最多拿 10 件\n左键放入，放不下时出售手持散件");
 		cell.GuiInput += e =>
 		{
 			if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } click) return;

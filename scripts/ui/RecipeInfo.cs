@@ -75,13 +75,14 @@ public partial class RecipeInfo : PanelContainer
 	private void Display(Recipe recipe)
 	{
 		_timing!.Show();
-		_duration.Text = recipe.ResearchOutputMultiplier > 0 ? L10n.Text("按样品") : $"{recipe.DurationTicks}t";
 		string duration = GameManager.FormatDuration(recipe.DurationTicks);
+		_duration.Text = recipe.ResearchOutputMultiplier > 0 ? L10n.Text("按样品") : duration;
 		string detail = recipe.PackingLevelDelta switch
 		{
 			1 => L10n.Format("使用同种、同打包等级的货物。耗时 {0}。", duration),
 			-1 => L10n.Format("拆开一层包装。耗时 {0}。", duration),
-			_ when recipe.ResearchOutputMultiplier > 0 => L10n.Format("样品每刻产出 1 数据，耗时等于开工时的总研究价值。引力波收发器每件加速 {0} 刻，不产出数据。", ResearchManager.AccelerationDurationTicks),
+			_ when recipe.ResearchOutputMultiplier > 0 => L10n.Format("样品每秒产出 {0} 数据，总产量由开工时的研究价值决定。每件散装引力波收发器可加速 {1}，不产出数据。",
+				(Credits)BuildingManager.TicksPerSecond, GameManager.FormatDuration(ResearchManager.AccelerationDurationTicks)),
 			_ when recipe.Outputs.Count == 1 && FoldingEngines.LevelOf(recipe.Outputs[0].ResourceId) != 0 =>
 				L10n.Format("只收散件，耗时 {0}。两级引擎合计上限 {1} 台。", duration, FoldingEngines.Capacity),
 			_ when recipe.DurationTicks == 0 => L10n.Text("立即完成。"),
@@ -107,7 +108,7 @@ public partial class RecipeInfo : PanelContainer
 		if (id.Length == 0)
 		{
 			_duration.Text = L10n.Text("按样品");
-			_studyOutput.Text = L10n.Text("数据 +1/刻 或科研加速");
+			_studyOutput.Text = L10n.Format("数据 +{0}/秒 或科研加速", (Credits)BuildingManager.TicksPerSecond);
 			return;
 		}
 		int ticks = snapshotTicks;
@@ -117,8 +118,9 @@ public partial class RecipeInfo : PanelContainer
 			_studyOutput.Text = StudyUnavailableText(id);
 			return;
 		}
-		_duration.Text = $"{ticks}t";
-		_studyOutput.Text = id == ResearchManager.TransceiverId ? L10n.Text("科研速度 +1/刻 · 0 数据") : L10n.Format("数据 +1/刻 · 共 {0}", ticks);
+		_duration.Text = GameManager.FormatDuration(ticks);
+		_studyOutput.Text = id == ResearchManager.TransceiverId ? L10n.Format("科研速度 +{0} 点/秒 · 0 数据", (Credits)BuildingManager.TicksPerSecond)
+			: L10n.Format("数据 +{0}/秒 · 共 {1}", (Credits)BuildingManager.TicksPerSecond, (Credits)ticks);
 	}
 
 	internal static string StudyUnavailableText(string id) =>
@@ -153,7 +155,7 @@ public partial class RecipeInfo : PanelContainer
 				ResearchIcon(side);
 				if (side == _outputs && _recipe is { ResearchOutputMultiplier: > 0 })
 					_studyOutput = AddDataLabel(side, L10n.Text("研究数据"), style.SignalCyan);
-				else AddDataLabel(side, L10n.Format("{0} 数据", amount), style.SignalCyan);
+				else AddDataLabel(side, L10n.Format("{0} 数据", (Credits)amount), style.SignalCyan);
 				continue;
 			}
 			if (string.IsNullOrEmpty(id))

@@ -8,6 +8,7 @@ script = ExtResource("1")
 Id = "gold_ore"
 DisplayName = "金矿石"
 Value = 3
+InitialResearchValue = 800
 ProcessingDifficulty = 1
 PackingLevel = 0
 Icon = ExtResource("Icon")

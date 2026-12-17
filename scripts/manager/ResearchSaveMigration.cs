@@ -23,6 +23,22 @@ internal static class ResearchSaveMigration
 		["r_b1"] = ["L04"], ["r_b2"] = ["L05", "K05"], ["r_b3"] = ["L08"], ["r_b4"] = ["M28"]
 	};
 
+	internal static void UpgradeSampleValues(List<ItemPrototypeSnapshot> saved, CatalogResource catalog)
+	{
+		var historicalDefaults = ItemManager.DefaultResearchValues(catalog);
+		var snapshots = saved.ToDictionary(item => item.Id, StringComparer.Ordinal);
+		foreach (var resource in catalog.Items)
+		{
+			if (resource.InitialResearchValue <= 0) continue;
+			var item = snapshots[resource.Id];
+			if (item.ResearchValue <= 0) continue; // An exhausted sample stays exhausted.
+			int spent = historicalDefaults[resource.Id] - item.ResearchValue;
+			// Outside the old range or decay grid: custom value, or a current default supplied by an earlier migration.
+			if (spent >= 0 && spent % ResearchManager.ResearchValueStep == 0)
+				item.ResearchValue = Math.Max(0, resource.InitialResearchValue - spent);
+		}
+	}
+
 	// Machine prototypes are restored even from current-version saves. Replace only the
 	// descriptions shipped by earlier catalogs, not players' customized prototype text.
 	internal static void RefreshMachineDescriptions(List<MachinePrototypeSnapshot> saved, CatalogResource baseline)
@@ -61,6 +77,7 @@ internal static class ResearchSaveMigration
 			or "接收散装折叠引擎，默认送入建造库存。在详情页可改送到指定的背包格。"
 			or "研究未打包的引力波收发器，将数据投入队首研究项目。" or "消耗物品生成科研数据，直接投入队首研究项目；队列为空时暂停"
 			or "送入样品，获得科研数据。"
+			or "建造需要 1 个散装引力波收发器，可由对接输入口的产线供给。研究样品时每 tick 产出 1 点科研数据；改送收发器，每个使全局研究速度提高 1 点/tick，持续 400 tick。"
 			or "部署 Lv.1 蓝图，按蓝图端口收发物品" or "部署 Lv.2 蓝图，按蓝图端口收发物品"
 			or "只收购未打包的散件。" or "按件采购已开放的原矿。";
 	}
@@ -131,12 +148,7 @@ internal static class ResearchSaveMigration
 			UpgradeBackpackUpload(doc, baseline, legacyUpload, ownedUploader, engineSlots);
 		}
 		if (doc.Version < 20 || !saved.Research.Exists(node => node.Id == ResearchManager.DataStorageTechnology))
-		{
 			UpgradeDataStorage(doc, baseline, hadExcessStoredData);
-			// Until v20 these effects were implicit in the research IDs.
-			foreach (var standard in baseline.Research)
-				if (standard.Features.Count != 0) saved.Research.Single(node => node.Id == standard.Id).Features = standard.Features;
-		}
 		UpgradeCargoDrive(doc, baseline);
 		AddUploadRecipe(doc, baseline);
 	}

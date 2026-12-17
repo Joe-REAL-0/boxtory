@@ -7,6 +7,8 @@ using Godot;
 
 public partial class BoxMachines : Node
 {
+    private static int CopperIngotValue => ItemManager.Instance.GetInfo(ItemManager.CopperIngotId).Value;
+
     public override async void _Ready()
     {
         TranslationServer.SetLocale(L10n.Chinese); // Assertions match the zh source copy regardless of user settings.
@@ -468,7 +470,7 @@ public partial class BoxMachines : Node
                 saw.InputCount == packedSaw.InputCount && saw.OutputCount == packedSaw.OutputCount &&
                 saw.IsProducing == packedSaw.IsProducing, $"Backpressure, production, or funds diverged at step {i}");
         }
-        Require(packed.Earned > 40, "The line did not recover sustained sales after reconnecting");
+        Require(packed.Earned > 10 * CopperIngotValue, "The line did not recover sustained sales after reconnecting");
     }
 
     private static void SplitterBackpressure()
@@ -609,7 +611,8 @@ public partial class BoxMachines : Node
                     expected[j].RemainingArrivalTicks == actual[j].RemainingArrivalTicks,
                     $"Restoring the nested line changed shipment order, routing or timing at step {i}");
         }
-        Require(resumed.Earned > 15, "Restored nested line did not continue trading");
+        int cycleProceeds = 2 * ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value + CopperIngotValue;
+        Require(resumed.Earned >= 2 * cycleProceeds && resumed.Earned > saved.Earned, "Restored nested line did not continue trading");
     }
 
     private static void RevisionRebind()
@@ -858,7 +861,7 @@ public partial class BoxMachines : Node
             migrated.At(new Vector2I(0, 1))!.RemainingStock == 7 && migrated.Money == 70 && migrated.Earned == 8,
             "Unattributable shared stock did not reset only the affected box and cancel its delivery");
         migrated.AdvanceTicks(800);
-        Require(migrated.Earned == 36, "Reset did not retain the cancelled source shipment exactly once");
+        Require(migrated.Earned == save.Earned + 7 * CopperIngotValue, "Reset did not retain the cancelled source shipment exactly once");
 
         save.Buildings[1].InputBuffer.Clear();
         save.Buildings[1].Machine = new MachineState
@@ -877,7 +880,7 @@ public partial class BoxMachines : Node
             delivery.SenderDevice == "0,1" && delivery.Item.Id == ItemManager.CopperIngotId),
             "The recovered job did not finish once at its saved deadline");
         recovered.AdvanceTicks(800);
-        Require(recovered.Earned == 44, "Pooled stock, the active job, or the original source shipment was lost or duplicated");
+        Require(recovered.Earned == save.Earned + 9 * CopperIngotValue, "Pooled stock, the active job, or the original source shipment was lost or duplicated");
     }
 
     private static void TradesAndRoundTrip()
@@ -1013,7 +1016,7 @@ public partial class BoxMachines : Node
             Inputs = [new() { ItemId = ItemManager.CopperOreId, Count = 1 }]
         });
         outputWorld.AdvanceTicks(200);
-        Require(outputWorld.Earned == 4 && outputBox.Box!.Devices["2,1"].InputCount == 0 &&
+        Require(outputWorld.Earned == CopperIngotValue && outputBox.Box!.Devices["2,1"].InputCount == 0 &&
             outputBox.Box.Devices["2,1"].OutputCount == 0, "An outlet-only saw failed to ship its existing stock exactly once");
 
         var standalone = Place(outputWorld, BuildingKind.Furnace, 0, 0);
@@ -1055,7 +1058,7 @@ public partial class BoxMachines : Node
             box.ResolveMachinePort(5, input: false)?.Cores.Select(core => core.Id).SequenceEqual(new[] { "3,3" }) == true,
             "Forward and reverse runtime bindings selected a sibling core");
         world.AdvanceTicks(800);
-        Require(world.Earned == 4 && box.Box.Devices["1,1"].DisplayOutput()?.Id == ItemManager.CopperIngotId &&
+        Require(world.Earned == CopperIngotValue && box.Box.Devices["1,1"].DisplayOutput()?.Id == ItemManager.CopperIngotId &&
             box.Box.Devices["3,3"].InputCount == 0 && box.Box.Devices["3,3"].OutputCount == 0,
             "Forward and reverse components shared stock or duplicated production");
     }
@@ -1099,7 +1102,7 @@ public partial class BoxMachines : Node
             rightSent |= world.TryGetDelivery(box, 2, out var right, out _) && right.Id == ItemManager.CopperIngotId;
             downSent |= world.TryGetDelivery(box, 3, out var down, out _) && down.Id == ItemManager.CopperIngotId;
         }
-        Require(rightSent && downSent && world.Earned == 40 && !world.HasMovingItems,
+        Require(rightSent && downSent && world.Earned == 10 * CopperIngotValue && !world.HasMovingItems,
             "A split inlet lost cargo, duplicated a core's work, or failed to dispatch both same-item outlets");
     }
 
@@ -1288,7 +1291,7 @@ public partial class BoxMachines : Node
         world.AssignBoxBlueprint(Place(world, BuildingKind.BoxLv1, 1, 2), blueprint);
         Place(world, BuildingKind.Market, 2, 2);
         world.AdvanceTicks(1600);
-        Require(world.Earned == 40, "A compiled finite source produced the wrong total of planks");
+        Require(world.Earned == 10 * CopperIngotValue, "A compiled finite source produced the wrong total of copper ingots");
     }
 
     private static void InternalPipelineCooldown(string ingot, string product, int batchSize)
@@ -1508,10 +1511,17 @@ public partial class BoxMachines : Node
             Require(world.LoadWarnings.Count == 0 && lab.ProcessingElapsedTicks == 7 && lab.ProcessingDurationTicks == 5000 &&
                 lab.GetInputSlot(0) is { Count: 1, Occupied: 1, Item.PackingLevel: 1 }, "Reload lost boxed stream progress or its claim");
             world.AdvanceTicks(4992);
-            Require(lab.IsProducing && lab.ProcessingElapsedTicks == 4999 && research.StoredData == 3999 && research.GetResearchValue(itemId) == 50,
+            Require(research.StoredDataCapacity == 3000 && research.StoredData == 3000 && lab.ProcessingElapsedTicks == 4000 &&
+                lab.Machine!.StudyPausedForStorage && lab.GetInputSlot(0).Occupied == 1 && research.GetResearchValue(itemId) == 50,
+                "Tier-I storage did not pause the boxed stream while retaining its packed sample");
+            Require(research.TryEnqueue("L04"), "Could not queue research to make room for the rest of the package");
+            ResearchSystem.SpendBank(1000);
+            Require(research.TryWithdraw("L04"), "Could not pause research after making room for the package");
+            world.AdvanceTicks(999);
+            Require(lab.IsProducing && lab.ProcessingElapsedTicks == 4999 && research.StoredData == 2999 && research.GetResearchValue(itemId) == 50,
                 "Boxed stream emitted data early or decayed before completion");
             world.AdvanceTicks(1);
-            Require(research.IsUnlocked(ResearchManager.GetNode("M29")) && research.StoredDataCapacity == 5000 && research.StoredData == 4000 &&
+            Require(research.IsUnlocked(ResearchManager.GetNode("M29")) && research.StoredDataCapacity == 3000 && research.StoredData == 3000 &&
                 lab.InputCount == 0 && lab.OutputCount == 0 && research.GetResearchValue(itemId) == 40, "Boxed stream did not complete its exact data budget");
             Require(world.FeedMachine(box, ItemManager.Instance.Create(ResearchManager.TransceiverId), 1) == 1, "Boxed station refused acceleration fuel");
             world.AdvanceTicks(1);
@@ -1520,10 +1530,10 @@ public partial class BoxMachines : Node
             world = FactoryWorld.Deserialize(world.Serialize(), blueprintResolver: id => id == blueprint.Id ? blueprint : null);
             GameManager.Instance.AttachSession(1, "restored boxed accelerator", 0, world);
             lab = world.At(box.Cell)!.Box!.Devices["0,1"];
-            Require(lab.ProcessingElapsedTicks == 17 && research.SpeedPerTick == 2 && research.StoredData == 4000,
+            Require(lab.ProcessingElapsedTicks == 17 && research.SpeedPerTick == 2 && research.StoredData == 3000,
                 "Reload lost accelerator progress or generated fuel data");
             world.AdvanceTicks(383);
-            Require(lab.InputCount == 0 && research.SpeedPerTick == 1 && research.StoredData == 4000,
+            Require(lab.InputCount == 0 && research.SpeedPerTick == 1 && research.StoredData == 3000,
                 "Restored boxed acceleration must expire after its remaining fuel ticks");
         }
         finally { GameManager.Instance.EndSession(); research.Reset(); }
@@ -1573,7 +1583,7 @@ public partial class BoxMachines : Node
         for (int i = 0; i < 300 && !(first.IsProducing && second.IsProducing); i++) world.AdvanceTicks(1);
         Require(first.IsProducing && second.IsProducing, "Independent cores could not run the same recipe concurrently");
         world.AdvanceTicks(800);
-        Require(world.Earned > 40, "The two branches did not recover sustained sales");
+        Require(world.Earned > 10 * CopperIngotValue, "The two branches did not recover sustained sales");
     }
 
     private static BoxBlueprint Compile(FactoryWorld layout, string id, int level = 1)

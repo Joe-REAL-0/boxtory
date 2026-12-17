@@ -156,7 +156,12 @@ public readonly struct Credits : IEquatable<Credits>, IComparable<Credits>
 		if (power < 0) return "0";
 		int leading = _digits.Get(power) * Math.Sign(_length);
 		if (power == 0) return leading.ToString(CultureInfo.InvariantCulture);
-		return string.Create(CultureInfo.InvariantCulture, $"{leading}.{_digits.Get(power - 1):D3}{Suffix(power)}");
+		int fraction = _digits.Get(power - 1);
+		string suffix = Suffix(power);
+		if (fraction == 0) return string.Create(CultureInfo.InvariantCulture, $"{leading}{suffix}");
+		if (fraction % 100 == 0) return string.Create(CultureInfo.InvariantCulture, $"{leading}.{fraction / 100}{suffix}");
+		if (fraction % 10 == 0) return string.Create(CultureInfo.InvariantCulture, $"{leading}.{fraction / 10:D2}{suffix}");
+		return string.Create(CultureInfo.InvariantCulture, $"{leading}.{fraction:D3}{suffix}");
 	}
 
 	// Rates are theoretical UI estimates, never inputs to transactions.
@@ -164,7 +169,7 @@ public readonly struct Credits : IEquatable<Credits>, IComparable<Credits>
 	{
 		int power = 0;
 		while (rate >= Radix) { rate /= Radix; power++; }
-		return string.Create(CultureInfo.InvariantCulture, $"{rate:F3}{Suffix(power)}");
+		return string.Create(CultureInfo.InvariantCulture, $"{rate:0.###}{Suffix(power)}");
 	}
 
 	private static string Suffix(int power) => power switch

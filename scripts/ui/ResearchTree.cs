@@ -7,9 +7,7 @@ using static ResearchMapLayout;
 
 public sealed partial class ResearchTree : Control
 {
-	private const float PanSpeed = 440f;
 	private const float PanThreshold = 6f; // Viewport pixels, independent of map zoom.
-	private const float ZoomStep = 1.2f;
 	private const float MinZoom = 0.45f;
 	private const float MaxZoom = 2.5f;
 	private const float FramePadding = 10;
@@ -27,16 +25,19 @@ public sealed partial class ResearchTree : Control
 	private readonly Dictionary<string, Card> _cards = new(StringComparer.Ordinal);
 	private readonly List<Route> _routes = new();
 	private readonly List<string> _shownQueue = new();
-	private bool _fromWorkshop;
+	internal GlobalSessionUI? SessionUI { private get; set; }
 	private ResearchNode? _selected;
 	private IReadOnlyList<ResearchNode> _nodes = Array.Empty<ResearchNode>();
 	private ResearchNode? _focus;
 	private int _shownProgress = -1;
 	private int _shownUnlocks = -1;
+	private long _shownPrototypeRevision;
 	private bool _cameraMoved;
 	private Vector2? _lastPointer;
 	private bool _dragging, _doubleClick;
 	private string? _queueWaitReason;
+	private bool _refreshOnShow;
+	private FactoryWorld? _world;
 	private int _shownZoom = -1;
 	private ChamferPanelContainer _mapFrame = null!;
 	private Label _mapSummary = null!;
@@ -49,13 +50,11 @@ public sealed partial class ResearchTree : Control
 	private float[] _laneBounds = null!;
 	private GlobalSessionUI _sessionUi = null!;
 	private Control _map = null!;
-	private Vector2 _center;
-	private float _zoom = 1;
+	private readonly WorkspaceCamera _camera = new(MinZoom, MaxZoom);
 
 	private ChamferPanelContainer _detail = null!;
-	private VBoxContainer _detailEmpty = null!;
+	private Control _detailSheet = null!;
 	private ScrollContainer _detailScroll = null!;
-	private BlueprintActionButton _close = null!;
 	private Label _detailTitle = null!;
 	private Label _description = null!;
 	private Label _detailStatus = null!;
@@ -78,18 +77,25 @@ public sealed partial class ResearchTree : Control
 	private Texture2D _fundsIcon = null!;
 	private string _enqueueCaption = "";
 
-	internal void OpenFromWorkshop() => _fromWorkshop = true;
+	internal bool TryCloseDetail()
+	{
+		if (_selected == null) return false;
+		Select(null);
+		return true;
+	}
 
 	public override void _Ready()
 	{
 		_nodes = ResearchManager.Nodes;
-		_sessionUi = SceneManager.Instance.GetSessionUI(this);
-		_sessionUi.WorkspaceRequested += HandleWorkspaceRequested;
-		_sessionUi.SetActiveWorkspace(WorkspaceKind.Research);
+		_sessionUi = SessionUI ?? SceneManager.Instance.GetSessionUI(this);
+		if (SessionUI == null)
+		{
+			_sessionUi.WorkspaceRequested += SwitchStandaloneWorkspace;
+			_sessionUi.SetActiveWorkspace(WorkspaceKind.Research);
+		}
 		BindChart();
 		BindDetails();
 		PopulateMap();
-		SetDetailOpen(false);
 		LayoutPanes();
 		_mapViewport.Resized += FrameCamera;
 		var research = ResearchManager.Instance;
@@ -102,22 +108,42 @@ public sealed partial class ResearchTree : Control
 		}
 		_focus ??= lastMain;
 		FrameCamera();
+		_world = GameManager.Instance.ActiveWorld;
+		if (_world != null) _world.PurchaseCompleted += OnPurchaseCompleted;
 		GameManager.Instance.PauseChanged += OnPauseChanged;
-		Select(_focus != null && research.IsRevealed(_focus) ? _focus : null);
+		RefreshMap();
 	}
 
 	public override void _ExitTree()
 	{
-		if (_sessionUi != null) _sessionUi.WorkspaceRequested -= HandleWorkspaceRequested;
+		if (SessionUI == null && _sessionUi != null) _sessionUi.WorkspaceRequested -= SwitchStandaloneWorkspace;
+		if (_world != null) _world.PurchaseCompleted -= OnPurchaseCompleted;
 		GameManager.Instance.PauseChanged -= OnPauseChanged;
 	}
 
-	private void HandleWorkspaceRequested(WorkspaceKind kind)
+	private void OnPurchaseCompleted(PlacedBuilding building)
 	{
-		if (GameManager.Instance.IsEmergencyLoanPending) return;
-		if (kind == WorkspaceKind.Research) return;
-		ReturnToWorkshop(kind == WorkspaceKind.Blueprints);
+		if (building.Kind == BuildingKind.ResearchLab || building.Box != null) _refreshOnShow = true;
 	}
+
+	private void SwitchStandaloneWorkspace(WorkspaceKind kind)
+	{
+		if (GameManager.Instance.IsEmergencyLoanPending || kind == WorkspaceKind.Research) return;
+		var tree = GetTree();
+		void OpenBlueprints()
+		{
+			tree.SceneChanged -= OpenBlueprints;
+			if (tree.CurrentScene is Workshop workshop) workshop.ShowWorkspace(WorkspaceKind.Blueprints);
+		}
+		if (kind == WorkspaceKind.Blueprints) tree.SceneChanged += OpenBlueprints;
+		var result = tree.ChangeSceneToFile("res://scene/workbench.tscn");
+		if (result != Error.Ok)
+		{
+			tree.SceneChanged -= OpenBlueprints;
+			GD.PushError($"Cannot open workshop: {result}");
+		}
+	}
+
 	private void BindChart()
 	{
 		_mapFrame = GetNode<ChamferPanelContainer>("%ResearchChart");
@@ -207,10 +233,12 @@ public sealed partial class ResearchTree : Control
 	private void BindDetails()
 	{
 		_detail = GetNode<ChamferPanelContainer>("%ResearchDetail");
-		_close = GetNode<BlueprintActionButton>("%CloseDetail");
-		_close.Pressed += () => { if (!GameManager.Instance.IsEmergencyLoanPending) Select(null); };
-		_detailEmpty = GetNode<VBoxContainer>("%DetailEmpty");
+		GetNode<BlueprintActionButton>("%CloseDetail").Pressed += () => { if (!GameManager.Instance.IsEmergencyLoanPending) TryCloseDetail(); };
 		_detailScroll = GetNode<ScrollContainer>("%DetailScroll");
+		_detailSheet = _detailScroll.GetNode<Control>("Sheet");
+		_detailSheet.MinimumSizeChanged += FitDetail;
+		_detail.MinimumSizeChanged += FitDetail;
+		_mapViewport.Resized += FitDetail;
 		_detailTitle = GetNode<Label>("%DetailTitle");
 		_description = GetNode<Label>("%Description");
 		_detailStatus = GetNode<Label>("%DetailStatus");
@@ -243,9 +271,7 @@ public sealed partial class ResearchTree : Control
 
 	private void SetDetailOpen(bool open)
 	{
-		_detailEmpty.Visible = !open;
-		_close.Visible = _detailScroll.Visible = open;
-		_enqueue.Visible = _selected is { IsStartingTechnology: false };
+		_detail.Visible = open;
 		_withdraw.Hide();
 	}
 
@@ -277,7 +303,7 @@ public sealed partial class ResearchTree : Control
 				_costIcon.Texture = paid ? _fundsIcon : _dataIcon;
 				_fundsCostLabel.Visible = paid;
 				_dataCostLabel.Visible = !paid;
-				_requiredData.Text = paid ? ((Credits)node.RequiredFunds).ToString() : node.RequiredData.ToString();
+				_requiredData.Text = ((Credits)node.RequiredProgress).ToString();
 			}
 			_prerequisiteSection.Visible = !welcome;
 			_detailScroll.ScrollHorizontal = 0;
@@ -328,6 +354,17 @@ public sealed partial class ResearchTree : Control
 			_recipeSection.Visible = node.Recipes.Count != 0;
 		}
 		RefreshMap();
+		if (node != null && !refreshLanguage)
+		{
+			var card = _cards[node.Id].Panel.GetGlobalRect();
+			var inspector = _detail.GetGlobalRect().Grow(FramePadding);
+			if (card.Intersects(inspector))
+			{
+				_cameraMoved = true;
+				_camera.MoveTo(_camera.Center + Vector2.Right * ((card.End.X - inspector.Position.X) / _camera.Zoom));
+				ApplyCamera();
+			}
+		}
 	}
 
 	private static void ClearChildren(Control container)
@@ -346,9 +383,13 @@ public sealed partial class ResearchTree : Control
 		ResearchFeature.Backpack => L10n.Format("启用背包：{0} 格，每格 {1} 件", ResearchManager.InitialBackpackSlots, ResearchManager.InitialBackpackStack),
 		ResearchFeature.BackpackSlots => L10n.Format("背包格数：{0} → {1} 格", ResearchManager.InitialBackpackSlots, ResearchManager.ExpandedBackpackSlots),
 		ResearchFeature.BackpackStack => L10n.Format("背包堆叠：每格 {0} → {1} 件", ResearchManager.InitialBackpackStack, ResearchManager.ExpandedBackpackStack),
-		ResearchFeature.DataStorage => L10n.Format("科研数据容量：{0} → {1}", ResearchManager.BaseStoredDataCapacity, ResearchManager.ExpandedStoredDataCapacity),
+		ResearchFeature.DataStorage => StorageUpgradeText(ResearchManager.BaseStoredDataCapacity, ResearchManager.Tier1StoredDataCapacity),
+		ResearchFeature.DataStorageII => StorageUpgradeText(ResearchManager.Tier1StoredDataCapacity, ResearchManager.Tier2StoredDataCapacity),
+		ResearchFeature.DataStorageIII => StorageUpgradeText(ResearchManager.Tier2StoredDataCapacity, ResearchManager.Tier3StoredDataCapacity),
 		_ => throw new ArgumentOutOfRangeException(nameof(feature), feature, "Unknown research feature.")
 	};
+
+	private static string StorageUpgradeText(int from, int to) => L10n.Format("科研数据容量：{0} → {1}", (Credits)from, (Credits)to);
 
 	private static string RewardSummary(ResearchNode node)
 	{
@@ -402,9 +443,11 @@ public sealed partial class ResearchTree : Control
 		var research = ResearchManager.Instance;
 		_shownProgress = research.CurrentProgress;
 		_shownUnlocks = research.UnlockCount;
+		_shownPrototypeRevision = PrototypeCatalog.Revision;
 		var world = GameManager.Instance.ActiveWorld;
 		_queueWaitReason = research.QueueWaitReason;
 		bool hasStation = research.HasResearchStation;
+		_refreshOnShow = false;
 		_shownQueue.Clear();
 		_shownQueue.AddRange(research.Queue);
 		LayoutPanes();
@@ -420,9 +463,7 @@ public sealed partial class ResearchTree : Control
 			else if (position > 0) card.State = position == 1 ? NodeState.Running : NodeState.Queued;
 			else
 			{
-				unavailable = node.RequiredFunds > 0
-					? world == null ? "未加载工厂" : null
-					: hasStation ? null : "尚未建造研究站";
+				unavailable = world == null ? "未加载工厂" : node.RequiredData > 0 && !hasStation ? "尚未建造研究站" : null;
 				card.State = unavailable == null ? NodeState.Ready : NodeState.Unavailable;
 			}
 			if (card.Button.Visible != revealed)
@@ -434,13 +475,18 @@ public sealed partial class ResearchTree : Control
 				card.Button.Disabled = !revealed;
 				card.Button.MouseFilter = revealed ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
 				InfoManager.Instance.Register(card.Button, revealed ? node.Name : "",
-					L10n.Text(node.RequiredData > 0 ? "单击查看 · 双击入队" : "查看详情后点击入队 · 逐刻支付信用点"));
+					L10n.Text(node.RequiredFunds > 0 ? "查看详情后点击入队" : "单击查看 · 双击入队"));
 			}
 			Color color = StateColor(card.State);
 			card.Panel.Modulate = card.State == NodeState.Unavailable ? new Color(0.65f, 0.65f, 0.65f) : Colors.White;
 			card.Panel.SpineColor = card.State is NodeState.Unlocked or NodeState.Running ? color : Colors.Transparent;
 			card.Panel.QueueRedraw();
-			if (!revealed || node.Id == WelcomeTechnology) continue;
+			if (!revealed) continue;
+			if (node.Id == WelcomeTechnology)
+			{
+				card.Panel.GetNode<Control>("%Indicator").Visible = card.State != NodeState.Unlocked;
+				if (card.State == NodeState.Unlocked) continue;
+			}
 			card.Lamp.StatusColor = LampColor(card.State);
 			card.Status.Text = unavailable ?? (card.State == NodeState.Running ? _queueWaitReason : null) ?? StateText(card.State, position);
 			card.Status.AddThemeColorOverride("font_color", color);
@@ -451,7 +497,12 @@ public sealed partial class ResearchTree : Control
 		if (_selected is not ResearchNode selected) return;
 		var current = _cards[selected.Id];
 		if (!current.Button.Visible) { Select(null); return; }
-		if (selected.Id == WelcomeTechnology) return;
+		_enqueue.Visible = !selected.IsStartingTechnology || current.State != NodeState.Unlocked && ResearchManager.IsResearchable(selected);
+		if (selected.Id == WelcomeTechnology)
+		{
+			_detailStatus.Visible = current.State != NodeState.Unlocked;
+			if (current.State == NodeState.Unlocked) { _withdraw.Hide(); return; }
+		}
 		_detailStatus.Text = current.Status.Text;
 		_detailStatus.AddThemeColorOverride("font_color", StateColor(current.State));
 		if (_nodeProgress.Visible) ShowProgress(selected, research.GetProgress(selected));
@@ -464,7 +515,6 @@ public sealed partial class ResearchTree : Control
 		}
 		if (selected.RequiredData > 0) requirements.Add(L10n.Text(hasStation ? "研究站 · 已建造" : "研究站 · 未建造"));
 		_prerequisites.Text = requirements.Count == 0 ? L10n.Text("无") : string.Join("\n", requirements);
-		if (selected.RequiredFunds > 0) _prerequisites.Text += "\n" + L10n.Text("逐刻支付，每点进度消耗 1 信用点；余额为零时等待收入。");
 		_enqueue.Text = current.State != NodeState.Ready ? _detailStatus.Text : _enqueueCaption;
 		_enqueue.SetDisabledState(current.State != NodeState.Ready);
 		_withdraw.Visible = current.State is NodeState.Queued or NodeState.Running;
@@ -498,23 +548,34 @@ public sealed partial class ResearchTree : Control
 		_ => StateColor(state)
 	};
 
-	private static string DataText(Card card) => $"{ResearchManager.Instance.GetProgress(card.Node)}/{card.Node.RequiredProgress}";
+	private static string DataText(Card card) => $"{(Credits)ResearchManager.Instance.GetProgress(card.Node)}/{(Credits)card.Node.RequiredProgress}";
 
 	private void ShowProgress(ResearchNode node, int progress) => _nodeProgress.Text =
-		L10n.Format(_progressFormat, progress, node.RequiredProgress);
+		L10n.Format(_progressFormat, (Credits)progress, (Credits)node.RequiredProgress);
 
 	private void OnPauseChanged(bool paused) => LayoutPanes();
 
 	private void LayoutPanes()
 	{
-		_mapFrame.OffsetTop = _detail.OffsetTop = _sessionUi.ResearchContentTop;
+		_mapFrame.OffsetTop = _sessionUi.ResearchContentTop;
+		FitDetail();
+	}
+
+	private void FitDetail()
+	{
+		if (!_detail.Visible) return;
+		float chrome = _detail.GetCombinedMinimumSize().Y - _detailScroll.GetCombinedMinimumSize().Y;
+		float available = Mathf.Max(0, _mapViewport.Size.Y - _detail.OffsetTop - FramePadding - chrome);
+		var minimum = new Vector2(0, Mathf.Min(_detailSheet.GetCombinedMinimumSize().Y, available));
+		if (_detailScroll.CustomMinimumSize != minimum) _detailScroll.CustomMinimumSize = minimum;
+		_detail.OffsetBottom = _detail.OffsetTop + _detail.GetCombinedMinimumSize().Y;
 	}
 
 	public override void _Process(double delta)
 	{
 		var research = ResearchManager.Instance;
-		bool changed = _shownUnlocks != research.UnlockCount || _shownQueue.Count != research.Queue.Count ||
-			_queueWaitReason != research.QueueWaitReason;
+		bool changed = _refreshOnShow || _shownPrototypeRevision != PrototypeCatalog.Revision ||
+			_shownUnlocks != research.UnlockCount || _shownQueue.Count != research.Queue.Count || _queueWaitReason != research.QueueWaitReason;
 		for (int i = 0; !changed && i < _shownQueue.Count; i++) changed = _shownQueue[i] != research.Queue[i];
 		if (changed) RefreshMap();
 		else if (_shownProgress != research.CurrentProgress && _shownQueue.Count > 0)
@@ -524,20 +585,18 @@ public sealed partial class ResearchTree : Control
 			if (running.Data.Visible) running.Data.Text = DataText(running);
 			if (_selected?.Id == running.Node.Id) ShowProgress(running.Node, _shownProgress);
 		}
-		if (GameManager.Instance.IsEmergencyLoanPending) { _lastPointer = null; return; }
-		var direction = new Vector2(
-			(Input.IsPhysicalKeyPressed(Key.D) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.A) ? 1 : 0),
-			(Input.IsPhysicalKeyPressed(Key.S) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.W) ? 1 : 0));
-		if (direction == Vector2.Zero) return;
-		_cameraMoved = true;
-		_center += direction.Normalized() * (PanSpeed * (float)delta / _zoom);
-		ApplyCamera();
+		if (MapInputBlocked) { _lastPointer = null; return; }
+		if (_camera.Pan(delta, !_lastPointer.HasValue, CameraBounds()))
+		{
+			_cameraMoved = true;
+			ApplyCamera();
+		}
 	}
 
 	// Godot delivers the gesture to the control that received the press, even if the pointer leaves it.
 	private void HandleMapPointer(InputEvent e, Control target, ResearchNode? node)
 	{
-		if (GameManager.Instance.IsEmergencyLoanPending) { _lastPointer = null; return; }
+		if (MapInputBlocked) { _lastPointer = null; return; }
 		if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } click)
 		{
 			var pointer = target.GetGlobalTransform() * click.Position;
@@ -554,7 +613,7 @@ public sealed partial class ResearchTree : Control
 				if (!_dragging && node != null && _mapViewport.GetGlobalRect().HasPoint(pointer) &&
 					target.GetGlobalRect().HasPoint(pointer) && ResearchManager.Instance.IsRevealed(node))
 				{
-					if (_doubleClick && node.RequiredData > 0) ResearchManager.Instance.TryEnqueue(node.Id);
+					if (_doubleClick && node.RequiredFunds == 0) ResearchManager.Instance.TryEnqueue(node.Id);
 					Select(node);
 				}
 			}
@@ -574,13 +633,18 @@ public sealed partial class ResearchTree : Control
 		if (!_dragging && movement.LengthSquared() < PanThreshold * PanThreshold) return;
 		_dragging = _cameraMoved = true;
 		_lastPointer = pointer;
-		_center -= movement / _zoom;
+		_camera.MoveTo(_camera.Center - movement / _camera.Zoom);
 		ApplyCamera();
 	}
 
 	public override void _Notification(int what)
 	{
 		if (what == NotificationWMWindowFocusOut) _lastPointer = null;
+		else if (what == NotificationVisibilityChanged)
+		{
+			_lastPointer = null;
+			_refreshOnShow = true;
+		}
 		else if (what == NotificationTranslationChanged && IsNodeReady())
 		{
 			foreach (var card in _cards.Values)
@@ -593,47 +657,29 @@ public sealed partial class ResearchTree : Control
 		}
 	}
 
+	private bool MapInputBlocked => !IsVisibleInTree() || GameManager.Instance.IsEmergencyLoanPending || _sessionUi.Menu.Visible;
+
 	public override void _Input(InputEvent e)
 	{
-		if (GameManager.Instance.IsEmergencyLoanPending)
+		if (MapInputBlocked || !WorkspaceCamera.TryGetZoomPointer(e, out var pointer)) return;
+		var viewport = _mapViewport.GetGlobalRect();
+		if (!viewport.HasPoint(pointer) || (_detail.Visible && _detail.GetGlobalRect().HasPoint(pointer)) ||
+			_sessionUi.BlocksWorld(pointer)) return;
+		// The screen-space gutter changes size in map units when zooming. Clamp after the new zoom is known.
+		if (_camera.ZoomAt(e, pointer - viewport.GetCenter(), new Rect2(Vector2.Zero, MapExtent(MinZoom))))
 		{
-			_lastPointer = null;
-			GetViewport().SetInputAsHandled();
-			return;
-		}
-		if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape or Key.Y } && _fromWorkshop)
-		{
-			GetViewport().SetInputAsHandled();
-			RequestReturn();
-		}
-		else if (!_fromWorkshop && _selected != null && e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape })
-		{
-			Select(null);
-			GetViewport().SetInputAsHandled();
-		}
-		else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel &&
-			_mapViewport.GetGlobalRect().HasPoint(wheel.Position))
-		{
-			var pointer = wheel.Position - _mapViewport.GetGlobalRect().Position;
-			float steps = (wheel.Factor > 0 ? wheel.Factor : 1) * (wheel.ButtonIndex == MouseButton.WheelUp ? 1 : -1);
-			float zoom = Mathf.Clamp(_zoom * Mathf.Pow(ZoomStep, steps), MinZoom, MaxZoom);
 			_cameraMoved = true;
-			_center += (pointer - CameraOrigin()) * (1 / _zoom - 1 / zoom);
-			_zoom = zoom;
 			ApplyCamera();
-			GetViewport().SetInputAsHandled();
 		}
+		GetViewport().SetInputAsHandled();
 	}
 
-	private void RequestReturn() => ReturnToWorkshop(blueprints: null);
-
-	private void ReturnToWorkshop(bool? blueprints) => Callable.From(() =>
+	public override void _UnhandledKeyInput(InputEvent e)
 	{
-		if (GameManager.Instance.IsEmergencyLoanPending) return;
-		if (!IsInsideTree() || SceneManager.Instance.PopScene(this) is not Workshop workshop) return;
-		workshop.ResumeFromResearch();
-		if (blueprints.HasValue) workshop.ShowWorkspace(blueprints.Value);
-	}).CallDeferred();
+		if (SessionUI != null || MapInputBlocked || e is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape }) return;
+		GetViewport().SetInputAsHandled();
+		if (!TryCloseDetail()) SwitchStandaloneWorkspace(WorkspaceKind.Factory);
+	}
 
 	private Vector2 CameraOrigin() => _mapViewport.Size * 0.5f;
 
@@ -643,34 +689,34 @@ public sealed partial class ResearchTree : Control
 		{
 			float openingWidth = Mathf.Min(_map.Size.X, 2 * _cardSize.X + ColumnStep - CardSize.X);
 			var available = _mapViewport.Size - Vector2.One * (2 * FramePadding);
-			_zoom = Mathf.Clamp(Mathf.Min(available.X / openingWidth, available.Y / _map.Size.Y), MinZoom, 1);
+			float zoom = Mathf.Clamp(Mathf.Min(available.X / openingWidth, available.Y / _map.Size.Y), MinZoom, 1);
 			float focusX = _focus == null ? 0 : _cards[_focus.Id].Panel.Position.X + _cardSize.X / 2;
-			_center = new Vector2(focusX, _map.Size.Y / 2);
+			_camera.Reset(new Vector2(focusX, _map.Size.Y / 2), zoom);
 		}
 		ApplyCamera();
 	}
 
 	private void ApplyCamera()
 	{
-		var half = CameraOrigin() / _zoom;
-		float padding = FramePadding / _zoom;
-		_center = new Vector2(ClampAxis(_center.X, half.X, _map.Size.X, padding),
-			ClampAxis(_center.Y, half.Y, _map.Size.Y, padding));
-		_map.Scale = Vector2.One * _zoom;
-		_map.Position = CameraOrigin() - _center * _zoom;
+		var bounds = CameraBounds();
+		var center = _camera.Center.Clamp(bounds.Position, bounds.End);
+		if (center != _camera.Center) _camera.MoveTo(center);
+		float zoom = _camera.Zoom;
+		_map.Scale = Vector2.One * zoom;
+		_map.Position = CameraOrigin() - center * zoom;
 		for (int i = 0; i < _laneLabels.Length; i++)
 		{
 			var label = _laneLabels[i];
 			float trackCenter = (_laneBounds[i] + _laneBounds[i + 1]) / 2;
-			float rowCenter = _map.Position.Y + trackCenter * _zoom;
+			float rowCenter = _map.Position.Y + trackCenter * zoom;
 			label.Position = new Vector2(label.Position.X, rowCenter - label.Size.Y / 2);
 			if (i != 0)
 			{
 				var divider = _laneDividers[i - 1];
-				divider.Position = new Vector2(divider.Position.X, _map.Position.Y + _laneBounds[i] * _zoom);
+				divider.Position = new Vector2(divider.Position.X, _map.Position.Y + _laneBounds[i] * zoom);
 			}
 		}
-		int percent = Mathf.RoundToInt(_zoom * 100);
+		int percent = Mathf.RoundToInt(zoom * 100);
 		if (_shownZoom != percent)
 		{
 			_shownZoom = percent;
@@ -678,8 +724,16 @@ public sealed partial class ResearchTree : Control
 		}
 	}
 
-	private static float ClampAxis(float center, float half, float extent, float padding) =>
-		half * 2 >= extent + padding * 2 ? extent / 2 : Mathf.Clamp(center, half - padding, extent - half + padding);
+	// Reserve room to pan past the final column, even before the inspector opens.
+	private Vector2 MapExtent(float zoom) => _map.Size + Vector2.Right * ((_detail.Size.X - _detail.OffsetRight) / zoom);
+
+	private Rect2 CameraBounds()
+	{
+		var inset = (CameraOrigin() - Vector2.One * FramePadding) / _camera.Zoom;
+		var extent = MapExtent(_camera.Zoom);
+		var min = inset.Min(extent / 2);
+		return new Rect2(min, extent - min * 2);
+	}
 
 	private void DrawRoutes()
 	{

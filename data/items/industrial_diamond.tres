@@ -7,4 +7,6 @@
 script = ExtResource("1")
 Id = "industrial_diamond"
 DisplayName = "工业金刚石"
+Value = 8
+InitialResearchValue = 8000
 Icon = ExtResource("Icon")

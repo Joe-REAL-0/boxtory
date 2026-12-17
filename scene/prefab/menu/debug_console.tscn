@@ -39,7 +39,8 @@ layout_mode = 2
 
 [node name="Heading" type="Label" parent="Backdrop/Panel/Column"]
 layout_mode = 2
-text = "DEBUG // 调试控制台　·　F2 / Esc 关闭"
+text = "DEBUG // 调试控制台　·　↑ ↓ 选择　·　Tab 补全　·　Enter 执行　·　F2 / Esc 关闭"
+autowrap_mode = 3
 theme_override_fonts/font = ExtResource("bold")
 theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.235294, 0.886275, 0.752941, 1)
@@ -52,6 +53,15 @@ selection_enabled = true
 focus_mode = 0
 theme_override_fonts/normal_font = ExtResource("mono")
 theme_override_font_sizes/normal_font_size = 12
+
+[node name="Choices" type="ItemList" parent="Backdrop/Panel/Column"]
+visible = false
+layout_mode = 2
+custom_minimum_size = Vector2(0, 88)
+focus_mode = 0
+auto_translate_mode = 2
+theme_override_fonts/font = ExtResource("mono")
+theme_override_font_sizes/font_size = 12
 
 [node name="Command" type="LineEdit" parent="Backdrop/Panel/Column"]
 layout_mode = 2

@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "M29"
-DisplayName = "科研数据扩容"
-Description = "扩建全厂共用的数据档案库，将未分配科研数据的存储上限从 1,000 提高到 5,000。"
+DisplayName = "科研数据扩容 I"
+Description = "扩建全厂共用的数据档案库，提高未分配科研数据的存储上限。"
 Category = 1
 Column = 13
 RequiredData = 1000

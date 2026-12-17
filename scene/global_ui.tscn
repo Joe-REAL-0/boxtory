@@ -37,11 +37,12 @@ content_margin_top = 2.0
 border_width_bottom = 1
 content_margin_bottom = 2.0
 
-[node name="GlobalUI" type="CanvasLayer" node_paths=PackedStringArray("FundsReadout", "ResearchReadout", "ResearchBalanceRow")]
+[node name="GlobalUI" type="CanvasLayer" node_paths=PackedStringArray("FundsReadout", "ResearchReadout", "ResearchCapacityReadout", "ResearchBalanceRow")]
 layer = 10
 script = ExtResource("GlobalSessionUI")
 FundsReadout = NodePath("SessionOverlay/GlobalResources/Funds/Readout/Rows/Balance/Value")
-ResearchReadout = NodePath("SessionOverlay/GlobalResources/ResearchData/Readout/Rows/Balance/Value")
+ResearchReadout = NodePath("SessionOverlay/GlobalResources/ResearchData/Readout/Rows/Balance/Amounts/Value")
+ResearchCapacityReadout = NodePath("SessionOverlay/GlobalResources/ResearchData/Readout/Rows/Balance/Amounts/Capacity")
 ResearchBalanceRow = NodePath("SessionOverlay/GlobalResources/ResearchData/Readout/Rows/Balance")
 BuildCaption = "建筑模式"
 DemolishCaption = "拆除模式"
@@ -173,7 +174,7 @@ custom_minimum_size = Vector2(0, 26)
 mouse_filter = 1
 theme_override_constants/separation = 6
 metadata/_boxtory_hover_title = "信用点"
-metadata/_boxtory_hover_body = "下方显示最近 20 刻的每秒净收入。支出计为负数。"
+metadata/_boxtory_hover_body = "下方显示最近 1 秒的净收入。支出计为负数。"
 
 [node name="Icon" type="TextureRect" parent="SessionOverlay/GlobalResources/Funds/Readout/Rows/Balance"]
 mouse_filter = 2
@@ -191,7 +192,18 @@ size_flags_horizontal = 3
 horizontal_alignment = 2
 vertical_alignment = 1
 
-[node name="NetRate" type="Label" parent="SessionOverlay/GlobalResources/Funds/Readout/Rows"]
+[node name="RateRow" type="HBoxContainer" parent="SessionOverlay/GlobalResources/Funds/Readout/Rows"]
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Caption" type="Label" parent="SessionOverlay/GlobalResources/Funds/Readout/Rows/RateRow"]
+mouse_filter = 2
+theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+text = "净收入"
+size_flags_horizontal = 3
+
+[node name="NetRate" type="Label" parent="SessionOverlay/GlobalResources/Funds/Readout/Rows/RateRow"]
 unique_name_in_owner = true
 mouse_filter = 2
 theme_override_font_sizes/font_size = 11
@@ -231,17 +243,45 @@ texture_filter = 1
 stretch_mode = 4
 texture = ExtResource("research_data")
 
-[node name="Value" type="Label" parent="SessionOverlay/GlobalResources/ResearchData/Readout/Rows/Balance"]
+[node name="Amounts" type="HBoxContainer" parent="SessionOverlay/GlobalResources/ResearchData/Readout/Rows/Balance"]
+mouse_filter = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+alignment = 2
+
+[node name="Value" type="Label" parent="SessionOverlay/GlobalResources/ResearchData/Readout/Rows/Balance/Amounts"]
 mouse_filter = 2
 theme_override_font_sizes/font_size = 14
 theme_override_colors/font_color = Color(0.235294, 0.886275, 0.752941, 1)
 theme_override_fonts/font = ExtResource("mono_bold")
-text = "0 / 1000"
+text = "0"
 size_flags_horizontal = 3
+size_flags_vertical = 1
 horizontal_alignment = 2
 vertical_alignment = 1
 
-[node name="ResearchRate" type="Label" parent="SessionOverlay/GlobalResources/ResearchData/Readout/Rows"]
+[node name="Capacity" type="Label" parent="SessionOverlay/GlobalResources/ResearchData/Readout/Rows/Balance/Amounts"]
+mouse_filter = 2
+theme_override_font_sizes/font_size = 9
+theme_override_colors/font_color = Color(0.235294, 0.886275, 0.752941, 1)
+theme_override_fonts/font = ExtResource("mono_bold")
+text = "/1k"
+size_flags_vertical = 1
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="RateRow" type="HBoxContainer" parent="SessionOverlay/GlobalResources/ResearchData/Readout/Rows"]
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Caption" type="Label" parent="SessionOverlay/GlobalResources/ResearchData/Readout/Rows/RateRow"]
+mouse_filter = 2
+theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+text = "研究速度"
+size_flags_horizontal = 3
+
+[node name="ResearchRate" type="Label" parent="SessionOverlay/GlobalResources/ResearchData/Readout/Rows/RateRow"]
 unique_name_in_owner = true
 mouse_filter = 2
 theme_override_font_sizes/font_size = 11

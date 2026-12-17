@@ -104,14 +104,18 @@ public partial class EmergencyFinance : Node
         var furnace = new Vector2I(7, 7);
         Require(world.TryPlace(BuildingKind.Furnace, furnace, 2) && world.At(furnace)!.TrySelectRecipe(RecipeManager.IronSmeltingId) &&
             world.TryPlace(BuildingKind.Market, market, 2), "Loan prevented building the repayment line");
-        for (int crate = 0; crate < 3; crate++)
+        const int crates = 5;
+        Credits sales = crates * 10 * ItemManager.Instance.GetInfo(ItemManager.IronIngotId).Value;
+        Credits supplyCost = crates * MachineManager.Instance.Create(BuildingKind.IronSource).PlacementPrice;
+        Credits beforeSupply = world.Money;
+        for (int crate = 0; crate < crates; crate++)
         {
             Require(world.TryPlace(BuildingKind.IronSource, new(8, 7), 2), "Loan prevented supplying the furnace");
             world.AdvanceTicks(1200);
-            if (crate < 2) Require(world.HasEmergencyLoan && research.CurrentProgress == 20 && research.StoredData == 20,
+            if (crate < crates - 1) Require(world.HasEmergencyLoan && research.CurrentProgress == 20 && research.StoredData == 20,
                 "Factory sales below the repayment threshold resumed research");
         }
-        Require(!world.HasEmergencyLoan && world.Earned == 120 && world.Money == 15 &&
+        Require(!world.HasEmergencyLoan && world.Earned == sales && world.Money == beforeSupply + sales - supplyCost - 120 &&
             research.CurrentProgress == 40 && research.StoredData == 0, "Production did not repay the loan and resume the saved project");
     }
 

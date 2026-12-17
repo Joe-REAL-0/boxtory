@@ -37,6 +37,10 @@ public sealed partial class FactoryWorld
 		return true;
 	}
 
+#if BOXTORY_DEBUG
+	internal void SetDebugBalance(Credits balance) => SetMoney(balance, financing: true);
+#endif
+
 	private void SetMoney(Credits balance, bool financing = false, bool saleIncome = false)
 	{
 		if (balance == _money) return;

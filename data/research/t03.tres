@@ -9,6 +9,6 @@ DisplayName = "厂区扩建 III"
 Description = "再获得两次地块购买机会，可在初始厂区周围任选未购买的地块。"
 Category = 3
 Column = 15
-RequiredData = 3000
+RequiredData = 16000
 Prerequisites = PackedStringArray("K05", "T02")
 Features = Array[int]([1])

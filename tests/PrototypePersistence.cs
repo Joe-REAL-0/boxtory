@@ -271,6 +271,7 @@ public partial class PrototypePersistence : Node
         doc.Version = 21;
         var unlocked = doc.UnlockedResearch!.ToHashSet();
         doc.Prototypes!.Research = ResearchManager.Instance.ExportPrototypeSnapshot();
+        doc.Prototypes.Research.RemoveAll(node => node.Id is "M31" or "M32"); // Neither existed in snapshot-era slots.
         foreach (var node in doc.Prototypes.Research) node.Unlocked = unlocked.Contains(node.Id);
         return doc;
     }
@@ -352,7 +353,7 @@ public partial class PrototypePersistence : Node
                     "Migrating missing v19 feature metadata lost backpack stock, purchased land, or research grants");
                 Require(research.IsUnlocked(added) == expanded &&
                     research.ExportUnlocks().ToHashSet().SetEquals(expanded ? old.UnlockedResearch.Append(storageId) : old.UnlockedResearch) &&
-                    research.StoredDataCapacity == (expanded ? 5000 : 1000) && research.StoredData == expectedBalance &&
+                    research.StoredDataCapacity == (expanded ? 3000 : 1000) && research.StoredData == expectedBalance &&
                     research.Queue.SequenceEqual(old.ResearchQueue!) && research.CurrentProgress == (stationUnlocked ? ResearchManager.GetNode("L05").RequiredData - 1 : 0),
                     $"Data storage migration lost unlocks, balance or progress under the current L05 cost (K03={stationUnlocked}, balance={oldBalance})");
             }
@@ -564,7 +565,7 @@ public partial class PrototypePersistence : Node
         File.WriteAllBytes(path, LegacyBytes(old));
         var research = ResearchManager.Instance;
         Require(saves.TryLoadGame(2, out var world) && world!.At(new(8, 6)) is { InputCount: 2, ProcessingElapsedTicks: 0, ProcessingDurationTicks: 400 } &&
-            research.CurrentProject?.Id == "M18" && research.CurrentProgress == 70 && research.StoredData == ResearchManager.ExpandedStoredDataCapacity &&
+            research.CurrentProject?.Id == "M18" && research.CurrentProgress == 70 && research.StoredData == ResearchManager.LegacyStoredDataCapacity &&
             research.GetResearchValue(Transceiver) == twiceStudied && research.GetResearchValue(ItemManager.CopperOreId) == 50 &&
             research.GetResearchValue(ItemManager.CopperIngotId) == 100 && research.GetResearchValue(ItemManager.IronOreId) == 75,
             "Legacy study must retain its sample and research state while restarting as acceleration fuel");
@@ -764,7 +765,7 @@ public partial class PrototypePersistence : Node
         ResearchSystem.FundAndAdvance(1);
         Require(research.BackpackSlotCount == 8 && research.BackpackStackCapacity == 10 && research.TryEnqueue("L10"),
             "Completing expansion did not unlock the extra slots and stack project independently");
-        ResearchSystem.FundAndAdvance(1500);
+        ResearchSystem.FundAndAdvance(ResearchManager.GetNode("L10").RequiredData);
         Require(research.BackpackStackCapacity == 20 && saves.SaveCurrentGame(), "Could not save the completed backpack upgrades");
         research.Reset();
         Require(research.BackpackSlotCount == 0 && research.BackpackStackCapacity == 10 && saves.TryLoadGame(2, out _) &&
@@ -1224,7 +1225,7 @@ public partial class PrototypePersistence : Node
         array.ResearchQueue = ["P05", "K06"];
         array.CurrentResearchData = 987;
         ApplyMigration(array);
-        Require(array.Prototypes!.Research.Single(node => node.Id == "M26") is { RequiredData: 1000, Unlocked: false } &&
+        Require(array.Prototypes!.Research.Single(node => node.Id == "M26") is { RequiredData: 8_000, Unlocked: false } &&
             array.ResearchQueue!.SequenceEqual(new[] { "M26", "P05", "K06" }) && array.CurrentResearchData == 987,
             "Pending P05 did not preserve its progress on the newly inserted diamond prerequisite");
 

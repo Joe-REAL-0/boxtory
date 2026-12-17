@@ -10,7 +10,10 @@ using Godot;
 /// <summary>Compiles physical blueprint connections into native devices, cores, and boundary bindings.</summary>
 public static class BlueprintCompiler
 {
-	public sealed record CompileResult(bool Ok, string Message, CompiledBoxData Compiled, IReadOnlyList<BlueprintDiagnostic> Diagnostics);
+	public sealed record CompileResult(bool Ok, string Message, CompiledBoxData Compiled, IReadOnlyList<BlueprintDiagnostic> Diagnostics)
+	{
+		internal (Credits Cost, InstallationParts Parts) InstallationQuote { get; init; }
+	}
 
 	private readonly record struct MappedPort(CompiledEndpoint Endpoint, IReadOnlyList<string>? ResourceIds, bool HasRoutingPolicy = false, bool ExplicitAdmission = false);
 	private readonly record struct ResourcePort(CompiledEndpoint Endpoint, string ResourceId);
@@ -228,20 +231,22 @@ public static class BlueprintCompiler
 	{
 		var diagnostics = new List<BlueprintDiagnostic>();
 		var context = new BlueprintDiagnosticContext(world, boxLevel, blueprintResolver);
-		var compiled = Scan(world, boxLevel, blueprintResolver, selfBlueprintId, admissionOverrides, diagnostics, context);
+		var compiled = Scan(world, boxLevel, blueprintResolver, selfBlueprintId, admissionOverrides, diagnostics, context, out var quote);
 		context.Compiled = compiled;
 		diagnostics.AddRange(BlueprintDiagnostics.Evaluate(context));
 		var error = diagnostics.FirstOrDefault(diagnostic => diagnostic.Severity == BlueprintDiagnosticSeverity.Error);
-		if (error == null) return new(true, L10n.Format("蓝图可用：{0}", compiled!.Summary), compiled, diagnostics);
+		if (error == null) return new(true, L10n.Format("蓝图可用：{0}", compiled!.Summary), compiled, diagnostics) { InstallationQuote = quote };
 		return new(false, error.Message, new()
 		{
 			TotalBuildingCount = world.Buildings.Count,
-		}, diagnostics);
+		}, diagnostics) { InstallationQuote = quote };
 	}
 
 	private static CompiledBoxData? Scan(FactoryWorld world, int boxLevel, Func<string, BoxBlueprint?>? blueprintResolver,
-		string? selfBlueprintId, IReadOnlyDictionary<int, string[]>? admissionOverrides, List<BlueprintDiagnostic> diagnostics, BlueprintDiagnosticContext context)
+		string? selfBlueprintId, IReadOnlyDictionary<int, string[]>? admissionOverrides, List<BlueprintDiagnostic> diagnostics, BlueprintDiagnosticContext context,
+		out (Credits Cost, InstallationParts Parts) quote)
 	{
+		quote = default;
 		int expectedSize = BoxGeometry.InteriorSize(boxLevel);
 		if (boxLevel is not (1 or 2)) return Fail(L10n.Format("不支持 Lv.{0} 蓝图。", boxLevel));
 		if (world.Width != expectedSize || world.Height != expectedSize)
@@ -249,13 +254,13 @@ public static class BlueprintCompiler
 		if (world.Buildings.Count == 0) return Fail(L10n.Text("蓝图为空，请先放置建筑。"));
 
 		var graph = new LayoutGraph();
-		Credits installationCost = 0;
-		var childEngines = default(EngineStock);
 		var checkedReferences = new HashSet<string>(StringComparer.Ordinal);
 		// Preserve placement order for same-tick arbitration, while IDs depend only on positions.
 		foreach (var building in world.Buildings)
 		{
-			installationCost += building.Definition.PlacementPrice;
+			var childDefinition = building.Blueprint?.Compiled;
+			quote.Cost += building.Definition.PlacementPrice + (childDefinition?.InstallationCost ?? 0);
+			quote.Parts += FactoryWorld.ConstructionParts(building.Definition, childDefinition);
 			string id = string.Create(CultureInfo.InvariantCulture, $"{building.Cell.X},{building.Cell.Y}");
 			if (!building.Definition.IsBox)
 			{
@@ -285,8 +290,6 @@ public static class BlueprintCompiler
 				continue;
 			}
 			graph.AddChild(id, building, child.Compiled, devices);
-			installationCost += child.Compiled.InstallationCost;
-			childEngines += EngineStock.OfLevel(building.Definition.BoxLevel) + child.Compiled.ChildEngines;
 		}
 		graph.ConnectPorts();
 
@@ -403,9 +406,9 @@ public static class BlueprintCompiler
 			ActiveOutputPorts = outputs.Select(binding => binding.PortIndex).ToList(),
 			ConnectedBuildingCount = connected,
 			TotalBuildingCount = total,
-			InstallationCost = installationCost,
-			ChildLevel1Engines = childEngines.Level1,
-			ChildLevel2Engines = childEngines.Level2,
+			InstallationCost = quote.Cost,
+			ChildLevel1Engines = quote.Parts.Engines.Level1,
+			ChildLevel2Engines = quote.Parts.Engines.Level2,
 		};
 		compiled.Revision = ComputeRevision(compiled);
 		return compiled;

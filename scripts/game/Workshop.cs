@@ -5,27 +5,24 @@ using Godot;
 public partial class Workshop : Node2D
 {
 	private enum Mode { Inspect, Build, Demolish, Power }
-	private const float PanSpeed = 440f;
-	private const float CameraFollowRate = 12f;
-	private const float MinZoom = 1f;
-	private const float MaxZoom = 3f;
+	private readonly WorkspaceCamera _view = new();
 	private static readonly Vector2I Outside = new(-1, -1);
 	private static PackedScene? _researchScene;
 	private FactoryWorld _world = null!;
 	private Node2D _factoryRoot = null!;
 	private FactoryBoard _board = null!;
 	private TileMapLayer _floor = null!;
-	private Marker2D _viewAnchor = null!;
+	private ResearchTree? _research;
 	private Camera2D _camera = null!;
 	private WorkshopHud _hud = null!;
 	private CanvasLayer _factoryUi = null!;
 	private BackpackView _backpack = null!;
 	private BlueprintWorkbench _blueprints = null!;
 	private GlobalSessionUI _sessionUi = null!;
-	private bool _editingBlueprint;
-	private WorkshopHud ActiveHud => _editingBlueprint ? _blueprints.Hud : _hud;
+	private WorkspaceKind _workspace = WorkspaceKind.Factory;
+	private WorkspaceKind _beforeResearch;
+	private WorkshopHud ActiveHud => _workspace == WorkspaceKind.Blueprints ? _blueprints.Hud : _hud;
 	private EscapeMenu _escapeMenu = null!;
-	private int _offeredPlot = -1;
 	private Control? _focusBeforeMenu;
 	private BuildingKind? _selected;
 	private Vector2I _hover = Outside;
@@ -65,7 +62,6 @@ public partial class Workshop : Node2D
 	{
 		_factoryRoot = GetNode<Node2D>("World");
 		_board = GetNode<FactoryBoard>("World/FactoryBoard");
-		_viewAnchor = GetNode<Marker2D>("World/ViewAnchor");
 		_camera = GetNode<Camera2D>("World/Camera2D");
 		_factoryUi = GetNode<CanvasLayer>("UI");
 		_blueprints = GetNode<BlueprintWorkbench>("BlueprintWorkbench");
@@ -88,6 +84,7 @@ public partial class Workshop : Node2D
 		}
 		_world = manager.ActiveWorld!;
 		_world.Inventory.Changed += OnInventoryChanged;
+		_world.PurchaseCompleted += OnPurchaseCompleted;
 		_board.World = _world;
 		_floor = _board.GetNode<TileMapLayer>("Floor");
 		_editor = new MapEditor(_board, p => IsWorldPointer(p) ? CellAt(p) : Outside,
@@ -109,7 +106,7 @@ public partial class Workshop : Node2D
 			_ => Mode.Inspect
 		});
 		_hud.CancelRequested += HandleCancelAction;
-		_hud.WorkbenchRequested += () => ShowWorkspace(blueprints: true);
+		_hud.WorkbenchRequested += () => ShowWorkspace(WorkspaceKind.Blueprints);
 		_hud.BoxBlueprintSelected += OnBoxBlueprintSelected;
 		_hud.MenuRequested += OpenEscapeMenu;
 		_hud.PauseToggleRequested += ToggleTimePause;
@@ -119,15 +116,15 @@ public partial class Workshop : Node2D
 
 		_sessionUi = SceneManager.Instance.GetSessionUI(this);
 		_escapeMenu = _sessionUi.Menu;
-		_sessionUi.WorkspaceRequested += HandleWorkspaceRequested;
+		_sessionUi.WorkspaceRequested += ShowWorkspace;
 		_hud.SessionUI = _blueprints.Hud.SessionUI = _sessionUi;
 		_hud.HudModeChanged += RefreshModeStatus;
 		_blueprints.Hud.HudModeChanged += RefreshModeStatus;
-		RefreshWorkspaceStatus();
-		AttachEscapeMenuHandlers();
-		_camera.Position = _viewAnchor.Position = ClampViewPosition(_board.Position + _board.Size * 0.5f);
+		_sessionUi.SetActiveWorkspace(_workspace, ActiveHud.Mode);
+		_escapeMenu.ResumeRequested += CloseEscapeMenu;
+		_view.Reset(_board.Position + _board.Size * 0.5f, 1f);
 		_camera.MakeCurrent();
-		_camera.ForceUpdateScroll();
+		_view.ApplyTo(_camera);
 		SetMode(Mode.Inspect);
 		RefreshWorld();
 		_timePaused = GameManager.Instance.IsPaused;
@@ -136,33 +133,38 @@ public partial class Workshop : Node2D
 		_hud.ShowLoadWarnings(_world.LoadWarnings);
 	}
 
-	private void HandleWorkspaceRequested(WorkspaceKind kind)
+	internal void ShowWorkspace(WorkspaceKind kind)
 	{
-		if (_escapeMenu.Visible || GameManager.Instance.IsEmergencyLoanPending) return;
-		switch (kind)
-		{
-			case WorkspaceKind.Factory: ShowWorkspace(blueprints: false); break;
-			case WorkspaceKind.Blueprints: ShowWorkspace(blueprints: true); break;
-			case WorkspaceKind.Research: OpenResearchTree(); break;
-		}
-	}
-
-	internal void ShowWorkspace(bool blueprints)
-	{
-		if (_editingBlueprint == blueprints || _escapeMenu.Visible || GameManager.Instance.IsEmergencyLoanPending) return;
+		if (_workspace == kind || _escapeMenu.Visible || GameManager.Instance.IsEmergencyLoanPending) return;
+		if (_workspace == WorkspaceKind.Research) _research!.TryCloseDetail();
+		if (kind == WorkspaceKind.Research) _beforeResearch = _workspace;
 		_editor.Clear();
-		_editingBlueprint = blueprints;
-		_factoryRoot.Visible = _factoryUi.Visible = _camera.Enabled = !blueprints;
-		_blueprints.SetActive(blueprints);
-		RefreshWorkspaceStatus();
-
+		_workspace = kind;
+		bool factory = kind == WorkspaceKind.Factory;
+		_factoryRoot.Visible = _factoryUi.Visible = _camera.Enabled = factory;
+		_factoryRoot.ProcessMode = _factoryUi.ProcessMode = factory ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
+		_blueprints.SetActive(kind == WorkspaceKind.Blueprints);
+		if (kind == WorkspaceKind.Research && _research == null)
+		{
+			_research = (_researchScene ??= GD.Load<PackedScene>("res://scene/research_tree.tscn")).Instantiate<ResearchTree>();
+			_research.SessionUI = _sessionUi;
+			GetNode<CanvasLayer>("ResearchLayer").AddChild(_research);
+		}
+		if (_research != null)
+		{
+			_research.Visible = kind == WorkspaceKind.Research;
+			_research.ProcessMode = _research.Visible ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
+		}
+		_sessionUi.SetActiveWorkspace(kind, kind == WorkspaceKind.Research ? HudMode.Inspect : ActiveHud.Mode);
+		if (kind == WorkspaceKind.Research) return;
 		ActiveHud.SetPlayTime(GameManager.Instance.PlayTimeTicks);
 		ActiveHud.SetTimePaused(_timePaused);
-		if (blueprints) return;
-
-		_camera.MakeCurrent();
-		_camera.ForceUpdateScroll();
-		RefreshWorld();
+		if (factory)
+		{
+			_camera.MakeCurrent();
+			_view.ApplyTo(_camera);
+			RefreshWorld();
+		}
 	}
 
 	private void OnBoxBlueprintSelected(PlacedBuilding box, BoxBlueprint? blueprint)
@@ -188,23 +190,25 @@ public partial class Workshop : Node2D
 
 	public override void _Process(double delta)
 	{
-		_board.UpdateItemAnimation(_escapeMenu.Visible || _timePaused || GameManager.Instance.IsPaused || GameManager.Instance.IsEmergencyLoanPending
-			? null : Engine.GetPhysicsInterpolationFraction());
+		if (_workspace == WorkspaceKind.Factory)
+			_board.UpdateItemAnimation(_escapeMenu.Visible || _timePaused || GameManager.Instance.IsPaused || GameManager.Instance.IsEmergencyLoanPending
+				? null : Engine.GetPhysicsInterpolationFraction());
 		if (_prototypeUiDirty)
 		{
 			_prototypeUiDirty = false;
 			_hud.RebuildCategoryCards();
 			_blueprints.Hud.RebuildCategoryCards();
-			_board.Refresh();
+			_hud.InvalidateBoxBlueprintOptions();
+			if (_workspace == WorkspaceKind.Factory) RefreshWorld();
 		}
-		if (_escapeMenu.Visible) return;
-		if (!_editingBlueprint && !GameManager.Instance.IsEmergencyLoanPending) UpdateFactoryView(delta);
+		if (_escapeMenu.Visible || _workspace == WorkspaceKind.Research) return;
+		if (_workspace == WorkspaceKind.Factory && !GameManager.Instance.IsEmergencyLoanPending) UpdateFactoryView(delta);
 		if (_lastRenderedTick == _world.CurrentTick && !_worldChanged) return;
 		_lastRenderedTick = _world.CurrentTick;
 		ActiveHud.SetPlayTime(GameManager.Instance.PlayTimeTicks);
 		bool changed = _worldChanged;
 		_worldChanged = false;
-		if (_editingBlueprint)
+		if (_workspace == WorkspaceKind.Blueprints)
 		{
 			_blueprints.Hud.RefreshProcessingProgress();
 			return;
@@ -216,6 +220,7 @@ public partial class Workshop : Node2D
 			if (_shownMoney != _world.Money)
 			{
 				_hud.SetEconomy(_shownMoney = _world.Money);
+				if (_inspected is { PendingPurchase: true } site) _hud.SetInspection(site, _world.WarehouseInputMask(site));
 				RefreshPlacementCost();
 			}
 			_hud.RefreshProcessingProgress();
@@ -224,23 +229,7 @@ public partial class Workshop : Node2D
 
 	private void UpdateFactoryView(double delta)
 	{
-		var direction = _hud.IsPickerOpen ? Vector2.Zero : new Vector2(
-			(Input.IsPhysicalKeyPressed(Key.D) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.A) ? 1 : 0),
-			(Input.IsPhysicalKeyPressed(Key.S) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.W) ? 1 : 0));
-		var start = _viewAnchor.Position;
-		var velocity = direction.Normalized() * (PanSpeed / _camera.Zoom.X);
-		var end = ClampViewPosition(start + velocity * (float)delta);
-		_viewAnchor.Position = end;
-		var camera = _camera.Position;
-		if (camera != end || start != end)
-		{
-			double decay = System.Math.Exp(-CameraFollowRate * delta);
-			var next = new Vector2(
-				FollowAxis(camera.X, start.X, end.X, velocity.X, delta, decay),
-				FollowAxis(camera.Y, start.Y, end.Y, velocity.Y, delta, decay));
-			_camera.Position = start == end && next.DistanceSquaredTo(end) < 0.0001f ? end : next;
-			_camera.ForceUpdateScroll();
-		}
+		if (_view.Pan(delta, !_hud.IsPickerOpen, ViewBounds)) _view.ApplyTo(_camera);
 		var pointer = GetViewport().GetMousePosition();
 		bool overWorld = IsWorldPointer(pointer);
 		UpdateHover(overWorld ? CellAt(pointer) : Outside);
@@ -249,34 +238,7 @@ public partial class Workshop : Node2D
 		else _hud.HidePlacementCursor();
 	}
 
-	private static float FollowAxis(float camera, float start, float end, float velocity, double delta, double decay)
-	{
-		// Integrate exponential follow along the anchor's path, including time spent stopped at an edge.
-		double movingTime = velocity == 0 ? 0 : System.Math.Clamp(((double)end - start) / velocity, 0, delta);
-		double restDecay = movingTime > 0 ? System.Math.Exp(-CameraFollowRate * (delta - movingTime)) : decay;
-		return (float)(end + (camera - start) * decay - velocity / CameraFollowRate * (restDecay - decay));
-	}
-
-	private Vector2 ClampViewPosition(Vector2 position)
-	{
-		// The right and bottom edges belong to the next (off-board) tile.
-		return position.Clamp(_board.Position, _board.Position + _board.Size - Vector2.One);
-	}
-
-	private void ZoomAt(Vector2 pointer, float steps)
-	{
-		var before = _camera.GetCanvasTransform().AffineInverse() * pointer;
-		float zoom = Mathf.Clamp(_camera.Zoom.X + steps, MinZoom, MaxZoom);
-		if (Mathf.IsEqualApprox(zoom, _camera.Zoom.X)) return;
-		_camera.Zoom = Vector2.One * zoom;
-		_camera.ForceUpdateScroll();
-		var after = _camera.GetCanvasTransform().AffineInverse() * pointer;
-		// Shift both centers so zoom stays under the pointer without cancelling an ongoing pan.
-		var center = ClampViewPosition(_camera.Position + before - after);
-		_viewAnchor.Position = ClampViewPosition(_viewAnchor.Position + (center - _camera.Position));
-		_camera.Position = center;
-		_camera.ForceUpdateScroll();
-	}
+	private Rect2 ViewBounds => new(_board.Position, _board.Size - Vector2.One);
 
 	private bool IsWorldPointer(Vector2 pointer) => GetViewportRect().HasPoint(pointer) && !_hud.BlocksWorld(pointer) && !_backpack.BlocksWorld(pointer);
 
@@ -312,7 +274,7 @@ public partial class Workshop : Node2D
 			GetViewport().SetInputAsHandled();
 			return;
 		}
-		if (_editingBlueprint) return;
+		if (_workspace != WorkspaceKind.Factory) return;
 		if (e is InputEventKey { Pressed: true, Echo: false } bagKey &&
 			(bagKey.Keycode == Key.E || bagKey.Keycode == Key.Escape && _backpack.IsOpen) &&
 			GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit))
@@ -362,24 +324,40 @@ public partial class Workshop : Node2D
 			GetViewport().SetInputAsHandled();
 			return;
 		}
-		if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.G or Key.H } workspaceKey &&
-			GetViewport().GuiGetFocusOwner() is not LineEdit)
+		if (e is InputEventKey { Pressed: true, Echo: false } shortcut && GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit))
 		{
-			GetViewport().SetInputAsHandled();
-			ShowWorkspace(blueprints: workspaceKey.Keycode == Key.G);
-			return;
-		}
-		if (_editingBlueprint) return;
-		if (e is InputEventMouseButton { Pressed: true } button)
-		{
-			if (!IsWorldPointer(button.Position)) return;
-			if (button.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown)
+			WorkspaceKind? next = shortcut.Keycode switch
 			{
-				ZoomAt(button.Position, button.ButtonIndex == MouseButton.WheelUp ? 1 : -1);
-				UpdateHover(CellAt(button.Position));
+				Key.G => WorkspaceKind.Blueprints,
+				Key.H => WorkspaceKind.Factory,
+				Key.Y => _workspace == WorkspaceKind.Research ? _beforeResearch : WorkspaceKind.Research,
+				Key.Escape when _workspace == WorkspaceKind.Research => _research!.TryCloseDetail() ? _workspace : _beforeResearch,
+				_ => null
+			};
+			if (next.HasValue)
+			{
+				ShowWorkspace(next.Value);
 				GetViewport().SetInputAsHandled();
 				return;
 			}
+		}
+		if (_workspace == WorkspaceKind.Blueprints && _blueprints.IsLocked && e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape })
+		{
+			OpenEscapeMenu();
+			GetViewport().SetInputAsHandled();
+			return;
+		}
+		if (_workspace != WorkspaceKind.Factory) return;
+		if (WorkspaceCamera.TryGetZoomPointer(e, out var zoomPointer) && IsWorldPointer(zoomPointer))
+		{
+			if (_view.ZoomAt(e, zoomPointer - GetViewportRect().GetCenter(), ViewBounds)) _view.ApplyTo(_camera);
+			UpdateHover(CellAt(zoomPointer));
+			GetViewport().SetInputAsHandled();
+			return;
+		}
+		if (e is InputEventMouseButton { Pressed: true } button)
+		{
+			if (!IsWorldPointer(button.Position)) return;
 			var cell = CellAt(button.Position);
 			UpdateHover(cell);
 			if (_world.Inventory.Hand.Item != null && button.ButtonIndex is MouseButton.Left or MouseButton.Right)
@@ -388,8 +366,16 @@ public partial class Workshop : Node2D
 				if (button.ButtonIndex == MouseButton.Left)
 				{
 					if (target == null) _world.Inventory.Sell(_world);
-					else if (_world.Inventory.Feed(_world, target)) RefreshWorld();
-					else _hud.ShowNotice(target.PendingPurchase ? "此虚影不需要手中的物品" : "当前机器无法接收手持物品");
+					else
+					{
+						if (target.PendingPurchase && (_mode == Mode.Inspect || _mode == Mode.Build && !_selected.HasValue && _board.PlacementGroup == null))
+						{
+							if (_mode == Mode.Build) SetMode(Mode.Inspect);
+							Inspect(target);
+						}
+						if (_world.Inventory.Feed(_world, target)) RefreshWorld();
+						else _hud.ShowNotice(target.PendingPurchase ? "此虚影不需要手中的物品" : "当前机器无法接收手持物品");
+					}
 				}
 				GetViewport().SetInputAsHandled();
 				return;
@@ -404,8 +390,8 @@ public partial class Workshop : Node2D
 			if (_mode == Mode.Inspect)
 			{
 				int plot = _world.OuterPlotAt(cell);
-				if (plot >= 0 && !_world.OwnsPlot(plot)) OfferLandPurchase(plot);
-				else Inspect(_world.At(cell) is { PendingPurchase: false } building ? building : null);
+				if (plot >= 0 && !_world.OwnsPlot(plot)) PurchaseLand(plot);
+				else Inspect(_world.At(cell));
 			}
 			else if (_mode == Mode.Power)
 				_editor.TogglePowerAt(cell);
@@ -421,6 +407,11 @@ public partial class Workshop : Node2D
 			else if (cell != Outside && _selected is BuildingKind kind)
 			{
 				if (Place(kind, cell) && !button.ShiftPressed) ClearBuildSelection();
+			}
+			else if (_mode == Mode.Build && _board.PlacementGroup == null && _world.At(cell) is { } existing)
+			{
+				SetMode(Mode.Inspect);
+				Inspect(existing);
 			}
 			GetViewport().SetInputAsHandled();
 			return;
@@ -442,9 +433,6 @@ public partial class Workshop : Node2D
 			case Key.B:
 				SetMode(_mode == Mode.Build ? Mode.Inspect : Mode.Build);
 				break;
-			case Key.Y:
-				OpenResearchTree();
-				break;
 			case Key.X:
 				SetMode(_mode == Mode.Demolish ? Mode.Inspect : Mode.Demolish);
 				break;
@@ -452,7 +440,7 @@ public partial class Workshop : Node2D
 				SetMode(_mode == Mode.Power ? Mode.Inspect : Mode.Power);
 				break;
 			case Key.Escape:
-				if (_mode != Mode.Inspect || _inspected != null || _offeredPlot >= 0)
+				if (_mode != Mode.Inspect || _inspected != null)
 					SetMode(Mode.Inspect);
 				else
 					OpenEscapeMenu();
@@ -523,10 +511,7 @@ public partial class Workshop : Node2D
 		});
 	}
 
-	private static PackedScene? _landQuote;
-	private static PackedScene LandQuote => _landQuote ??= GD.Load<PackedScene>("res://scene/prefab/menu/land_quote.tscn");
-
-	private void OfferLandPurchase(int plot)
+	private void PurchaseLand(int plot)
 	{
 		Inspect(null);
 		if (!_world.CanPurchasePlot(plot))
@@ -535,38 +520,20 @@ public partial class Workshop : Node2D
 			return;
 		}
 		var price = _world.NextPlotPrice;
-		if (_world.Money < price)
+		if (!_world.TryPurchasePlot(plot))
 		{
+			_board.FlashPlot(plot);
 			_sessionUi.PulseInsufficientFunds();
 			_hud.ShowNotice(L10n.Format("地价 ¥{0}，还差 ¥{1}", price, price - _world.Money));
 			return;
 		}
-		_offeredPlot = plot;
-		var quote = LandQuote.Instantiate<VBoxContainer>();
-		var priceLabel = quote.GetNode<Label>("%Price");
-		priceLabel.Text = L10n.Format(priceLabel.Text, price);
-		var allowance = quote.GetNode<Label>("%Allowance");
-		allowance.Text = L10n.Format(allowance.Text, _world.AvailablePlotPurchases);
-		var buy = quote.GetNode<Button>("%Buy");
-		var cancel = quote.GetNode<Button>("%Cancel");
-		buy.Pressed += ConfirmLandPurchase;
-		cancel.Pressed += () => Inspect(null);
-		_hud.ShowInspectionPanel(L10n.Format("{0}侧地块", L10n.Text(FactoryWorld.PlotNames[plot])), "5×5", quote);
-	}
-
-	private void ConfirmLandPurchase()
-	{
-		if (_world.TryPurchasePlot(_offeredPlot))
-			_hud.ShowNotice(L10n.Format("已购入{0}侧地块 · 可用地块 {1}/9", L10n.Text(FactoryWorld.PlotNames[_offeredPlot]), _world.PurchasedPlotCount + 1));
-		else
-			_hud.ShowNotice("未成交，请重新查看地块和余额");
-		Inspect(null);
+		_board.RevealPlot(plot, price);
+		_hud.ShowNotice(L10n.Format("已购入{0}侧地块 · 可用地块 {1}/9", L10n.Text(FactoryWorld.PlotNames[plot]), _world.PurchasedPlotCount + 1));
 		RefreshWorld();
 	}
 
 	private void Inspect(PlacedBuilding? building)
 	{
-		_offeredPlot = -1;
 		_inspected = _board.Inspected = building;
 		_hud.SetInspection(building, _world.WarehouseInputMask(building));
 	}
@@ -617,12 +584,10 @@ public partial class Workshop : Node2D
 		_board.Refresh();
 	}
 
-	private void RefreshModeStatus() => _sessionUi.SetMode(ActiveHud.Mode);
-
-	private void RefreshWorkspaceStatus() => _sessionUi.SetActiveWorkspace(
-		_editingBlueprint ? WorkspaceKind.Blueprints : WorkspaceKind.Factory, ActiveHud.Mode);
+	private void RefreshModeStatus() => _sessionUi.SetMode(_workspace == WorkspaceKind.Research ? HudMode.Inspect : ActiveHud.Mode);
 
 	private void OnInventoryChanged() => _worldChanged = true;
+	private void OnPurchaseCompleted(PlacedBuilding _) => _worldChanged = true;
 
 	public override void _EnterTree()
 	{
@@ -630,23 +595,20 @@ public partial class Workshop : Node2D
 		GameManager.Instance.PauseChanged += OnGamePauseChanged;
 		BlueprintManager.Instance.BlueprintsChanged += OnBlueprintsChanged;
 		PrototypeCatalog.Changed += RefreshPrototypeUi;
-		if (_world != null) _world.Inventory.Changed += OnInventoryChanged;
-		if (_sessionUi != null)
-		{
-			_sessionUi.WorkspaceRequested += HandleWorkspaceRequested;
-			RefreshWorkspaceStatus();
-		}
-		if (_escapeMenu != null) AttachEscapeMenuHandlers();
 	}
 
 	public override void _ExitTree()
 	{
-		if (_sessionUi != null) _sessionUi.WorkspaceRequested -= HandleWorkspaceRequested;
-		if (_escapeMenu != null) DetachEscapeMenuHandlers();
+		if (_sessionUi != null) _sessionUi.WorkspaceRequested -= ShowWorkspace;
+		if (_escapeMenu != null) _escapeMenu.ResumeRequested -= CloseEscapeMenu;
 		GameManager.Instance.PauseChanged -= OnGamePauseChanged;
 		BlueprintManager.Instance.BlueprintsChanged -= OnBlueprintsChanged;
 		PrototypeCatalog.Changed -= RefreshPrototypeUi;
-		if (_world != null) _world.Inventory.Changed -= OnInventoryChanged;
+		if (_world != null)
+		{
+			_world.Inventory.Changed -= OnInventoryChanged;
+			_world.PurchaseCompleted -= OnPurchaseCompleted;
+		}
 	}
 
 	private void OnBlueprintsChanged()
@@ -660,17 +622,6 @@ public partial class Workshop : Node2D
 	}
 
 	private void RefreshPrototypeUi() => _prototypeUiDirty = true;
-
-	private void AttachEscapeMenuHandlers()
-	{
-		_escapeMenu.ResumeRequested += CloseEscapeMenu;
-	}
-
-	private void DetachEscapeMenuHandlers()
-	{
-		_escapeMenu.ResumeRequested -= CloseEscapeMenu;
-	}
-
 
 	private void OnGamePauseChanged(bool paused)
 	{
@@ -691,36 +642,13 @@ public partial class Workshop : Node2D
 
 	public void ToggleTimePause() => SetTimePaused(!_timePaused);
 
-	private void OpenResearchTree()
-	{
-		if (_escapeMenu.Visible || _hud.IsPickerOpen) return;
-		Callable.From(EnterResearchScene).CallDeferred();
-	}
-
-	private void EnterResearchScene()
-	{
-		if (!IsInsideTree() || !SceneManager.Instance.IsCurrentScene(this) || GameManager.Instance.IsEmergencyLoanPending) return;
-		var tree = (_researchScene ??= GD.Load<PackedScene>("res://scene/research_tree.tscn")).Instantiate<ResearchTree>();
-		tree.OpenFromWorkshop();
-		SceneManager.Instance.PushScene(this, tree);
-	}
-
-	internal void ResumeFromResearch()
-	{
-		_camera.ForceUpdateScroll();
-		OnGamePauseChanged(GameManager.Instance.IsPaused);
-		_hud.RebuildCategoryCards();
-		_hud.InvalidateBoxBlueprintOptions();
-		RefreshWorld();
-	}
-
 	public void OpenEscapeMenu()
 	{
 		if (_escapeMenu.Visible || GameManager.Instance.IsEmergencyLoanPending) return;
 		_backpack.Hide();
 		_editor.Clear();
 		_focusBeforeMenu = GetViewport().GuiGetFocusOwner();
-		if (_editingBlueprint) _blueprints.SetInteractive(false);
+		if (_workspace == WorkspaceKind.Blueprints) _blueprints.SetInteractive(false);
 		ActiveHud.FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Disabled;
 		_escapeMenu.OpenMenu();
 		ActiveHud.HidePlacementCursor();
@@ -733,10 +661,10 @@ public partial class Workshop : Node2D
 		_escapeMenu.CloseMenu();
 		_backpack.Show();
 		ActiveHud.FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Inherited;
-		if (_editingBlueprint) _blueprints.SetInteractive(true);
+		if (_workspace == WorkspaceKind.Blueprints) _blueprints.SetInteractive(true);
 		GameManager.Instance.IsPaused = _timePaused;
 		ActiveHud.SetTimePaused(_timePaused);
-		if (!_editingBlueprint) RefreshWorld();
+		if (_workspace == WorkspaceKind.Factory) RefreshWorld();
 		if (_focusBeforeMenu is { } previous && GodotObject.IsInstanceValid(previous) && previous.IsVisibleInTree() &&
 			previous.GetFocusModeWithOverride() != Control.FocusModeEnum.None)
 			previous.GrabFocus();
