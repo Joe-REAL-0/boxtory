@@ -75,7 +75,7 @@ public sealed class BuildingManager
 				research.AdvanceTick(researchSpeed);
 			foreach (var building in _production)
 			{
-				if (building.Definition.SourceItemId == null) continue;
+				if (!building.PoweredOn || building.Definition.SourceItemId == null) continue;
 				bool wasProducing = building.IsProducing;
 				building.RestockSourceOutput();
 				changed |= wasProducing != building.IsProducing;

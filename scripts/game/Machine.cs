@@ -173,6 +173,17 @@ internal sealed class ProcessingStage
 		internal readonly BufferSlot ForDisplay => new(Count != 0 || Reserved != 0 ? Item : ClaimedItem, Count, Reserved, Occupied);
 	}
 
+	internal void ResumeLogistics(long stopped, long delay)
+	{
+		foreach (ref var slot in _inputs.AsSpan())
+		{
+			if (slot.LogisticsReadyTick > stopped) slot.LogisticsReadyTick = checked(slot.LogisticsReadyTick + delay);
+			if (slot.ProcessArrivalTicks is { } arrivals)
+				for (int i = 0; i < arrivals.Count; i++) arrivals[i] = checked(arrivals[i] + delay);
+		}
+		foreach (ref var slot in _outputs.AsSpan())
+			if (slot.LogisticsReadyTick > stopped) slot.LogisticsReadyTick = checked(slot.LogisticsReadyTick + delay);
+	}
 	private readonly Slot[] _inputs;
 	private readonly Slot[] _outputs;
 	private readonly ProcessOption[] _recipes;
@@ -184,11 +195,13 @@ internal sealed class ProcessingStage
 	private Credits _pendingFunds;
 	internal bool IsPreview { get; set; }
 	internal int? UploadTargetSlot { get; set; }
-	internal bool IsAccelerating => FirstActive is { IsAccelerating: true } active && active.ElapsedTicks < active.DurationTicks;
+	internal bool IsAccelerating => PoweredOn && FirstActive is { IsAccelerating: true } active && active.ElapsedTicks < active.DurationTicks;
 	internal bool StudyPausedForStorage => Definition.Kind == BuildingKind.ResearchLab && !IsPreview &&
 		ResearchManager.Instance.IsDataStorageFull && DisplayInput()?.Id != ResearchManager.TransceiverId;
 
-	internal BuildingDefinition Definition { get; }
+	private readonly PlacedBuilding _device;
+	internal bool PoweredOn => _device.PoweredOn;
+	internal BuildingDefinition Definition => _device.Definition;
 	internal IReadOnlyList<ProcessOption> Recipes => _recipes;
 	internal int InputCount { get; private set; }
 	internal int OutputCount { get; private set; }
@@ -210,7 +223,7 @@ internal sealed class ProcessingStage
 	private int OutputStackLimit => Definition.OutputStackLimit;
 	internal int InputCapacity => InputSlotCount * InputStackLimit;
 	internal int OutputCapacity => OutputSlotCount * OutputStackLimit;
-	internal bool IsProducing => _runningJobs != 0 && !StudyPausedForStorage;
+	internal bool IsProducing => PoweredOn && _runningJobs != 0 && !StudyPausedForStorage;
 	internal bool IsOutputBlocked => _blockedOnStart || _activeJobs > _runningJobs;
 	internal bool HasCommittedStock
 	{
@@ -233,9 +246,10 @@ internal sealed class ProcessingStage
 		}
 	}
 
-	internal ProcessingStage(BuildingDefinition definition, Recipe? selected = null)
+	internal ProcessingStage(PlacedBuilding device, Recipe? selected = null)
 	{
-		Definition = definition;
+		_device = device;
+		var definition = device.Definition;
 		if (definition.RequiresRecipeSelection != (selected != null)) throw new ArgumentException("A primitive stage needs a selected recipe.");
 		var inputs = selected == null ? definition.InputBufferSlots : RecipeSlots(selected.Inputs);
 		_outputDefinitions = selected == null ? definition.OutputBufferSlots : RecipeSlots(selected.Outputs);
@@ -558,6 +572,27 @@ internal sealed class ProcessingStage
 		else if (slot.Count == 0 && slot.Reserved == 0) slot.Item = null;
 	}
 
+	// A held shipment still owns its slot, but has no delivery deadline until both endpoints restart.
+	internal void HoldPhysicalInput(ItemDefinition item)
+	{
+		if (!IsTradeStation) _inputs[ReservedInputSlot(item, null)].PhysicalArrivalTick = long.MaxValue;
+	}
+
+	internal long RebookPhysicalInput(ItemDefinition item, long earliest)
+	{
+		if (IsTradeStation) return earliest;
+		ref var slot = ref _inputs[ReservedInputSlot(item, null)];
+		long arrival = Math.Max(earliest, slot.LogisticsReadyTick);
+		if (slot.ProcessArrivalTicks is { } reserved)
+			foreach (long deadline in reserved)
+			{
+				if (deadline - arrival >= LogisticsIntervalTicks) break;
+				if (arrival - deadline < LogisticsIntervalTicks) arrival = checked(deadline + LogisticsIntervalTicks);
+			}
+		slot.PhysicalArrivalTick = arrival;
+		return arrival;
+	}
+
 	internal void ReserveInput(ItemDefinition item, long? arrivalTick = null, int? destinationSlot = null)
 	{
 		int index = destinationSlot ?? ReceivingSlot(item, 1, arrivalTick);
@@ -654,6 +689,7 @@ internal sealed class ProcessingStage
 
 	internal bool Start(ref Credits funds, FactoryWorld? world = null)
 	{
+		if (!PoweredOn) return false;
 		_blockedOnStart = false;
 		if (StudyPausedForStorage) return false;
 		if (_activeJobs == _recipes.Length || Definition.Kind == BuildingKind.ResearchLab && _activeJobs != 0) return false;
@@ -874,7 +910,7 @@ internal sealed class ProcessingStage
 	internal bool AdvanceTicks(int ticks, FactoryWorld? world = null)
 	{
 		if (ticks < 0) throw new ArgumentOutOfRangeException(nameof(ticks));
-		if (_activeJobs == 0 || StudyPausedForStorage) return false;
+		if (!PoweredOn || _activeJobs == 0 || StudyPausedForStorage) return false;
 		bool completed = false;
 		foreach (var option in _recipes)
 		{
@@ -896,6 +932,7 @@ internal sealed class ProcessingStage
 
 	internal Credits DrainFunds()
 	{
+		if (!PoweredOn) return 0;
 		Credits funds = _pendingFunds;
 		_pendingFunds = 0;
 		return funds;

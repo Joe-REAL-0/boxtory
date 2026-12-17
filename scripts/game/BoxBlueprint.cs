@@ -71,6 +71,8 @@ public sealed class BlueprintBuildingData : IJsonOnDeserialized
 	public int Rotation { get; set; }
 	public int Variant { get; set; }
 	public bool Mirrored { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public bool PoweredOff { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public string? SelectedRecipeId { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -110,6 +112,7 @@ public sealed class BlueprintBuildingData : IJsonOnDeserialized
 		Rotation = building.Rotation,
 		Variant = building.Definition.Variant,
 		Mirrored = building.Mirrored,
+		PoweredOff = !building.PoweredOn,
 		SelectedRecipeId = building.SelectedRecipeId,
 		UploadTargetSlot = building.Machine?.UploadTargetSlot,
 		InputSlotFilters = building.SerializeInputSlotFilters(),
@@ -140,6 +143,7 @@ public sealed class BlueprintBuildingData : IJsonOnDeserialized
 	{
 		if (building.Cell != cell || building.Kind != Kind || building.Definition.Variant != Variant ||
 			building.Rotation != Rotation || building.Mirrored != Mirrored || building.BlueprintId != BlueprintId ||
+			building.PoweredOn == PoweredOff ||
 			building.SelectedRecipeId != SelectedRecipeId || building.Machine?.UploadTargetSlot != UploadTargetSlot)
 			return false;
 		if (Kind == BuildingKind.Splitter && building.PriorityOutputPort != PriorityOutputPort) return false;
@@ -190,6 +194,7 @@ public sealed class BlueprintBuildingData : IJsonOnDeserialized
 
 	internal void Configure(PlacedBuilding building)
 	{
+		building.SetLayoutPower(PoweredOff);
 		if (SelectedRecipeId != null) building.RestoreRecipeSelection(SelectedRecipeId);
 		building.RestoreInputSlotFilters(InputSlotFilters, Kind == BuildingKind.Buyer ? BuyerItem : null);
 		building.RestoreUploadTargetSlot(UploadTargetSlot);

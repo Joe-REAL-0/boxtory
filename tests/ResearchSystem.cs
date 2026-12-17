@@ -900,6 +900,16 @@ public partial class ResearchSystem : Node
 			Require(world.ResearchDataPerSecond == 0 && world.ResearchCreditsPerSecond == 59 && world.NetCreditsPerSecond == -59,
 				"The final two-credit payment was reported at the nominal three-credit speed");
 			Require(research.TryEnqueue("L09"), "Completing the credit project did not release its dependent");
+			int elapsed = first.ProcessingElapsedTicks;
+			world.SetBuildingPower(first, false);
+			Require(!first.IsProducing && research.SpeedPerTick == 2, "Stopping one accelerator must remove only its own bonus immediately");
+			world.AdvanceTicks(10);
+			Require(first.ProcessingElapsedTicks == elapsed && second.ProcessingElapsedTicks == elapsed + 10,
+				"A stopped station burned fuel or paused another station");
+			world.SetBuildingPower(first, true);
+			Require(research.SpeedPerTick == 3, "The resumed station did not restore its remaining boost");
+			world.AdvanceTicks(first.ProcessingDurationTicks - elapsed);
+			Require(first.InputCount == 0 && research.SpeedPerTick == 1, "Resuming power restarted or duplicated the fuel bonus");
 		}
 		finally { manager.EndSession(); research.Reset(); }
 	}

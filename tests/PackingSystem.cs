@@ -31,8 +31,12 @@ public partial class PackingSystem : Node
         }
     }
 
-    private static ProcessingStage Stage(BuildingKind kind) => new(MachineManager.Instance.Create(kind),
-        kind == BuildingKind.Furnace ? RecipeManager.Instance.GetInfo("graphite") : null);
+    private static ProcessingStage Stage(BuildingKind kind)
+    {
+        var device = new PlacedBuilding(MachineManager.Instance.Create(kind), Vector2I.Zero, 0, false);
+        if (kind == BuildingKind.Furnace) device.RestoreRecipeSelection("graphite");
+        return device.Machine!;
+    }
     private static ItemDefinition Ore(int level = 0) => ItemManager.Instance.Create(ItemManager.CopperOreId, level);
     private static void Start(ProcessingStage stage) { Credits funds = 0; stage.Start(ref funds); }
     private static void Require(bool condition, string message)

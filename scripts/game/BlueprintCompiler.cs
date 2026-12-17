@@ -73,7 +73,12 @@ public static class BlueprintCompiler
 			string prefix = id + "/";
 			bool configured = child.Devices.Any(device => device.Layout.DisabledOutputMask != 0 ||
 				device.Layout.SplitterFilters != null || device.Layout.SplitterAllowlists != null || device.Layout.LogisticsInputOnly);
-			foreach (var device in child.Devices) AddDevice(prefix + device.Id, buildings[device.Id]);
+			foreach (var device in child.Devices)
+			{
+				var leaf = buildings[device.Id];
+				if (!box.PoweredOn) leaf.SetLayoutPower(off: true);
+				AddDevice(prefix + device.Id, leaf);
+			}
 			foreach (var edge in child.TransportGraph.OutgoingHops.Values)
 				Edges.Add(new(Prefix(edge.From), Prefix(edge.To), edge.ResourceIds));
 			foreach (var core in child.Cores)
