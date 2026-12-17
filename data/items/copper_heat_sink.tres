@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "copper_heat_sink"
-DisplayName = "铜散热片"
+DisplayName = "item.copper_heat_sink.name"
 Value = 8
 InitialResearchValue = 500
 ProcessingDifficulty = 1

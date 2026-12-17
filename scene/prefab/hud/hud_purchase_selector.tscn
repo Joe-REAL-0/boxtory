@@ -4,6 +4,6 @@
 
 [node name="BuyerPurchaseRecipe" type="Button"]
 script = ExtResource("BlueprintActionButton")
-text = "选择采购配方"
+text = "ui.select_purchase_recipe"
 custom_minimum_size = Vector2(180,40)
 ShortcutTag = "▾"

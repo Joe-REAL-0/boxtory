@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "L10"
-DisplayName = "紧密堆叠"
-Description = "每个背包格可堆叠二十件同类物品。手持上限仍为十件。"
+DisplayName = "research.l10.name"
+Description = "research.l10.description"
 Category = 2
 Column = 15
 RequiredData = 9000

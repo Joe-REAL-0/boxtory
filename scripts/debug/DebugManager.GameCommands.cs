@@ -11,7 +11,7 @@ public sealed partial class DebugManager
 		bool credit = args.Count == 2 && args[0].Equals("credit", StringComparison.OrdinalIgnoreCase);
 		if (!credit && (args.Count != 2 || !args[0].Equals("data", StringComparison.OrdinalIgnoreCase)))
 		{
-			Print(L10n.Text("用法: /resource <credit|data> <数量>"));
+			Print(L10n.Text("ui.usage_resource_credit_data_amount"));
 			return;
 		}
 		if (!TryGetWorld(out var world)) return;
@@ -21,27 +21,27 @@ public sealed partial class DebugManager
 			try { balance = Credits.ParseExact(args[1]); }
 			catch (JsonException)
 			{
-				Print(L10n.Text("信用点余额必须是整数。"));
+				Print(L10n.Text("ui.the_credit_balance_must_be_a_whole_number"));
 				return;
 			}
 			world.SetDebugBalance(balance);
-			Print(L10n.Format("信用点余额已设为 {0}。", balance.ToExactString()));
+			Print(L10n.Format("ui.credit_balance_set_to", balance.ToExactString()));
 			return;
 		}
 		var research = ResearchManager.Instance;
 		if (!int.TryParse(args[1], NumberStyles.None, CultureInfo.InvariantCulture, out int data) || !research.TrySetDebugStoredData(data))
 		{
-			Print(L10n.Format("研究数据必须是 0 至 {0} 之间的整数。", research.StoredDataCapacity));
+			Print(L10n.Format("ui.research_data_must_be_a_whole_number_from_0_to", research.StoredDataCapacity));
 			return;
 		}
-		Print(L10n.Format("研究数据已设为 {0}。", data));
+		Print(L10n.Format("ui.research_data_set_to", data));
 	}
 
 	private void AddItem(IReadOnlyList<string> args)
 	{
 		if (args.Count < 3)
 		{
-			Print(L10n.Text("用法: /item <背包格> <物品 ID 或名称> <数量>"));
+			Print(L10n.Text("ui.usage_item_bag_slot_item_id_or_name_amount"));
 			return;
 		}
 		if (!TryGetWorld(out var world)) return;
@@ -49,32 +49,32 @@ public sealed partial class DebugManager
 		int slots = inventory.SlotCount;
 		if (slots == 0)
 		{
-			Print(L10n.Text("背包尚未解锁。"));
+			Print(L10n.Text("ui.the_backpack_is_not_unlocked_yet"));
 			return;
 		}
 		if (!int.TryParse(args[0], NumberStyles.None, CultureInfo.InvariantCulture, out int slot) || slot < 1 || slot > slots)
 		{
-			Print(L10n.Format("背包格编号必须在 1 至 {0} 之间。", slots));
+			Print(L10n.Format("ui.backpack_slots_are_numbered_from_1_to", slots));
 			return;
 		}
 		if (!int.TryParse(args[^1], NumberStyles.None, CultureInfo.InvariantCulture, out int amount) || amount <= 0)
 		{
-			Print(L10n.Text("物品数量必须是正整数。"));
+			Print(L10n.Text("ui.item_quantity_must_be_a_positive_whole_number"));
 			return;
 		}
 		if (!TryResolveCatalogId(JoinArgs(args, 1, args.Count - 2), false, out string id)) return;
 		var item = ItemManager.Instance.Create(id, 0);
 		if (inventory.SpaceInSlot(slot - 1, item) < amount)
 		{
-			Print(L10n.Format("背包格 {0} 无法容纳这批物品；未添加任何物品。", slot));
+			Print(L10n.Format("ui.backpack_slot_cannot_hold_this_stack_no_items_were_added", slot));
 			return;
 		}
 		if (FoldingEngines.Count(item) != 0 && !world.CanStartEngineJob(amount))
 		{
-			Print(L10n.Format("两级折叠引擎合计不能超过 {0} 台。", FoldingEngines.Capacity));
+			Print(L10n.Format("ui.the_two_folding_engine_tiers_share_a_limit_of_engines", FoldingEngines.Capacity));
 			return;
 		}
 		inventory.ReceiveUpload(slot - 1, item, amount);
-		Print(L10n.Format("已向背包格 {0} 添加 {1} 件{2}。", slot, amount, L10n.Text(item.Name)));
+		Print(L10n.Format("ui.added_to_backpack_slot", slot, amount, L10n.Text(item.Name)));
 	}
 }

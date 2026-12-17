@@ -58,7 +58,7 @@ public sealed partial class TutorialDialog : Control
 			return;
 		}
 		_body.Text = manager.CurrentText;
-		_progress.Text = L10n.Format("{0} / {1} · 点击继续", manager.SegmentIndex + 1, manager.SegmentCount);
+		_progress.Text = L10n.Format("ui.click_to_continue", manager.SegmentIndex + 1, manager.SegmentCount);
 		Visible = true;
 	}
 }

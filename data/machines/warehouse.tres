@@ -82,8 +82,8 @@ Facing = Vector2i(-1, 0)
 [resource]
 script = ExtResource("Machine")
 Kind = 4
-DisplayName = "仓库"
-Description = "储存来货，并按出口筛选要送出的物品。"
+DisplayName = "machine.warehouse.name"
+Description = "machine.warehouse.description"
 Price = 40
 InputPorts = Array[ExtResource("Port")]([SubResource("InputPort_0"), SubResource("InputPort_1"), SubResource("InputPort_2"), SubResource("InputPort_3")])
 OutputPorts = Array[ExtResource("Port")]([SubResource("OutputPort_0"), SubResource("OutputPort_1"), SubResource("OutputPort_2"), SubResource("OutputPort_3")])

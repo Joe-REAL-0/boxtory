@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "gravity_wave_transceiver"
-DisplayName = "引力波收发器"
+DisplayName = "item.gravity_wave_transceiver.name"
 Value = 28
 ProcessingDifficulty = 1
 PackingLevel = 0

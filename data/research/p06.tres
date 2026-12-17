@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "P06"
-DisplayName = "折叠光圈装配"
-Description = "以奇点薄片制成能一起闭合的光圈叶片，由电机带动叶片收拢。电机与光圈可直接装成一级折叠引擎，不必另造电池、盒芯和盒壳。"
+DisplayName = "research.p06.name"
+Description = "research.p06.description"
 Category = 4
 Column = 16
 RequiredData = 500

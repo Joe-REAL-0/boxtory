@@ -10,7 +10,7 @@ offset_bottom = 32
 mouse_filter = 2
 z_index = 7
 script = ExtResource("BlueprintInletControl")
-metadata/details = "{0}入口\n点击预览或选择接收物品"
+metadata/details = "ui.inlet_click_to_preview_or_choose_accepted_items"
 
 [node name="PreviewItem" parent="." instance=ExtResource("item_info")]
 custom_minimum_size = Vector2(32, 32)
@@ -41,9 +41,9 @@ offset_top = 8
 offset_right = 51
 offset_bottom = 24
 text = "▶"
-tooltip_text = "播放入口预览"
+tooltip_text = "ui.play_inlet_preview"
 script = ExtResource("BlueprintActionButton")
 SquareStyle = true
 Accent = 1
 metadata/stop = "■"
-metadata/stop_hint = "停止所有入口并清空蓝图物品"
+metadata/stop_hint = "ui.stop_all_inlets_and_clear_blueprint_items"

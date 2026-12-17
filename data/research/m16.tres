@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "M16"
-DisplayName = "奇点电池"
-Description = "利用奇点晶体从空间中汲取零点能供电的电池，几乎等于一台永动机，拿它给手电筒供电多少有点可惜。"
+DisplayName = "research.m16.name"
+Description = "research.m16.description"
 Category = 4
 Column = 7
 RequiredData = 650

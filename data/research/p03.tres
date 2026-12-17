@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "P03"
-DisplayName = "机电装配"
-Description = "组装机的机台上，曾摆放过世界上一切的伟大发明"
+DisplayName = "research.p03.name"
+Description = "research.p03.description"
 Category = 4
 Column = 2
 RequiredFunds = 150

@@ -21,23 +21,23 @@ public partial class RecipeInfo : PanelContainer
 		if (recipe.ResearchOutputMultiplier > 0)
 		{
 			var input = recipe.Inputs[0];
-			if (input.ResourceId.Length != 0) return L10n.Format("研究{0}", L10n.Text(ItemManager.Instance.GetInfo(input.ResourceId).Name));
+			if (input.ResourceId.Length != 0) return L10n.Format("ui.research", L10n.Text(ItemManager.Instance.GetInfo(input.ResourceId).Name));
 			string sample = WildcardName(input);
-			return sample == L10n.Text("不限物品") ? L10n.Text("研究任意物品") : L10n.Format("样品研究（{0}）", sample);
+			return sample == L10n.Text("ui.any_item") ? L10n.Text("ui.research_any_item") : L10n.Format("ui.sample_research", sample);
 		}
-		if (recipe.PackingLevelDelta > 0) return L10n.Text("打包货物");
-		if (recipe.PackingLevelDelta < 0) return L10n.Text("解包货物");
+		if (recipe.PackingLevelDelta > 0) return L10n.Text("ui.pack_cargo");
+		if (recipe.PackingLevelDelta < 0) return L10n.Text("ui.unpack_cargo");
 		if (recipe.Outputs.Count == 0)
 			return recipe.Inputs.Count > 0 && ItemManager.Instance.TryGetInfo(recipe.Inputs[0].ResourceId, out var inputItem)
-				? L10n.Format("处理{0}", L10n.Text(inputItem!.Name)) : L10n.Text("处理货物");
+				? L10n.Format("ui.process", L10n.Text(inputItem!.Name)) : L10n.Text("ui.process_cargo_6aee5a");
 		if (recipe.Outputs[0].ResourceId == RecipeManager.FundsId)
 			return recipe.Inputs.Count > 0 && ItemManager.Instance.TryGetInfo(recipe.Inputs[0].ResourceId, out var saleItem)
-				? L10n.Format("出售{0}", L10n.Text(saleItem!.Name)) : L10n.Text("出售货物");
-		if (!ItemManager.Instance.TryGetInfo(recipe.Outputs[0].ResourceId, out var product)) return L10n.Text("加工货物");
+				? L10n.Format("ui.sell_97ce86", L10n.Text(saleItem!.Name)) : L10n.Text("ui.sell_cargo");
+		if (!ItemManager.Instance.TryGetInfo(recipe.Outputs[0].ResourceId, out var product)) return L10n.Text("ui.process_cargo");
 		return recipe.Id switch
 		{
-			FoldingEngines.Level1Id => L10n.Format("{0}（盒壳总装）", L10n.Text(product!.Name)),
-			"folding_engine_iris" => L10n.Format("{0}（光圈总装）", L10n.Text(product!.Name)),
+			FoldingEngines.Level1Id => L10n.Format("ui.shell_assembly", L10n.Text(product!.Name)),
+			"folding_engine_iris" => L10n.Format("ui.iris_assembly", L10n.Text(product!.Name)),
 			_ => L10n.Text(product!.Name),
 		};
 	}
@@ -76,18 +76,18 @@ public partial class RecipeInfo : PanelContainer
 	{
 		_timing!.Show();
 		string duration = GameManager.FormatDuration(recipe.DurationTicks);
-		_duration.Text = recipe.ResearchOutputMultiplier > 0 ? L10n.Text("按样品") : duration;
+		_duration.Text = recipe.ResearchOutputMultiplier > 0 ? L10n.Text("ui.per_sample") : duration;
 		string detail = recipe.PackingLevelDelta switch
 		{
-			1 => L10n.Format("使用同种、同打包等级的货物。耗时 {0}。", duration),
-			-1 => L10n.Format("拆开一层包装。耗时 {0}。", duration),
-			_ when recipe.ResearchOutputMultiplier > 0 => L10n.Format("样品每秒产出 {0} 数据，总产量由开工时的研究价值决定。每件散装引力波收发器可加速 {1}，不产出数据。",
+			1 => L10n.Format("ui.requires_identical_cargo_at_the_same_packing_level_duration", duration),
+			-1 => L10n.Format("ui.removes_one_layer_of_packaging_duration", duration),
+			_ when recipe.ResearchOutputMultiplier > 0 => L10n.Format("ui.a_sample_produces_research_data_per_second_its_research_value_at_the_sta",
 				(Credits)BuildingManager.TicksPerSecond, GameManager.FormatDuration(ResearchManager.AccelerationDurationTicks)),
 			_ when recipe.Outputs.Count == 1 && FoldingEngines.LevelOf(recipe.Outputs[0].ResourceId) != 0 =>
-				L10n.Format("只收散件，耗时 {0}。两级引擎合计上限 {1} 台。", duration, FoldingEngines.Capacity),
-			_ when recipe.DurationTicks == 0 => L10n.Text("立即完成。"),
-			_ when recipe.Inputs.Count > 1 => L10n.Format("原料的打包等级须相同。散件耗时 {0}。", duration),
-			_ => L10n.Format("基础耗时 {0}。", duration)
+				L10n.Format("ui.unpacked_items_only_duration_combined_limit_engines_across_both_levels", duration, FoldingEngines.Capacity),
+			_ when recipe.DurationTicks == 0 => L10n.Text("ui.completes_instantly"),
+			_ when recipe.Inputs.Count > 1 => L10n.Format("ui.ingredients_must_share_a_packing_level_unpacked_duration", duration),
+			_ => L10n.Format("ui.base_duration", duration)
 		};
 		InfoManager.Instance.Register(_timing, ProductName(recipe), detail);
 		ShowResources(_inputs, recipe.Inputs);
@@ -107,8 +107,8 @@ public partial class RecipeInfo : PanelContainer
 		(_studyId, _studyPackingLevel, _studySnapshot, _studyRevision) = (id, level, snapshotTicks, revision);
 		if (id.Length == 0)
 		{
-			_duration.Text = L10n.Text("按样品");
-			_studyOutput.Text = L10n.Format("数据 +{0}/秒 或科研加速", (Credits)BuildingManager.TicksPerSecond);
+			_duration.Text = L10n.Text("ui.per_sample");
+			_studyOutput.Text = L10n.Format("ui.data_s_or_research_acceleration", (Credits)BuildingManager.TicksPerSecond);
 			return;
 		}
 		int ticks = snapshotTicks;
@@ -119,13 +119,13 @@ public partial class RecipeInfo : PanelContainer
 			return;
 		}
 		_duration.Text = GameManager.FormatDuration(ticks);
-		_studyOutput.Text = id == ResearchManager.TransceiverId ? L10n.Format("科研速度 +{0} 点/秒 · 0 数据", (Credits)BuildingManager.TicksPerSecond)
-			: L10n.Format("数据 +{0}/秒 · 共 {1}", (Credits)BuildingManager.TicksPerSecond, (Credits)ticks);
+		_studyOutput.Text = id == ResearchManager.TransceiverId ? L10n.Format("ui.research_speed_points_s_0_data", (Credits)BuildingManager.TicksPerSecond)
+			: L10n.Format("ui.data_s_total", (Credits)BuildingManager.TicksPerSecond, (Credits)ticks);
 	}
 
 	internal static string StudyUnavailableText(string id) =>
 		id != ResearchManager.TransceiverId && ResearchManager.Instance.GetResearchValue(id) == 0
-			? L10n.Text("已研究完毕，请更换样品") : L10n.Text("样品包过大，请先解包");
+			? L10n.Text("ui.research_complete_try_another_sample") : L10n.Text("ui.sample_package_too_large_unpack_first");
 
 	private void ShowResources(HBoxContainer side, IReadOnlyList<ResourceAmount> resources)
 	{
@@ -154,17 +154,17 @@ public partial class RecipeInfo : PanelContainer
 			{
 				ResearchIcon(side);
 				if (side == _outputs && _recipe is { ResearchOutputMultiplier: > 0 })
-					_studyOutput = AddDataLabel(side, L10n.Text("研究数据"), style.SignalCyan);
-				else AddDataLabel(side, L10n.Format("{0} 数据", (Credits)amount), style.SignalCyan);
+					_studyOutput = AddDataLabel(side, L10n.Text("ui.research_data"), style.SignalCyan);
+				else AddDataLabel(side, L10n.Format("ui.data", (Credits)amount), style.SignalCyan);
 				continue;
 			}
 			if (string.IsNullOrEmpty(id))
 			{
 				string name = side == _outputs && resources[i].InputIndex >= 0 ? _recipe?.PackingLevelDelta switch
 				{
-					1 => L10n.Text("打包后的货物"),
-					-1 => L10n.Text("包内货物"),
-					_ => L10n.Text("同种货物")
+					1 => L10n.Text("ui.packed_cargo"),
+					-1 => L10n.Text("ui.package_contents"),
+					_ => L10n.Text("ui.same_item")
 				} : WildcardName(resources[i]);
 				AddDataLabel(side, $"{name} ×{amount}", style.InkPrimary);
 				continue;
@@ -172,7 +172,7 @@ public partial class RecipeInfo : PanelContainer
 			var item = (_itemScene ??= GD.Load<PackedScene>("res://scene/prefab/common/recipe_item.tscn")).Instantiate<ItemInfo>();
 			if (side == _inputs && _recipe is { ResearchOutputMultiplier: > 0 }) item.SetStudyRecipe(_recipe);
 			if (side == _inputs && resources[i].WildcardIds.Count > 0)
-				item.SetSlotDetails(L10n.Format("原料要求：{0}", WildcardName(resources[i])));
+				item.SetSlotDetails(L10n.Format("ui.ingredient_requirement", WildcardName(resources[i])));
 			int packingLevel = _recipe?.PackingLevelDelta switch
 			{
 				1 when side == _outputs => 1,
@@ -186,23 +186,23 @@ public partial class RecipeInfo : PanelContainer
 
 	internal static string WildcardName(ResourceAmount amount)
 	{
-		if (amount.InputIndex >= 0 && amount.ResourceId.Length == 0) return L10n.Text("同种货物");
+		if (amount.InputIndex >= 0 && amount.ResourceId.Length == 0) return L10n.Text("ui.same_item");
 		string? name = null;
 		foreach (string wildcard in amount.WildcardIds)
 		{
 			string? condition = wildcard switch
 			{
-				RecipeManager.PackingLevelZeroWildcard => L10n.Text("散件"),
-				RecipeManager.PackingLevelOneWildcard => L10n.Text("一级包"),
-				RecipeManager.ResearchValueNonzeroWildcard => L10n.Text("可研究的物品"),
-				RecipeManager.CanPackWildcard => L10n.Text("可打包的物品"),
-				RecipeManager.CanUnpackWildcard => L10n.Text("已打包的物品"),
+				RecipeManager.PackingLevelZeroWildcard => L10n.Text("ui.unpacked_items"),
+				RecipeManager.PackingLevelOneWildcard => L10n.Text("ui.level_1_package"),
+				RecipeManager.ResearchValueNonzeroWildcard => L10n.Text("ui.researchable_items"),
+				RecipeManager.CanPackWildcard => L10n.Text("ui.packable_items"),
+				RecipeManager.CanUnpackWildcard => L10n.Text("ui.packed_items"),
 				RecipeManager.AnyItemWildcard => null,
-				_ => L10n.Text("指定物品")
+				_ => L10n.Text("ui.specified_item")
 			};
 			if (condition != null) name = name == null ? condition : $"{name} · {condition}";
 		}
-		return name ?? L10n.Text("不限物品");
+		return name ?? L10n.Text("ui.any_item");
 	}
 
 	private static void ResearchIcon(HBoxContainer side)

@@ -18,18 +18,18 @@ mouse_filter = 2
 [node name="Product" type="Label" parent="Top/Target"]
 theme_type_variation = &"StockCaption"
 horizontal_alignment = 1
-text = "生产:"
+text = "ui.producing"
 
 [node name="Purchase" type="Label" parent="Top/Target"]
 theme_type_variation = &"StockCaption"
 horizontal_alignment = 1
-text = "正在采购:"
+text = "ui.buying"
 visible = false
 
 [node name="Sample" type="Label" parent="Top/Target"]
 theme_type_variation = &"StockCaption"
 horizontal_alignment = 1
-text = "研究样品:"
+text = "ui.researching_42ffbd"
 visible = false
 
 [node name="Status" type="Label" parent="Top"]

@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "M17"
-DisplayName = "盒芯制造"
-Description = "想买现成盒芯的人还挺多。也不难理解，毕竟工艺太复杂了，你的工厂刚好可以经营这种高利润的生意"
+DisplayName = "research.m17.name"
+Description = "research.m17.description"
 Category = 4
 Column = 9
 RequiredData = 750

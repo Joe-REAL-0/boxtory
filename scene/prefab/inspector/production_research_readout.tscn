@@ -12,7 +12,7 @@ color = Color(0.168627, 0.231373, 0.305882, 1)
 
 [node name="Heading" type="Label" parent="."]
 theme_type_variation = &"StockHeading"
-text = "当前研究项目"
+text = "ui.current_project_88615a"
 
 [node name="Progress" type="ProgressBar" parent="."]
 theme_type_variation = &"ResearchBar"

@@ -5,7 +5,7 @@
 [node name="GraphOutput" instance=ExtResource("Base")]
 
 [node name="Category" parent="." index="0"]
-text = "出口"
+text = "ui.outlet_dd877e"
 
 [node name="Indicator" parent="." index="2"]
 color = Color(0.235294, 0.886275, 0.752941, 1)

@@ -28,12 +28,12 @@ internal static class MosaicArt
 
 	private static readonly (string Id, string Name)[] Symbols =
 	[
-		("0", "数字 0"), ("1", "数字 1"), ("2", "数字 2"), ("3", "数字 3"), ("4", "数字 4"),
-		("5", "数字 5"), ("6", "数字 6"), ("7", "数字 7"), ("8", "数字 8"), ("9", "数字 9"),
-		("plus", "加 +"), ("minus", "减 −"), ("times", "乘 ×"), ("divide", "除 ÷"),
-		("circle", "白色圆圈"), ("square", "白色方形"), ("triangle", "白色三角形"), ("diamond", "白色菱形"),
-		("red", "红色方块"), ("orange", "橙色方块"), ("yellow", "黄色方块"), ("green", "绿色方块"),
-		("cyan", "青色方块"), ("blue", "蓝色方块"), ("purple", "紫色方块")
+		("0", "ui.digit_0"), ("1", "ui.digit_1"), ("2", "ui.digit_2"), ("3", "ui.digit_3"), ("4", "ui.digit_4"),
+		("5", "ui.digit_5"), ("6", "ui.digit_6"), ("7", "ui.digit_7"), ("8", "ui.digit_8"), ("9", "ui.digit_9"),
+		("plus", "ui.plus"), ("minus", "ui.minus"), ("times", "ui.times"), ("divide", "ui.divide"),
+		("circle", "ui.white_circle"), ("square", "ui.white_square"), ("triangle", "ui.white_triangle"), ("diamond", "ui.white_diamond"),
+		("red", "ui.red_block"), ("orange", "ui.orange_block"), ("yellow", "ui.yellow_block"), ("green", "ui.green_block"),
+		("cyan", "ui.cyan_block"), ("blue", "ui.blue_block"), ("purple", "ui.purple_block")
 	];
 	private static readonly Dictionary<string, Tile> Palette = new(StringComparer.Ordinal);
 	private static long _revision = -1;
@@ -50,8 +50,8 @@ internal static class MosaicArt
 				var (id, name) = Symbols[i];
 				Palette.Add(id, new(name, atlas, new Rect2(i % 5 * 32, i / 5 * 32, 32, 32)));
 			}
-			Palette.Add("funds", new("资金", GD.Load<Texture2D>("res://assets/funds.svg")));
-			Palette.Add("research", new("科研数据", GD.Load<Texture2D>("res://assets/research_data.svg")));
+			Palette.Add("funds", new("ui.funds_bf5249", GD.Load<Texture2D>("res://assets/funds.svg")));
+			Palette.Add("research", new("ui.research_data_e70800", GD.Load<Texture2D>("res://assets/research_data.svg")));
 			foreach (var (kind, variant, name) in MachineManager.Instance.MosaicMachines)
 				Palette.Add($"machine:{kind}:{variant}", new(name, Machine: kind, Variant: variant));
 			foreach (string id in ItemManager.Instance.ItemIds)

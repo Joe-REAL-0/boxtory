@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "folding_iris"
-DisplayName = "折叠光圈"
+DisplayName = "item.folding_iris.name"
 Value = 24
 InitialResearchValue = 1200
 Icon = ExtResource("Icon")

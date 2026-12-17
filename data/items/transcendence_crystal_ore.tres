@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "transcendence_crystal_ore"
-DisplayName = "超越晶体原矿"
+DisplayName = "item.transcendence_crystal_ore.name"
 Value = 0
 ProcessingDifficulty = 1
 PackingLevel = 0

@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "L02"
-DisplayName = "全局仓储"
-Description = "借助im.OS，将物质上传到云端。接入这套系统后，你就可以手动搬运与管理物品了"
+DisplayName = "research.l02.name"
+Description = "research.l02.description"
 Category = 2
 Column = 1
 RequiredFunds = 150

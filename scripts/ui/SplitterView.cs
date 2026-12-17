@@ -39,7 +39,7 @@ internal sealed partial class SplitterView : VBoxContainer
 				var input = (_inputSide ??= GD.Load<PackedScene>("res://scene/prefab/machine/splitter_input_side.tscn")).Instantiate<VBoxContainer>();
 				_input = input.GetNode<FilterSlot>("Slot");
 				_input.BindName("SplitterInput");
-				_input.Item.SetSlotDetails("输入端口\n不可配置");
+				_input.Item.SetSlotDetails("ui.input_port_not_configurable");
 				_input.Item.BindStock(Location(-1), interact);
 				return input;
 			}
@@ -48,9 +48,9 @@ internal sealed partial class SplitterView : VBoxContainer
 			slot.BindName("SplitterOutput" + port);
 			var priority = _priorities[port] = side.GetNode<BlueprintActionButton>("Priority");
 			priority.Name = $"SplitterPriority{port}";
-			priority.TooltipText = L10n.Format("优先从{0}侧发货", WorkshopHud.PortSide(facing));
+			priority.TooltipText = L10n.Format("ui.prefer_outlet", WorkshopHud.PortSide(facing));
 			priority.Pressed += () => SelectPriority(_building.PriorityOutputPort == port ? null : port);
-			slot.Item.SetSlotDetails(L10n.Format("{0}侧出口", WorkshopHud.PortSide(facing)));
+			slot.Item.SetSlotDetails(L10n.Format("ui.outlet", WorkshopHud.PortSide(facing)));
 			slot.Item.BindStock(Location(port), interact);
 			var filterButton = side.GetNode<BlueprintActionButton>("Filter");
 			filterButton.Name = $"SplitterFilter{port}";

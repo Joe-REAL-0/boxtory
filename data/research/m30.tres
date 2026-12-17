@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "M30"
-DisplayName = "奇点边界配对"
-Description = "把两片奇点薄片反向装在铜箔触点上：一片折出货舱，另一片让开口合拢。配成的对向晶核是小型折叠引擎的核心。"
+DisplayName = "research.m30.name"
+Description = "research.m30.description"
 Category = 4
 Column = 14
 RequiredData = 400

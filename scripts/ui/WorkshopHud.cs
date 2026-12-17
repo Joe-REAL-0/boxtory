@@ -52,8 +52,8 @@ public partial class WorkshopHud : Control
 		[BuildingKind.ResearchLab],
 		[]
 	};
-	private static readonly string[] RotationNames = { "朝右 →", "朝下 ↓", "朝左 ←", "朝上 ↑" };
-	private static string FacingLabel(int rotation, bool mirrored) => L10n.Format(mirrored ? "{0} · 镜像" : "{0} · 未镜像",
+	private static readonly string[] RotationNames = { "ui.right", "ui.down", "ui.left", "ui.up" };
+	private static string FacingLabel(int rotation, bool mirrored) => L10n.Format(mirrored ? "ui.mirrored" : "ui.not_mirrored",
 		L10n.Text(RotationNames[(rotation + (mirrored ? 2 : 0)) & 3]));
 
 	private readonly List<BuildCard> _cards = new();
@@ -67,6 +67,7 @@ public partial class WorkshopHud : Control
 	private KeycapActionChip _pauseKeyChip = null!;
 	private Label _cursorCoordLabel = null!;
 	private Label _cursorTargetLabel = null!;
+	private (Vector2I? Coordinate, PlacedBuilding? Building, int TotalBuildings) _cursorTelemetry;
 
 	// Module B: Floating Build Dock
 	private VBoxContainer _buildDockAnchor = null!;
@@ -244,7 +245,7 @@ public partial class WorkshopHud : Control
 		_inspector.MinimumSizeChanged += FitInspector;
 		_inspectorBody.MinimumSizeChanged += FitInspector;
 		_pauseKeyChip.Clicked += () => PauseToggleRequested?.Invoke();
-		InfoManager.Instance.Register(_pauseKeyChip, "空格 (Space)", "暂停 / 继续游戏时间");
+		InfoManager.Instance.Register(_pauseKeyChip, "ui.space", "ui.pause_or_resume_game_time");
 		_buildKeyChip.Clicked += () => ModeRequested?.Invoke(_mode == HudMode.Build ? HudMode.Inspect : HudMode.Build);
 		_powerKeyChip.Clicked += () => ModeRequested?.Invoke(_mode == HudMode.Power ? HudMode.Inspect : HudMode.Power);
 		_demolishKeyChip.Clicked += () => ModeRequested?.Invoke(_mode == HudMode.Demolish ? HudMode.Inspect : HudMode.Demolish);
@@ -262,6 +263,7 @@ public partial class WorkshopHud : Control
 	{
 		if (what != NotificationTranslationChanged || !IsNodeReady()) return;
 		SetTimePaused(_timePaused);
+		SetCursorTelemetry(_cursorTelemetry.Coordinate, _cursorTelemetry.Building, _cursorTelemetry.TotalBuildings);
 		if (_groupRotation.HasValue) SetGroupRotation(_groupRotation);
 		else if (_selection.Definition != null) SetSelection(_selection.Definition, _selection.Rotation, _selection.Mirrored);
 		if (_inspected is { } building)
@@ -313,18 +315,18 @@ public partial class WorkshopHud : Control
 		{
 			bool cornerLayout = BuildingDefinition.HasCornerLayout(definition.Kind);
 			_variantChip.Visible = MachineManager.Instance.DemoVariantCount(definition.Kind) > 1;
-			_variantChip.ActionText = cornerLayout ? "换走向" : definition.Kind == BuildingKind.Crossing ? "换线" : "换规格";
+			_variantChip.ActionText = cornerLayout ? "ui.change_bend" : definition.Kind == BuildingKind.Crossing ? "ui.switch_route" : "ui.change_type";
 			string facing;
 			if (cornerLayout && definition.InputPorts.Count == 1 && definition.OutputPorts.Count == 1)
 			{
 				var input = definition.InputPorts[0].InWorld(Vector2I.Zero, definition.Size, rotationSteps, mirrored);
 				var output = definition.OutputPorts[0].InWorld(Vector2I.Zero, definition.Size, rotationSteps, mirrored);
-				facing = L10n.Format("{0}进{1}出 · {2}", PortSide(input.Facing), PortSide(output.Facing),
-					L10n.Text(mirrored ? "镜像" : "未镜像"));
+				facing = L10n.Format("ui.in_out", PortSide(input.Facing), PortSide(output.Facing),
+					L10n.Text(mirrored ? "ui.mirror" : "ui.not_mirrored_44fe19"));
 			}
 			else facing = FacingLabel(rotationSteps, mirrored);
 			_placementFacing.Text = definition.SourceItemId != null && definition.InitialItems.Count > 0
-				? L10n.Format("（{0} 件） · {1}", definition.InitialItems[0].Amount, facing) : facing;
+				? L10n.Format("ui.items", definition.InitialItems[0].Amount, facing) : facing;
 			_placementFacing.ResetSize();
 		}
 		else HidePlacementCursor();
@@ -344,7 +346,7 @@ public partial class WorkshopHud : Control
 	{
 		_groupRotation = steps;
 		if (!steps.HasValue) { HidePlacementCursor(); return; }
-		_placementFacing.Text = L10n.Format("建筑组 · {0}°　[R] 旋转", steps.Value * 90);
+		_placementFacing.Text = L10n.Format("ui.building_group_r_rotate", steps.Value * 90);
 		_placementFacing.ResetSize();
 	}
 
@@ -363,16 +365,16 @@ public partial class WorkshopHud : Control
 
 	private static string EngineCostText(EngineStock engines) => engines switch
 	{
-		{ Level1: 0 } => L10n.Format("引擎 II ×{0}", engines.Level2),
-		{ Level2: 0 } => L10n.Format("引擎 I ×{0}", engines.Level1),
-		_ => L10n.Format("引擎 I ×{0} / II ×{1}", engines.Level1, engines.Level2),
+		{ Level1: 0 } => L10n.Format("ui.engine_ii", engines.Level2),
+		{ Level2: 0 } => L10n.Format("ui.engine_i", engines.Level1),
+		_ => L10n.Format("ui.engine_i_ii", engines.Level1, engines.Level2),
 	};
 
 	internal static string PartsCostText(InstallationParts parts)
 	{
 		string text = parts.Engines.Total == 0 ? "" : EngineCostText(parts.Engines);
-		if (parts.SmallEngines > 0) text += (text.Length == 0 ? "" : " + ") + L10n.Format("小型折叠引擎 ×{0}", parts.SmallEngines);
-		if (parts.Transceivers > 0) text += (text.Length == 0 ? "" : " + ") + L10n.Format("引力波收发器 ×{0}", parts.Transceivers);
+		if (parts.SmallEngines > 0) text += (text.Length == 0 ? "" : " + ") + L10n.Format("ui.small_folding_engine", parts.SmallEngines);
+		if (parts.Transceivers > 0) text += (text.Length == 0 ? "" : " + ") + L10n.Format("ui.gravitational_wave_transceiver", parts.Transceivers);
 		return text;
 	}
 
@@ -422,11 +424,12 @@ public partial class WorkshopHud : Control
 
 	internal void SetCursorTelemetry(Vector2I? coordinate, PlacedBuilding? building, int totalBuildings)
 	{
+		_cursorTelemetry = (coordinate, building, totalBuildings);
 		if (coordinate is { } position)
 		{
 			_cursorCoordLabel.Text = position.ToString();
 			_cursorCoordLabel.Visible = true;
-			_cursorTargetLabel.Text = $"· {(building != null ? building.Definition.Name : L10n.Text("空地"))}";
+			_cursorTargetLabel.Text = $"· {(building != null ? building.Definition.Name : L10n.Text("ui.empty_tile"))}";
 			_cursorTargetLabel.AddThemeColorOverride(
 				"font_color",
 				building != null ? StyleManager.Instance.InkPrimary : StyleManager.Instance.InkSecondary);
@@ -434,7 +437,7 @@ public partial class WorkshopHud : Control
 		else
 		{
 			_cursorCoordLabel.Visible = false;
-			_cursorTargetLabel.Text = L10n.Format("设备 {0}", totalBuildings);
+			_cursorTargetLabel.Text = L10n.Format("ui.machines", totalBuildings);
 			_cursorTargetLabel.AddThemeColorOverride("font_color", StyleManager.Instance.InkSecondary);
 		}
 	}
@@ -452,7 +455,7 @@ public partial class WorkshopHud : Control
 		_timePaused = paused;
 		if (_pauseKeyChip != null)
 		{
-			_pauseKeyChip.ActionText = paused ? "已暂停" : "暂停";
+			_pauseKeyChip.ActionText = paused ? "ui.paused" : "ui.pause";
 			_pauseKeyChip.ActiveAccent = paused ? StyleManager.Instance.SignalAmber : null;
 		}
 		RefreshTimeReadout();
@@ -667,7 +670,7 @@ public partial class WorkshopHud : Control
 		if (building.Definition.SourceItemId != null)
 		{
 			var rate = InspectorReadoutScene.Instantiate<Label>();
-			rate.Text = L10n.Format("物流上限：{0:G4}物品/min", BuildingManager.TicksPerSecond * 60);
+			rate.Text = L10n.Format("ui.logistics_limit_items_min", BuildingManager.TicksPerSecond * 60);
 			_inspectorBody.AddChild(rate);
 			_inspectorDynamic.Add(rate);
 		}
@@ -692,8 +695,8 @@ public partial class WorkshopHud : Control
 		{
 			var inputOnly = BeltConfigurationScene.Instantiate<SquareToggle>();
 			inputOnly.ButtonPressed = building.LogisticsInputOnly;
-			InfoManager.Instance.Register(inputOnly, "仅接收物流设备输入",
-				"只接收传送带、交叉器和分流器的来料。");
+			InfoManager.Instance.Register(inputOnly, "ui.logistics_inputs_only",
+				"ui.accept_deliveries_only_from_belts_crossings_and_splitters");
 			inputOnly.Toggled += enabled =>
 			{
 				if (_inspected != building) return;
@@ -758,7 +761,7 @@ public partial class WorkshopHud : Control
 
 	internal static string PortSide(Vector2I facing) => facing switch
 	{
-		{ X: 1 } => L10n.Text("右"), { X: -1 } => L10n.Text("左"), { Y: 1 } => L10n.Text("下"), _ => L10n.Text("上")
+		{ X: 1 } => L10n.Text("game.right"), { X: -1 } => L10n.Text("game.left"), { Y: 1 } => L10n.Text("game.bottom"), _ => L10n.Text("game.top")
 	};
 
 	private void RefreshConstructionSite(PlacedBuilding building)
@@ -771,11 +774,11 @@ public partial class WorkshopHud : Control
 		if (_shownShortfall == shortfall) return;
 		_shownShortfall = shortfall;
 		_missingFunds!.Visible = funds > 0;
-		if (funds > 0) _missingFunds.Text = L10n.Format("尚缺信用点：¥{0}", funds);
+		if (funds > 0) _missingFunds.Text = L10n.Format("ui.credits_short", funds);
 		_missingPartsHeading!.Visible = !missing.IsEmpty;
 		_missingParts!.Display(missing);
 		_constructionNotice!.Visible = building.BlueprintLocked || funds == 0 && missing.IsEmpty;
-		if (_constructionNotice.Visible) _constructionNotice.Text = building.BlueprintLocked ? "等待蓝图所需科技解锁" : "等待结算";
+		if (_constructionNotice.Visible) _constructionNotice.Text = building.BlueprintLocked ? "ui.waiting_for_the_technology_required_by_this_blueprint" : "ui.awaiting_settlement";
 	}
 
 	private void UpdateInspectionReadouts(PlacedBuilding building)
@@ -802,25 +805,25 @@ public partial class WorkshopHud : Control
 	{
 		if (building.Definition.IsBox)
 			return building.Box != null
-				? L10n.Format("盒子 Lv.{0} · {1} 个加工核心", building.Definition.BoxLevel, building.ProcessingCores.Length)
-				: L10n.Format("盒子 Lv.{0}", building.Definition.BoxLevel);
+				? L10n.Format("ui.box_lv_processing_cores", building.Definition.BoxLevel, building.ProcessingCores.Length)
+				: L10n.Format("ui.box_lv", building.Definition.BoxLevel);
 		if (building.Definition.SourceItemId is string id)
 		{
 			var item = ItemManager.Instance.GetInfo(id);
-			return L10n.Format("{0}储量 ({1}/{2}) · 难度 {3}", L10n.Text(item.Name), building.RemainingStock, building.InputCapacity, item.ProcessingDifficulty);
+			return L10n.Format("ui.reserves_difficulty", L10n.Text(item.Name), building.RemainingStock, building.InputCapacity, item.ProcessingDifficulty);
 		}
 		if (building.Kind is BuildingKind.ResearchLab or BuildingKind.Uploader)
-			return L10n.Format("进料 ({0}/{1})", building.InputCount, building.InputCapacity);
+			return L10n.Format("ui.feed", building.InputCount, building.InputCapacity);
 		if (building.Definition.ProcessingLevel is int level)
-			return L10n.Format("加工等级 {0} · 输入 {1}/{2} · 输出 {3}/{4}", level, building.InputCount, building.InputCapacity,
+			return L10n.Format("ui.processing_lv_in_out", level, building.InputCount, building.InputCapacity,
 				building.OutputCount, building.OutputCapacity);
 		return building.Kind switch
 		{
-			BuildingKind.Warehouse => L10n.Format("库存 ({0}/{1})", building.InputCount, building.InputCapacity),
-			BuildingKind.Market => L10n.Text("交易状态"),
-			BuildingKind.Crossing => L10n.Format("线路 {0}/3 · {1}", building.Definition.Variant % 3 + 1, building.Definition.TransportRate),
-			BuildingKind.Belt => L10n.Format("运力 {0} 物品/min", building.Definition.ItemsPerMinute),
-			_ => L10n.Text("货物")
+			BuildingKind.Warehouse => L10n.Format("ui.stock", building.InputCount, building.InputCapacity),
+			BuildingKind.Market => L10n.Text("ui.trade_status"),
+			BuildingKind.Crossing => L10n.Format("ui.route_3", building.Definition.Variant % 3 + 1, building.Definition.TransportRate),
+			BuildingKind.Belt => L10n.Format("ui.capacity_items_min", building.Definition.ItemsPerMinute),
+			_ => L10n.Text("ui.cargo")
 		};
 	}
 
@@ -852,7 +855,7 @@ public partial class WorkshopHud : Control
 		if (_inspected is not { } building) return;
 		if (building.PendingPurchase)
 		{
-			_inspectStatusText.Text = "建设中";
+			_inspectStatusText.Text = "ui.under_construction";
 			_inspectStatusText.Show();
 			_inspectStatusDot.Hide();
 			return;
@@ -866,17 +869,17 @@ public partial class WorkshopHud : Control
 		_inspectStatusDot.StatusColor = StyleManager.Instance.ProductionLightColor(building.PoweredOn, running);
 		if (!building.PoweredOn)
 		{
-			_inspectStatusText.Text = L10n.Text("电源已关闭");
+			_inspectStatusText.Text = L10n.Text("ui.powered_off");
 			return;
 		}
 		if (cores.IsEmpty) return;
 		if (building.Kind == BuildingKind.Uploader)
 		{
 			var uploader = building.Machine!;
-			_inspectStatusText.Text = _freeBuildMode ? L10n.Text("仅在工厂中上传") : uploader.UploadTargetSlot == null ? L10n.Text("等待选择目标格")
-				: uploader.IsOutputBlocked ? L10n.Text("等待目标格可用") : L10n.Text("等待物品");
+			_inspectStatusText.Text = _freeBuildMode ? L10n.Text("ui.uploads_in_factory_only") : uploader.UploadTargetSlot == null ? L10n.Text("ui.select_a_target_slot")
+				: uploader.IsOutputBlocked ? L10n.Text("ui.waiting_for_target_slot") : L10n.Text("ui.waiting_for_items");
 		}
-		else _inspectStatusText.Text = running ? L10n.Text("运行中") : building.Machine is { } machine && ProductionStockView.HasStudyRecipe(machine)
+		else _inspectStatusText.Text = running ? L10n.Text("ui.running") : building.Machine is { } machine && ProductionStockView.HasStudyRecipe(machine)
 			? ProductionStockView.ResearchWaitingStatus(machine) : IdleCoreStatus(cores);
 	}
 
@@ -889,7 +892,7 @@ public partial class WorkshopHud : Control
 				if (stage.StudyPausedForStorage) return ProductionStockView.StudyStoragePause;
 				blocked |= stage.IsOutputBlocked;
 			}
-		return blocked ? L10n.Text("输出堵塞") : L10n.Text("等待原料");
+		return blocked ? L10n.Text("ui.output_blocked") : L10n.Text("ui.waiting_for_inputs");
 	}
 
 
@@ -972,7 +975,7 @@ public partial class WorkshopHud : Control
 		card.Disabled = locked;
 		UpdateCardResources(card, StockWorld?.AvailableParts ?? default);
 		string description = def.HoverDescription;
-		if (locked) description += L10n.Text(blueprint!.CanInstall ? "\n包含未解锁的建筑" : "\n蓝图未通过扫描");
+		if (locked) description += L10n.Text(blueprint!.CanInstall ? "ui.contains_locked_buildings_0a9c03" : "ui.blueprint_failed_validation");
 		InfoManager.Instance.Register(card, blueprint == null ? def.Name : $"{blueprint.Name} (Lv.{blueprint.Level})", description);
 		card.Pressed += () => SelectCard(card);
 		_cardRow.AddChild(card);
@@ -1115,7 +1118,7 @@ public partial class WorkshopHud : Control
 			if (current.ResearchOutputMultiplier > 0)
 			{
 				var study = content.GetNode<Label>("Study");
-				study.Text = L10n.Format("研究配方：{0}", RecipeInfo.ProductName(current));
+				study.Text = L10n.Format("ui.research_recipe", RecipeInfo.ProductName(current));
 				study.Show();
 			}
 			else
@@ -1161,17 +1164,17 @@ public partial class WorkshopHud : Control
 				if (current == recipe) row.Accent = BlueprintActionButton.AccentKind.Primary;
 				var strip = row.GetNode<RecipeInfo>("Recipe");
 				strip.SetRecipe(recipe);
-				row.TooltipText = L10n.Format("{0} · 基础用时 {1}", RecipeInfo.ProductName(recipe), GameManager.FormatDuration(recipe.DurationTicks));
+				row.TooltipText = L10n.Format("ui.base_time", RecipeInfo.ProductName(recipe), GameManager.FormatDuration(recipe.DurationTicks));
 				string names = "";
 				foreach (var product in sale ? recipe.Inputs : recipe.Outputs)
 				{
-					string name = product.ResourceId == RecipeManager.ResearchDataId ? L10n.Text("研究数据") : L10n.Text(ItemManager.Instance.GetInfo(product.ResourceId).Name);
+					string name = product.ResourceId == RecipeManager.ResearchDataId ? L10n.Text("ui.research_data") : L10n.Text(ItemManager.Instance.GetInfo(product.ResourceId).Name);
 					names = names.Length == 0 ? name : $"{names} {name}";
 				}
 				menu.AddOption(row, () => Select(recipe), names, recipe.Id);
 				row.CustomMinimumSize = row.CustomMinimumSize.Max(strip.GetCombinedMinimumSize() + new Vector2(4, 4));
 			}
-		}, 1, L10n.Text(sale ? "搜索出售物品名称" : "搜索产物名称"), refreshOnCatalogChange: true, heading: L10n.Text("选择配方"));
+		}, 1, L10n.Text(sale ? "ui.search_sellable_items" : "ui.search_products"), refreshOnCatalogChange: true, heading: L10n.Text("ui.select_recipe"));
 		TrackPicker(picker);
 		anchor.AddChild(picker);
 		return section;
@@ -1179,7 +1182,7 @@ public partial class WorkshopHud : Control
 
 	private static string PurchaseCaption(string? id)
 	{
-		if (id == null) return "选择采购配方";
+		if (id == null) return "ui.select_purchase_recipe";
 		var product = ItemManager.Instance.GetInfo(id);
 		return $"¥{(Credits)product.Value} >>> {L10n.Text(product.Name)}";
 	}
@@ -1222,7 +1225,7 @@ public partial class WorkshopHud : Control
 				row.GetNode<Label>("Flow/Name").Text = product.Name;
 				menu.AddOption(row, () => Select(recipe), L10n.Text(product.Name), recipe.Id);
 			}
-		}, 1, L10n.Text("搜索采购品名称"), refreshOnCatalogChange: true);
+		}, 1, L10n.Text("ui.search_purchase_items"), refreshOnCatalogChange: true);
 		TrackPicker(picker);
 		anchor.AddChild(picker);
 		return anchor;

@@ -4,5 +4,5 @@
 
 [node name="Clear" type="Button"]
 script = ExtResource("BlueprintActionButton")
-text = "清除加工配方"
+text = "ui.clear_recipe"
 custom_minimum_size = Vector2(180,40)

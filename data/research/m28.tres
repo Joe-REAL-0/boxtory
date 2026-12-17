@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "M28"
-DisplayName = "接口控制"
-Description = "当你造出这个玩意，你就拥有了驾驭亚空间科技的许可证"
+DisplayName = "research.m28.name"
+Description = "research.m28.description"
 Category = 4
 Column = 18
 RequiredData = 14000

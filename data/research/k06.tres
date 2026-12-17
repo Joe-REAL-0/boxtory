@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "K06"
-DisplayName = "进阶空间压缩技术"
-Description = "一个更大的工厂盒子！外部的体积虽然略微增大了，可是内部的体积可远不止表面上这么点，别忘了，你可以把低级的工厂盒子放进高级的工厂盒子里"
+DisplayName = "research.k06.name"
+Description = "research.k06.description"
 Category = 0
 Column = 20
 RequiredData = 30000

@@ -21,13 +21,16 @@ public sealed partial class DebugManager
 		{
 			_items.Clear();
 			_nodes.Clear();
-			static CatalogName Entry(string id, string source)
+			static CatalogName Entry(string id, string key, Translation chinese)
 			{
-				string display = L10n.Text(source);
-				return new(id, source, display, $"{id} · {display}");
+				string display = L10n.Text(key);
+				string source = chinese.GetMessage(key).ToString();
+				return new(id, source.Length == 0 ? key : source, display, $"{id} · {display}");
 			}
-			foreach (string id in ItemManager.Instance.ItemIds) _items.Add(Entry(id, ItemManager.Instance.GetDisplayName(id)));
-			foreach (var node in ResearchManager.Instance.Definitions) _nodes.Add(Entry(node.Id, node.Name));
+			var itemText = ResourceLoader.Load<Translation>("res://data/localization/zh/item.po");
+			var researchText = ResourceLoader.Load<Translation>("res://data/localization/zh/research.po");
+			foreach (string id in ItemManager.Instance.ItemIds) _items.Add(Entry(id, ItemManager.Instance.GetDisplayName(id), itemText));
+			foreach (var node in ResearchManager.Instance.Definitions) _nodes.Add(Entry(node.Id, node.Name, researchText));
 			_nameRevision = PrototypeCatalog.Revision;
 			_nameLocale = locale;
 		}
@@ -46,7 +49,7 @@ public sealed partial class DebugManager
 			id = entry.Id;
 		}
 		if (!ambiguous && id.Length != 0) return true;
-		Print(L10n.Format(ambiguous ? "名称不唯一：{0}。请使用内部 ID。" : research ? "未知科研节点：{0}。" : "未知物品：{0}。", value));
+		Print(L10n.Format(ambiguous ? "ui.ambiguous_name_use_the_internal_id" : research ? "ui.unknown_research_node" : "ui.unknown_item", value));
 		return false;
 	}
 

@@ -47,7 +47,7 @@ theme/custom="res://assets/ui/toggles.tres"
 
 [internationalization]
 
-locale/translations=PackedStringArray("res://data/localization/en.po")
+locale/translations=PackedStringArray("res://data/localization/zh/ui.po", "res://data/localization/zh/game.po", "res://data/localization/zh/tutorial.po", "res://data/localization/zh/machine.po", "res://data/localization/zh/item.po", "res://data/localization/zh/research.po", "res://data/localization/en/ui.po", "res://data/localization/en/game.po", "res://data/localization/en/tutorial.po", "res://data/localization/en/machine.po", "res://data/localization/en/item.po", "res://data/localization/en/research.po")
 locale/fallback="zh_CN"
 
 [physics]

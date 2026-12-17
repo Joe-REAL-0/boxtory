@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "L01"
-DisplayName = "基础物流"
-Description = "以前有人问，既然空间都能折，为什么还得铺传送带？开玩笑，高精度的空间操纵哪有传送带便宜"
+DisplayName = "research.l01.name"
+Description = "research.l01.description"
 Category = 2
 Column = 0
 Buildings = Array[int]([1, 11])

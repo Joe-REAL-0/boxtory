@@ -49,7 +49,7 @@ public sealed partial class EscapeMenu : Control
 		};
 		_savePanel.SessionSaved += slot =>
 		{
-			SessionMenuLayout.SetStatus(_toastLabel, L10n.Format("已保存至槽位 {0:00}。", slot));
+			SessionMenuLayout.SetStatus(_toastLabel, L10n.Format("ui.saved_to_slot_4093f1", slot));
 			GameSaved?.Invoke();
 		};
 		_settingsPanel.Closed += () =>
@@ -103,7 +103,7 @@ public sealed partial class EscapeMenu : Control
 	public void RefreshSummary()
 	{
 		var gm = GameManager.Instance;
-		_slotInfoLabel.Text = L10n.Format("槽位 {0:00} · {1}", gm.CurrentSaveSlot, gm.CurrentSaveName);
+		_slotInfoLabel.Text = L10n.Format("ui.slot_89e8f8", gm.CurrentSaveSlot, gm.CurrentSaveName);
 		_slotInfoLabel.TooltipText = _slotInfoLabel.Text;
 		_fundsLabel.Text = $"¥{gm.Funds}";
 		_earnedLabel.Text = $"¥{gm.TotalEarned}";
@@ -117,15 +117,15 @@ public sealed partial class EscapeMenu : Control
 		if (saved)
 		{
 			var gm = GameManager.Instance;
-			SessionMenuLayout.SetStatus(_toastLabel, L10n.Format("已保存至槽位 {0:00} · {1:HH:mm:ss}", gm.CurrentSaveSlot, DateTime.Now));
+			SessionMenuLayout.SetStatus(_toastLabel, L10n.Format("ui.saved_to_slot", gm.CurrentSaveSlot, DateTime.Now));
 			RefreshSummary();
 			GameSaved?.Invoke();
 		}
 		else
 		{
 			SessionMenuLayout.SetStatus(_toastLabel, L10n.Text(GameManager.Instance.ActiveWorld == null
-				? "保存失败：未找到活动世界。"
-				: "保存失败：请检查磁盘空间和写入权限。"), error: true);
+				? "ui.save_failed_no_active_world"
+				: "ui.save_failed_check_disk_space_and_write_permissions"), error: true);
 		}
 	}
 
@@ -144,6 +144,6 @@ public sealed partial class EscapeMenu : Control
 	private void ReturnToMainMenu()
 	{
 		if (!GameManager.Instance.OpenMainMenu())
-			SessionMenuLayout.SetStatus(_toastLabel, L10n.Text("保存失败，未返回主菜单。"), error: true);
+			SessionMenuLayout.SetStatus(_toastLabel, L10n.Text("ui.save_failed_the_workshop_is_still_open"), error: true);
 	}
 }

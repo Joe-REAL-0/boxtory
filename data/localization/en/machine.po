@@ -1,0 +1,368 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: boxtory\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: data/machines/assembler.tres:40
+msgid "machine.assembler.description"
+msgstr "Assembles components into products according to the selected recipe."
+
+#: data/machines/assembler.tres:39
+msgid "machine.assembler.name"
+msgstr "Assembler"
+
+#: data/machines/belt.tres:28
+msgid "machine.belt.description"
+msgstr "Transports items in the specified direction."
+
+#: data/machines/belt.tres:27
+msgid "machine.belt.name"
+msgstr "Conveyor Belt"
+
+#: data/machines/belt_lv2.tres:29
+msgid "machine.belt_lv2.description"
+msgstr "Transports items in the specified direction."
+
+#: data/machines/belt_lv2.tres:28
+msgid "machine.belt_lv2.name"
+msgstr "Conveyor Belt"
+
+#: data/machines/belt_lv3.tres:29
+msgid "machine.belt_lv3.description"
+msgstr "Transports items in the specified direction."
+
+#: data/machines/belt_lv3.tres:28
+msgid "machine.belt_lv3.name"
+msgstr "Conveyor Belt"
+
+#: data/machines/box_lv1.tres:44
+msgid "machine.box_lv1.description"
+msgstr "Runs the loaded factory blueprint, receiving and sending items through its ports."
+
+#: data/machines/box_lv1.tres:43
+msgid "machine.box_lv1.name"
+msgstr "Factory Box Lv.1"
+
+#: data/machines/box_lv2.tres:88
+msgid "machine.box_lv2.description"
+msgstr "Runs the loaded factory blueprint, receiving and sending items through its ports."
+
+#: data/machines/box_lv2.tres:87
+msgid "machine.box_lv2.name"
+msgstr "Factory Box Lv.2"
+
+#: data/machines/buyer.tres:22
+msgid "machine.buyer.description"
+msgstr "Spends credits to purchase unlocked raw ores."
+
+#: data/machines/buyer.tres:21
+msgid "machine.buyer.name"
+msgstr "Purchasing Station"
+
+#: data/machines/carbon_ore_source.tres:29
+msgid "machine.carbon_ore_source.description"
+msgstr "Supplies carbon ore."
+
+#: data/machines/carbon_ore_source.tres:28
+msgid "machine.carbon_ore_source.name"
+msgstr "Carbon Ore Box"
+
+#: data/machines/carbon_ore_source_100.tres:30
+msgid "machine.carbon_ore_source_100.description"
+msgstr "Supplies carbon ore."
+
+#: data/machines/carbon_ore_source_100.tres:29
+msgid "machine.carbon_ore_source_100.name"
+msgstr "Carbon Ore Box (100)"
+
+#: data/machines/carbon_ore_source_1000.tres:30
+msgid "machine.carbon_ore_source_1000.description"
+msgstr "Supplies carbon ore."
+
+#: data/machines/carbon_ore_source_1000.tres:29
+msgid "machine.carbon_ore_source_1000.name"
+msgstr "Carbon Ore Box (1000)"
+
+#: data/machines/copper_ore_source.tres:29
+msgid "machine.copper_ore_source.description"
+msgstr "Supplies copper ore."
+
+#: data/machines/copper_ore_source.tres:28
+msgid "machine.copper_ore_source.name"
+msgstr "Copper Ore Box"
+
+#: data/machines/copper_ore_source_100.tres:30
+msgid "machine.copper_ore_source_100.description"
+msgstr "Supplies copper ore."
+
+#: data/machines/copper_ore_source_100.tres:29
+msgid "machine.copper_ore_source_100.name"
+msgstr "Copper Ore Box (100)"
+
+#: data/machines/copper_ore_source_1000.tres:30
+msgid "machine.copper_ore_source_1000.description"
+msgstr "Supplies copper ore."
+
+#: data/machines/copper_ore_source_1000.tres:29
+msgid "machine.copper_ore_source_1000.name"
+msgstr "Copper Ore Box (1000)"
+
+#: data/machines/crossing_0.tres:28
+msgid "machine.crossing_0.description"
+msgstr "Carries goods along crossing routes without mixing them."
+
+#: data/machines/crossing_0.tres:27
+msgid "machine.crossing_0.name"
+msgstr "Crossing"
+
+#: data/machines/crossing_1.tres:29
+msgid "machine.crossing_1.description"
+msgstr "Carries goods along crossing routes without mixing them."
+
+#: data/machines/crossing_1.tres:28
+msgid "machine.crossing_1.name"
+msgstr "Crossing"
+
+#: data/machines/crossing_2.tres:29
+msgid "machine.crossing_2.description"
+msgstr "Carries goods along crossing routes without mixing them."
+
+#: data/machines/crossing_2.tres:28
+msgid "machine.crossing_2.name"
+msgstr "Crossing"
+
+#: data/machines/crossing_3.tres:29
+msgid "machine.crossing_3.description"
+msgstr "Carries goods along crossing routes without mixing them."
+
+#: data/machines/crossing_3.tres:28
+msgid "machine.crossing_3.name"
+msgstr "Crossing"
+
+#: data/machines/crossing_4.tres:29
+msgid "machine.crossing_4.description"
+msgstr "Carries goods along crossing routes without mixing them."
+
+#: data/machines/crossing_4.tres:28
+msgid "machine.crossing_4.name"
+msgstr "Crossing"
+
+#: data/machines/crossing_5.tres:29
+msgid "machine.crossing_5.description"
+msgstr "Carries goods along crossing routes without mixing them."
+
+#: data/machines/crossing_5.tres:28
+msgid "machine.crossing_5.name"
+msgstr "Crossing"
+
+#: data/machines/crossing_6.tres:29
+msgid "machine.crossing_6.description"
+msgstr "Carries goods along crossing routes without mixing them."
+
+#: data/machines/crossing_6.tres:28
+msgid "machine.crossing_6.name"
+msgstr "Crossing"
+
+#: data/machines/crossing_7.tres:29
+msgid "machine.crossing_7.description"
+msgstr "Carries goods along crossing routes without mixing them."
+
+#: data/machines/crossing_7.tres:28
+msgid "machine.crossing_7.name"
+msgstr "Crossing"
+
+#: data/machines/crossing_8.tres:29
+msgid "machine.crossing_8.description"
+msgstr "Carries goods along crossing routes without mixing them."
+
+#: data/machines/crossing_8.tres:28
+msgid "machine.crossing_8.name"
+msgstr "Crossing"
+
+#: data/machines/furnace.tres:26
+msgid "machine.furnace.description"
+msgstr "Smelts or roasts ore according to the selected recipe."
+
+#: data/machines/furnace.tres:25
+msgid "machine.furnace.name"
+msgstr "Furnace"
+
+#: data/machines/gold_ore_source.tres:29
+msgid "machine.gold_ore_source.description"
+msgstr "Supplies gold ore."
+
+#: data/machines/gold_ore_source.tres:28
+msgid "machine.gold_ore_source.name"
+msgstr "Gold Ore Box"
+
+#: data/machines/gold_ore_source_100.tres:30
+msgid "machine.gold_ore_source_100.description"
+msgstr "Supplies gold ore."
+
+#: data/machines/gold_ore_source_100.tres:29
+msgid "machine.gold_ore_source_100.name"
+msgstr "Gold Ore Box (100)"
+
+#: data/machines/gold_ore_source_1000.tres:30
+msgid "machine.gold_ore_source_1000.description"
+msgstr "Supplies gold ore."
+
+#: data/machines/gold_ore_source_1000.tres:29
+msgid "machine.gold_ore_source_1000.name"
+msgstr "Gold Ore Box (1000)"
+
+#: data/machines/iron_ore_source.tres:29
+msgid "machine.iron_ore_source.description"
+msgstr "Supplies iron ore."
+
+#: data/machines/iron_ore_source.tres:28
+msgid "machine.iron_ore_source.name"
+msgstr "Iron Ore Box"
+
+#: data/machines/iron_ore_source_100.tres:30
+msgid "machine.iron_ore_source_100.description"
+msgstr "Supplies iron ore."
+
+#: data/machines/iron_ore_source_100.tres:29
+msgid "machine.iron_ore_source_100.name"
+msgstr "Iron Ore Box (100)"
+
+#: data/machines/iron_ore_source_1000.tres:30
+msgid "machine.iron_ore_source_1000.description"
+msgstr "Supplies iron ore."
+
+#: data/machines/iron_ore_source_1000.tres:29
+msgid "machine.iron_ore_source_1000.name"
+msgstr "Iron Ore Box (1000)"
+
+#: data/machines/market.tres:19
+msgid "machine.market.description"
+msgstr "Sells unpackaged items for credits."
+
+#: data/machines/market.tres:18
+msgid "machine.market.name"
+msgstr "Sales Station"
+
+#: data/machines/packer.tres:41
+msgid "machine.packer.description"
+msgstr "Combines goods of the same type and package size into larger packages."
+
+#: data/machines/packer.tres:40
+msgid "machine.packer.name"
+msgstr "Packer"
+
+#: data/machines/processor.tres:26
+msgid "machine.processor.description"
+msgstr "Cuts, rolls or draws material according to the selected recipe."
+
+#: data/machines/processor.tres:25
+msgid "machine.processor.name"
+msgstr "Processor"
+
+#: data/machines/research_lab.tres:19
+msgid "machine.research_lab.description"
+msgstr "Construction requires one loose gravitational wave transceiver, which a connected production line can supply. Studying samples produces 20 research data per second. Each loose transceiver used as fuel instead increases factory research speed by 20 points/s for 20 seconds."
+
+#: data/machines/research_lab.tres:18
+msgid "machine.research_lab.name"
+msgstr "Research Station"
+
+#: data/machines/silicon_ore_source.tres:29
+msgid "machine.silicon_ore_source.description"
+msgstr "Supplies silicon ore."
+
+#: data/machines/silicon_ore_source.tres:28
+msgid "machine.silicon_ore_source.name"
+msgstr "Silicon Ore Box"
+
+#: data/machines/silicon_ore_source_100.tres:30
+msgid "machine.silicon_ore_source_100.description"
+msgstr "Supplies silicon ore."
+
+#: data/machines/silicon_ore_source_100.tres:29
+msgid "machine.silicon_ore_source_100.name"
+msgstr "Silicon Ore Box (100)"
+
+#: data/machines/silicon_ore_source_1000.tres:30
+msgid "machine.silicon_ore_source_1000.description"
+msgstr "Supplies silicon ore."
+
+#: data/machines/silicon_ore_source_1000.tres:29
+msgid "machine.silicon_ore_source_1000.name"
+msgstr "Silicon Ore Box (1000)"
+
+#: data/machines/singularity_crystal_source.tres:29
+msgid "machine.singularity_crystal_source.description"
+msgstr "Supplies raw singularity ore."
+
+#: data/machines/singularity_crystal_source.tres:28
+msgid "machine.singularity_crystal_source.name"
+msgstr "Raw Singularity Ore Box"
+
+#: data/machines/singularity_crystal_source_100.tres:30
+msgid "machine.singularity_crystal_source_100.description"
+msgstr "Supplies raw singularity ore."
+
+#: data/machines/singularity_crystal_source_100.tres:29
+msgid "machine.singularity_crystal_source_100.name"
+msgstr "Raw Singularity Ore Box (100)"
+
+#: data/machines/singularity_crystal_source_1000.tres:30
+msgid "machine.singularity_crystal_source_1000.description"
+msgstr "Supplies raw singularity ore."
+
+#: data/machines/singularity_crystal_source_1000.tres:29
+msgid "machine.singularity_crystal_source_1000.name"
+msgstr "Raw Singularity Ore Box (1000)"
+
+#: data/machines/splitter.tres:28
+msgid "machine.splitter.description"
+msgstr "Routes goods according to filters and output priority."
+
+#: data/machines/splitter.tres:27
+msgid "machine.splitter.name"
+msgstr "Splitter"
+
+#: data/machines/splitter_lv2.tres:29
+msgid "machine.splitter_lv2.description"
+msgstr "Routes goods according to filters and output priority."
+
+#: data/machines/splitter_lv2.tres:28
+msgid "machine.splitter_lv2.name"
+msgstr "Splitter"
+
+#: data/machines/splitter_lv3.tres:29
+msgid "machine.splitter_lv3.description"
+msgstr "Routes goods according to filters and output priority."
+
+#: data/machines/splitter_lv3.tres:28
+msgid "machine.splitter_lv3.name"
+msgstr "Splitter"
+
+#: data/machines/unpacker.tres:41
+msgid "machine.unpacker.description"
+msgstr "Opens packages and removes their contents."
+
+#: data/machines/unpacker.tres:40
+msgid "machine.unpacker.name"
+msgstr "Unpacker"
+
+#: data/machines/uploader.tres:19
+msgid "machine.uploader.description"
+msgstr "Sends loose or packaged goods unchanged to the selected inventory slot. Goods remain in the uploader if no slot is selected, the slot is full, or the goods don't match."
+
+#: data/machines/uploader.tres:18
+msgid "machine.uploader.name"
+msgstr "Uploader"
+
+#: data/machines/warehouse.tres:86
+msgid "machine.warehouse.description"
+msgstr "Stores incoming goods and filters outgoing items by output."
+
+#: data/machines/warehouse.tres:85
+msgid "machine.warehouse.name"
+msgstr "Warehouse"

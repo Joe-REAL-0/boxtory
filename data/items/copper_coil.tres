@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "copper_coil"
-DisplayName = "铜线圈"
+DisplayName = "item.copper_coil.name"
 Value = 8
 ProcessingDifficulty = 1
 PackingLevel = 0

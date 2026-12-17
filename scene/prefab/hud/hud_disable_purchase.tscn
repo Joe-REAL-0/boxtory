@@ -4,5 +4,5 @@
 
 [node name="Clear" type="Button"]
 script = ExtResource("BlueprintActionButton")
-text = "停用采购"
+text = "ui.stop_purchasing"
 custom_minimum_size = Vector2(192,32)

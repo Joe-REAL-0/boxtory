@@ -8,7 +8,7 @@
 
 [node name="InletSettings" type="VBoxContainer"]
 custom_minimum_size = Vector2(230, 0)
-accessibility_name = "蓝图输入口"
+accessibility_name = "ui.blueprint_inlet"
 
 [node name="PreviewTitle" type="Label" parent="."]
 mouse_filter = 2
@@ -16,16 +16,16 @@ vertical_alignment = 1
 theme_override_fonts/font = ExtResource("bold")
 theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
 theme_override_font_sizes/font_size = 13
-text = "进料预览"
+text = "ui.input_preview"
 
 [node name="Preview" type="HBoxContainer" parent="."]
 
 [node name="PreviewSelection" parent="Preview" instance=ExtResource("item_info")]
 unique_name_in_owner = true
-accessibility_name = "选择预览物品"
+accessibility_name = "ui.choose_preview_item"
 
 [node name="SearchDropdown" parent="Preview/PreviewSelection" instance=ExtResource("search_dropdown")]
-metadata/clear_hint = "清除预览物品"
+metadata/clear_hint = "ui.clear_preview_item"
 
 [node name="InspectorPlayback" type="Button" parent="Preview"]
 unique_name_in_owner = true
@@ -45,7 +45,7 @@ vertical_alignment = 1
 theme_override_fonts/font = ExtResource("bold")
 theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
 theme_override_font_sizes/font_size = 13
-text = "入口收料"
+text = "ui.intake_filter"
 
 [node name="AdmissionSummary" type="Label" parent="."]
 unique_name_in_owner = true
@@ -54,9 +54,9 @@ vertical_alignment = 1
 theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
 theme_override_font_sizes/font_size = 12
 autowrap_mode = 3
-metadata/auto = "按产线需要收料"
-metadata/none = "拒绝所有物品"
-metadata/select = "仅接收以下物品"
+metadata/auto = "ui.accept_items_as_needed"
+metadata/none = "ui.reject_all_items"
+metadata/select = "ui.accept_only_these_items"
 
 [node name="AdmissionIcons" type="GridContainer" parent="."]
 unique_name_in_owner = true
@@ -66,8 +66,8 @@ columns = 4
 unique_name_in_owner = true
 custom_minimum_size = Vector2(230, 30)
 mouse_default_cursor_shape = 2
-text = "选择接收物品"
+text = "ui.choose_accepted_items"
 script = ExtResource("TactileTabButton")
 
 [node name="SearchDropdown" parent="AdmissionItems" instance=ExtResource("search_dropdown")]
-metadata/clear_hint = "恢复按需收料"
+metadata/clear_hint = "ui.reset_to_demand_based_intake"

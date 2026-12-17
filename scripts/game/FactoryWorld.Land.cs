@@ -10,7 +10,7 @@ public sealed partial class FactoryWorld
 	// The central plot is always owned. Each bit records one surrounding plot.
 	private static readonly Vector2I[] Ring = [new(1, 0), new(2, 0), new(2, 1), new(2, 2), new(1, 2), new(0, 2), new(0, 1), new(0, 0)];
 	private static readonly int[] PlotByLocation = [7, 0, 1, 6, -1, 2, 5, 4, 3];
-	internal static readonly string[] PlotNames = ["北", "东北", "东", "东南", "南", "西南", "西", "西北"];
+	internal static readonly string[] PlotNames = ["game.north", "game.northeast", "game.east", "game.southeast", "game.south", "game.southwest", "game.west", "game.northwest"];
 	private static readonly long[] PlotPrices = [5_600, 44_800, 358_400, 2_867_200, 22_937_600, 183_500_800, 1_468_006_400, 11_744_051_200];
 	private byte? _purchasedPlots; // null for fixed-size worlds (e.g. blueprint workbenches).
 	internal bool HasLandPlots => _purchasedPlots.HasValue;

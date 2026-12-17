@@ -93,7 +93,7 @@ public partial class BuildCard : Button
 
 	private void UpdatePrice()
 	{
-		_price.Text = Disabled ? "不可放置" : $"¥{PlacementPrice}";
+		_price.Text = Disabled ? "ui.cannot_place" : $"¥{PlacementPrice}";
 		_price.AddThemeColorOverride("font_color", Disabled ? StyleManager.Instance.InkMuted : _hasFunds ? _priceNormal : StyleManager.Instance.SignalCoral);
 	}
 

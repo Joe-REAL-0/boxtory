@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "carbon_ore"
-DisplayName = "碳矿石"
+DisplayName = "item.carbon_ore.name"
 Value = 2
 ProcessingDifficulty = 1
 PackingLevel = 0

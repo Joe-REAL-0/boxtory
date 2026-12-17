@@ -1,0 +1,384 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: boxtory\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: data/research/k00.tres:9
+msgid "research.k00.description"
+msgstr "你接手了一间小工坊，不过这年头实空间可是很珍惜的资源，你想尽办法也只得到25平的实空间，好在这已经足够你开始置办产业了，加油吧"
+
+#: data/research/k00.tres:8
+msgid "research.k00.name"
+msgstr "欢迎来到Boxtory"
+
+#: data/research/k01.tres:9
+msgid "research.k01.description"
+msgstr "奇点是呈现黑体性质的立方体矿物，它具有一些奇妙的性质，可以扭曲和无损压缩空间"
+
+#: data/research/k01.tres:8
+msgid "research.k01.name"
+msgstr "奇点原矿"
+
+#: data/research/k03.tres:9
+msgid "research.k03.description"
+msgstr "建立研究站后，你就可以从银河知识库里下载数据了，更多的知识会帮助你的工厂走得更远"
+
+#: data/research/k03.tres:8
+msgid "research.k03.name"
+msgstr "实验室构建"
+
+#: data/research/k04.tres:9
+msgid "research.k04.description"
+msgstr "空间是一种可以被折叠和塑形的对象，如果你觉得实空间的价格太高，不妨试着将空间压缩，这能帮你节省不少钱"
+
+#: data/research/k04.tres:8
+msgid "research.k04.name"
+msgstr "初级空间压缩技术"
+
+#: data/research/k05.tres:9
+msgid "research.k05.description"
+msgstr "把小型折叠引擎装进打包机，每次就能把一百件同种、同包级货物封进同一个货舱。货包离开引擎仍能保持闭合，送到解包机即可取出货物。"
+
+#: data/research/k05.tres:8
+msgid "research.k05.name"
+msgstr "物品打包技术"
+
+#: data/research/k06.tres:9
+msgid "research.k06.description"
+msgstr "一个更大的工厂盒子！外部的体积虽然略微增大了，可是内部的体积可远不止表面上这么点，别忘了，你可以把低级的工厂盒子放进高级的工厂盒子里"
+
+#: data/research/k06.tres:8
+msgid "research.k06.name"
+msgstr "进阶空间压缩技术"
+
+#: data/research/k07.tres:9
+msgid "research.k07.description"
+msgstr "游戏的抢先体验部分就到此为止了，希望你喜欢这个游戏"
+
+#: data/research/k07.tres:8
+msgid "research.k07.name"
+msgstr "敬请期待"
+
+#: data/research/l01.tres:9
+msgid "research.l01.description"
+msgstr "以前有人问，既然空间都能折，为什么还得铺传送带？开玩笑，高精度的空间操纵哪有传送带便宜"
+
+#: data/research/l01.tres:8
+msgid "research.l01.name"
+msgstr "基础物流"
+
+#: data/research/l02.tres:9
+msgid "research.l02.description"
+msgstr "借助im.OS，将物质上传到云端。接入这套系统后，你就可以手动搬运与管理物品了"
+
+#: data/research/l02.tres:8
+msgid "research.l02.name"
+msgstr "全局仓储"
+
+#: data/research/l03.tres:9
+msgid "research.l03.description"
+msgstr "先卖几块铁锭吧，下一箱矿还得花钱呢"
+
+#: data/research/l03.tres:8
+msgid "research.l03.name"
+msgstr "基础贸易"
+
+#: data/research/l04.tres:9
+msgid "research.l04.description"
+msgstr "东西越来越多，迟早需要一个地方来管理"
+
+#: data/research/l04.tres:8
+msgid "research.l04.name"
+msgstr "物料缓冲"
+
+#: data/research/l05.tres:9
+msgid "research.l05.description"
+msgstr "虽然按照周期订购矿石的套餐远辰集团原则上是不提供的，不过你可以写个脚本自动下单嘛"
+
+#: data/research/l05.tres:8
+msgid "research.l05.name"
+msgstr "自动采购"
+
+#: data/research/l06.tres:9
+msgid "research.l06.description"
+msgstr "使用上传器将送达的物品直接放入im.OS，你可以指定上传器绑定的im.OS槽位"
+
+#: data/research/l06.tres:8
+msgid "research.l06.name"
+msgstr "物资上传"
+
+#: data/research/l08.tres:9
+msgid "research.l08.description"
+msgstr "两条物流路线里的东西居然可以位于同一个位置而不相撞，这里面必然有一些难以理解的空间科技"
+
+#: data/research/l08.tres:8
+msgid "research.l08.name"
+msgstr "线路交错"
+
+#: data/research/l09.tres:9
+msgid "research.l09.description"
+msgstr "增加四个背包格，背包共可存放八组物品。"
+
+#: data/research/l09.tres:8
+msgid "research.l09.name"
+msgstr "背包扩容"
+
+#: data/research/l10.tres:9
+msgid "research.l10.description"
+msgstr "每个背包格可堆叠二十件同类物品。手持上限仍为十件。"
+
+#: data/research/l10.tres:8
+msgid "research.l10.name"
+msgstr "紧密堆叠"
+
+#: data/research/m01.tres:9
+msgid "research.m01.description"
+msgstr "远辰矿业集团提供的矿石，装箱与配送都不要钱，但是箱子用完后会自动传送回收。据说在你所在的星域刚通了高精度虫洞之前，最小的采购单位是500，现在也是可以选购10枚装的小盒装了 。"
+
+#: data/research/m01.tres:8
+msgid "research.m01.name"
+msgstr "基础资源"
+
+#: data/research/m08.tres:9
+msgid "research.m08.description"
+msgstr "奇点晶体因为其反常的物理性质，曾经一度被以为内涵巨大的能量，一经加工就会爆炸，直到有一个勇士抱着必死的决心切开了一块奇点晶体，既创造了历史，也创造了我们的星际文明"
+
+#: data/research/m08.tres:8
+msgid "research.m08.name"
+msgstr "奇点薄片"
+
+#: data/research/m09.tres:9
+msgid "research.m09.description"
+msgstr "坚硬的碳矿入炉以后，留下的是柔软的石墨。早年的实验记录有些就是拿这东西写的，现在轮到它进电池了。"
+
+#: data/research/m09.tres:8
+msgid "research.m09.name"
+msgstr "碳矿加工"
+
+#: data/research/m12.tres:9
+msgid "research.m12.description"
+msgstr "纵使拥有了操纵空间的科技，依然还是离不开电能呢，如果有将空间里的零点能直接转化为机械能的科技就好了。"
+
+#: data/research/m12.tres:8
+msgid "research.m12.name"
+msgstr "电机"
+
+#: data/research/m15.tres:9
+msgid "research.m15.description"
+msgstr "将奇点晶体嵌入金属中，可以改变金属的原子排列，形成超高硬度的新材料"
+
+#: data/research/m15.tres:8
+msgid "research.m15.name"
+msgstr "奇点板"
+
+#: data/research/m16.tres:9
+msgid "research.m16.description"
+msgstr "利用奇点晶体从空间中汲取零点能供电的电池，几乎等于一台永动机，拿它给手电筒供电多少有点可惜。"
+
+#: data/research/m16.tres:8
+msgid "research.m16.name"
+msgstr "奇点电池"
+
+#: data/research/m17.tres:9
+msgid "research.m17.description"
+msgstr "想买现成盒芯的人还挺多。也不难理解，毕竟工艺太复杂了，你的工厂刚好可以经营这种高利润的生意"
+
+#: data/research/m17.tres:8
+msgid "research.m17.name"
+msgstr "盒芯制造"
+
+#: data/research/m18.tres:9
+msgid "research.m18.description"
+msgstr "看来距离拥有第一个工厂盒子已经不远了"
+
+#: data/research/m18.tres:8
+msgid "research.m18.name"
+msgstr "盒壳成形"
+
+#: data/research/m19.tres:9
+msgid "research.m19.description"
+msgstr "万一把散热片上的鳍片掰弯了，至少别跟别人说是新款。"
+
+#: data/research/m19.tres:8
+msgid "research.m19.name"
+msgstr "铜散热片"
+
+#: data/research/m20.tres:9
+msgid "research.m20.description"
+msgstr "导电性超级好的材料，远距离送电基本都在用这个，不过跨星域运电反倒就要通过虫洞送电池了，应该没人会在星系间拉电线的"
+
+#: data/research/m20.tres:8
+msgid "research.m20.name"
+msgstr "金矿冶炼"
+
+#: data/research/m22.tres:9
+msgid "research.m22.description"
+msgstr "纯金开关，因为金的化学性质而非常耐用"
+
+#: data/research/m22.tres:8
+msgid "research.m22.name"
+msgstr "金触点"
+
+#: data/research/m23.tres:9
+msgid "research.m23.description"
+msgstr "纯度不够的硅矿石加工出来的硅料是不能用的，不过好在你买的是牌子货，已经有人帮你挑过了。"
+
+#: data/research/m23.tres:8
+msgid "research.m23.name"
+msgstr "硅料提纯"
+
+#: data/research/m24.tres:9
+msgid "research.m24.description"
+msgstr "工坊拿同一份图样刻上硅片，好让每台收发器都能认出同一个信号。这个过程中哪怕有一纳米的误差都是不可接受的"
+
+#: data/research/m24.tres:8
+msgid "research.m24.name"
+msgstr "硅片与编码"
+
+#: data/research/m25.tres:9
+msgid "research.m25.description"
+msgstr "由奇点中继设备组成的引力波通信网络如今已经横跨整个银河系，拥有引力波收发器，你就可以开始上网啦，不过这玩意太简陋了，似乎是一次性的......"
+
+#: data/research/m25.tres:8
+msgid "research.m25.name"
+msgstr "引力波通信"
+
+#: data/research/m26.tres:9
+msgid "research.m26.description"
+msgstr "石墨压成金刚石后可以做频率基准，给两台折叠引擎提供同一个节拍。"
+
+#: data/research/m26.tres:8
+msgid "research.m26.name"
+msgstr "工业金刚石"
+
+#: data/research/m28.tres:9
+msgid "research.m28.description"
+msgstr "当你造出这个玩意，你就拥有了驾驭亚空间科技的许可证"
+
+#: data/research/m28.tres:8
+msgid "research.m28.name"
+msgstr "接口控制"
+
+#: data/research/m29.tres:9
+msgid "research.m29.description"
+msgstr "扩建全厂共用的数据档案库，提高未分配科研数据的存储上限。"
+
+#: data/research/m29.tres:8
+msgid "research.m29.name"
+msgstr "科研数据扩容 I"
+
+#: data/research/m30.tres:9
+msgid "research.m30.description"
+msgstr "把两片奇点薄片反向装在铜箔触点上：一片折出货舱，另一片让开口合拢。配成的对向晶核是小型折叠引擎的核心。"
+
+#: data/research/m30.tres:8
+msgid "research.m30.name"
+msgstr "奇点边界配对"
+
+#: data/research/m31.tres:9
+msgid "research.m31.description"
+msgstr "扩建全厂共用的数据档案库，提高未分配科研数据的存储上限。"
+
+#: data/research/m31.tres:8
+msgid "research.m31.name"
+msgstr "科研数据扩容 II"
+
+#: data/research/m32.tres:9
+msgid "research.m32.description"
+msgstr "扩建全厂共用的数据档案库，提高未分配科研数据的存储上限。"
+
+#: data/research/m32.tres:8
+msgid "research.m32.name"
+msgstr "科研数据扩容 III"
+
+#: data/research/p01.tres:9
+msgid "research.p01.description"
+msgstr "矿石进炉，金属锭出炉。这套工艺的历史远比我们进入星际文明的时间长得多，不过倒也没听说谁因为它太老就不用了。"
+
+#: data/research/p01.tres:8
+msgid "research.p01.name"
+msgstr "基础加工"
+
+#: data/research/p02.tres:9
+msgid "research.p02.description"
+msgstr "过去搭建工厂生产线，大家还需要用到几十台机器，如今一台就够了"
+
+#: data/research/p02.tres:8
+msgid "research.p02.name"
+msgstr "金属成形"
+
+#: data/research/p03.tres:9
+msgid "research.p03.description"
+msgstr "组装机的机台上，曾摆放过世界上一切的伟大发明"
+
+#: data/research/p03.tres:8
+msgid "research.p03.name"
+msgstr "机电装配"
+
+#: data/research/p04.tres:9
+msgid "research.p04.description"
+msgstr "将盒芯装入盒壳，制成用于空间设备部署的一级折叠引擎。"
+
+#: data/research/p04.tres:8
+msgid "research.p04.name"
+msgstr "折叠引擎"
+
+#: data/research/p05.tres:9
+msgid "research.p05.description"
+msgstr "两台引擎各有自己的节拍。用工业金刚石做频率基准，再由蚀刻奇点电路纠正偏差，才能让它们折出同一条边界。"
+
+#: data/research/p05.tres:8
+msgid "research.p05.name"
+msgstr "折叠阵列调频"
+
+#: data/research/p06.tres:9
+msgid "research.p06.description"
+msgstr "以奇点薄片制成能一起闭合的光圈叶片，由电机带动叶片收拢。电机与光圈可直接装成一级折叠引擎，不必另造电池、盒芯和盒壳。"
+
+#: data/research/p06.tres:8
+msgid "research.p06.name"
+msgstr "折叠光圈装配"
+
+#: data/research/p07.tres:9
+msgid "research.p07.description"
+msgstr "把蚀刻奇点电路接到对向晶核上，由电路控制货舱开合。这台小型折叠引擎可以构建用于压缩物品的精细亚空间"
+
+#: data/research/p07.tres:8
+msgid "research.p07.name"
+msgstr "集成折叠引擎"
+
+#: data/research/t01.tres:9
+msgid "research.t01.description"
+msgstr "获得两次地块购买机会，可在初始厂区周围任选未购买的地块。"
+
+#: data/research/t01.tres:8
+msgid "research.t01.name"
+msgstr "厂区扩建 I"
+
+#: data/research/t02.tres:9
+msgid "research.t02.description"
+msgstr "再获得两次地块购买机会，可在初始厂区周围任选未购买的地块。"
+
+#: data/research/t02.tres:8
+msgid "research.t02.name"
+msgstr "厂区扩建 II"
+
+#: data/research/t03.tres:9
+msgid "research.t03.description"
+msgstr "再获得两次地块购买机会，可在初始厂区周围任选未购买的地块。"
+
+#: data/research/t03.tres:8
+msgid "research.t03.name"
+msgstr "厂区扩建 III"
+
+#: data/research/t04.tres:9
+msgid "research.t04.description"
+msgstr "再获得两次地块购买机会，可在初始厂区周围任选未购买的地块。"
+
+#: data/research/t04.tres:8
+msgid "research.t04.name"
+msgstr "厂区扩建 IV"

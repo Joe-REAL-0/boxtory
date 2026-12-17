@@ -1,0 +1,80 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: boxtory\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "tutorial.box_deploy.1"
+msgstr "A blueprint box has been deployed."
+
+msgid "tutorial.box_deploy.2"
+msgstr "The machines inside will cooperate automatically as defined by the blueprint."
+
+msgid "tutorial.first_income.1"
+msgstr "You earned your first income."
+
+msgid "tutorial.first_income.2"
+msgstr "Finished goods sold to buyers and stations settle into your credit balance automatically."
+
+msgid "tutorial.first_income.3"
+msgstr "The top-left HUD shows your current credits and net income per second."
+
+msgid "tutorial.item_take.1"
+msgstr "Items were picked up into your backpack."
+
+msgid "tutorial.item_take.2"
+msgstr "Items in your backpack can be used for construction or sold for credits."
+
+msgid "tutorial.land_purchase.1"
+msgstr "You purchased a new plot."
+
+msgid "tutorial.land_purchase.2"
+msgstr "Build your factory across the new land."
+
+msgid "tutorial.milestone_complete.1"
+msgstr "A main milestone is complete — a new phase has opened up."
+
+msgid "tutorial.milestone_complete.2"
+msgstr "Keep completing milestones to unlock advanced machines and technologies."
+
+msgid "tutorial.place_belt.1"
+msgstr "You placed your first conveyor belt."
+
+msgid "tutorial.place_belt.2"
+msgstr "Belts carry items in the arrow direction. Press R to rotate, F to mirror."
+
+msgid "tutorial.place_belt.3"
+msgstr "Belt ends connect to machines or chain into other belts."
+
+msgid "tutorial.place_machine.1"
+msgstr "You placed your first machine."
+
+msgid "tutorial.place_machine.2"
+msgstr "Click a machine to open its detail panel and pick a recipe at the top. Without a recipe, the machine won't produce anything."
+
+msgid "tutorial.place_machine.3"
+msgstr "Feed input materials via conveyor belts or your backpack."
+
+msgid "tutorial.research_complete.1"
+msgstr "A research project finished and new machines or features are now unlocked."
+
+msgid "tutorial.research_complete.2"
+msgstr "Head to the Research tab to plan your next project."
+
+msgid "tutorial.research_queued.1"
+msgstr "You queued your first research project."
+
+msgid "tutorial.research_queued.2"
+msgstr "Research consumes stored data; when data runs out it draws credits instead."
+
+msgid "tutorial.research_queued.3"
+msgstr "Open the Research tab to track progress or reorder the queue."
+
+msgid "tutorial.save_success.1"
+msgstr "Game saved."
+
+msgid "tutorial.save_success.2"
+msgstr "Use Save Slots in the pause menu to switch or create save files."

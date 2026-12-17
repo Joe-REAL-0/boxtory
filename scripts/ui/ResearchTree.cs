@@ -323,15 +323,15 @@ public sealed partial class ResearchTree : Control
 				if (definition.IsBox)
 				{
 					int size = BoxGeometry.InteriorSize(definition.BoxLevel);
-					hint += "\n" + L10n.Format("Lv.{0} 蓝图 · {1}×{1}", definition.BoxLevel, size);
-					if (definition.BoxLevel > 1) hint += "\n" + L10n.Text("可嵌套低级工厂盒");
+					hint += "\n" + L10n.Format("ui.lv_blueprint_d86f82", definition.BoxLevel, size);
+					if (definition.BoxLevel > 1) hint += "\n" + L10n.Text("ui.fits_lower_level_factory_boxes");
 				}
-				else if (kind == BuildingKind.Market) hint += "\n" + L10n.Text("散件结算");
-				else if (kind == BuildingKind.Buyer) hint += "\n" + L10n.Text("按件采购已开放原料");
+				else if (kind == BuildingKind.Market) hint += "\n" + L10n.Text("ui.sells_loose_items");
+				else if (kind == BuildingKind.Buyer) hint += "\n" + L10n.Text("ui.buys_unlocked_materials_individually");
 				InfoManager.Instance.Register(icon, definition.Name, hint);
 				_buildings.AddChild(icon);
 			}
-			_buildingNames.Text = string.Join(L10n.Text("、"), buildings);
+			_buildingNames.Text = string.Join(L10n.Text("game.text_611e05"), buildings);
 			_buildingSection.Visible = buildings.Count != 0;
 			ClearChildren(_items);
 			foreach (string id in node.Items)
@@ -379,17 +379,17 @@ public sealed partial class ResearchTree : Control
 
 	private static string FeatureText(ResearchFeature feature) => feature switch
 	{
-		ResearchFeature.PlotPurchases => L10n.Format("地块购买额度 +{0} 次（可累积，地价另付）", ResearchManager.PlotPurchasesPerGrant),
-		ResearchFeature.Backpack => L10n.Format("启用背包：{0} 格，每格 {1} 件", ResearchManager.InitialBackpackSlots, ResearchManager.InitialBackpackStack),
-		ResearchFeature.BackpackSlots => L10n.Format("背包格数：{0} → {1} 格", ResearchManager.InitialBackpackSlots, ResearchManager.ExpandedBackpackSlots),
-		ResearchFeature.BackpackStack => L10n.Format("背包堆叠：每格 {0} → {1} 件", ResearchManager.InitialBackpackStack, ResearchManager.ExpandedBackpackStack),
+		ResearchFeature.PlotPurchases => L10n.Format("ui.buy_more_plots_allowances_stack_land_costs_extra", ResearchManager.PlotPurchasesPerGrant),
+		ResearchFeature.Backpack => L10n.Format("ui.unlock_backpack_slots_items_per_slot", ResearchManager.InitialBackpackSlots, ResearchManager.InitialBackpackStack),
+		ResearchFeature.BackpackSlots => L10n.Format("ui.backpack_slots", ResearchManager.InitialBackpackSlots, ResearchManager.ExpandedBackpackSlots),
+		ResearchFeature.BackpackStack => L10n.Format("ui.items_per_slot", ResearchManager.InitialBackpackStack, ResearchManager.ExpandedBackpackStack),
 		ResearchFeature.DataStorage => StorageUpgradeText(ResearchManager.BaseStoredDataCapacity, ResearchManager.Tier1StoredDataCapacity),
 		ResearchFeature.DataStorageII => StorageUpgradeText(ResearchManager.Tier1StoredDataCapacity, ResearchManager.Tier2StoredDataCapacity),
 		ResearchFeature.DataStorageIII => StorageUpgradeText(ResearchManager.Tier2StoredDataCapacity, ResearchManager.Tier3StoredDataCapacity),
 		_ => throw new ArgumentOutOfRangeException(nameof(feature), feature, "Unknown research feature.")
 	};
 
-	private static string StorageUpgradeText(int from, int to) => L10n.Format("科研数据容量：{0} → {1}", (Credits)from, (Credits)to);
+	private static string StorageUpgradeText(int from, int to) => L10n.Format("ui.data_capacity", (Credits)from, (Credits)to);
 
 	private static string RewardSummary(ResearchNode node)
 	{
@@ -398,30 +398,30 @@ public sealed partial class ResearchTree : Control
 		string first = node.Features.Count > 0 ? FeatureText(node.Features[0])
 			: node.Buildings.Count > 0 ? L10n.Text(MachineManager.Instance.GetInfo(node.Buildings[0]).Name)
 			: node.Items.Count > 0 ? L10n.Text(ItemName(node.Items[0])) : RecipeName(node.Recipes[0]);
-		return count == 1 ? first : L10n.Format("{0} · 等 {1} 项", first, count);
+		return count == 1 ? first : L10n.Format("ui.total", first, count);
 	}
 
 	private static string ItemName(string id) => ItemManager.Instance.GetInfo(id).Name;
 
 	private static string RecipeName(string id)
 	{
-		if (id == RecipeManager.PackId) return L10n.Text("货物打包");
-		if (id == RecipeManager.UnpackId) return L10n.Text("货物解包");
-		if (id == "upload") return L10n.Text("货物上传到背包");
+		if (id == RecipeManager.PackId) return L10n.Text("ui.pack_goods");
+		if (id == RecipeManager.UnpackId) return L10n.Text("ui.unpack_goods");
+		if (id == "upload") return L10n.Text("ui.upload_goods_to_backpack");
 		int separator = id.IndexOf(':');
 		if (separator >= 0 && id[..separator] is "source" or "purchase" or "sale")
 		{
 			string item = L10n.Text(ItemName(id[(separator + 1)..]));
 			return id[..separator] switch
 			{
-				"source" => L10n.Format("箱装供货 · {0}", item),
-				"purchase" => L10n.Format("按件供货资格 · {0}", item),
-				"sale" => L10n.Format("出售 · {0}", item),
+				"source" => L10n.Format("ui.boxed_supply", item),
+				"purchase" => L10n.Format("ui.buy_individually", item),
+				"sale" => L10n.Format("ui.sell", item),
 				_ => id
 			};
 		}
 		var recipe = RecipeManager.Instance.GetInfo(id);
-		return recipe.ResearchOutputMultiplier > 0 ? RecipeInfo.ProductName(recipe) : L10n.Format("制造 · {0}", RecipeInfo.ProductName(recipe));
+		return recipe.ResearchOutputMultiplier > 0 ? RecipeInfo.ProductName(recipe) : L10n.Format("ui.make", RecipeInfo.ProductName(recipe));
 	}
 
 	private void Enqueue()
@@ -451,7 +451,7 @@ public sealed partial class ResearchTree : Control
 		_shownQueue.Clear();
 		_shownQueue.AddRange(research.Queue);
 		LayoutPanes();
-		_mapSummary.Text = research.PhaseOneComplete ? L10n.Text("第一阶段完成 · 可继续经营") : L10n.Format("已解锁 {0} / {1}", _shownUnlocks, _nodes.Count);
+		_mapSummary.Text = research.PhaseOneComplete ? L10n.Text("game.phase_one_complete_you_can_keep_playing") : L10n.Format("ui.unlocked_042fad", _shownUnlocks, _nodes.Count);
 		foreach (var card in _cards.Values)
 		{
 			var node = card.Node;
@@ -463,7 +463,7 @@ public sealed partial class ResearchTree : Control
 			else if (position > 0) card.State = position == 1 ? NodeState.Running : NodeState.Queued;
 			else
 			{
-				unavailable = world == null ? "未加载工厂" : node.RequiredData > 0 && !hasStation ? "尚未建造研究站" : null;
+				unavailable = world == null ? "ui.no_factory_loaded" : node.RequiredData > 0 && !hasStation ? "ui.research_station_needed" : null;
 				card.State = unavailable == null ? NodeState.Ready : NodeState.Unavailable;
 			}
 			if (card.Button.Visible != revealed)
@@ -475,7 +475,7 @@ public sealed partial class ResearchTree : Control
 				card.Button.Disabled = !revealed;
 				card.Button.MouseFilter = revealed ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
 				InfoManager.Instance.Register(card.Button, revealed ? node.Name : "",
-					L10n.Text(node.RequiredFunds > 0 ? "查看详情后点击入队" : "单击查看 · 双击入队"));
+					L10n.Text(node.RequiredFunds > 0 ? "ui.open_the_details_to_add_this_project_to_the_queue" : "ui.click_for_details_double_click_to_queue"));
 			}
 			Color color = StateColor(card.State);
 			card.Panel.Modulate = card.State == NodeState.Unavailable ? new Color(0.65f, 0.65f, 0.65f) : Colors.White;
@@ -510,11 +510,11 @@ public sealed partial class ResearchTree : Control
 		foreach (string id in selected.Prerequisites)
 		{
 			var prerequisite = _cards[id];
-			string title = prerequisite.Button.Visible ? L10n.Text(prerequisite.Node.Name) : L10n.Text("未揭示科技");
-			requirements.Add(L10n.Format("{0} · {1}", title, L10n.Text(prerequisite.State == NodeState.Unlocked ? "已解锁" : "未解锁")));
+			string title = prerequisite.Button.Visible ? L10n.Text(prerequisite.Node.Name) : L10n.Text("ui.unknown_tech");
+			requirements.Add(L10n.Format("{0} · {1}", title, L10n.Text(prerequisite.State == NodeState.Unlocked ? "ui.unlocked_59c3ed" : "ui.locked_b25a50")));
 		}
-		if (selected.RequiredData > 0) requirements.Add(L10n.Text(hasStation ? "研究站 · 已建造" : "研究站 · 未建造"));
-		_prerequisites.Text = requirements.Count == 0 ? L10n.Text("无") : string.Join("\n", requirements);
+		if (selected.RequiredData > 0) requirements.Add(L10n.Text(hasStation ? "ui.research_station_built" : "ui.research_station_not_built"));
+		_prerequisites.Text = requirements.Count == 0 ? L10n.Text("ui.none") : string.Join("\n", requirements);
 		_enqueue.Text = current.State != NodeState.Ready ? _detailStatus.Text : _enqueueCaption;
 		_enqueue.SetDisabledState(current.State != NodeState.Ready);
 		_withdraw.Visible = current.State is NodeState.Queued or NodeState.Running;
@@ -522,11 +522,11 @@ public sealed partial class ResearchTree : Control
 
 	private static string StateText(NodeState state, int position) => state switch
 	{
-		NodeState.Unlocked => "已解锁",
-		NodeState.Running => "研究中",
-		NodeState.Queued => L10n.Format("队列第 {0} 项", position),
-		NodeState.Ready => "可入队",
-		_ => "前置未解锁"
+		NodeState.Unlocked => "ui.unlocked_59c3ed",
+		NodeState.Running => "ui.researching",
+		NodeState.Queued => L10n.Format("ui.queue", position),
+		NodeState.Ready => "ui.ready",
+		_ => "ui.locked_7bf7f8"
 	};
 
 	private static Color StateColor(NodeState state)

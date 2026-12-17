@@ -3,8 +3,8 @@
 [ext_resource type="Font" path="res://assets/ui/ui_font.tres" id="ui_font"]
 
 [node name="LoadWarnings" type="AcceptDialog"]
-title = "存档迁移提示"
-ok_button_text = "知道了"
+title = "ui.save_migration_notes"
+ok_button_text = "ui.got_it"
 visible = false
 
 [node name="Scroll" type="ScrollContainer" parent="."]

@@ -56,8 +56,8 @@ script = ExtResource("1")
 [node name="Quadrant0" type="Button" parent="."]
 custom_minimum_size = Vector2(30, 30)
 mouse_default_cursor_shape = 2
-accessibility_name = "左上"
-metadata/empty = "未选图像"
+accessibility_name = "ui.top_left"
+metadata/empty = "ui.no_image_selected"
 theme_override_styles/normal = SubResource("QuadrantNormal")
 theme_override_styles/hover = SubResource("QuadrantHover")
 theme_override_styles/pressed = SubResource("QuadrantPressed")
@@ -68,8 +68,8 @@ theme_override_styles/focus = SubResource("QuadrantFocus")
 [node name="Quadrant1" type="Button" parent="."]
 custom_minimum_size = Vector2(30, 30)
 mouse_default_cursor_shape = 2
-accessibility_name = "右上"
-metadata/empty = "未选图像"
+accessibility_name = "ui.top_right"
+metadata/empty = "ui.no_image_selected"
 theme_override_styles/normal = SubResource("QuadrantNormal")
 theme_override_styles/hover = SubResource("QuadrantHover")
 theme_override_styles/pressed = SubResource("QuadrantPressed")
@@ -80,8 +80,8 @@ theme_override_styles/focus = SubResource("QuadrantFocus")
 [node name="Quadrant2" type="Button" parent="."]
 custom_minimum_size = Vector2(30, 30)
 mouse_default_cursor_shape = 2
-accessibility_name = "左下"
-metadata/empty = "未选图像"
+accessibility_name = "ui.bottom_left"
+metadata/empty = "ui.no_image_selected"
 theme_override_styles/normal = SubResource("QuadrantNormal")
 theme_override_styles/hover = SubResource("QuadrantHover")
 theme_override_styles/pressed = SubResource("QuadrantPressed")
@@ -92,8 +92,8 @@ theme_override_styles/focus = SubResource("QuadrantFocus")
 [node name="Quadrant3" type="Button" parent="."]
 custom_minimum_size = Vector2(30, 30)
 mouse_default_cursor_shape = 2
-accessibility_name = "右下"
-metadata/empty = "未选图像"
+accessibility_name = "ui.bottom_right"
+metadata/empty = "ui.no_image_selected"
 theme_override_styles/normal = SubResource("QuadrantNormal")
 theme_override_styles/hover = SubResource("QuadrantHover")
 theme_override_styles/pressed = SubResource("QuadrantPressed")

@@ -46,7 +46,7 @@ theme_override_font_sizes/font_size = 62
 theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
 
 [node name="Subtitle" type="Label" parent="Hero/Brand"]
-text = "奇点工坊"
+text = "ui.singularity_workshop"
 theme_override_fonts/font = ExtResource("ui_bold_font")
 theme_override_font_sizes/font_size = 26
 theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
@@ -71,7 +71,7 @@ theme_override_constants/separation = 10
 custom_minimum_size = Vector2(0, 20)
 
 [node name="Caption" type="Label" parent="Hero/Terminal/Padding/Controls/Archive"]
-text = "存档槽位"
+text = "ui.save_slots"
 theme_override_fonts/font = ExtResource("ui_font")
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
@@ -93,7 +93,7 @@ color = Color(0.1686275, 0.2313725, 0.3058824, 1)
 unique_name_in_owner = true
 script = ExtResource("BlueprintActionButton")
 custom_minimum_size = Vector2(0, 44)
-text = "进入车间"
+text = "ui.enter_workshop"
 Accent = 1
 ShortcutTag = ""
 
@@ -104,7 +104,7 @@ theme_override_constants/separation = 8
 unique_name_in_owner = true
 script = ExtResource("BlueprintActionButton")
 custom_minimum_size = Vector2(0, 36)
-text = "系统设置"
+text = "ui.settings"
 Accent = 0
 ShortcutTag = ""
 size_flags_horizontal = 3
@@ -113,13 +113,13 @@ size_flags_horizontal = 3
 unique_name_in_owner = true
 script = ExtResource("BlueprintActionButton")
 custom_minimum_size = Vector2(0, 36)
-text = "退出游戏"
+text = "ui.quit_game"
 Accent = 0
 ShortcutTag = ""
 size_flags_horizontal = 3
 
 [node name="FixtureLabel" type="Label" parent="."]
-text = "奇点约束台"
+text = "ui.singularity_containment_rig"
 theme_override_fonts/font = ExtResource("ui_font")
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)

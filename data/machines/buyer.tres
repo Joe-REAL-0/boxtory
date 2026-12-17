@@ -18,8 +18,8 @@ Facing = Vector2i(1, 0)
 [resource]
 script = ExtResource("Machine")
 Kind = 5
-DisplayName = "采购站"
-Description = "花费信用点采购已开放的原矿。"
+DisplayName = "machine.buyer.name"
+Description = "machine.buyer.description"
 Price = 20
 OutputPorts = Array[ExtResource("Port")]([SubResource("OutputPort_0")])
 ProcessingLevel = 1

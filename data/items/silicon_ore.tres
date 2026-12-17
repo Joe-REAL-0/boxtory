@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "silicon_ore"
-DisplayName = "硅矿石"
+DisplayName = "item.silicon_ore.name"
 Value = 2
 InitialResearchValue = 250
 ProcessingDifficulty = 1

@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "etched_singularity_circuit"
-DisplayName = "蚀刻奇点电路"
+DisplayName = "item.etched_singularity_circuit.name"
 Value = 15
 InitialResearchValue = 2000
 ProcessingDifficulty = 1

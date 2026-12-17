@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "silicon_stock"
-DisplayName = "硅料"
+DisplayName = "item.silicon_stock.name"
 Value = 3
 InitialResearchValue = 500
 ProcessingDifficulty = 1

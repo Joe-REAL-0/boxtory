@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "gold_contacts"
-DisplayName = "金触点"
+DisplayName = "item.gold_contacts.name"
 Value = 6
 InitialResearchValue = 5000
 ProcessingDifficulty = 1

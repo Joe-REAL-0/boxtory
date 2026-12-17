@@ -30,9 +30,9 @@ ActiveBorder = Color(0.2352941, 0.8862745, 0.7529412, 1)
 BevelLight = Color(0.2235294, 0.3058824, 0.4, 1)
 BevelDark = Color(0.03137255, 0.04705882, 0.06666667, 1)
 CornerCut = 4.0
-metadata/locked = "包含未解锁科技的建筑，需先解锁：{0}"
-metadata/installed = "当前蓝图已安装"
-metadata/price = "本次安装：{0}"
+metadata/locked = "ui.unlock_the_required_research_first"
+metadata/installed = "ui.blueprint_installed"
+metadata/price = "ui.install"
 
 [node name="Thumbnail" type="Control" parent="."]
 anchor_left = 0.5
@@ -102,8 +102,8 @@ offset_top = 81
 offset_bottom = 94
 horizontal_alignment = 1
 text_overrun_behavior = 3
-metadata/folder = "文件夹"
-metadata/installed = "已安装"
+metadata/folder = "ui.folder"
+metadata/installed = "ui.installed"
 
 [node name="Parts" type="Label" parent="."]
 mouse_filter = 2

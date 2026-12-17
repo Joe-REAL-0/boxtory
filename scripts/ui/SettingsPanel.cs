@@ -72,7 +72,7 @@ public sealed partial class SettingsPanel : Control
 	private void ResetDefaults()
 	{
 		SetDraft(new GameSettingsData());
-		SessionMenuLayout.SetStatus(_statusFeedbackLabel, L10n.Text("已恢复默认参数，等待应用。"));
+		SessionMenuLayout.SetStatus(_statusFeedbackLabel, L10n.Text("ui.defaults_restored_apply_to_save_them"));
 	}
 
 	private void ApplyAndSave()
@@ -86,13 +86,13 @@ public sealed partial class SettingsPanel : Control
 			ShowProductionLights = _productionLightsToggle.ButtonPressed
 		};
 		GameManager.Instance.ApplySettings(data, persist: true);
-		SessionMenuLayout.SetStatus(_statusFeedbackLabel, L10n.Text("已应用设置。"));
+		SessionMenuLayout.SetStatus(_statusFeedbackLabel, L10n.Text("ui.settings_applied"));
 	}
 
 	private void ResetTutorials()
 	{
 		TutorialManager.Instance.ResetAll();
-		SessionMenuLayout.SetStatus(_statusFeedbackLabel, L10n.Text("已重置教程提示，重新进入游戏后将再次播放。"));
+		SessionMenuLayout.SetStatus(_statusFeedbackLabel, L10n.Text("ui.tutorial_tips_reset_they_will_play_again_from_the_start"));
 	}
 
 	public override void _UnhandledInput(InputEvent @event)

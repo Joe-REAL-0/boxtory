@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "opposed_crystal_core"
-DisplayName = "对向晶核"
+DisplayName = "item.opposed_crystal_core.name"
 Value = 18
 InitialResearchValue = 2000
 Icon = ExtResource("Icon")

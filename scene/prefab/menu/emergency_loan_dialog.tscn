@@ -6,7 +6,7 @@
 [ext_resource type="Font" path="res://assets/ui/ui_bold_font.tres" id="Bold"]
 
 [node name="EmergencyLoanDialog" type="Window"]
-title = "你破产了"
+title = "ui.you_are_bankrupt"
 visible = false
 size = Vector2i(600, 320)
 borderless = true
@@ -35,31 +35,31 @@ alignment = 1
 theme_override_constants/separation = 12
 
 [node name="Heading" type="Label" parent="Panel/Inset/Content"]
-text = "你破产了"
+text = "ui.you_are_bankrupt"
 horizontal_alignment = 1
 autowrap_mode = 3
 theme_override_fonts/font = ExtResource("Bold")
 theme_override_font_sizes/font_size = 22
 
 [node name="Reason" type="Label" parent="Panel/Inset/Content"]
-text = "你的信用点已经不足以支持你继续经营这间工坊，而且你也没有任何盈利的现金流能够起死回生"
+text = "ui.you_no_longer_have_enough_credits_to_keep_this_workshop_running_and_no_p"
 horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="PrincipalTerms" type="Label" parent="Panel/Inset/Content"]
 unique_name_in_owner = true
-text = "不过好消息是，你可以办理一笔贷款业务挽救你的工坊，只要你点头，{0}信用点就会立刻打到你的账上"
+text = "ui.the_good_news_is_that_a_loan_can_save_your_workshop_say_yes_and_credits"
 horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="RepaymentTerms" type="Label" parent="Panel/Inset/Content"]
 unique_name_in_owner = true
-text = "不过在你顺利赚到{0}信用点并成功还款之前，你将无法进行任何科研活动"
+text = "ui.until_you_earn_credits_and_repay_the_loan_no_research_can_be_conducted"
 horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="Question" type="Label" parent="Panel/Inset/Content"]
-text = "接受这个条款吗？"
+text = "ui.accept_these_terms"
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -70,18 +70,18 @@ theme_override_constants/separation = 12
 [node name="AcceptLoan" type="Button" parent="Panel/Inset/Content/Actions"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(180, 40)
-text = "同意"
+text = "ui.agree"
 script = ExtResource("Button")
 Accent = 1
 
 [node name="DeclineLoan" type="Button" parent="Panel/Inset/Content/Actions"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(180, 40)
-text = "拒绝"
+text = "ui.decline"
 script = ExtResource("Button")
 
 [node name="DeleteConfirmation" type="Window" parent="."]
-title = "确认删除存档"
+title = "ui.delete_save_f74905"
 visible = false
 size = Vector2i(464, 196)
 borderless = true
@@ -109,7 +109,7 @@ alignment = 1
 theme_override_constants/separation = 12
 
 [node name="Heading" type="Label" parent="DeleteConfirmation/Panel/Inset/Content"]
-text = "确认删除存档"
+text = "ui.delete_save_f74905"
 horizontal_alignment = 1
 autowrap_mode = 3
 theme_override_fonts/font = ExtResource("Bold")
@@ -117,14 +117,14 @@ theme_override_font_sizes/font_size = 22
 
 [node name="DeleteWarning" type="Label" parent="DeleteConfirmation/Panel/Inset/Content"]
 unique_name_in_owner = true
-text = "拒绝贷款将永久删除当前存档（槽位 {0}）并返回主菜单。此操作无法撤销。"
+text = "ui.declining_the_loan_permanently_deletes_this_save_slot_and_returns_to_the"
 horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="DeleteError" type="Label" parent="DeleteConfirmation/Panel/Inset/Content"]
 unique_name_in_owner = true
 visible = false
-text = "槽位 {0} 删除失败。请检查文件权限后重试，或返回贷款页面。"
+text = "ui.could_not_delete_slot_check_file_permissions_and_retry_or_return_to_the"
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -135,12 +135,12 @@ theme_override_constants/separation = 12
 [node name="CancelDeletion" type="Button" parent="DeleteConfirmation/Panel/Inset/Content/Actions"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(180, 40)
-text = "返回"
+text = "ui.back"
 script = ExtResource("Button")
 
 [node name="ConfirmDeletion" type="Button" parent="DeleteConfirmation/Panel/Inset/Content/Actions"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(180, 40)
-text = "确认删除"
+text = "ui.confirm_deletion"
 script = ExtResource("Button")
 Accent = 3

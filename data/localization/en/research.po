@@ -1,0 +1,384 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: boxtory\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: data/research/k00.tres:9
+msgid "research.k00.description"
+msgstr "You've taken over a small workshop. Real space is scarce these days, and despite your best efforts you've secured only 25 square meters. Luckily, that's enough to start building your business. Good luck!"
+
+#: data/research/k00.tres:8
+msgid "research.k00.name"
+msgstr "Welcome to Boxtory"
+
+#: data/research/k01.tres:9
+msgid "research.k01.description"
+msgstr "Singularity is a cubic mineral with black-body properties. Its remarkable properties allow it to distort and compress space without loss."
+
+#: data/research/k01.tres:8
+msgid "research.k01.name"
+msgstr "Raw Singularity Ore"
+
+#: data/research/k03.tres:9
+msgid "research.k03.description"
+msgstr "Build a research station to download data from the galactic knowledge base. More knowledge will take your factory further."
+
+#: data/research/k03.tres:8
+msgid "research.k03.name"
+msgstr "Laboratory Construction"
+
+#: data/research/k04.tres:9
+msgid "research.k04.description"
+msgstr "Space can be folded and shaped. If real space costs too much, try compressing it to save yourself some money."
+
+#: data/research/k04.tres:8
+msgid "research.k04.name"
+msgstr "Basic Space Compression"
+
+#: data/research/k05.tres:9
+msgid "research.k05.description"
+msgstr "Install a small folding engine in a packer to seal 100 goods of the same type and package level in one cargo hold. The package stays closed after leaving the engine. Send it to an unpacker to retrieve the goods."
+
+#: data/research/k05.tres:8
+msgid "research.k05.name"
+msgstr "Item Packaging"
+
+#: data/research/k06.tres:9
+msgid "research.k06.description"
+msgstr "A bigger factory box! Its exterior is only slightly larger, but there's much more room inside than meets the eye. You can even put lower-level factory boxes inside higher-level ones."
+
+#: data/research/k06.tres:8
+msgid "research.k06.name"
+msgstr "Advanced Space Compression"
+
+#: data/research/k07.tres:9
+msgid "research.k07.description"
+msgstr "This is the end of the early access content. We hope you've enjoyed the game."
+
+#: data/research/k07.tres:8
+msgid "research.k07.name"
+msgstr "Coming Soon"
+
+#: data/research/l01.tres:9
+msgid "research.l01.description"
+msgstr "Someone once asked why we still lay conveyor belts when we can fold space. Seriously, have you seen the price of precision spatial manipulation?"
+
+#: data/research/l01.tres:8
+msgid "research.l01.name"
+msgstr "Basic Logistics"
+
+#: data/research/l02.tres:9
+msgid "research.l02.description"
+msgstr "Upload matter to the cloud with im.OS. Once connected, you can manually carry and manage items."
+
+#: data/research/l02.tres:8
+msgid "research.l02.name"
+msgstr "Global Storage"
+
+#: data/research/l03.tres:9
+msgid "research.l03.description"
+msgstr "Sell a few iron ingots. You'll need credits for the next box of ore."
+
+#: data/research/l03.tres:8
+msgid "research.l03.name"
+msgstr "Basic Trade"
+
+#: data/research/l04.tres:9
+msgid "research.l04.description"
+msgstr "As your stock grows, you'll need somewhere to manage it."
+
+#: data/research/l04.tres:8
+msgid "research.l04.name"
+msgstr "Material Buffering"
+
+#: data/research/l05.tres:9
+msgid "research.l05.description"
+msgstr "Yuanchen Group doesn't officially offer recurring ore subscriptions, but you can always write a script to place orders automatically."
+
+#: data/research/l05.tres:8
+msgid "research.l05.name"
+msgstr "Automated Purchasing"
+
+#: data/research/l06.tres:9
+msgid "research.l06.description"
+msgstr "Use an uploader to send delivered items directly to im.OS. You can choose which im.OS slot it uses."
+
+#: data/research/l06.tres:8
+msgid "research.l06.name"
+msgstr "Item Uploading"
+
+#: data/research/l08.tres:9
+msgid "research.l08.description"
+msgstr "Goods on two routes can occupy the same space without colliding. Some incomprehensible spatial technology must be at work."
+
+#: data/research/l08.tres:8
+msgid "research.l08.name"
+msgstr "Crossing Routes"
+
+#: data/research/l09.tres:9
+msgid "research.l09.description"
+msgstr "Adds four inventory slots, for a total of eight item stacks."
+
+#: data/research/l09.tres:8
+msgid "research.l09.name"
+msgstr "Inventory Expansion"
+
+#: data/research/l10.tres:9
+msgid "research.l10.description"
+msgstr "Each inventory slot holds up to 20 identical items. The hand-held limit remains 10."
+
+#: data/research/l10.tres:8
+msgid "research.l10.name"
+msgstr "Compact Stacking"
+
+#: data/research/m01.tres:9
+msgid "research.m01.description"
+msgstr "Yuanchen Mining Group provides free packaging and delivery for its ore, and empty boxes are automatically teleported back for recycling. Before high-precision wormholes reached your sector, the minimum order was 500. Now you can buy small boxes of 10."
+
+#: data/research/m01.tres:8
+msgid "research.m01.name"
+msgstr "Basic Resources"
+
+#: data/research/m08.tres:9
+msgid "research.m08.description"
+msgstr "Because of its unusual physical properties, singularity crystal was once thought to contain immense energy and explode when processed. Then one brave soul, ready to die, cut one open and made history, giving rise to our interstellar civilization."
+
+#: data/research/m08.tres:8
+msgid "research.m08.name"
+msgstr "Singularity Wafer"
+
+#: data/research/m09.tres:9
+msgid "research.m09.description"
+msgstr "Hard carbon ore goes into the furnace and soft graphite comes out. Some early experiment logs were written with it. Now it's headed for a battery."
+
+#: data/research/m09.tres:8
+msgid "research.m09.name"
+msgstr "Carbon Ore Processing"
+
+#: data/research/m12.tres:9
+msgid "research.m12.description"
+msgstr "Even with the technology to manipulate space, we still need electricity. If only we could convert zero-point energy directly into mechanical energy."
+
+#: data/research/m12.tres:8
+msgid "research.m12.name"
+msgstr "Electric Motor"
+
+#: data/research/m15.tres:9
+msgid "research.m15.description"
+msgstr "Embedding singularity crystals in metal rearranges its atoms, creating a new material of exceptional hardness."
+
+#: data/research/m15.tres:8
+msgid "research.m15.name"
+msgstr "Singularity Plate"
+
+#: data/research/m16.tres:9
+msgid "research.m16.description"
+msgstr "This battery uses a singularity crystal to draw zero-point energy from space. It's practically a perpetual motion machine, so powering a flashlight with one seems a waste."
+
+#: data/research/m16.tres:8
+msgid "research.m16.name"
+msgstr "Singularity Battery"
+
+#: data/research/m17.tres:9
+msgid "research.m17.description"
+msgstr "Plenty of people want ready-made box cores. Given how complicated they are to make, your factory is well placed to profit from them."
+
+#: data/research/m17.tres:8
+msgid "research.m17.name"
+msgstr "Box Core Manufacturing"
+
+#: data/research/m18.tres:9
+msgid "research.m18.description"
+msgstr "Your first factory box is within reach."
+
+#: data/research/m18.tres:8
+msgid "research.m18.name"
+msgstr "Box Housing Forming"
+
+#: data/research/m19.tres:9
+msgid "research.m19.description"
+msgstr "If you bend the fins on the heat sink, at least don't tell anyone it's a new model."
+
+#: data/research/m19.tres:8
+msgid "research.m19.name"
+msgstr "Copper Heat Sink"
+
+#: data/research/m20.tres:9
+msgid "research.m20.description"
+msgstr "An excellent conductor used for most long-distance power transmission. Between star systems, though, it's easier to send batteries through wormholes. Surely nobody would run wires between galaxies."
+
+#: data/research/m20.tres:8
+msgid "research.m20.name"
+msgstr "Gold Smelting"
+
+#: data/research/m22.tres:9
+msgid "research.m22.description"
+msgstr "Pure gold contacts whose chemical properties make them exceptionally durable."
+
+#: data/research/m22.tres:8
+msgid "research.m22.name"
+msgstr "Gold Contacts"
+
+#: data/research/m23.tres:9
+msgid "research.m23.description"
+msgstr "Silicon stock made from impure ore is unusable. Fortunately, you bought a trusted brand and someone has already sorted it for you."
+
+#: data/research/m23.tres:8
+msgid "research.m23.name"
+msgstr "Silicon Purification"
+
+#: data/research/m24.tres:9
+msgid "research.m24.description"
+msgstr "The workshop etches the same pattern onto each silicon wafer so every transceiver recognizes the same signal. Even a nanometer of error is unacceptable."
+
+#: data/research/m24.tres:8
+msgid "research.m24.name"
+msgstr "Silicon Wafers and Encoding"
+
+#: data/research/m25.tres:9
+msgid "research.m25.description"
+msgstr "A gravitational wave network of singularity relays now spans the galaxy. With a transceiver, you can get online, though this one's so rudimentary it seems to be single-use..."
+
+#: data/research/m25.tres:8
+msgid "research.m25.name"
+msgstr "Gravitational-wave communication"
+
+#: data/research/m26.tres:9
+msgid "research.m26.description"
+msgstr "Graphite compressed into diamond can serve as a frequency reference, keeping two folding engines in sync."
+
+#: data/research/m26.tres:8
+msgid "research.m26.name"
+msgstr "Industrial Diamond"
+
+#: data/research/m28.tres:9
+msgid "research.m28.description"
+msgstr "Once you've built this thing, you're licensed to wield subspace technology."
+
+#: data/research/m28.tres:8
+msgid "research.m28.name"
+msgstr "Interface Control"
+
+#: data/research/m29.tres:9
+msgid "research.m29.description"
+msgstr "Expand the factory-wide data archive to increase capacity for unallocated research data."
+
+#: data/research/m29.tres:8
+msgid "research.m29.name"
+msgstr "Research Data Expansion I"
+
+#: data/research/m30.tres:9
+msgid "research.m30.description"
+msgstr "Mount two singularity wafers facing opposite directions on copper foil contacts. One folds the cargo hold, while the other closes its opening. Together they form the opposed crystal core of a small folding engine."
+
+#: data/research/m30.tres:8
+msgid "research.m30.name"
+msgstr "Singularity Boundary Pairing"
+
+#: data/research/m31.tres:9
+msgid "research.m31.description"
+msgstr "Expand the factory-wide data archive to increase capacity for unallocated research data."
+
+#: data/research/m31.tres:8
+msgid "research.m31.name"
+msgstr "Research Data Expansion II"
+
+#: data/research/m32.tres:9
+msgid "research.m32.description"
+msgstr "Expand the factory-wide data archive to increase capacity for unallocated research data."
+
+#: data/research/m32.tres:8
+msgid "research.m32.name"
+msgstr "Research Data Expansion III"
+
+#: data/research/p01.tres:9
+msgid "research.p01.description"
+msgstr "Ore goes into the furnace and metal ingots come out. This process is far older than our interstellar civilization, but nobody seems to have stopped using it for being old."
+
+#: data/research/p01.tres:8
+msgid "research.p01.name"
+msgstr "Basic Processing"
+
+#: data/research/p02.tres:9
+msgid "research.p02.description"
+msgstr "Factory production lines once needed dozens of machines. Now one is enough."
+
+#: data/research/p02.tres:8
+msgid "research.p02.name"
+msgstr "Metal Forming"
+
+#: data/research/p03.tres:9
+msgid "research.p03.description"
+msgstr "Every great invention in the world has rested on an assembler's workbench."
+
+#: data/research/p03.tres:8
+msgid "research.p03.name"
+msgstr "Electromechanical Assembly"
+
+#: data/research/p04.tres:9
+msgid "research.p04.description"
+msgstr "Fit a box core into a box housing to make a level I folding engine for deploying spatial equipment."
+
+#: data/research/p04.tres:8
+msgid "research.p04.name"
+msgstr "Folding Engine"
+
+#: data/research/p05.tres:9
+msgid "research.p05.description"
+msgstr "Each engine has its own rhythm. Use industrial diamond as a frequency reference and an etched singularity circuit to correct deviations so both engines fold the same boundary."
+
+#: data/research/p05.tres:8
+msgid "research.p05.name"
+msgstr "Folding Array Tuning"
+
+#: data/research/p06.tres:9
+msgid "research.p06.description"
+msgstr "Make iris blades from singularity wafers and use a motor to close them together. The motor and iris can be assembled directly into a level I folding engine, without a separate battery, box core or housing."
+
+#: data/research/p06.tres:8
+msgid "research.p06.name"
+msgstr "Folding Iris Assembly"
+
+#: data/research/p07.tres:9
+msgid "research.p07.description"
+msgstr "Connect an etched singularity circuit to an opposed crystal core to control the cargo hold's opening and closing. This small folding engine creates the precise subspace needed to compress items."
+
+#: data/research/p07.tres:8
+msgid "research.p07.name"
+msgstr "Integrated Folding Engine"
+
+#: data/research/t01.tres:9
+msgid "research.t01.description"
+msgstr "Gain two plot purchases. Choose any unpurchased plots around the starting factory area."
+
+#: data/research/t01.tres:8
+msgid "research.t01.name"
+msgstr "Factory Expansion I"
+
+#: data/research/t02.tres:9
+msgid "research.t02.description"
+msgstr "Gain two more plot purchases. Choose any unpurchased plots around the starting factory area."
+
+#: data/research/t02.tres:8
+msgid "research.t02.name"
+msgstr "Factory Expansion II"
+
+#: data/research/t03.tres:9
+msgid "research.t03.description"
+msgstr "Gain two more plot purchases. Choose any unpurchased plots around the starting factory area."
+
+#: data/research/t03.tres:8
+msgid "research.t03.name"
+msgstr "Factory Expansion III"
+
+#: data/research/t04.tres:9
+msgid "research.t04.description"
+msgstr "Gain two more plot purchases. Choose any unpurchased plots around the starting factory area."
+
+#: data/research/t04.tres:8
+msgid "research.t04.name"
+msgstr "Factory Expansion IV"

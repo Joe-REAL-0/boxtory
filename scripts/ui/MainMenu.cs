@@ -37,7 +37,7 @@ public sealed partial class MainMenu : Control
 
 		var languageButton = new BlueprintActionButton
 		{
-			Name = "LanguageShortcut", Text = "EN", AccessibilityName = "切换到 English",
+			Name = "LanguageShortcut", Text = "ui.text_734a78", AccessibilityName = "ui.switch_to",
 			CustomMinimumSize = new Vector2(48, 36)
 		};
 		AddChild(languageButton);

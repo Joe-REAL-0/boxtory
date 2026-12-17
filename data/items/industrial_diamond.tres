@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "industrial_diamond"
-DisplayName = "工业金刚石"
+DisplayName = "item.industrial_diamond.name"
 Value = 8
 InitialResearchValue = 8000
 Icon = ExtResource("Icon")

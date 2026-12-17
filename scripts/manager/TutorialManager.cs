@@ -13,65 +13,20 @@ using Godot;
 /// </summary>
 public sealed partial class TutorialManager : Node
 {
-	public sealed record TutorialDefinition(string Id, SoundCue Cue, string[] Segments);
+	public sealed record TutorialDefinition(string Id, SoundCue Cue);
 
-	// Source strings are Chinese and localized through L10n at display time.
 	private static readonly TutorialDefinition[] Definitions =
 	[
-		new("place_machine", SoundCue.MachinePlace,
-		[
-			"你放置了第一台生产机器。",
-			"点击机器打开详情面板，在顶部选择配方；没有选好配方的机器不会开始生产。",
-			"生产所需的原料可以通过传送带或背包送入机器。"
-		]),
-		new("place_belt", SoundCue.BeltPlace,
-		[
-			"你放置了第一条传送带。",
-			"传送带沿箭头方向运送物品，按 R 旋转、按 F 镜像。",
-			"传送带两端可以对接机器，也可以彼此串接。"
-		]),
-		new("first_income", SoundCue.Income,
-		[
-			"你获得了第一笔收入。",
-			"成品被采购站等设施收购后会自动结算入账。",
-			"画面左上角显示当前信用点和每秒净收入。"
-		]),
-		new("research_queued", SoundCue.ResearchQueued,
-		[
-			"你把第一项研究加入了科研队列。",
-			"科研消耗研究数据，库存不足时会改用信用点。",
-			"可以在科研页查看进度或调整队列顺序。"
-		]),
-		new("research_complete", SoundCue.ResearchComplete,
-		[
-			"一项科研完成了，新的机器或功能已经解锁。",
-			"在科研页可以继续规划下一项研究。"
-		]),
-		new("milestone_complete", SoundCue.MilestoneComplete,
-		[
-			"主线里程碑完成，新的阶段已经开放。",
-			"继续完成后续里程碑可以解锁更高级的机器与科技。"
-		]),
-		new("land_purchase", SoundCue.LandPurchase,
-		[
-			"你购买了新的地块。",
-			"可以在新地块上继续扩建工厂。"
-		]),
-		new("box_deploy", SoundCue.BoxDeploy,
-		[
-			"蓝图形装箱已部署。",
-			"装箱内的机器会按蓝图自动协同工作。"
-		]),
-		new("item_take", SoundCue.ItemTake,
-		[
-			"物品已放入背包。",
-			"背包里的物品可以用于建造，也可以出售换取信用点。"
-		]),
-		new("save_success", SoundCue.SaveSuccess,
-		[
-			"游戏已保存。",
-			"可以在暂停菜单的存档管理中切换或新建槽位。"
-		])
+		new("place_machine", SoundCue.MachinePlace),
+		new("place_belt", SoundCue.BeltPlace),
+		new("first_income", SoundCue.Income),
+		new("research_queued", SoundCue.ResearchQueued),
+		new("research_complete", SoundCue.ResearchComplete),
+		new("milestone_complete", SoundCue.MilestoneComplete),
+		new("land_purchase", SoundCue.LandPurchase),
+		new("box_deploy", SoundCue.BoxDeploy),
+		new("item_take", SoundCue.ItemTake),
+		new("save_success", SoundCue.SaveSuccess)
 	];
 
 	private sealed class TutorialStateSave
@@ -87,6 +42,7 @@ public sealed partial class TutorialManager : Node
 	private readonly Dictionary<SoundCue, TutorialDefinition> _byCue = Definitions.ToDictionary(d => d.Cue);
 	private readonly HashSet<string> _played = new(StringComparer.Ordinal);
 	private readonly Queue<TutorialDefinition> _pending = new();
+	private Dictionary<string, string[]>? _segmentKeys;
 	private TutorialDefinition? _active;
 	private int _segment;
 	private TutorialDialog? _dialog;
@@ -107,11 +63,33 @@ public sealed partial class TutorialManager : Node
 	public bool HasActiveTutorial => _active != null;
 	public string? ActiveId => _active?.Id;
 	public int SegmentIndex => _segment;
-	public int SegmentCount => _active?.Segments.Length ?? 0;
-	public string CurrentRawText => _active is { } active && _segment < active.Segments.Length ? active.Segments[_segment] : string.Empty;
+	public int SegmentCount => _active is { } active ? GetSegmentKeys(active).Length : 0;
+	public string CurrentRawText => _active is { } active && _segment < SegmentCount ? GetSegmentKeys(active)[_segment] : string.Empty;
 	public string CurrentText => L10n.Text(CurrentRawText);
 
 	public bool IsPlayed(string id) => _played.Contains(id);
+
+	private string[] GetSegmentKeys(TutorialDefinition definition)
+	{
+		if (_segmentKeys == null)
+		{
+			var source = ResourceLoader.Load<Translation>("res://data/localization/zh/tutorial.po");
+			var sourceKeys = new HashSet<string>(source.GetMessageList(), StringComparer.Ordinal);
+			_segmentKeys = new Dictionary<string, string[]>(StringComparer.Ordinal);
+			foreach (var tutorial in Definitions)
+			{
+				var keys = new List<string>();
+				for (int number = 1; ; number++)
+				{
+					string key = $"tutorial.{tutorial.Id}.{number}";
+					if (!sourceKeys.Contains(key)) break;
+					keys.Add(key);
+				}
+				_segmentKeys.Add(tutorial.Id, keys.ToArray());
+			}
+		}
+		return _segmentKeys[definition.Id];
+	}
 
 	private static TutorialManager CreateFallbackInstance()
 	{
@@ -169,7 +147,7 @@ public sealed partial class TutorialManager : Node
 	{
 		if (_active == null) return;
 		_segment++;
-		if (_segment < _active.Segments.Length)
+		if (_segment < SegmentCount)
 		{
 			StateChanged?.Invoke();
 			return;

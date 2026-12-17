@@ -9,17 +9,17 @@ custom_minimum_size = Vector2(36, 0)
 
 [node name="InputHeading" type="Label" parent="."]
 theme_type_variation = &"StockCaption"
-text = "输入缓存"
+text = "ui.input_buffer"
 
 [node name="SampleHeading" type="Label" parent="."]
 theme_type_variation = &"StockCaption"
 visible = false
-text = "样品"
+text = "ui.sample"
 
 [node name="OutputHeading" type="Label" parent="."]
 theme_type_variation = &"StockCaption"
 visible = false
-text = "输出缓存"
+text = "ui.output_buffer"
 
 [node name="Slots" type="GridContainer" parent="."]
 columns = 4

@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "L03"
-DisplayName = "基础贸易"
-Description = "先卖几块铁锭吧，下一箱矿还得花钱呢"
+DisplayName = "research.l03.name"
+Description = "research.l03.description"
 Category = 3
 Column = 0
 Buildings = Array[int]([3])

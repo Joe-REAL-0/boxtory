@@ -8,7 +8,7 @@
 script = ExtResource("UploaderTargetPicker")
 
 [node name="Heading" type="Label" parent="."]
-text = "上传到背包"
+text = "ui.upload_to_backpack"
 theme_override_fonts/font = ExtResource("ui_bold")
 theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)

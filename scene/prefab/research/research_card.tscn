@@ -38,7 +38,7 @@ mouse_filter = 2
 theme_override_font_sizes/font_size = 16
 theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
 theme_override_fonts/font = ExtResource("ui_bold")
-text = "科技项目"
+text = "ui.research_project"
 text_overrun_behavior = 3
 
 [node name="Summary" type="Label" parent="Inset/Content"]
@@ -46,7 +46,7 @@ unique_name_in_owner = true
 mouse_filter = 2
 theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
-text = "解锁内容"
+text = "ui.unlocks"
 text_overrun_behavior = 3
 
 [node name="Indicator" type="HBoxContainer" parent="Inset/Content"]
@@ -65,7 +65,7 @@ unique_name_in_owner = true
 mouse_filter = 2
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
-text = "可入队"
+text = "ui.ready"
 size_flags_horizontal = 3
 
 [node name="CostIcon" type="TextureRect" parent="Inset/Content/Indicator"]

@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "M20"
-DisplayName = "金矿冶炼"
-Description = "导电性超级好的材料，远距离送电基本都在用这个，不过跨星域运电反倒就要通过虫洞送电池了，应该没人会在星系间拉电线的"
+DisplayName = "research.m20.name"
+Description = "research.m20.description"
 Category = 1
 Column = 16
 RequiredData = 8000

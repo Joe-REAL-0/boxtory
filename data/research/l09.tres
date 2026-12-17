@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "L09"
-DisplayName = "背包扩容"
-Description = "增加四个背包格，背包共可存放八组物品。"
+DisplayName = "research.l09.name"
+Description = "research.l09.description"
 Category = 2
 Column = 12
 RequiredData = 750

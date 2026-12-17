@@ -113,10 +113,10 @@ public partial class GameManager : Node
 	}
 
 	internal static string FormatDuration(int ticks, int? maxTicks = null) => maxTicks is int max && max != ticks
-		? L10n.Format("{0:0.##}–{1:0.##} 秒", ticks * BuildingManager.TickSeconds, max * BuildingManager.TickSeconds)
-		: L10n.Format("{0:0.##} 秒", ticks * BuildingManager.TickSeconds);
+		? L10n.Format("ui.s_1fd448", ticks * BuildingManager.TickSeconds, max * BuildingManager.TickSeconds)
+		: L10n.Format("ui.s", ticks * BuildingManager.TickSeconds);
 
-	internal static string DefaultSaveName(int slot) => L10n.Format("存档 {0:00}", slot);
+	internal static string DefaultSaveName(int slot) => L10n.Format("ui.save", slot);
 
 	internal void SetSaveIdentity(int slotIndex, string saveName)
 	{

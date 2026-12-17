@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "basic_control_board"
-DisplayName = "基础控制板"
+DisplayName = "item.basic_control_board.name"
 Value = 14
 InitialResearchValue = 12000
 ProcessingDifficulty = 1

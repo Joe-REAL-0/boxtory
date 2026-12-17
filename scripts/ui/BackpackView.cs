@@ -31,7 +31,7 @@ internal sealed partial class BackpackView : Control
 		_held = GetNode<ItemInfo>("HandItem");
 		_quote = GetNode<Label>("HandQuote");
 		var sell = GetNode<ItemInfo>("BackpackPanel/Inset/Column/Sale/SaleSlot");
-		InfoManager.Instance.Register(sell, "出售手持物品", "按当前售价结算整叠散件；打包货须先解包，折叠引擎不可出售。");
+		InfoManager.Instance.Register(sell, "ui.sell_held_items", "ui.sell_the_whole_stack_at_its_current_price_unpack_cargo_first_folding_eng");
 		sell.GuiInput += e =>
 		{
 			if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) return;
@@ -84,7 +84,7 @@ internal sealed partial class BackpackView : Control
 		SetProcess(hand.Item != null);
 		if (hand.Item == null) return;
 		_held.SetItem(hand.Item.Id, hand.Count, packingLevel: hand.Item.PackingLevel);
-		_quote.Text = Inventory.SaleValue is Credits value ? $"+¥{value}" : L10n.Text(hand.Item.PackingLevel > 0 ? "须先解包" : "不可出售");
+		_quote.Text = Inventory.SaleValue is Credits value ? $"+¥{value}" : L10n.Text(hand.Item.PackingLevel > 0 ? "ui.unpack_first_9c07b0" : "ui.not_for_sale");
 		_quote.ResetSize();
 		PositionHand();
 	}
@@ -92,7 +92,7 @@ internal sealed partial class BackpackView : Control
 	private void RefreshBag()
 	{
 		int count = Inventory.SlotCount, limit = Inventory.StackCapacity;
-		_capacity.Text = L10n.Format("{0} 格 · 每格 {1}", count, limit);
+		_capacity.Text = L10n.Format("ui.slots_per_slot", count, limit);
 		for (int i = 0; i < count; i++)
 		{
 			if (i == _cells.Count) AddSlot(i);
@@ -108,7 +108,7 @@ internal sealed partial class BackpackView : Control
 	{
 		var cell = ItemInfo.Create();
 		cell.Name = $"BagSlot{index}";
-		cell.SetSlotDetails("右键拿 1 件\nShift + 右键最多拿 10 件\n左键放入，放不下时出售手持散件");
+		cell.SetSlotDetails("ui.right_click_to_take_1_shift_right_click_to_take_up_to_10_left_click_to_s");
 		cell.GuiInput += e =>
 		{
 			if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } click) return;

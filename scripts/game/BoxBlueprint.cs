@@ -51,13 +51,12 @@ public static class BoxGeometry
 	}
 
 
-	private static readonly StringName PortDirectionContext = new("port direction");
 	public static string PortLabel(int level, int portIndex)
 	{
 		int side = portIndex / level;
 		int slot = portIndex % level;
-		string dir = side switch { 0 => "左", 1 => "上", 2 => "右", _ => "下" };
-		string label = L10n.Text(dir, PortDirectionContext);
+		string dir = side switch { 0 => "game.port.left", 1 => "game.port.up", 2 => "game.port.right", _ => "game.port.down" };
+		string label = L10n.Text(dir);
 		return level == 1 ? label : $"{label}{slot + 1}";
 
 	}
@@ -297,8 +296,8 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 	{
 		get
 		{
-			if (Version == 0) return L10n.Format("已放置 {0} 个建筑，蓝图暂不可用", TotalBuildingCount);
-			string summary = L10n.Format("连通 {0}/{1} 建筑\n{2} 入口 / {3} 出口\n{4} 加工核心\n安装 ¥{5}",
+			if (Version == 0) return L10n.Format("game.buildings_placed_blueprint_unavailable", TotalBuildingCount);
+			string summary = L10n.Format("game.connected_inlets_outlets_cores_install",
 				ConnectedBuildingCount, TotalBuildingCount, Inputs.Count, Outputs.Count, Cores.Count, InstallationCost);
 			return InstallationParts.IsEmpty ? summary : summary + "\n" + WorkshopHud.PartsCostText(InstallationParts);
 		}
@@ -359,7 +358,7 @@ public sealed class BoxBlueprint
 		var head = slash < 0 ? id : id[..slash];
 		int comma = head.IndexOf(',');
 		if (comma < 0 || !int.TryParse(head[..comma], out int x) || !int.TryParse(head[(comma + 1)..], out int y))
-			return L10n.Text("未知位置");
+			return L10n.Text("game.unknown_location");
 		string position = BoxGeometry.MapCoordinate(new(x, y), level).ToString();
 		if (slash < 0) return position;
 		if (layout != null)
@@ -371,7 +370,7 @@ public sealed class BoxBlueprint
 					return position + "/" + Format(tail, box.Kind == BuildingKind.BoxLv1 ? 1 : 2, child, resolve);
 				}
 		// A standalone compiled box can outlive its nested layout. Do not guess its grid size.
-		return L10n.Format("{0}（盒内设备）", position);
+		return L10n.Format("game.inside_box", position);
 	}
 
 	/// <summary>Explicit accepted resource IDs by interior input boundary index; absent indexes use inference.</summary>

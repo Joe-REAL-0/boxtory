@@ -25,7 +25,7 @@ public partial class SearchDropdown : CanvasLayer
 	public event Action<bool>? OpenChanged;
 
 	internal static SearchDropdown Create(Action<SearchDropdown> populate, int columns, string hint,
-		bool refreshOnCatalogChange = false, string heading = "选择物品")
+		bool refreshOnCatalogChange = false, string heading = "ui.select_item")
 	{
 		var picker = InstantiateGrid();
 		picker.BindOptions(populate, refreshOnCatalogChange);
@@ -177,7 +177,7 @@ public partial class SearchDropdown : CanvasLayer
 		if (matches != _shownMatches)
 		{
 			_shownMatches = matches;
-			_results.Text = L10n.Format("{0:D2} 项", matches);
+			_results.Text = L10n.Format("ui.results", matches);
 			_noMatches.Visible = matches == 0;
 		}
 		_scroll.ScrollVertical = 0;

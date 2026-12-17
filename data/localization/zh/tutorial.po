@@ -1,0 +1,80 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: boxtory\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "tutorial.box_deploy.1"
+msgstr "蓝图形装箱已部署。"
+
+msgid "tutorial.box_deploy.2"
+msgstr "装箱内的机器会按蓝图自动协同工作。"
+
+msgid "tutorial.first_income.1"
+msgstr "你获得了第一笔收入。"
+
+msgid "tutorial.first_income.2"
+msgstr "成品被采购站等设施收购后会自动结算入账。"
+
+msgid "tutorial.first_income.3"
+msgstr "画面左上角显示当前信用点和每秒净收入。"
+
+msgid "tutorial.item_take.1"
+msgstr "物品已放入背包。"
+
+msgid "tutorial.item_take.2"
+msgstr "背包里的物品可以用于建造，也可以出售换取信用点。"
+
+msgid "tutorial.land_purchase.1"
+msgstr "你购买了新的地块。"
+
+msgid "tutorial.land_purchase.2"
+msgstr "可以在新地块上继续扩建工厂。"
+
+msgid "tutorial.milestone_complete.1"
+msgstr "主线里程碑完成，新的阶段已经开放。"
+
+msgid "tutorial.milestone_complete.2"
+msgstr "继续完成后续里程碑可以解锁更高级的机器与科技。"
+
+msgid "tutorial.place_belt.1"
+msgstr "你放置了第一条传送带。"
+
+msgid "tutorial.place_belt.2"
+msgstr "传送带沿箭头方向运送物品，按 R 旋转、按 F 镜像。"
+
+msgid "tutorial.place_belt.3"
+msgstr "传送带两端可以对接机器，也可以彼此串接。"
+
+msgid "tutorial.place_machine.1"
+msgstr "你放置了第一台生产机器。"
+
+msgid "tutorial.place_machine.2"
+msgstr "点击机器打开详情面板，在顶部选择配方；没有选好配方的机器不会开始生产。"
+
+msgid "tutorial.place_machine.3"
+msgstr "生产所需的原料可以通过传送带或背包送入机器。"
+
+msgid "tutorial.research_complete.1"
+msgstr "一项科研完成了，新的机器或功能已经解锁。"
+
+msgid "tutorial.research_complete.2"
+msgstr "在科研页可以继续规划下一项研究。"
+
+msgid "tutorial.research_queued.1"
+msgstr "你把第一项研究加入了科研队列。"
+
+msgid "tutorial.research_queued.2"
+msgstr "科研消耗研究数据，库存不足时会改用信用点。"
+
+msgid "tutorial.research_queued.3"
+msgstr "可以在科研页查看进度或调整队列顺序。"
+
+msgid "tutorial.save_success.1"
+msgstr "游戏已保存。"
+
+msgid "tutorial.save_success.2"
+msgstr "可以在暂停菜单的存档管理中切换或新建槽位。"

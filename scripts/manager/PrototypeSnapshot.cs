@@ -95,11 +95,11 @@ public sealed class MachinePrototypeSnapshot
 		OutputBufferSlots = d.OutputBufferSlots.Select(s => s.FilterItemId).ToList(),
 		InitialItems = AmountPrototypeSnapshot.Capture(d.InitialItems), InputStackLimit = d.InputStackLimit, OutputStackLimit = d.OutputStackLimit,
 	};
-	internal BuildingDefinition Create() => new(Kind, Name, Price, new(SizeX, SizeY), InputPorts.Select(p => p.Create()).ToArray(),
+	internal BuildingDefinition Create(string name, string description) => new(Kind, name, Price, new(SizeX, SizeY), InputPorts.Select(p => p.Create()).ToArray(),
 		OutputPorts.Select(p => p.Create()).ToArray(), Array.AsReadOnly(AcceptedItemIds.ToArray()), SourceItemId, ProcessingLevel,
 		Array.AsReadOnly(RecipeIds.Select(id => RecipeManager.Instance.Create(id)).ToArray()), AllowsConcurrentInputs, Variant,
 		InputBufferSlots.Select(id => new BufferSlotDefinition(id)).ToArray(), OutputBufferSlots.Select(id => new BufferSlotDefinition(id)).ToArray(),
-		Recipe.ReadAmounts(AmountPrototypeSnapshot.Resources(InitialItems)), InputStackLimit, OutputStackLimit, Description);
+		Recipe.ReadAmounts(AmountPrototypeSnapshot.Resources(InitialItems)), InputStackLimit, OutputStackLimit, description);
 }
 public sealed class ResearchPrototypeSnapshot
 {
@@ -117,6 +117,24 @@ public sealed class ResearchPrototypeSnapshot
 	public List<ResearchFeature> Features { get; set; } = new();
 	public bool Unlocked { get; set; }
 }
+internal readonly struct LegacyPrototypeText
+{
+	private readonly Translation _chinese;
+
+	internal LegacyPrototypeText(string domain)
+	{
+		_chinese = ResourceLoader.Load<Translation>($"res://data/localization/zh/{domain}.po")
+			?? throw new InvalidOperationException($"The Chinese {domain} translation could not be loaded.");
+	}
+
+	internal string Normalize(string source, string key)
+	{
+		if (source == key) return source;
+		string chinese = _chinese.GetMessage(key).ToString();
+		return chinese.Length > 0 && source == chinese ? key : source;
+	}
+}
+
 public static class PrototypeCatalog
 {
 	public static long Revision { get; private set; }

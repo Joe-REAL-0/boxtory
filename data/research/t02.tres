@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "T02"
-DisplayName = "厂区扩建 II"
-Description = "再获得两次地块购买机会，可在初始厂区周围任选未购买的地块。"
+DisplayName = "research.t02.name"
+Description = "research.t02.description"
 Category = 3
 Column = 14
 RequiredData = 1500

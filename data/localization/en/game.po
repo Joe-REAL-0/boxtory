@@ -1,0 +1,284 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: boxtory\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: scripts/game/Workshop.cs:285
+msgid "game.backpack_locked_complete_logistics_tech_l02_first"
+msgstr "Backpack locked: complete logistics tech L02 first"
+
+#: scripts/game/BlueprintCompiler.cs:254
+msgid "game.blueprint_is_empty_place_a_building_first"
+msgstr "Blueprint is empty. Place a building first."
+
+#: scripts/game/BlueprintCompiler.cs:238
+msgid "game.blueprint_ready"
+msgstr "Blueprint ready: {0}"
+
+#: scripts/game/BlueprintCompiler.cs:253
+msgid "game.blueprint_size_mismatch_expected"
+msgstr "Blueprint size mismatch: expected {0}×{0}."
+
+#: scripts/ui/WorkshopHud.cs:761 scripts/game/BoxBlueprint.cs:59
+msgid "game.bottom"
+msgstr "Bottom"
+
+#: scripts/game/Workshop.cs:546
+msgid "game.bought_the_plot_plots_owned_9"
+msgstr "Bought the {0} plot · Plots owned: {1}/9"
+
+#: scripts/game/BlueprintCompiler.cs:289
+msgid "game.box_at_cannot_use_open_and_save_that_blueprint_again"
+msgstr "Box at {0} cannot use “{1}”. Open and save that blueprint again."
+
+#: scripts/game/BlueprintCompiler.cs:288
+msgid "game.box_at_needs_lv_is_lv"
+msgstr "Box at {0} needs Lv.{1}; “{2}” is Lv.{3}."
+
+#: scripts/game/BlueprintCompiler.cs:559
+msgid "game.box_blueprint_no_longer_matches_the_selection_select_it_again"
+msgstr "Box blueprint no longer matches the selection. Select it again."
+
+#: scripts/game/FactoryWorld.cs:1263
+msgid "game.box_its_blueprint_contains_locked_buildings_production_starts_once_their"
+msgstr "Box {0}: its blueprint contains locked buildings. Production starts once their technologies are unlocked."
+
+#: scripts/game/FactoryWorld.cs:1265
+msgid "game.box_its_blueprint_has_changed_select_the_blueprint_again_and_pay_the_ins"
+msgstr "Box {0}: its blueprint has changed. Select the blueprint again and pay the installation cost."
+
+#: scripts/game/BlueprintCompiler.cs:562
+msgid "game.box_needs_lv_is_lv"
+msgstr "Box needs Lv.{0}; “{1}” is Lv.{2}."
+
+#: scripts/game/FactoryWorld.cs:1266
+msgid "game.box_production_progress_could_not_be_restored_check_the_machines_and_the"
+msgstr "Box {0}: production progress could not be restored. Check the machines and their inputs."
+
+#: scripts/game/BoxBlueprint.cs:300
+msgid "game.buildings_placed_blueprint_unavailable"
+msgstr "Buildings placed: {0} · Blueprint unavailable"
+
+#: scripts/game/BlueprintDiagnostics.cs:75
+msgid "game.buyer_at_has_no_purchase_item_selected"
+msgstr "Buyer at {0} has no purchase item selected."
+
+#: scripts/game/BlueprintCompiler.cs:528
+msgid "game.cannot_contain_itself_choose_a_different_blueprint_for_the_box"
+msgstr "“{0}” cannot contain itself. Choose a different blueprint for the box."
+
+#: scripts/game/BlueprintCompiler.cs:556
+msgid "game.choose_a_blueprint_for_the_box"
+msgstr "Choose a blueprint for the box."
+
+#: scripts/game/BlueprintCompiler.cs:541
+msgid "game.choose_a_recipe_for"
+msgstr "Choose a recipe for {0}."
+
+#: scripts/game/BlueprintCompiler.cs:269
+msgid "game.choose_a_recipe_for_the_at"
+msgstr "Choose a recipe for the {1} at {0}."
+
+#: scripts/game/BoxBlueprint.cs:301
+msgid "game.connected_inlets_outlets_cores_install"
+msgstr "Connected: {0}/{1}\nInlets: {2} / Outlets: {3}\nCores: {4}\nInstall: ¥{5}"
+
+#: scripts/game/Workshop.cs:80
+msgid "game.could_not_open_slot_pick_a_save_from_the_main_menu"
+msgstr "Could not open slot {0:00}. Pick a save from the main menu."
+
+#: scripts/game/FactoryWorld.Land.cs:13
+msgid "game.east"
+msgstr "East"
+
+#: scripts/game/BlueprintCompiler.cs:968
+msgid "game.empty_cell"
+msgstr "empty cell"
+
+#: scripts/game/BlueprintCompiler.cs:973
+msgid "game.inlet_accepts_no_items"
+msgstr "inlet accepts no items"
+
+#: scripts/game/BlueprintCompiler.cs:973
+msgid "game.inlet_does_not_reach_a_working_seller_research_station_or_outlet"
+msgstr "inlet does not reach a working seller, research station or outlet"
+
+#: scripts/game/BoxBlueprint.cs:374
+msgid "game.inside_box"
+msgstr "{0} (inside box)"
+
+#: scripts/game/Workshop.cs:180
+msgid "game.installation_requires"
+msgstr "Installation requires {0}."
+
+#: scripts/game/BlueprintCompiler.cs:563
+msgid "game.is_unusable_open_and_save_it_again"
+msgstr "“{0}” is unusable. Open and save it again."
+
+#: scripts/game/BuildingDefinition.cs:58
+msgid "game.items_min_per_tile"
+msgstr "{0} items/min · {1} per tile"
+
+#: scripts/game/BlueprintCompiler.cs:479
+msgid "game.lane"
+msgstr "{0} (lane {1})"
+
+#: scripts/game/BlueprintDiagnostics.cs:84
+msgid "game.lane_at_may_jam_with_from_divert_these_items_to_keep_supplied"
+msgstr "Lane at {0} may jam with {2} from {1}. Divert these items to keep {3} supplied."
+
+#: scripts/ui/WorkshopHud.cs:761 scripts/game/BoxBlueprint.cs:59
+msgid "game.left"
+msgstr "Left"
+
+#: scripts/game/BlueprintCompiler.cs:975
+msgid "game.line_lacks_a_supply_source_or_recipe_ingredients"
+msgstr "line lacks a supply source or recipe ingredients"
+
+#: scripts/game/BlueprintCompiler.cs:251
+msgid "game.lv_blueprints_are_not_supported"
+msgstr "Lv.{0} blueprints are not supported."
+
+#: scripts/game/Workshop.cs:410
+msgid "game.move_or_unpack_the_cargo_first"
+msgstr "Move or unpack the cargo first."
+
+#: scripts/game/Workshop.cs:178
+msgid "game.move_or_unpack_the_cargo_inside_the_box_first"
+msgstr "Move or unpack the cargo inside the box first."
+
+#: scripts/game/Workshop.cs:564
+msgid "game.move_or_unpack_the_cargo_on_the_belt_first"
+msgstr "Move or unpack the cargo on the belt first."
+
+#: scripts/game/BlueprintCompiler.cs:977
+msgid "game.nested_blueprint_has_no_open_port_on_this_side"
+msgstr "nested blueprint has no open port on this side"
+
+#: scripts/game/BlueprintCompiler.cs:981
+msgid "game.no_connected_line_check_the_boundary_ports"
+msgstr "No connected line. Check the boundary ports: {0}."
+
+#: scripts/game/BlueprintCompiler.cs:977
+msgid "game.no_port_faces_the_boundary"
+msgstr "no port faces the boundary"
+
+#: scripts/game/Workshop.cs:532
+msgid "game.no_purchases_left_research_the_next_factory_expansion"
+msgstr "No purchases left. Research the next factory expansion."
+
+#: scripts/game/BlueprintCompiler.cs:277
+msgid "game.no_usable_blueprint_at_choose_one_for_the_box"
+msgstr "No usable blueprint at {0}. Choose one for the box."
+
+#: scripts/game/FactoryWorld.Land.cs:13
+msgid "game.north"
+msgstr "North"
+
+#: scripts/game/FactoryWorld.Land.cs:13
+msgid "game.northeast"
+msgstr "Northeast"
+
+#: scripts/game/FactoryWorld.Land.cs:13
+msgid "game.northwest"
+msgstr "Northwest"
+
+#: scripts/game/Workshop.cs:411
+msgid "game.not_enough_backpack_space_to_return_the_delivered_materials"
+msgstr "Not enough backpack space to return the delivered materials."
+
+#: scripts/game/BlueprintCompiler.cs:975
+msgid "game.outlet_has_nothing_to_supply"
+msgstr "outlet has nothing to supply"
+
+#: scripts/ui/ResearchTree.cs:454 scripts/game/Workshop.cs:591
+msgid "game.phase_one_complete_you_can_keep_playing"
+msgstr "Phase one complete · You can keep playing"
+
+#: scripts/game/Workshop.cs:541
+msgid "game.plot_price_short_by"
+msgstr "Plot price: ¥{0} · Short by ¥{1}"
+
+msgid "game.port.down"
+msgstr "B"
+
+msgid "game.port.left"
+msgstr "L"
+
+msgid "game.port.right"
+msgstr "R"
+
+msgid "game.port.up"
+msgstr "T"
+
+#: scripts/ui/WorkshopHud.cs:761 scripts/game/BoxBlueprint.cs:59
+msgid "game.right"
+msgstr "Right"
+
+#: scripts/game/FactoryWorld.cs:1203
+msgid "game.some_folding_engines_from_this_save_could_not_fit_in_the_backpack_unlock"
+msgstr "Some folding engines from this save could not fit in the backpack. Unlock it or make space to receive the rest automatically."
+
+#: scripts/game/FactoryWorld.Land.cs:13
+msgid "game.south"
+msgstr "South"
+
+#: scripts/game/FactoryWorld.Land.cs:13
+msgid "game.southeast"
+msgstr "Southeast"
+
+#: scripts/game/FactoryWorld.Land.cs:13
+msgid "game.southwest"
+msgstr "Southwest"
+
+#: scripts/game/BlueprintCompiler.cs:979
+msgid "game.text"
+msgstr "{0} {1}: {2}"
+
+#: scripts/game/BlueprintCompiler.cs:981
+msgid "game.text_207da6"
+msgstr "; "
+
+#: scripts/ui/ResearchTree.cs:334 scripts/game/BlueprintCompiler.cs:480 scripts/game/BlueprintCompiler.cs:480 scripts/game/BlueprintCompiler.cs:481 scripts/game/BlueprintCompiler.cs:976
+msgid "game.text_611e05"
+msgstr ", "
+
+#: scripts/game/BlueprintCompiler.cs:570
+msgid "game.text_8ecc3d"
+msgstr "{0}: {1}"
+
+#: scripts/game/BlueprintCompiler.cs:556
+msgid "game.the_selected_blueprint_no_longer_exists_choose_another"
+msgstr "The selected blueprint no longer exists. Choose another."
+
+#: scripts/game/BlueprintCompiler.cs:547
+msgid "game.this_box_uses_an_enclosing_blueprint_choose_a_different_one"
+msgstr "This box uses an enclosing blueprint. Choose a different one."
+
+#: scripts/game/Workshop.cs:381
+msgid "game.this_ghost_does_not_need_the_held_item"
+msgstr "This ghost does not need the held item."
+
+#: scripts/game/Workshop.cs:381
+msgid "game.this_machine_cannot_accept_the_held_item"
+msgstr "This machine cannot accept the held item."
+
+#: scripts/ui/WorkshopHud.cs:761 scripts/game/BoxBlueprint.cs:59
+msgid "game.top"
+msgstr "Top"
+
+#: scripts/game/BoxBlueprint.cs:362
+msgid "game.unknown_location"
+msgstr "Unknown location"
+
+#: scripts/game/BlueprintWorkbench.cs:140
+msgid "game.unlock_advanced_space_compression_to_create_5_5_blueprints"
+msgstr "Unlock Advanced Space Compression to create 5×5 blueprints."
+
+#: scripts/game/FactoryWorld.Land.cs:13
+msgid "game.west"
+msgstr "West"

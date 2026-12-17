@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "gold_ingot"
-DisplayName = "金锭"
+DisplayName = "item.gold_ingot.name"
 Value = 4
 InitialResearchValue = 2000
 ProcessingDifficulty = 1

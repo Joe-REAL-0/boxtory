@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "M18"
-DisplayName = "盒壳成形"
-Description = "看来距离拥有第一个工厂盒子已经不远了"
+DisplayName = "research.m18.name"
+Description = "research.m18.description"
 Category = 4
 Column = 11
 RequiredData = 400

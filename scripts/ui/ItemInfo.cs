@@ -158,7 +158,7 @@ public partial class ItemInfo : BaseButton
 		{
 			itemId = filter;
 			ghost = true;
-			RegisterTooltip("可放入", L10n.Text(ItemManager.Instance.GetInfo(filter).Name));
+			RegisterTooltip("ui.accepts", L10n.Text(ItemManager.Instance.GetInfo(filter).Name));
 		}
 		else if (_acceptedItemIds is { Count: > 0 } accepted)
 		{
@@ -170,9 +170,9 @@ public partial class ItemInfo : BaseButton
 				if (i > 0) text.Append('\n');
 				text.Append(L10n.Text(ItemManager.Instance.GetInfo(accepted[i]).Name));
 			}
-			RegisterTooltip("可放入", text.ToString());
+			RegisterTooltip("ui.accepts", text.ToString());
 		}
-		else RegisterTooltip(_slotDetails.Length == 0 ? "" : "缓存槽", _slotDetails.Length == 0 ? "" : "不限物品");
+		else RegisterTooltip(_slotDetails.Length == 0 ? "" : "ui.buffer_slot", _slotDetails.Length == 0 ? "" : "ui.any_item");
 		_icon ??= GetNode<TextureRect>("Icon");
 		_icon.Texture = itemId == null ? null : FactoryBoard.GetItemTexture(itemId);
 		_icon.SelfModulate = ghost ? new Color(1f, 1f, 1f, 0.36f) : Colors.White;
@@ -231,16 +231,16 @@ public partial class ItemInfo : BaseButton
 		if (_itemId == null) return;
 		var item = ItemManager.Instance.Create(_itemId, _packingLevel);
 		string title = L10n.Text(item.Name);
-		string attributes = L10n.Format("价值 ¥{0}\n加工难度 {1}\n打包等级 {2}", (Credits)item.Value, item.ProcessingDifficulty, _packingLevel);
+		string attributes = L10n.Format("ui.value_processing_difficulty_packing_level", (Credits)item.Value, item.ProcessingDifficulty, _packingLevel);
 		if (_itemId == ResearchManager.TransceiverId)
 		{
-			string description = L10n.Format("引力波收发器可以用来加速研究，将额外的引力波收发器送到研究站，研究站将会消耗引力波收发器来为研究加速，场上每有一台装载了额外引力波收发器的研究站，将会提供{0}点/s的研究速度", (Credits)BuildingManager.TicksPerSecond);
+			string description = L10n.Format("ui.gravitational_wave_transceivers_can_accelerate_research_send_spare_trans", (Credits)BuildingManager.TicksPerSecond);
 			InfoManager.Instance.RegisterRich(this, title, WithSlotDetails(attributes).Replace("[", "[lb]") + "\n[hr]\n" + description);
 			return;
 		}
 		var study = _studyRecipe ?? RecipeManager.Instance.StudyRecipe;
 		long? value = _studySnapshot > 0 ? _studySnapshot : ResearchManager.Instance.GetSampleYield(_itemId, _packingLevel, study.ResearchOutputMultiplier);
-		string research = value.HasValue ? L10n.Format("科研价值 {0}", (Credits)value.Value) : L10n.Text("科研价值过高，请先解包");
+		string research = value.HasValue ? L10n.Format("ui.research_value", (Credits)value.Value) : L10n.Text("ui.research_value_too_high_unpack_first");
 		RegisterTooltip(title, attributes + "\n" + research);
 	}
 

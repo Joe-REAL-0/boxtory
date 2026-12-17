@@ -1,0 +1,368 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: boxtory\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: data/machines/assembler.tres:40
+msgid "machine.assembler.description"
+msgstr "按所选配方把零部件组装成成品。"
+
+#: data/machines/assembler.tres:39
+msgid "machine.assembler.name"
+msgstr "组装机"
+
+#: data/machines/belt.tres:28
+msgid "machine.belt.description"
+msgstr "沿指定方向输送物品。"
+
+#: data/machines/belt.tres:27
+msgid "machine.belt.name"
+msgstr "传送带"
+
+#: data/machines/belt_lv2.tres:29
+msgid "machine.belt_lv2.description"
+msgstr "沿指定方向输送物品。"
+
+#: data/machines/belt_lv2.tres:28
+msgid "machine.belt_lv2.name"
+msgstr "传送带"
+
+#: data/machines/belt_lv3.tres:29
+msgid "machine.belt_lv3.description"
+msgstr "沿指定方向输送物品。"
+
+#: data/machines/belt_lv3.tres:28
+msgid "machine.belt_lv3.name"
+msgstr "传送带"
+
+#: data/machines/box_lv1.tres:44
+msgid "machine.box_lv1.description"
+msgstr "运行装入的工厂蓝图，通过蓝图的出入口收发物品。"
+
+#: data/machines/box_lv1.tres:43
+msgid "machine.box_lv1.name"
+msgstr "工厂盒子 Lv.1"
+
+#: data/machines/box_lv2.tres:88
+msgid "machine.box_lv2.description"
+msgstr "运行装入的工厂蓝图，通过蓝图的出入口收发物品。"
+
+#: data/machines/box_lv2.tres:87
+msgid "machine.box_lv2.name"
+msgstr "工厂盒子 Lv.2"
+
+#: data/machines/buyer.tres:22
+msgid "machine.buyer.description"
+msgstr "花费信用点采购已开放的原矿。"
+
+#: data/machines/buyer.tres:21
+msgid "machine.buyer.name"
+msgstr "采购站"
+
+#: data/machines/carbon_ore_source.tres:29
+msgid "machine.carbon_ore_source.description"
+msgstr "供应碳矿石。"
+
+#: data/machines/carbon_ore_source.tres:28
+msgid "machine.carbon_ore_source.name"
+msgstr "碳矿石资源箱"
+
+#: data/machines/carbon_ore_source_100.tres:30
+msgid "machine.carbon_ore_source_100.description"
+msgstr "供应碳矿石。"
+
+#: data/machines/carbon_ore_source_100.tres:29
+msgid "machine.carbon_ore_source_100.name"
+msgstr "碳矿石资源箱（100 件）"
+
+#: data/machines/carbon_ore_source_1000.tres:30
+msgid "machine.carbon_ore_source_1000.description"
+msgstr "供应碳矿石。"
+
+#: data/machines/carbon_ore_source_1000.tres:29
+msgid "machine.carbon_ore_source_1000.name"
+msgstr "碳矿石资源箱（1000 件）"
+
+#: data/machines/copper_ore_source.tres:29
+msgid "machine.copper_ore_source.description"
+msgstr "供应铜矿石。"
+
+#: data/machines/copper_ore_source.tres:28
+msgid "machine.copper_ore_source.name"
+msgstr "铜矿石资源箱"
+
+#: data/machines/copper_ore_source_100.tres:30
+msgid "machine.copper_ore_source_100.description"
+msgstr "供应铜矿石。"
+
+#: data/machines/copper_ore_source_100.tres:29
+msgid "machine.copper_ore_source_100.name"
+msgstr "铜矿石资源箱（100 件）"
+
+#: data/machines/copper_ore_source_1000.tres:30
+msgid "machine.copper_ore_source_1000.description"
+msgstr "供应铜矿石。"
+
+#: data/machines/copper_ore_source_1000.tres:29
+msgid "machine.copper_ore_source_1000.name"
+msgstr "铜矿石资源箱（1000 件）"
+
+#: data/machines/crossing_0.tres:28
+msgid "machine.crossing_0.description"
+msgstr "让交叉的运输线路各自输送货物，互不混流。"
+
+#: data/machines/crossing_0.tres:27
+msgid "machine.crossing_0.name"
+msgstr "交叉器"
+
+#: data/machines/crossing_1.tres:29
+msgid "machine.crossing_1.description"
+msgstr "让交叉的运输线路各自输送货物，互不混流。"
+
+#: data/machines/crossing_1.tres:28
+msgid "machine.crossing_1.name"
+msgstr "交叉器"
+
+#: data/machines/crossing_2.tres:29
+msgid "machine.crossing_2.description"
+msgstr "让交叉的运输线路各自输送货物，互不混流。"
+
+#: data/machines/crossing_2.tres:28
+msgid "machine.crossing_2.name"
+msgstr "交叉器"
+
+#: data/machines/crossing_3.tres:29
+msgid "machine.crossing_3.description"
+msgstr "让交叉的运输线路各自输送货物，互不混流。"
+
+#: data/machines/crossing_3.tres:28
+msgid "machine.crossing_3.name"
+msgstr "交叉器"
+
+#: data/machines/crossing_4.tres:29
+msgid "machine.crossing_4.description"
+msgstr "让交叉的运输线路各自输送货物，互不混流。"
+
+#: data/machines/crossing_4.tres:28
+msgid "machine.crossing_4.name"
+msgstr "交叉器"
+
+#: data/machines/crossing_5.tres:29
+msgid "machine.crossing_5.description"
+msgstr "让交叉的运输线路各自输送货物，互不混流。"
+
+#: data/machines/crossing_5.tres:28
+msgid "machine.crossing_5.name"
+msgstr "交叉器"
+
+#: data/machines/crossing_6.tres:29
+msgid "machine.crossing_6.description"
+msgstr "让交叉的运输线路各自输送货物，互不混流。"
+
+#: data/machines/crossing_6.tres:28
+msgid "machine.crossing_6.name"
+msgstr "交叉器"
+
+#: data/machines/crossing_7.tres:29
+msgid "machine.crossing_7.description"
+msgstr "让交叉的运输线路各自输送货物，互不混流。"
+
+#: data/machines/crossing_7.tres:28
+msgid "machine.crossing_7.name"
+msgstr "交叉器"
+
+#: data/machines/crossing_8.tres:29
+msgid "machine.crossing_8.description"
+msgstr "让交叉的运输线路各自输送货物，互不混流。"
+
+#: data/machines/crossing_8.tres:28
+msgid "machine.crossing_8.name"
+msgstr "交叉器"
+
+#: data/machines/furnace.tres:26
+msgid "machine.furnace.description"
+msgstr "按所选配方冶炼或焙烧矿石。"
+
+#: data/machines/furnace.tres:25
+msgid "machine.furnace.name"
+msgstr "冶炼炉"
+
+#: data/machines/gold_ore_source.tres:29
+msgid "machine.gold_ore_source.description"
+msgstr "供应金矿石。"
+
+#: data/machines/gold_ore_source.tres:28
+msgid "machine.gold_ore_source.name"
+msgstr "金矿石资源箱"
+
+#: data/machines/gold_ore_source_100.tres:30
+msgid "machine.gold_ore_source_100.description"
+msgstr "供应金矿石。"
+
+#: data/machines/gold_ore_source_100.tres:29
+msgid "machine.gold_ore_source_100.name"
+msgstr "金矿石资源箱（100 件）"
+
+#: data/machines/gold_ore_source_1000.tres:30
+msgid "machine.gold_ore_source_1000.description"
+msgstr "供应金矿石。"
+
+#: data/machines/gold_ore_source_1000.tres:29
+msgid "machine.gold_ore_source_1000.name"
+msgstr "金矿石资源箱（1000 件）"
+
+#: data/machines/iron_ore_source.tres:29
+msgid "machine.iron_ore_source.description"
+msgstr "供应铁矿石。"
+
+#: data/machines/iron_ore_source.tres:28
+msgid "machine.iron_ore_source.name"
+msgstr "铁矿石资源箱"
+
+#: data/machines/iron_ore_source_100.tres:30
+msgid "machine.iron_ore_source_100.description"
+msgstr "供应铁矿石。"
+
+#: data/machines/iron_ore_source_100.tres:29
+msgid "machine.iron_ore_source_100.name"
+msgstr "铁矿石资源箱（100 件）"
+
+#: data/machines/iron_ore_source_1000.tres:30
+msgid "machine.iron_ore_source_1000.description"
+msgstr "供应铁矿石。"
+
+#: data/machines/iron_ore_source_1000.tres:29
+msgid "machine.iron_ore_source_1000.name"
+msgstr "铁矿石资源箱（1000 件）"
+
+#: data/machines/market.tres:19
+msgid "machine.market.description"
+msgstr "出售未打包的散件，换取信用点。"
+
+#: data/machines/market.tres:18
+msgid "machine.market.name"
+msgstr "出售站"
+
+#: data/machines/packer.tres:41
+msgid "machine.packer.description"
+msgstr "把同种、同包装规格的货物打成更大的包。"
+
+#: data/machines/packer.tres:40
+msgid "machine.packer.name"
+msgstr "打包机"
+
+#: data/machines/processor.tres:26
+msgid "machine.processor.description"
+msgstr "按所选配方切割、轧制或拉丝。"
+
+#: data/machines/processor.tres:25
+msgid "machine.processor.name"
+msgstr "加工机"
+
+#: data/machines/research_lab.tres:19
+msgid "machine.research_lab.description"
+msgstr "建造需要 1 个散装引力波收发器，可由对接输入口的产线供给。研究样品时每秒产出 20 点科研数据；改送收发器后，每件散装燃料使全厂科研速度提高 20 点/秒，持续 20 秒。"
+
+#: data/machines/research_lab.tres:18
+msgid "machine.research_lab.name"
+msgstr "研究站"
+
+#: data/machines/silicon_ore_source.tres:29
+msgid "machine.silicon_ore_source.description"
+msgstr "供应硅矿石。"
+
+#: data/machines/silicon_ore_source.tres:28
+msgid "machine.silicon_ore_source.name"
+msgstr "硅矿石资源箱"
+
+#: data/machines/silicon_ore_source_100.tres:30
+msgid "machine.silicon_ore_source_100.description"
+msgstr "供应硅矿石。"
+
+#: data/machines/silicon_ore_source_100.tres:29
+msgid "machine.silicon_ore_source_100.name"
+msgstr "硅矿石资源箱（100 件）"
+
+#: data/machines/silicon_ore_source_1000.tres:30
+msgid "machine.silicon_ore_source_1000.description"
+msgstr "供应硅矿石。"
+
+#: data/machines/silicon_ore_source_1000.tres:29
+msgid "machine.silicon_ore_source_1000.name"
+msgstr "硅矿石资源箱（1000 件）"
+
+#: data/machines/singularity_crystal_source.tres:29
+msgid "machine.singularity_crystal_source.description"
+msgstr "供应奇点原矿。"
+
+#: data/machines/singularity_crystal_source.tres:28
+msgid "machine.singularity_crystal_source.name"
+msgstr "奇点原矿资源箱"
+
+#: data/machines/singularity_crystal_source_100.tres:30
+msgid "machine.singularity_crystal_source_100.description"
+msgstr "供应奇点原矿。"
+
+#: data/machines/singularity_crystal_source_100.tres:29
+msgid "machine.singularity_crystal_source_100.name"
+msgstr "奇点原矿资源箱（100 件）"
+
+#: data/machines/singularity_crystal_source_1000.tres:30
+msgid "machine.singularity_crystal_source_1000.description"
+msgstr "供应奇点原矿。"
+
+#: data/machines/singularity_crystal_source_1000.tres:29
+msgid "machine.singularity_crystal_source_1000.name"
+msgstr "奇点原矿资源箱（1000 件）"
+
+#: data/machines/splitter.tres:28
+msgid "machine.splitter.description"
+msgstr "按筛选条件和出口优先级分送货物。"
+
+#: data/machines/splitter.tres:27
+msgid "machine.splitter.name"
+msgstr "分流器"
+
+#: data/machines/splitter_lv2.tres:29
+msgid "machine.splitter_lv2.description"
+msgstr "按筛选条件和出口优先级分送货物。"
+
+#: data/machines/splitter_lv2.tres:28
+msgid "machine.splitter_lv2.name"
+msgstr "分流器"
+
+#: data/machines/splitter_lv3.tres:29
+msgid "machine.splitter_lv3.description"
+msgstr "按筛选条件和出口优先级分送货物。"
+
+#: data/machines/splitter_lv3.tres:28
+msgid "machine.splitter_lv3.name"
+msgstr "分流器"
+
+#: data/machines/unpacker.tres:41
+msgid "machine.unpacker.description"
+msgstr "拆开货包，取出里面的货物。"
+
+#: data/machines/unpacker.tres:40
+msgid "machine.unpacker.name"
+msgstr "解包机"
+
+#: data/machines/uploader.tres:19
+msgid "machine.uploader.description"
+msgstr "将散件或打包货物原样送到选中的背包格。未选格、格子已满或货物不匹配时，货物留在上传器中。"
+
+#: data/machines/uploader.tres:18
+msgid "machine.uploader.name"
+msgstr "上传器"
+
+#: data/machines/warehouse.tres:86
+msgid "machine.warehouse.description"
+msgstr "储存来货，并按出口筛选要送出的物品。"
+
+#: data/machines/warehouse.tres:85
+msgid "machine.warehouse.name"
+msgstr "仓库"
