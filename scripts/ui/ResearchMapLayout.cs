@@ -38,12 +38,12 @@ internal sealed class ResearchMapLayout
 		float columnStep = cardSize.X + ColumnStep - CardSize.X;
 		float rowStep = cardSize.Y + RowStep - CardSize.Y;
 		var runs = nodes.ToDictionary(n => n.Id, n => new Run(n, lanes[n.Category]), StringComparer.Ordinal);
+		Func<string, int> prerequisiteColumn = null!;
+		prerequisiteColumn = id => Depth(runs[id]);
 		int Depth(Run run)
 		{
 			if (run.Column >= 0) return run.Column;
-			int depth = 0;
-			foreach (var id in run.Node.Prerequisites) depth = Math.Max(depth, Depth(runs[id]) + 1);
-			return run.First = run.Last = run.Column = depth;
+			return run.First = run.Last = run.Column = run.Node.MapColumn(prerequisiteColumn);
 		}
 		var ordered = runs.Values.OrderBy(Depth).ThenBy(r => r.Node.Column).ThenBy(r => r.Node.Id, StringComparer.Ordinal).ToArray();
 		var edges = new List<Edge>();

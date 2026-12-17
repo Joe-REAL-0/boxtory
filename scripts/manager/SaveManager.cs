@@ -209,6 +209,10 @@ public sealed class GameSaveDocument
 		set => _playTimeTicks = Math.Max(0, value);
 	}
 	public List<string>? UnlockedResearch { get; set; }
+#if BOXTORY_DEBUG
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public bool DebugResearchOverride { get; set; }
+#endif
 	public List<string>? ResearchQueue { get; set; }
 	// Pre-v27: progress belonged to the one saved queue head.
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -388,6 +392,9 @@ public partial class SaveManager : Node
 			Prototypes = PrototypeCatalog.CaptureFactory(),
 			World = world.Serialize()
 		};
+#if BOXTORY_DEBUG
+		doc.DebugResearchOverride = world.DebugResearchOverride;
+#endif
 
 		string? ownedTempPath = null;
 		try
@@ -480,7 +487,11 @@ public partial class SaveManager : Node
 					unlocks = [];
 					foreach (var node in doc.Prototypes.Research) if (node.Unlocked) unlocks.Add(node.Id);
 				}
-				research.RestoreSavedUnlocks(unlocks ?? throw new InvalidDataException("Missing research unlock state."));
+				bool applyDefaults = true;
+#if BOXTORY_DEBUG
+				applyDefaults = !(DebugMode.Enabled && doc.DebugResearchOverride);
+#endif
+				research.RestoreSavedUnlocks(unlocks ?? throw new InvalidDataException("Missing research unlock state."), applyDefaults);
 				if (doc.Version >= NodeProgressSaveVersion)
 					research.ImportQueue(doc.ResearchQueue, doc.StoredResearchData, doc.ResearchProgress);
 				else
@@ -490,6 +501,9 @@ public partial class SaveManager : Node
 			finally { PrototypeCatalog.EndChange(); }
 			BlueprintManager.Instance?.RefreshMigratedLayouts();
 			world = FactoryWorld.Deserialize(doc.World);
+#if BOXTORY_DEBUG
+			world.DebugResearchOverride = DebugMode.Enabled && doc.DebugResearchOverride;
+#endif
 			GameManager.Instance.AttachSession(slotIndex, doc.SaveName, doc.PlayTimeTicks, world);
 			return true;
 		}

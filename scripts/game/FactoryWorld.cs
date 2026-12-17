@@ -18,6 +18,9 @@ public sealed partial class FactoryWorld
 	internal Vector2I MapCoordinate(Vector2I cell) => MapCoordinate(cell, new(Width / 2, Height / 2));
 	internal static Vector2I MapCoordinate(Vector2I cell, Vector2I origin) => new(cell.X - origin.X, origin.Y - cell.Y);
 	internal PlayerInventory Inventory { get; } = new();
+#if BOXTORY_DEBUG
+	internal bool DebugResearchOverride { get; set; }
+#endif
 
 
 	private readonly PlacedBuilding?[,] _cells;
