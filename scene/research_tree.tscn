@@ -1,6 +1,15 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://scripts/ui/ResearchTree.cs" id="1"]
+[ext_resource type="Script" path="res://scripts/ui/ResearchTree.cs" id="ResearchTree"]
+[ext_resource type="Script" path="res://scripts/ui/ChamferPanelContainer.cs" id="ChamferPanelContainer"]
+[ext_resource type="Font" path="res://assets/ui/ui_bold_font.tres" id="ui_bold"]
+[ext_resource type="Texture2D" path="res://assets/ui/research_map_well.svg" id="research_map_well"]
+[ext_resource type="PackedScene" path="res://scene/prefab/research/research_card.tscn" id="research_card"]
+[ext_resource type="Texture2D" path="res://assets/research_lock.svg" id="research_lock"]
+[ext_resource type="Font" path="res://assets/ui/mono_font.tres" id="mono"]
+[ext_resource type="Script" path="res://scripts/ui/BlueprintActionButton.cs" id="BlueprintActionButton"]
+[ext_resource type="Texture2D" path="res://assets/research_data.svg" id="research_data"]
+[ext_resource type="Script" path="res://scripts/ui/RecessedSlotContainer.cs" id="RecessedSlotContainer"]
 
 [node name="ResearchTree" type="Control"]
 anchors_preset = 15
@@ -8,4 +17,639 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-script = ExtResource("1")
+script = ExtResource("ResearchTree")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.0431373, 0.0627451, 0.0862745, 1)
+
+[node name="ResearchChart" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+mouse_filter = 2
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = 64.0
+offset_right = -16.0
+offset_bottom = -16.0
+script = ExtResource("ChamferPanelContainer")
+
+[node name="Inset" type="MarginContainer" parent="ResearchChart"]
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="Body" type="VBoxContainer" parent="ResearchChart/Inset"]
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Heading" type="HBoxContainer" parent="ResearchChart/Inset/Body"]
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="ResearchChart/Inset/Body/Heading"]
+mouse_filter = 2
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
+theme_override_fonts/font = ExtResource("ui_bold")
+text = "科技树"
+size_flags_horizontal = 3
+
+[node name="MapSummary" type="Label" parent="ResearchChart/Inset/Body/Heading"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+text = "已解锁 0 / 0"
+
+[node name="Chart" type="HBoxContainer" parent="ResearchChart/Inset/Body"]
+mouse_filter = 2
+theme_override_constants/separation = 0
+size_flags_vertical = 3
+
+[node name="LaneLabels" type="Control" parent="ResearchChart/Inset/Body/Chart"]
+unique_name_in_owner = true
+mouse_filter = 2
+clip_contents = true
+custom_minimum_size = Vector2(56, 0)
+
+[node name="Main" type="Label" parent="ResearchChart/Inset/Body/Chart/LaneLabels"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.235294, 0.886275, 0.752941, 1)
+theme_override_fonts/font = ExtResource("ui_bold")
+text = "主线"
+offset_left = 0.0
+offset_top = 34.0
+offset_right = 48.0
+offset_bottom = 58.0
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="Industry" type="Label" parent="ResearchChart/Inset/Body/Chart/LaneLabels"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+theme_override_fonts/font = ExtResource("ui_bold")
+text = "工业"
+offset_left = 0.0
+offset_top = 126.0
+offset_right = 48.0
+offset_bottom = 150.0
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="Resource" type="Label" parent="ResearchChart/Inset/Body/Chart/LaneLabels"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+theme_override_fonts/font = ExtResource("ui_bold")
+text = "资源"
+offset_left = 0.0
+offset_top = 218.0
+offset_right = 48.0
+offset_bottom = 242.0
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="Logistics" type="Label" parent="ResearchChart/Inset/Body/Chart/LaneLabels"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+theme_override_fonts/font = ExtResource("ui_bold")
+text = "物流"
+offset_left = 0.0
+offset_top = 310.0
+offset_right = 48.0
+offset_bottom = 334.0
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="Trade" type="Label" parent="ResearchChart/Inset/Body/Chart/LaneLabels"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+theme_override_fonts/font = ExtResource("ui_bold")
+text = "贸易"
+offset_left = 0.0
+offset_top = 402.0
+offset_right = 48.0
+offset_bottom = 426.0
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="MapViewport" type="NinePatchRect" parent="ResearchChart/Inset/Body/Chart"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+clip_contents = true
+mouse_filter = 0
+mouse_default_cursor_shape = 11
+texture = ExtResource("research_map_well")
+patch_margin_left = 19
+patch_margin_top = 19
+patch_margin_right = 19
+patch_margin_bottom = 19
+
+[node name="IndustryDivider" type="ColorRect" parent="ResearchChart/Inset/Body/Chart/MapViewport"]
+unique_name_in_owner = true
+mouse_filter = 2
+anchor_right = 1.0
+offset_left = 0.0
+offset_top = 92.0
+offset_right = 0.0
+offset_bottom = 93.0
+color = Color(0.560784, 0.639216, 0.721569, 0.35)
+
+[node name="ResourceDivider" type="ColorRect" parent="ResearchChart/Inset/Body/Chart/MapViewport"]
+unique_name_in_owner = true
+mouse_filter = 2
+anchor_right = 1.0
+offset_left = 0.0
+offset_top = 184.0
+offset_right = 0.0
+offset_bottom = 185.0
+color = Color(0.560784, 0.639216, 0.721569, 0.35)
+
+[node name="LogisticsDivider" type="ColorRect" parent="ResearchChart/Inset/Body/Chart/MapViewport"]
+unique_name_in_owner = true
+mouse_filter = 2
+anchor_right = 1.0
+offset_left = 0.0
+offset_top = 276.0
+offset_right = 0.0
+offset_bottom = 277.0
+color = Color(0.560784, 0.639216, 0.721569, 0.35)
+
+[node name="TradeDivider" type="ColorRect" parent="ResearchChart/Inset/Body/Chart/MapViewport"]
+unique_name_in_owner = true
+mouse_filter = 2
+anchor_right = 1.0
+offset_left = 0.0
+offset_top = 368.0
+offset_right = 0.0
+offset_bottom = 369.0
+color = Color(0.560784, 0.639216, 0.721569, 0.35)
+
+[node name="ResearchMap" type="Control" parent="ResearchChart/Inset/Body/Chart/MapViewport"]
+unique_name_in_owner = true
+mouse_filter = 2
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 192.0
+offset_bottom = 460.0
+
+[node name="FirstCard" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchMap" instance=ExtResource("research_card")]
+unique_name_in_owner = true
+offset_left = 0.0
+offset_top = 10.0
+offset_right = 192.0
+offset_bottom = 82.0
+
+[node name="Legend" type="HBoxContainer" parent="ResearchChart/Inset/Body"]
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Unlocked" type="HBoxContainer" parent="ResearchChart/Inset/Body/Legend"]
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Lamp" type="CenterContainer" parent="ResearchChart/Inset/Body/Legend/Unlocked"]
+mouse_filter = 2
+custom_minimum_size = Vector2(12, 22)
+
+[node name="Edge" type="ColorRect" parent="ResearchChart/Inset/Body/Legend/Unlocked/Lamp"]
+mouse_filter = 2
+custom_minimum_size = Vector2(8, 8)
+color = Color(0.0235294, 0.0352941, 0.0509804, 1)
+
+[node name="Color" type="ColorRect" parent="ResearchChart/Inset/Body/Legend/Unlocked/Lamp/Edge"]
+mouse_filter = 2
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 1.0
+offset_top = 1.0
+offset_right = -1.0
+offset_bottom = -1.0
+color = Color(0.235294, 0.886275, 0.752941, 1)
+
+[node name="Caption" type="Label" parent="ResearchChart/Inset/Body/Legend/Unlocked"]
+mouse_filter = 2
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+text = "已解锁"
+
+[node name="Ready" type="HBoxContainer" parent="ResearchChart/Inset/Body/Legend"]
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Lamp" type="CenterContainer" parent="ResearchChart/Inset/Body/Legend/Ready"]
+mouse_filter = 2
+custom_minimum_size = Vector2(12, 22)
+
+[node name="Edge" type="ColorRect" parent="ResearchChart/Inset/Body/Legend/Ready/Lamp"]
+mouse_filter = 2
+custom_minimum_size = Vector2(8, 8)
+color = Color(0.0235294, 0.0352941, 0.0509804, 1)
+
+[node name="Color" type="ColorRect" parent="ResearchChart/Inset/Body/Legend/Ready/Lamp/Edge"]
+mouse_filter = 2
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 1.0
+offset_top = 1.0
+offset_right = -1.0
+offset_bottom = -1.0
+color = Color(0.92549, 0.94902, 0.972549, 1)
+
+[node name="Caption" type="Label" parent="ResearchChart/Inset/Body/Legend/Ready"]
+mouse_filter = 2
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+text = "可入队"
+
+[node name="Queued" type="HBoxContainer" parent="ResearchChart/Inset/Body/Legend"]
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Lamp" type="CenterContainer" parent="ResearchChart/Inset/Body/Legend/Queued"]
+mouse_filter = 2
+custom_minimum_size = Vector2(12, 22)
+
+[node name="Edge" type="ColorRect" parent="ResearchChart/Inset/Body/Legend/Queued/Lamp"]
+mouse_filter = 2
+custom_minimum_size = Vector2(8, 8)
+color = Color(0.0235294, 0.0352941, 0.0509804, 1)
+
+[node name="Color" type="ColorRect" parent="ResearchChart/Inset/Body/Legend/Queued/Lamp/Edge"]
+mouse_filter = 2
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 1.0
+offset_top = 1.0
+offset_right = -1.0
+offset_bottom = -1.0
+color = Color(0.223529, 0.305882, 0.4, 1)
+
+[node name="Caption" type="Label" parent="ResearchChart/Inset/Body/Legend/Queued"]
+mouse_filter = 2
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+text = "已入队"
+
+[node name="Running" type="HBoxContainer" parent="ResearchChart/Inset/Body/Legend"]
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Lamp" type="CenterContainer" parent="ResearchChart/Inset/Body/Legend/Running"]
+mouse_filter = 2
+custom_minimum_size = Vector2(12, 22)
+
+[node name="Edge" type="ColorRect" parent="ResearchChart/Inset/Body/Legend/Running/Lamp"]
+mouse_filter = 2
+custom_minimum_size = Vector2(8, 8)
+color = Color(0.0235294, 0.0352941, 0.0509804, 1)
+
+[node name="Color" type="ColorRect" parent="ResearchChart/Inset/Body/Legend/Running/Lamp/Edge"]
+mouse_filter = 2
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 1.0
+offset_top = 1.0
+offset_right = -1.0
+offset_bottom = -1.0
+color = Color(0.960784, 0.72549, 0.258824, 1)
+
+[node name="Caption" type="Label" parent="ResearchChart/Inset/Body/Legend/Running"]
+mouse_filter = 2
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+text = "研究中"
+
+[node name="Locked" type="HBoxContainer" parent="ResearchChart/Inset/Body/Legend"]
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Icon" type="TextureRect" parent="ResearchChart/Inset/Body/Legend/Locked"]
+mouse_filter = 2
+custom_minimum_size = Vector2(14, 14)
+texture_filter = 1
+expand_mode = 1
+stretch_mode = 5
+texture = ExtResource("research_lock")
+
+[node name="Caption" type="Label" parent="ResearchChart/Inset/Body/Legend/Locked"]
+mouse_filter = 2
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+text = "前置未解锁"
+
+[node name="Spacer" type="Control" parent="ResearchChart/Inset/Body/Legend"]
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="ZoomReadout" type="Label" parent="ResearchChart/Inset/Body/Legend"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
+theme_override_fonts/font = ExtResource("mono")
+text = "100%"
+horizontal_alignment = 2
+custom_minimum_size = Vector2(48, 0)
+
+[node name="ResearchDetail" type="PanelContainer" parent="ResearchChart/Inset/Body/Chart/MapViewport"]
+unique_name_in_owner = true
+visible = false
+mouse_filter = 0
+mouse_force_pass_scroll_events = false
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -274.0
+offset_top = 10.0
+offset_right = -10.0
+offset_bottom = 10.0
+grow_horizontal = 0
+script = ExtResource("ChamferPanelContainer")
+SpineColor = Color(0.235294, 0.886275, 0.752941, 1)
+
+[node name="Inset" type="MarginContainer" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail"]
+mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_bottom = 12
+
+[node name="Body" type="VBoxContainer" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset"]
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Caption" type="Label" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body"]
+mouse_filter = 2
+theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+text = "项目档案"
+
+[node name="Heading" type="HBoxContainer" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body"]
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="DetailTitle" type="Label" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/Heading"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
+theme_override_fonts/font = ExtResource("ui_bold")
+text = "科技项目"
+autowrap_mode = 3
+size_flags_horizontal = 3
+
+[node name="CloseDetail" type="Button" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/Heading"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(34, 28)
+text = "×"
+script = ExtResource("BlueprintActionButton")
+metadata/_boxtory_hover_title = "清除选中项目"
+metadata/_boxtory_hover_body = ""
+
+[node name="Rule" type="ColorRect" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body"]
+mouse_filter = 2
+custom_minimum_size = Vector2(0, 1)
+color = Color(0.168627, 0.231373, 0.305882, 1)
+
+[node name="DetailScroll" type="ScrollContainer" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body"]
+unique_name_in_owner = true
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+mouse_force_pass_scroll_events = false
+
+[node name="Sheet" type="VBoxContainer" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll"]
+mouse_filter = 2
+theme_override_constants/separation = 8
+size_flags_horizontal = 3
+
+[node name="Description" type="Label" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+text = "项目说明"
+autowrap_mode = 3
+
+[node name="DetailStatus" type="Label" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+theme_override_fonts/font = ExtResource("ui_bold")
+text = "可入队"
+
+[node name="CostWell" type="PanelContainer" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet"]
+unique_name_in_owner = true
+mouse_filter = 2
+script = ExtResource("RecessedSlotContainer")
+
+[node name="Inset" type="MarginContainer" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/CostWell"]
+mouse_filter = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_top = 9
+theme_override_constants/margin_bottom = 9
+
+[node name="Cost" type="HBoxContainer" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/CostWell/Inset"]
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="CostIcon" type="TextureRect" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/CostWell/Inset/Cost"]
+unique_name_in_owner = true
+mouse_filter = 2
+custom_minimum_size = Vector2(16, 16)
+texture_filter = 1
+expand_mode = 1
+stretch_mode = 5
+texture = ExtResource("research_data")
+
+[node name="DataCostLabel" type="Label" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/CostWell/Inset/Cost"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+text = "数据需求"
+size_flags_horizontal = 3
+
+[node name="FundsCostLabel" type="Label" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/CostWell/Inset/Cost"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+text = "信用点总费用"
+size_flags_horizontal = 3
+visible = false
+
+[node name="RequiredData" type="Label" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/CostWell/Inset/Cost"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
+theme_override_fonts/font = ExtResource("mono")
+text = "0"
+
+[node name="NodeProgress" type="Label" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet"]
+unique_name_in_owner = true
+mouse_filter = 2
+text = "研究进度：{0} / {1}"
+theme_override_fonts/font = ExtResource("mono")
+theme_override_font_sizes/font_size = 13
+
+[node name="PrerequisiteSection" type="VBoxContainer" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet"]
+mouse_filter = 2
+theme_override_constants/separation = 6
+unique_name_in_owner = true
+
+[node name="Rule" type="ColorRect" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/PrerequisiteSection"]
+mouse_filter = 2
+custom_minimum_size = Vector2(0, 1)
+color = Color(0.168627, 0.231373, 0.305882, 1)
+
+[node name="Heading" type="Label" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/PrerequisiteSection"]
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
+theme_override_fonts/font = ExtResource("ui_bold")
+text = "前置科技"
+
+[node name="Prerequisites" type="Label" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/PrerequisiteSection"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+text = "无"
+autowrap_mode = 3
+
+[node name="FeatureSection" type="VBoxContainer" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet"]
+mouse_filter = 2
+theme_override_constants/separation = 6
+unique_name_in_owner = true
+
+[node name="Rule" type="ColorRect" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/FeatureSection"]
+mouse_filter = 2
+custom_minimum_size = Vector2(0, 1)
+color = Color(0.168627, 0.231373, 0.305882, 1)
+
+[node name="Heading" type="Label" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/FeatureSection"]
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
+theme_override_fonts/font = ExtResource("ui_bold")
+text = "解锁功能"
+
+[node name="UnlockedFeatures" type="Label" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/FeatureSection"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+autowrap_mode = 3
+
+[node name="BuildingSection" type="VBoxContainer" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet"]
+mouse_filter = 2
+theme_override_constants/separation = 6
+unique_name_in_owner = true
+
+[node name="Rule" type="ColorRect" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/BuildingSection"]
+mouse_filter = 2
+custom_minimum_size = Vector2(0, 1)
+color = Color(0.168627, 0.231373, 0.305882, 1)
+
+[node name="Heading" type="Label" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/BuildingSection"]
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
+theme_override_fonts/font = ExtResource("ui_bold")
+text = "解锁建筑"
+
+[node name="BuildingNames" type="Label" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/BuildingSection"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+autowrap_mode = 3
+
+[node name="BuildingIcons" type="GridContainer" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/BuildingSection"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+columns = 3
+
+[node name="ItemSection" type="VBoxContainer" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet"]
+mouse_filter = 2
+theme_override_constants/separation = 6
+unique_name_in_owner = true
+
+[node name="Rule" type="ColorRect" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/ItemSection"]
+mouse_filter = 2
+custom_minimum_size = Vector2(0, 1)
+color = Color(0.168627, 0.231373, 0.305882, 1)
+
+[node name="Heading" type="Label" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/ItemSection"]
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
+theme_override_fonts/font = ExtResource("ui_bold")
+text = "解锁物品"
+
+[node name="UnlockedItems" type="GridContainer" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/ItemSection"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+columns = 4
+
+[node name="RecipeSection" type="VBoxContainer" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet"]
+mouse_filter = 2
+theme_override_constants/separation = 6
+unique_name_in_owner = true
+
+[node name="Rule" type="ColorRect" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/RecipeSection"]
+mouse_filter = 2
+custom_minimum_size = Vector2(0, 1)
+color = Color(0.168627, 0.231373, 0.305882, 1)
+
+[node name="Heading" type="Label" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/RecipeSection"]
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
+theme_override_fonts/font = ExtResource("ui_bold")
+text = "解锁配方"
+
+[node name="UnlockedRecipes" type="VBoxContainer" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/DetailScroll/Sheet/RecipeSection"]
+mouse_filter = 2
+theme_override_constants/separation = 4
+unique_name_in_owner = true
+
+[node name="QueueActions" type="HBoxContainer" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body"]
+
+[node name="Enqueue" type="Button" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/QueueActions"]
+size_flags_horizontal = 3
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+text = "加入研究队列"
+script = ExtResource("BlueprintActionButton")
+Accent = 1
+
+[node name="Withdraw" type="Button" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail/Inset/Body/QueueActions"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(100, 38)
+text = "撤下研究"
+tooltip_text = "从队列撤下，保留已投入的进度。再次加入后继续研究。"
+script = ExtResource("BlueprintActionButton")
+Accent = 2

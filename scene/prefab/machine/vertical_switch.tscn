@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/VerticalSwitch.cs" id="VerticalSwitch"]
+
+[node name="VerticalSwitch" type="BaseButton"]
+script = ExtResource("VerticalSwitch")
+toggle_mode = true
+custom_minimum_size = Vector2(18, 30)
+size_flags_horizontal = 4
+size_flags_vertical = 4
+mouse_default_cursor_shape = 2

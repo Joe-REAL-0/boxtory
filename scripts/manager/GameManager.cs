@@ -60,6 +60,7 @@ public partial class GameManager : Node
 	}
 
 	public bool IsInSession => _isInSession;
+	public bool IsEmergencyLoanPending => ActiveWorld?.ShouldOfferEmergencyLoan == true;
 	public int CurrentSaveSlot => _currentSaveSlot;
 	public string CurrentSaveName
 	{
@@ -145,12 +146,25 @@ public partial class GameManager : Node
 
 	public bool OpenMainMenu()
 	{
-		if (ActiveWorld != null && !SaveManager.Instance.SaveCurrentGame()) return false;
+		if (IsEmergencyLoanPending || ActiveWorld != null && !SaveManager.Instance.SaveCurrentGame()) return false;
+		ReturnToMainMenu();
+		return true;
+	}
+
+	public bool TryDeclineEmergencyLoan(FactoryWorld expectedWorld)
+	{
+		if (!ReferenceEquals(ActiveWorld, expectedWorld) || !IsEmergencyLoanPending) return false;
+		if (!SaveManager.Instance.DeleteSave(CurrentSaveSlot)) return false;
+		ReturnToMainMenu(); // Do not autosave the slot we just deleted.
+		return true;
+	}
+
+	private void ReturnToMainMenu()
+	{
 		var menuScene = GD.Load<PackedScene>("res://scene/main_menu.tscn");
 		EndSession();
 		PrototypeCatalog.ResetToResources();
 		SceneManager.Instance.SwitchScene(menuScene);
-		return true;
 	}
 
 	public void LaunchSessionInWorkshop()

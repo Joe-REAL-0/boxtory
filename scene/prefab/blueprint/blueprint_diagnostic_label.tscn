@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://scene/prefab/blueprint/blueprint_diagnostics_theme.tres" id="theme"]
+
+[node name="DiagnosticLabel" type="Label"]
+theme = ExtResource("theme")
+theme_type_variation = "WarningLabel"
+autowrap_mode = 3
+vertical_alignment = 1
+mouse_filter = 2
+metadata/warning = "警告 · {0}"
+metadata/error = "错误 · {0}"

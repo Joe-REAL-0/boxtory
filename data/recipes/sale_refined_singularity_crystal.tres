@@ -1,24 +1,20 @@
-[gd_resource type="Resource" script_class="RecipeResource" load_steps=5 format=3]
+[gd_resource type="Resource" script_class="RecipeResource" format=3 uid="uid://cotlyo2xqgid5"]
 
-[ext_resource type="Script" path="res://scripts/resources/RecipeResource.cs" id="1"]
-[ext_resource type="Script" path="res://scripts/resources/AmountResource.cs" id="2"]
+[ext_resource type="Script" uid="uid://dxpa61hu1uw8s" path="res://scripts/resources/RecipeResource.cs" id="1"]
+[ext_resource type="Script" uid="uid://cq1f7rd5jge2s" path="res://scripts/resources/AmountResource.cs" id="2"]
 
 [sub_resource type="Resource" id="Amount_0"]
 script = ExtResource("2")
 ResourceId = "refined_singularity_crystal"
-Amount = 1
 WildcardIds = PackedStringArray("packing_level_0")
 
 [sub_resource type="Resource" id="Amount_1"]
 script = ExtResource("2")
 ResourceId = "funds"
-Amount = 6
+Amount = 11
 
 [resource]
 script = ExtResource("1")
 Id = "sale:refined_singularity_crystal"
 Inputs = Array[ExtResource("2")]([SubResource("Amount_0")])
 Outputs = Array[ExtResource("2")]([SubResource("Amount_1")])
-DurationTicks = 0
-PackingLevelDelta = 0
-

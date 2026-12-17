@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+
+
+[node name="RecipeBlocked" type="AcceptDialog"]
+title = "无法更换配方"
+dialog_text = "请等当前批次完成、在途货物到达，再清空设备。"
+visible = false

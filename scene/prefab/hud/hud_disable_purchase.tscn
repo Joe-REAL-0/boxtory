@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/BlueprintActionButton.cs" id="BlueprintActionButton"]
+
+[node name="Clear" type="Button"]
+script = ExtResource("BlueprintActionButton")
+text = "停用采购"
+custom_minimum_size = Vector2(192,32)

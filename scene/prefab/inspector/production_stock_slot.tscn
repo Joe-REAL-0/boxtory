@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/prefab/common/item_info.tscn" id="ItemInfo"]
+
+[node name="ItemInfo" instance=ExtResource("ItemInfo")]
+custom_minimum_size = Vector2(36, 36)
+offset_right = 36.0
+offset_bottom = 36.0

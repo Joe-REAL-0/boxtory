@@ -168,7 +168,7 @@ public sealed class PlacedBuilding
 
 	public bool IsInputPortActive(int portIndex)
 	{
-		if (PendingPurchase) return false;
+		if (PendingPurchase) return Kind == BuildingKind.ResearchLab && (uint)portIndex < InputPorts.Count && PendingPartsDemand.Transceivers > 0;
 		if (!Definition.IsBox) return (uint)portIndex < InputPorts.Count;
 		return _box?.Definition.TransportGraph.Port(portIndex, input: true) != null;
 	}
@@ -315,24 +315,24 @@ public sealed class PlacedBuilding
 				for (int i = 0; i < machine.OutputSlotCount; i++) value += SlotValue(machine.GetOutputSlot(i));
 				return value;
 			}
-			foreach (var item in _input) value += item.Value;
-			foreach (var item in _output) value += item.Value;
+			foreach (var item in _input) value += item.LiquidationValue;
+			foreach (var item in _output) value += item.LiquidationValue;
 			if (_beltState is { } belt)
 			{
-				foreach (var item in belt.Inputs) value += item?.Value ?? 0;
-				value += belt.MovingItem?.Value ?? 0;
-				value += belt.Output?.Value ?? 0;
+				foreach (var item in belt.Inputs) value += item?.LiquidationValue ?? 0;
+				value += belt.MovingItem?.LiquidationValue ?? 0;
+				value += belt.Output?.LiquidationValue ?? 0;
 			}
-			foreach (var item in _crossingInputs) value += item?.Value ?? 0;
-			foreach (var item in _junctionOutputs) value += item?.Value ?? 0;
-			foreach (var motion in _junctionMotions) value += motion.Item?.Value ?? 0;
+			foreach (var item in _crossingInputs) value += item?.LiquidationValue ?? 0;
+			foreach (var item in _junctionOutputs) value += item?.LiquidationValue ?? 0;
+			foreach (var motion in _junctionMotions) value += motion.Item?.LiquidationValue ?? 0;
 			foreach (var slot in _warehouseStock) value += SlotValue(slot);
 			foreach (var slot in _warehouseOutputs) value += SlotValue(slot);
 			return value;
 		}
 	}
 
-	private static Credits SlotValue(BufferSlot slot) => (Credits)(slot.Item?.Value ?? 0) * slot.Count;
+	private static Credits SlotValue(BufferSlot slot) => (Credits)(slot.Item?.LiquidationValue ?? 0) * slot.Count;
 
 	internal IReadOnlyList<BufferSlot> InputSlots { get; }
 	public string? GetInputSlotFilter(int index) =>
@@ -825,6 +825,7 @@ public sealed class PlacedBuilding
 	internal bool CanAcceptAt(int inputPort, ItemDefinition item, long? arrivalTick = null)
 	{
 		if (Definition.IsBox || (uint)inputPort >= InputPorts.Count) return false;
+		if (PendingPurchase) return Kind == BuildingKind.ResearchLab && item is { Id: ResearchManager.TransceiverId, PackingLevel: 0 } && PendingPartsDemand.Transceivers > 0;
 		if (Kind == BuildingKind.Warehouse) return FindWarehouseStorageSpace(item) >= 0;
 		return _machine?.CanAccept(item, arrivalTick) ?? (!Definition.RequiresRecipeSelection && Definition.Accepts(item));
 	}
@@ -894,7 +895,7 @@ public sealed class PlacedBuilding
 		StageWarehouseOutput(port, item);
 	}
 
-	internal ItemDefinition BeginDelivery(int portIndex, ItemDefinition item, long tick)
+	internal ItemDefinition BeginDelivery(int portIndex, ItemDefinition item, long tick, bool inFlight = true)
 	{
 		if (Definition.IsTransport)
 		{
@@ -906,7 +907,7 @@ public sealed class PlacedBuilding
 		if (_machine != null)
 		{
 			_machine.TakeOutput(item, tick);
-			return ItemManager.Instance.Copy(item);
+			return inFlight ? ItemManager.Instance.Copy(item) : item;
 		}
 		if (Kind == BuildingKind.Warehouse)
 		{
@@ -915,7 +916,7 @@ public sealed class PlacedBuilding
 			_warehouseOutputs[portIndex] = default;
 			_sendingRoutes |= 1 << portIndex;
 			_nextOutputByItem![item.Id] = (portIndex + 1) % OutputPorts.Count;
-			return ItemManager.Instance.Copy(item);
+			return inFlight ? ItemManager.Instance.Copy(item) : item;
 		}
 		return item;
 	}
@@ -1058,6 +1059,7 @@ public sealed class PlacedBuilding
 			DeliveredEnginesLv1 = DeliveredParts.Engines.Level1,
 			DeliveredEnginesLv2 = DeliveredParts.Engines.Level2,
 			DeliveredSmallEngines = DeliveredParts.SmallEngines,
+			DeliveredTransceivers = DeliveredParts.Transceivers,
 			Processing = _machine?.Serialize(),
 			Box = _box?.Serialize(),
 		};
@@ -1075,7 +1077,7 @@ public sealed class PlacedBuilding
 		{
 			_isProducing = !definition.IsBox && !definition.ProcessingLevel.HasValue && data.IsProducing,
 			PendingPurchasePrice = data.PendingPurchase ? data.PendingPurchasePrice ?? definition.PlacementPrice : null,
-			DeliveredParts = new(new(data.DeliveredEnginesLv1, data.DeliveredEnginesLv2), data.DeliveredSmallEngines),
+			DeliveredParts = new(new(data.DeliveredEnginesLv1, data.DeliveredEnginesLv2), data.DeliveredSmallEngines, data.DeliveredTransceivers),
 			_legacyWarehousePorts = data.Kind == BuildingKind.Warehouse && data.OutputSlots == null,
 			_priorityOutputPort = data.Kind == BuildingKind.Splitter ? data.PriorityOutputPort : null,
 			_disabledOutputMask = data.Kind is BuildingKind.Splitter or BuildingKind.Warehouse ? data.DisabledOutputMask & ((1 << definition.OutputPorts.Count) - 1) : 0,

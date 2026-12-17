@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="Font" path="res://assets/ui/ui_font.tres" id="ui_font"]
+
+[node name="Readout" type="Label"]
+text = ""
+vertical_alignment = 1
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+text_overrun_behavior = 3

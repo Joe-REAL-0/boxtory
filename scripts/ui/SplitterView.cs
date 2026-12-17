@@ -4,78 +4,60 @@ using Godot;
 
 internal sealed partial class SplitterView : VBoxContainer
 {
-	private readonly PlacedBuilding _building;
-	private readonly Action _changed;
-	private readonly FilterSlot _input = FilterSlot.Create("SplitterInput");
-	private readonly FilterSlot[] _outputs;
-	private readonly BlueprintActionButton[] _priorities;
-	private readonly TactileTabButton _automatic = new() { Name = "SplitterPriorityAuto", LabelText = "自动", ToggleMode = true };
+	private static PackedScene? _prefab;
+	private static SplitterView InstantiateSplitterView() =>
+		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/machine/splitter_view.tscn")).Instantiate<SplitterView>();
+	private static PackedScene? _inputSide, _outputSide;
+	private PlacedBuilding _building = null!;
+	private Action _changed = null!;
+	private FilterSlot _input = null!;
+	private FilterSlot[] _outputs = null!;
+	private BlueprintActionButton[] _priorities = null!;
+	private TactileTabButton _automatic = null!;
 
-	internal SplitterView(PlacedBuilding building, Action<SearchDropdown> trackPicker,
+	internal static SplitterView Create(PlacedBuilding building, Action<SearchDropdown> trackPicker,
+		ItemInfo.StockInteraction? interact, Action changed)
+	{
+		var view = InstantiateSplitterView();
+		view.Bind(building, trackPicker, interact, changed);
+		return view;
+	}
+
+	private void Bind(PlacedBuilding building, Action<SearchDropdown> trackPicker,
 		ItemInfo.StockInteraction? interact, Action changed)
 	{
 		_building = building;
 		_changed = changed;
 		_outputs = new FilterSlot[building.OutputPorts.Count];
 		_priorities = new BlueprintActionButton[_outputs.Length];
-		AddThemeConstantOverride("separation", 8);
-		var style = StyleManager.Instance;
-		_input.Item.SetSlotDetails("输入端口 · 不可配置");
-		_input.Item.BindStock(Location(-1), interact);
-		var header = new HBoxContainer();
-		header.AddChild(style.ApplyLabelStyle(new Label { Text = "出货端口", SizeFlagsHorizontal = SizeFlags.ExpandFill },
-			style.UiBoldFont, style.SizeLabelControl, style.InkPrimary));
+		_automatic = GetNode<TactileTabButton>("Header/SplitterPriorityAuto");
 		_automatic.Pressed += () => SelectPriority(null);
-		_automatic.TooltipText = "自动选择发货出口";
-		header.AddChild(_automatic);
-		AddChild(header);
-		AddChild(new PortDiagram(building, (facing, port) =>
+		GetNode<PortDiagram>("Ports").Bind(building, (facing, port) =>
 		{
-			var side = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ShrinkCenter, SizeFlagsVertical = SizeFlags.ShrinkCenter };
-			side.AddThemeConstantOverride("separation", 3);
 			if (port < 0)
 			{
-				side.AddChild(style.ApplyLabelStyle(new Label { Text = "输入", HorizontalAlignment = HorizontalAlignment.Center,
-					CustomMinimumSize = new Vector2(0, 24) }, style.UiFont, style.SizeBodyMeta, style.InkSecondary));
-				side.AddChild(_input);
-				return side;
+				var input = (_inputSide ??= GD.Load<PackedScene>("res://scene/prefab/machine/splitter_input_side.tscn")).Instantiate<VBoxContainer>();
+				_input = input.GetNode<FilterSlot>("Slot");
+				_input.BindName("SplitterInput");
+				_input.Item.SetSlotDetails("输入端口\n不可配置");
+				_input.Item.BindStock(Location(-1), interact);
+				return input;
 			}
-			const int priorityHeight = 20;
-			var slot = _outputs[port] = FilterSlot.Create("SplitterOutput" + port);
-			var priority = _priorities[port] = new BlueprintActionButton("设为优先", minSize: new Vector2(0, priorityHeight))
-			{
-				Name = $"SplitterPriority{port}", SquareStyle = true, ToggleMode = true
-			};
+			var side = (_outputSide ??= GD.Load<PackedScene>("res://scene/prefab/machine/splitter_output_side.tscn")).Instantiate<VBoxContainer>();
+			var slot = _outputs[port] = side.GetNode<FilterSlot>("Slot");
+			slot.BindName("SplitterOutput" + port);
+			var priority = _priorities[port] = side.GetNode<BlueprintActionButton>("Priority");
+			priority.Name = $"SplitterPriority{port}";
+			priority.TooltipText = L10n.Format("优先从{0}侧发货", WorkshopHud.PortSide(facing));
 			priority.Pressed += () => SelectPriority(_building.PriorityOutputPort == port ? null : port);
-			side.AddChild(priority);
+			slot.Item.SetSlotDetails(L10n.Format("{0}侧出口", WorkshopHud.PortSide(facing)));
 			slot.Item.BindStock(Location(port), interact);
-			var filterButton = new BlueprintActionButton("筛选", minSize: new Vector2(42, priorityHeight))
-			{
-				Name = $"SplitterFilter{port}", SquareStyle = true, TooltipText = "设置此出口允许通过的物品"
-			};
+			var filterButton = side.GetNode<BlueprintActionButton>("Filter");
+			filterButton.Name = $"SplitterFilter{port}";
 			slot.BindOutput(building, port, trackPicker, changed, filterButton);
-			side.AddChild(slot);
-			side.AddChild(filterButton);
 			return side;
-		}));
-		RefreshCaptions();
+		});
 		Refresh();
-	}
-
-	public override void _Notification(int what)
-	{
-		if (what != NotificationTranslationChanged || !IsNodeReady() || IsQueuedForDeletion()) return;
-		RefreshCaptions();
-	}
-
-	private void RefreshCaptions()
-	{
-		for (int port = 0; port < _outputs.Length; port++)
-		{
-			string side = WorkshopHud.PortSide(_building.OutputPorts[port].Facing);
-			_priorities[port].TooltipText = L10n.Format("优先从{0}侧发货", side);
-			_outputs[port].Item.SetSlotDetails(L10n.Format("{0}侧出口", side));
-		}
 	}
 
 	private StockLocation Location(int port) => new(_building, _building, port < 0 ? StockArea.Input : StockArea.Output, Math.Max(0, port));

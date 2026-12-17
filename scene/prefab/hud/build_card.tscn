@@ -1,0 +1,72 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/BuildCard.cs" id="BuildCard"]
+[ext_resource type="Font" path="res://assets/ui/mono_bold_font.tres" id="mono_bold_font"]
+[ext_resource type="Font" path="res://assets/ui/ui_bold_font.tres" id="ui_bold_font"]
+[ext_resource type="PackedScene" path="res://scene/prefab/hud/construction_materials.tscn" id="construction_materials"]
+
+[node name="BuildCard" type="Button"]
+script = ExtResource("BuildCard")
+custom_minimum_size = Vector2(104,130)
+flat = true
+texture_filter = 1
+focus_mode = 0
+mouse_default_cursor_shape = 2
+
+[node name="Content" type="Control" parent="."]
+mouse_filter = 2
+offset_top = 2.0
+offset_right = 104.0
+
+[node name="Preview" type="Control" parent="Content"]
+offset_left = 29.0
+offset_top = 5.0
+offset_right = 75.0
+offset_bottom = 49.0
+mouse_filter = 2
+
+[node name="Shortcut" type="Label" parent="Content"]
+text = ""
+vertical_alignment = 1
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("mono_bold_font")
+theme_override_font_sizes/font_size = 10
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+offset_left = 72.0
+offset_right = 98.0
+offset_bottom = 16.0
+horizontal_alignment = 2
+
+[node name="Title" type="Label" parent="Content"]
+; BuildingDefinition.Name is already localized; blueprint names are player input.
+auto_translate_mode = 2
+clip_text = true
+text = ""
+vertical_alignment = 1
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("ui_bold_font")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.925490, 0.949020, 0.972549, 1)
+offset_left = 4.0
+offset_right = 100.0
+offset_top = 49.0
+offset_bottom = 70.0
+horizontal_alignment = 1
+
+[node name="RequiredItems"  parent="Content" instance=ExtResource("construction_materials")]
+offset_top = 70.0
+alignment = 1
+custom_minimum_size = Vector2(104,32)
+
+[node name="Price" type="Label" parent="Content"]
+text = ""
+vertical_alignment = 1
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("mono_bold_font")
+theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.960784, 0.725490, 0.258824, 1)
+offset_left = 4.0
+offset_right = 100.0
+offset_top = 104.0
+offset_bottom = 122.0
+horizontal_alignment = 1

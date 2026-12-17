@@ -1,73 +1,106 @@
 #nullable enable
 using Godot;
 
+[Tool]
 internal sealed partial class BlueprintLibraryCard : Button
 {
-	private readonly BoxBlueprint? _blueprint;
-	private readonly BlueprintFolder? _folder;
-	private readonly bool _showPrice;
-	private readonly bool _installed;
-	private readonly InstallationParts _parts;
+	[ExportGroup("Card surface")]
+	[Export] public Color NormalFill { get; set; }
+	[Export] public Color HoverFill { get; set; }
+	[Export] public Color ActiveFill { get; set; }
+	[Export] public Color DisabledFill { get; set; }
+	[Export] public Color NormalBorder { get; set; }
+	[Export] public Color ActiveBorder { get; set; }
+	[Export] public Color BevelLight { get; set; }
+	[Export] public Color BevelDark { get; set; }
+	[Export] public float CornerCut { get; set; }
+	private static PackedScene? _prefab, _partsPrefab;
+	private BoxBlueprint? _blueprint;
+	private BlueprintFolder? _folder;
+	private bool _showPrice, _installed;
+	private InstallationParts _parts;
+	private Control _thumbnail = null!;
 	private bool _active;
 	internal string EntryId => _blueprint?.Id ?? _folder!.Id;
 	internal bool IsFolder => _folder != null;
 	internal event System.Action? Opened;
 	internal event System.Action<bool>? ModifiedClick;
 
-	internal BlueprintLibraryCard(BoxBlueprint blueprint, bool showPrice, bool installed, InstallationParts parts)
+	internal static BlueprintLibraryCard Create(BoxBlueprint blueprint, bool showPrice, bool installed, InstallationParts parts)
 	{
-		_blueprint = blueprint;
-		_showPrice = showPrice;
-		_installed = installed;
-		_parts = parts;
-		Configure("Bp_" + blueprint.Id);
+		var prefab = showPrice && !parts.IsEmpty
+			? (_partsPrefab ??= GD.Load<PackedScene>("res://scene/prefab/blueprint/blueprint_library_parts_card.tscn"))
+			: CardScene();
+		var card = prefab.Instantiate<BlueprintLibraryCard>();
+		card.Name = "Bp_" + blueprint.Id;
+		card._blueprint = blueprint;
+		card._showPrice = showPrice;
+		card._installed = installed;
+		card._parts = parts;
+		return card;
 	}
 
-	internal BlueprintLibraryCard(BlueprintFolder folder)
+	internal static BlueprintLibraryCard Create(BlueprintFolder folder)
 	{
-		_folder = folder;
-		Configure("Folder_" + folder.Id);
+		var card = CardScene().Instantiate<BlueprintLibraryCard>();
+		card.Name = "Folder_" + folder.Id;
+		card._folder = folder;
+		return card;
 	}
 
-	private void Configure(string name)
-	{
-		Name = name;
-		Flat = true;
-		FocusMode = FocusModeEnum.None;
-		CustomMinimumSize = new Vector2(100, _showPrice && !_parts.IsEmpty ? 112 : 102);
-		SizeFlagsHorizontal = SizeFlags.ExpandFill;
-	}
+	private static PackedScene CardScene() => _prefab ??= GD.Load<PackedScene>("res://scene/prefab/blueprint/blueprint_library_card.tscn");
 
 	public override void _Ready()
 	{
+		if (Engine.IsEditorHint() || (_blueprint == null && _folder == null)) return;
 		var style = StyleManager.Instance;
 		string missing = _showPrice && _blueprint is { } bp ? ResearchManager.Instance.MissingBlueprintResearch(bp) : "";
 		Disabled = missing.Length != 0;
 		MouseDefaultCursorShape = Disabled ? CursorShape.Arrow : CursorShape.PointingHand;
 		if (_blueprint is { } blueprint)
 		{
-			string description = Disabled ? L10n.Format("包含未解锁科技的建筑，需先解锁：{0}", missing) : _showPrice
-				? _installed ? L10n.Text("当前蓝图已安装") : L10n.Format("本次安装：{0}", WorkshopHud.PlacementCostText(blueprint.Compiled.InstallationCost, _parts))
+			string description = Disabled ? L10n.Format(GetMeta("locked").AsString(), missing) : _showPrice
+				? _installed ? L10n.Text(GetMeta("installed").AsString()) : L10n.Format(GetMeta("price").AsString(), WorkshopHud.PlacementCostText(blueprint.Compiled.InstallationCost, _parts))
 				: blueprint.Compiled.Summary;
 			InfoManager.Instance.Register(this, $"{blueprint.Name} (Lv.{blueprint.Level})", description);
 		}
-		else
-		{
-			AutoTranslateMode = AutoTranslateModeEnum.Disabled;
-			TooltipText = _folder!.Name;
-		}
+		else TooltipText = _folder!.Name;
 		MouseEntered += QueueRedraw;
 		MouseExited += QueueRedraw;
-		ButtonDown += QueueRedraw;
-		ButtonUp += QueueRedraw;
+		ButtonDown += () => MoveThumbnail(2);
+		ButtonUp += () => MoveThumbnail(-2);
 
-		const int top = 65;
-		AddCaption(_blueprint?.Name ?? _folder!.Name, top, 17, style.SizeBodyMeta, Disabled ? style.InkMuted : style.InkPrimary, userName: true);
-		string caption = _folder != null ? L10n.Text("文件夹") : !_showPrice ? $"Lv.{_blueprint!.Level}" :
-			_installed ? "已安装" : $"¥{_blueprint!.Compiled.InstallationCost}";
-		AddCaption(caption, top + 16, 13, style.SizeMicroTag, Disabled ? style.InkMuted : _showPrice ? style.SignalAmber : style.InkSecondary);
-		if (_showPrice && !_parts.IsEmpty)
-			AddCaption(WorkshopHud.PartsCostText(_parts), top + 29, 13, 10, Disabled ? style.InkMuted : style.SignalAmber);
+		_thumbnail = GetNode<Control>("Thumbnail");
+		_thumbnail.GetNode<Panel>("Folder").Visible = IsFolder;
+		if (_blueprint is { } entry)
+			_thumbnail.Draw += () => MosaicArt.Draw(_thumbnail, new Rect2(Vector2.Zero, _thumbnail.Size), entry.Mosaic);
+		var title = GetNode<Label>("EntryName");
+		var caption = GetNode<Label>("Caption");
+		var parts = GetNode<Label>("Parts");
+		title.Text = _blueprint?.Name ?? _folder!.Name;
+		caption.Text = IsFolder ? caption.GetMeta("folder").AsString() : !_showPrice ? $"Lv.{_blueprint!.Level}" :
+			_installed ? caption.GetMeta("installed").AsString() : $"¥{_blueprint!.Compiled.InstallationCost}";
+		if (_showPrice) caption.AddThemeColorOverride("font_color", style.SignalAmber);
+		parts.Visible = _showPrice && !_parts.IsEmpty;
+		if (parts.Visible) parts.Text = WorkshopHud.PartsCostText(_parts);
+		if (Disabled)
+		{
+			title.AddThemeColorOverride("font_color", style.InkMuted);
+			caption.AddThemeColorOverride("font_color", style.InkMuted);
+			parts.AddThemeColorOverride("font_color", style.InkMuted);
+		}
+	}
+
+	public override void _Notification(int what)
+	{
+		if (what == NotificationTranslationChanged && IsNodeReady() && _showPrice && !_parts.IsEmpty)
+			GetNode<Label>("Parts").Text = WorkshopHud.PartsCostText(_parts);
+	}
+
+	private void MoveThumbnail(int offset)
+	{
+		_thumbnail.Position += Vector2.Down * offset;
+		QueueRedraw();
 	}
 
 	public override void _GuiInput(InputEvent @event)
@@ -88,49 +121,22 @@ internal sealed partial class BlueprintLibraryCard : Button
 	{
 		if (_active == active) return;
 		_active = active;
+		if (IsFolder)
+		{
+			var ink = active ? ActiveBorder : GetNode<Label>("Caption").GetThemeColor("font_color");
+			GetNode<ColorRect>("Thumbnail/Folder/Tab").Color = ink;
+			GetNode<ColorRect>("Thumbnail/Folder/Body").Color = ink;
+		}
 		QueueRedraw();
 	}
 
 	public override void _Draw()
 	{
-		var style = StyleManager.Instance;
+		if (!IsNodeReady()) return;
 		bool hover = !Disabled && IsHovered();
 		bool pressed = !Disabled && IsPressed();
-		var fill = Disabled ? style.SurfaceRecessed : _active ? style.SurfaceActive : hover ? style.SurfaceHover : style.SurfaceKeycap;
-		var border = _active ? style.SignalCyan : hover ? style.BevelLight : style.BorderStruct;
-		style.DrawKeycap(this, new Rect2(Vector2.Zero, Size), fill, border, style.BevelLight, style.BevelDark,
-			topRightCut: 4, pressed: pressed);
-		const int side = 48;
-		var bounds = new Rect2(Mathf.Floor((Size.X - side) * .5f), (pressed ? 2 : 0) + 14, side, side);
-		if (_blueprint is { } blueprint) MosaicArt.Draw(this, bounds, blueprint.Mosaic);
-		else DrawFolder(bounds, style);
-	}
-
-	private void DrawFolder(Rect2 bounds, StyleManager style)
-	{
-		DrawRect(bounds, style.SurfaceRecessed);
-		DrawRect(bounds, style.BorderStruct, false, 1);
-		var origin = bounds.Position + new Vector2(8, 10);
-		var ink = _active ? style.SignalCyan : style.InkSecondary;
-		DrawRect(new Rect2(origin, new Vector2(14, 8)), ink);
-		DrawRect(new Rect2(origin + new Vector2(0, 6), new Vector2(32, 22)), ink);
-		DrawRect(new Rect2(origin + new Vector2(2, 10), new Vector2(28, 16)), style.SurfaceKeycap);
-	}
-
-	private void AddCaption(string text, int top, int height, int fontSize, Color ink, bool userName = false)
-	{
-		var label = new Label
-		{
-			Text = text, AutoTranslateMode = userName ? AutoTranslateModeEnum.Disabled : AutoTranslateModeEnum.Inherit,
-			HorizontalAlignment = HorizontalAlignment.Center,
-			VerticalAlignment = VerticalAlignment.Center,
-			TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
-			MouseFilter = MouseFilterEnum.Ignore,
-			AnchorRight = 1, OffsetLeft = 3, OffsetRight = -3, OffsetTop = top, OffsetBottom = top + height
-		};
-		label.AddThemeFontOverride("font", StyleManager.Instance.UiFont);
-		label.AddThemeFontSizeOverride("font_size", fontSize);
-		label.AddThemeColorOverride("font_color", ink);
-		AddChild(label);
+		var fill = Disabled ? DisabledFill : _active ? ActiveFill : hover ? HoverFill : NormalFill;
+		var border = _active ? ActiveBorder : hover ? BevelLight : NormalBorder;
+		StyleManager.Instance.DrawKeycap(this, new Rect2(Vector2.Zero, Size), fill, border, BevelLight, BevelDark, CornerCut, pressed);
 	}
 }

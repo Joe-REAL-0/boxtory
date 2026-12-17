@@ -7,8 +7,6 @@ public partial class ItemInfo : BaseButton
 {
 	private const double GhostInterval = 1.0;
 	private static PackedScene? _prefab;
-	private static StyleBoxFlat? _badgeStyle;
-	private static StyleBoxFlat? _packingBadgeStyle;
 	private static Texture2D? _packingBoxTexture;
 	private TextureRect? _icon;
 	private Label? _badge;
@@ -25,17 +23,14 @@ public partial class ItemInfo : BaseButton
 	private int _ghostIndex;
 	private double _ghostElapsed;
 	private Recipe? _studyRecipe;
-	private long? _sampleYield;
-	private bool _researchCanSettle;
-	private bool _researchStorageFull, _tooltipHovered;
-	private long _prototypeRevision = -1;
+	private int _studySnapshot;
 	internal delegate void StockInteraction(StockLocation location, InputEventMouseButton click, string? displayedId, int packingLevel);
 
 	private StockLocation _stockLocation;
 	private StockInteraction? _interact;
 	internal string? ItemId => _itemId;
-	internal bool ShowSlotBackground { get; set; } = true;
-	internal bool AlwaysShowQuantity { get; set; }
+	[Export] public bool ShowSlotBackground { get; set; } = true;
+	[Export] public bool AlwaysShowQuantity { get; set; }
 
 	internal void BindStock(StockLocation location, StockInteraction? interact)
 	{
@@ -53,6 +48,8 @@ public partial class ItemInfo : BaseButton
 		QueueRedraw();
 	}
 
+	[Export] public string EmptyMark { get => _emptyMark; set => SetEmptyMark(value); }
+
 	internal void SetEmptyMark(string mark)
 	{
 		if (_emptyMark == mark) return;
@@ -61,40 +58,24 @@ public partial class ItemInfo : BaseButton
 	}
 
 	public static ItemInfo Create() =>
-		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/item_info.tscn")).Instantiate<ItemInfo>();
+		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/common/item_info.tscn")).Instantiate<ItemInfo>();
 
 	public override void _Ready()
 	{
 		_badge ??= GetNode<Label>("Quantity");
-		_badge.AddThemeFontOverride("font", StyleManager.Instance.MonoBoldFont);
-		_badge.AddThemeFontSizeOverride("font_size", StyleManager.Instance.SizeMicroTag);
-		_badge.AddThemeColorOverride("font_color", StyleManager.Instance.InkPrimary);
-		_badge.AddThemeStyleboxOverride("normal", _badgeStyle ??= StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceRecessed, StyleManager.Instance.BorderStruct, 1, 3, 0));
 		_packingBadge ??= GetNode<Label>("PackingLevel");
-		_packingBadge.AddThemeFontOverride("font", StyleManager.Instance.MonoBoldFont);
-		_packingBadge.AddThemeFontSizeOverride("font_size", StyleManager.Instance.SizeMicroTag);
-		_packingBadge.AddThemeColorOverride("font_color", StyleManager.Instance.SignalAmber);
-		_packingBadge.AddThemeStyleboxOverride("normal", _packingBadgeStyle ??= StyleManager.Instance.MakeFlatBox(StyleManager.Instance.SurfaceKeycap, StyleManager.Instance.BorderStruct, 1, 2, 0));
 		Resized += UpdateIconLayout;
 		UpdateIconLayout();
 		UpdateProcessing();
 		VisibilityChanged += UpdateProcessing;
-		MouseEntered += () => { _tooltipHovered = true; RefreshTooltip(); UpdateProcessing(); QueueRedraw(); };
-		MouseExited += () => { _tooltipHovered = false; UpdateProcessing(); QueueRedraw(); };
+		MouseEntered += QueueRedraw;
+		MouseExited += QueueRedraw;
 		FocusEntered += QueueRedraw;
 		FocusExited += QueueRedraw;
 		ButtonDown += QueueRedraw;
 		ButtonUp += QueueRedraw;
 		Toggled += _ => QueueRedraw();
 		PrototypeCatalog.Changed += RefreshDisplay;
-	}
-
-	public override void _Notification(int what)
-	{
-		if (what != NotificationTranslationChanged || !IsNodeReady() || IsQueuedForDeletion()) return;
-		if (_itemId != null || _slotFilter != null || _acceptedItemIds is { Count: > 0 } || _slotDetails.Length > 0)
-			RefreshDisplay();
-		else QueueRedraw();
 	}
 
 	public override void _GuiInput(InputEvent @event)
@@ -139,23 +120,32 @@ public partial class ItemInfo : BaseButton
 		if (_slotDetails == details) return;
 		_slotDetails = details;
 		if (_itemId == null) RefreshDisplay();
-		else
-		{
-			_prototypeRevision = -1;
-			RefreshTooltip();
-		}
+		else RefreshTooltip();
 	}
 
 	internal void SetStudyRecipe(Recipe? recipe)
 	{
 		if (ReferenceEquals(_studyRecipe, recipe)) return;
 		_studyRecipe = recipe;
-		_prototypeRevision = -1;
 		RefreshTooltip();
 	}
 
-	private void RegisterTooltip(string title, string body) => InfoManager.Instance.Register(this, title,
-		_slotDetails.Length == 0 ? body : body.Length == 0 ? L10n.Text(_slotDetails) : $"{L10n.Text(_slotDetails)}\n{body}");
+	internal void SetStudySnapshot(int ticks)
+	{
+		if (_studySnapshot == ticks) return;
+		_studySnapshot = ticks;
+		RefreshTooltip();
+	}
+
+	public override void _Notification(int what)
+	{
+		if (what != NotificationTranslationChanged || !IsNodeReady() || IsQueuedForDeletion()) return;
+		RefreshDisplay();
+	}
+
+	private string WithSlotDetails(string body) => _slotDetails.Length == 0 ? body : body.Length == 0 ? L10n.Text(_slotDetails) : $"{L10n.Text(_slotDetails)}\n{body}";
+
+	private void RegisterTooltip(string title, string body) => InfoManager.Instance.Register(this, title, WithSlotDetails(body));
 
 	private void RefreshDisplay()
 	{
@@ -163,16 +153,12 @@ public partial class ItemInfo : BaseButton
 		_ghostElapsed = 0;
 		string? itemId = _itemId;
 		bool ghost = _reserved;
-		if (itemId != null)
-		{
-			_prototypeRevision = -1;
-			RefreshTooltip();
-		}
+		if (itemId != null) RefreshTooltip();
 		else if (_slotFilter is { } filter)
 		{
 			itemId = filter;
 			ghost = true;
-			RegisterTooltip(L10n.Text("可放入"), L10n.Text(ItemManager.Instance.GetInfo(filter).Name));
+			RegisterTooltip("可放入", L10n.Text(ItemManager.Instance.GetInfo(filter).Name));
 		}
 		else if (_acceptedItemIds is { Count: > 0 } accepted)
 		{
@@ -184,9 +170,9 @@ public partial class ItemInfo : BaseButton
 				if (i > 0) text.Append('\n');
 				text.Append(L10n.Text(ItemManager.Instance.GetInfo(accepted[i]).Name));
 			}
-			RegisterTooltip(L10n.Text("可放入"), text.ToString());
+			RegisterTooltip("可放入", text.ToString());
 		}
-		else RegisterTooltip(_slotDetails.Length == 0 ? "" : L10n.Text("缓存槽"), _slotDetails.Length == 0 ? "" : L10n.Text("不限物品"));
+		else RegisterTooltip(_slotDetails.Length == 0 ? "" : "缓存槽", _slotDetails.Length == 0 ? "" : "不限物品");
 		_icon ??= GetNode<TextureRect>("Icon");
 		_icon.Texture = itemId == null ? null : FactoryBoard.GetItemTexture(itemId);
 		_icon.SelfModulate = ghost ? new Color(1f, 1f, 1f, 0.36f) : Colors.White;
@@ -227,12 +213,10 @@ public partial class ItemInfo : BaseButton
 		if (_badge.Visible) _badge.Text = _capacity > 0 ? $"{_quantity}/{_capacity}" : $"×{_quantity}";
 	}
 
-	private void UpdateProcessing() => SetProcess(IsVisibleInTree() &&
-		(_itemId == null ? _acceptedItemIds is { Count: > 1 } : _tooltipHovered));
+	private void UpdateProcessing() => SetProcess(IsVisibleInTree() && _itemId == null && _acceptedItemIds is { Count: > 1 });
 
 	public override void _Process(double delta)
 	{
-		if (_itemId != null) { RefreshTooltip(); return; }
 		_ghostElapsed += delta;
 		if (_ghostElapsed < GhostInterval) return;
 		var accepted = _acceptedItemIds!;
@@ -245,26 +229,19 @@ public partial class ItemInfo : BaseButton
 	private void RefreshTooltip()
 	{
 		if (_itemId == null) return;
-		var manager = ResearchManager.Instance;
-		var study = _studyRecipe ?? RecipeManager.Instance.StudyRecipe;
-		bool changed = _prototypeRevision != PrototypeCatalog.Revision;
-		if (changed) _sampleYield = manager.GetSampleYield(_itemId, _packingLevel, study.ResearchOutputMultiplier);
-		bool full = manager.IsDataStorageFull;
-		bool canSettle = !full && manager.CanApplySample(_sampleYield);
-		if (!changed && _researchCanSettle == canSettle && _researchStorageFull == full) return;
-		_researchCanSettle = canSettle;
-		_researchStorageFull = full;
-		_prototypeRevision = PrototypeCatalog.Revision;
 		var item = ItemManager.Instance.Create(_itemId, _packingLevel);
-		string research = _sampleYield switch
+		string title = L10n.Text(item.Name);
+		string attributes = L10n.Format("价值 ¥{0}\n加工难度 {1}\n打包等级 {2}", (Credits)item.Value, item.ProcessingDifficulty, _packingLevel);
+		if (_itemId == ResearchManager.TransceiverId)
 		{
-			0 => L10n.Text("这类样品已不能产出研究数据，请换一种样品。"),
-			null => L10n.Text("样品包过大，请先解包。"),
-			_ => L10n.Format("每{0}预计产出 {1} 研究数据 · {2}", (_packingLevel == 0 ? L10n.Text("件") : L10n.Text("包")), _sampleYield, RecipeInfo.StudyDurationText(study, _packingLevel))
-		};
-		if (_sampleYield is > 0 && full) research += L10n.Text("\n研究数据已存满，工厂研究暂停。请将科研项目加入队列。");
-		else if (_sampleYield is > 0 && !canSettle) research += L10n.Text("\n工厂放不下这批数据。请将科研项目加入队列或换一种样品。");
-		RegisterTooltip(L10n.Text(item.Name), L10n.Format("价值 ¥{0} · 加工难度 {1} · 打包等级 {2}\n{3}", (Credits)item.Value, item.ProcessingDifficulty, _packingLevel, research));
+			string description = L10n.Format("引力波收发器可以用来加速研究，将额外的引力波收发器送到研究站，研究站将会消耗引力波收发器来为研究加速，场上每有一台装载了额外引力波收发器的研究站，将会提供{0}点/s的研究速度", (Credits)BuildingManager.TicksPerSecond);
+			InfoManager.Instance.RegisterRich(this, title, WithSlotDetails(attributes).Replace("[", "[lb]") + "\n[hr]\n" + description);
+			return;
+		}
+		var study = _studyRecipe ?? RecipeManager.Instance.StudyRecipe;
+		long? value = _studySnapshot > 0 ? _studySnapshot : ResearchManager.Instance.GetSampleYield(_itemId, _packingLevel, study.ResearchOutputMultiplier);
+		string research = value.HasValue ? L10n.Format("科研价值 {0}", (Credits)value.Value) : L10n.Text("科研价值过高，请先解包");
+		RegisterTooltip(title, attributes + "\n" + research);
 	}
 
 	private void DrawSlotBackground()
@@ -286,7 +263,7 @@ public partial class ItemInfo : BaseButton
 		{
 			int fontSize = style.SizeTitlePanel;
 			float baseline = Mathf.Round((Size.Y + style.UiBoldFont.GetAscent(fontSize) - style.UiBoldFont.GetDescent(fontSize)) / 2f);
-			DrawString(style.UiBoldFont, new Vector2(0, baseline), L10n.Text(_emptyMark), HorizontalAlignment.Center, Size.X,
+			DrawString(style.UiBoldFont, new Vector2(0, baseline), _emptyMark, HorizontalAlignment.Center, Size.X,
 				fontSize, highlighted ? style.InkPrimary : style.InkSecondary);
 		}
 	}

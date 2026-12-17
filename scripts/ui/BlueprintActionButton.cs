@@ -6,47 +6,30 @@ using Godot;
 /// Tactile Blueprint keycap button supporting primary SignalCyan, neutral SurfaceKeycap,
 /// warning SignalAmber, and destructive SignalCoral styles.
 /// </summary>
+[Tool]
 public sealed partial class BlueprintActionButton : Button
 {
 	public enum AccentKind { Neutral, Primary, Amber, Danger }
 
-	private string _labelText = string.Empty;
 	private string _shortcutTag = string.Empty;
 	private AccentKind _accent = AccentKind.Neutral;
-	internal bool SquareStyle { get; init; }
+	[Export] public bool SquareStyle { get; set; }
 
-	public string LabelText
-	{
-		get => _labelText;
-		set { _labelText = value; QueueRedraw(); }
-	}
-
-	public string ShortcutTag
+	[Export] public string ShortcutTag
 	{
 		get => _shortcutTag;
 		set { _shortcutTag = value; QueueRedraw(); }
 	}
 
-	public AccentKind Accent
+	[Export] public AccentKind Accent
 	{
 		get => _accent;
 		set { _accent = value; QueueRedraw(); }
 	}
 
-	public BlueprintActionButton() { }
-
-	public BlueprintActionButton(string labelText, AccentKind accent = AccentKind.Neutral, Vector2? minSize = null, string shortcutTag = "")
-	{
-		_labelText = labelText;
-		_accent = accent;
-		_shortcutTag = shortcutTag;
-		CustomMinimumSize = minSize ?? new Vector2(180, 40);
-	}
-
 	public override void _Ready()
 	{
 		Flat = true;
-		Text = string.Empty;
 		FocusMode = Disabled ? FocusModeEnum.None : FocusModeEnum.All;
 		MouseDefaultCursorShape = Disabled ? CursorShape.Arrow : CursorShape.PointingHand;
 		MouseEntered += QueueRedraw;
@@ -63,11 +46,6 @@ public sealed partial class BlueprintActionButton : Button
 		FocusMode = disabled ? FocusModeEnum.None : FocusModeEnum.All;
 		MouseDefaultCursorShape = disabled ? CursorShape.Arrow : CursorShape.PointingHand;
 		QueueRedraw();
-	}
-
-	public override void _Notification(int what)
-	{
-		if (what == NotificationTranslationChanged) QueueRedraw();
 	}
 
 	public override void _Draw()
@@ -149,7 +127,7 @@ public sealed partial class BlueprintActionButton : Button
 		DrawString(
 			sm.UiBoldFont,
 			new Vector2(0, baselineY),
-			L10n.Text(_labelText),
+			Atr(Text),
 			HorizontalAlignment.Center,
 			Size.X,
 			fontSize,

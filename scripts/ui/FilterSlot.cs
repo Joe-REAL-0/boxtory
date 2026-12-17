@@ -7,7 +7,6 @@ using Godot;
 internal sealed partial class FilterSlot : HBoxContainer
 {
 	private static PackedScene? _prefab;
-	private static StyleBoxFlat? _priorityStyle;
 	internal ItemInfo Item { get; private set; } = null!;
 	private VerticalSwitch _toggle = null!;
 	private Vector2I? _outputFacing;
@@ -16,27 +15,23 @@ internal sealed partial class FilterSlot : HBoxContainer
 
 	internal static FilterSlot Create(string name)
 	{
-		var slot = (_prefab ??= GD.Load<PackedScene>("res://scene/prefab/filter_slot.tscn")).Instantiate<FilterSlot>();
-		slot.Item = slot.GetNode<ItemInfo>("Item");
-		slot.PriorityOutline = slot.Item.GetNode<Panel>("PriorityOutline");
-		var style = StyleManager.Instance;
-		if (_priorityStyle == null)
-		{
-			_priorityStyle = style.MakeFlatBox(Colors.Transparent, style.SignalAmber, 2, 0, 0);
-			_priorityStyle.DrawCenter = false;
-		}
-		slot.PriorityOutline.AddThemeStyleboxOverride("panel", _priorityStyle);
-		slot._picker = slot.Item.GetNode<SearchDropdown>("SearchDropdown");
-		slot.Item.Name = name;
-		slot.Item.CustomMinimumSize = new Vector2(42, 42);
-		slot._toggle = slot.GetNode<VerticalSwitch>("RightGutter/Enabled");
+		var slot = (_prefab ??= GD.Load<PackedScene>("res://scene/prefab/machine/filter_slot.tscn")).Instantiate<FilterSlot>();
+		slot.BindName(name);
 		return slot;
+	}
+
+	internal void BindName(string name)
+	{
+		Item = GetNode<ItemInfo>("Item");
+		PriorityOutline = Item.GetNode<Panel>("PriorityOutline");
+		Item.Name = name;
+		_toggle = GetNode<VerticalSwitch>("RightGutter/Enabled");
 	}
 
 	internal void BindOutput(PlacedBuilding building, int port, Action<SearchDropdown> trackPicker, Action changed, BaseButton? filterButton = null)
 	{
 		bool multi = building.Kind == BuildingKind.Splitter;
-		if (filterButton != null) _picker.Reparent(filterButton, keepGlobalTransform: false);
+		_picker = (filterButton ?? Item).GetNode<SearchDropdown>("SearchDropdown");
 		_picker.BindItemGrid(id =>
 		{
 			if (!multi) building.SetOutputFilter(port, id);
@@ -49,7 +44,7 @@ internal sealed partial class FilterSlot : HBoxContainer
 			}
 			RefreshOutput(building, port);
 			changed();
-		}, multi ? "不限物品（清除筛选）" : "清除该方向的输出物品",
+		}, L10n.Text(multi ? "不限物品（清除筛选）" : "清除该方向的输出物品"),
 			id => multi ? building.GetOutputAllowlist(port)?.Contains(id) == true : building.GetOutputFilter(port) == id,
 			closeOnSelect: !multi);
 		trackPicker(_picker);

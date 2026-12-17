@@ -15,6 +15,7 @@ public partial class SoundTriggerBehavior : Node
 			ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
 			TradeAndWorkspace();
 			TransportAndProduction();
+			SameKindOrientation();
 			ResearchQueue();
 			await Playback();
 			GD.Print($"Sound: {bus.Name}.{SoundTriggers.SignalName.Triggered} — gameplay cues, preview silence and stream playback passed.");
@@ -60,7 +61,7 @@ public partial class SoundTriggerBehavior : Node
 		workshop.SetTimePaused(false);
 		world.AdvanceTicks(4);
 		Require(_heard.Count == 2 && Count(SoundCue.ServiceWork, "start") == 2, "Resume replayed clicks or missed active work");
-		workshop.ShowWorkspace(blueprints: true);
+		workshop.ShowWorkspace(WorkspaceKind.Blueprints);
 		Require(Count(SoundCue.ServiceWork, "stop") == 2, "Hidden factory loops were not released");
 		_heard.Clear();
 		world.AdvanceTicks(30); // Factory still trades in the background.
@@ -69,7 +70,7 @@ public partial class SoundTriggerBehavior : Node
 		board.Preview!.AdvanceTicks(80);
 		board.Preview.Stop();
 		Require(_heard.Count == 0, "Background trade or workbench preview leaked audio triggers");
-		workshop.ShowWorkspace(blueprints: false);
+		workshop.ShowWorkspace(WorkspaceKind.Factory);
 		world.Inventory.Restore(new() { Hand = new() { ItemId = ItemManager.IronOreId, Count = 3 } });
 		Require(world.Inventory.Sell(world) && Count(SoundCue.Income, "pulse") == 1, "Manual sale did not confirm once for the whole stack");
 		var factoryBoard = workshop.GetNode<FactoryBoard>("World/FactoryBoard");
@@ -111,6 +112,18 @@ public partial class SoundTriggerBehavior : Node
 		world.SetSoundMonitoring(false);
 	}
 
+	private void SameKindOrientation()
+	{
+		var world = new FactoryWorld();
+		Require(world.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Cannot seed an orientable building");
+		_heard.Clear();
+		Require(world.EditPlace(new BlueprintBuildingData { Kind = BuildingKind.Buyer, Rotation = 1 }, Vector2I.Zero) &&
+			world.At(Vector2I.Zero)?.Rotation == 1,
+			"A same-kind placement must reach the orientation branch instead of being rejected as occupied");
+		Require(Count(SoundCue.Rotate, "pulse") == 1 && Count(SoundCue.Rejected, "pulse") == 0,
+			"Rotating an existing building must confirm rather than reject");
+	}
+
 	private void ResearchQueue()
 	{
 		_heard.Clear();
@@ -119,10 +132,14 @@ public partial class SoundTriggerBehavior : Node
 		research.ImportUnlocks(ResearchSystem.StationTechnologies);
 		var world = new FactoryWorld();
 		GameManager.Instance.AttachSession(1, "research cue test", 0, world);
-		Require(world.TryPlace(BuildingKind.ResearchLab, Vector2I.Zero, 0), "Cannot set up research station");
-		research.ApplyData(ResearchManager.GetNode("M08").RequiredData);
-		Require(research.TryEnqueue("M08") && !research.TryEnqueue("M08"), "Banked data should complete the queued technology");
-		Require(_heard.Count == 2 && _heard[0].Cue == nameof(SoundCue.ResearchQueued) && _heard[1].Cue == nameof(SoundCue.ResearchComplete),
+		ResearchSystem.BuildStation(world, Vector2I.Zero);
+		int required = ResearchManager.GetNode("M08").RequiredData;
+		research.ApplyData(required);
+		Require(research.TryEnqueue("M08") && !research.TryEnqueue("M08"), "Cannot queue the same study twice");
+		Require(_heard.Count == 1 && _heard[0].Cue == nameof(SoundCue.ResearchQueued),
+			"Only a committed enqueue should trigger so far");
+		world.AdvanceTicks(required);
+		Require(research.IsUnlocked(ResearchManager.GetNode("M08")) && _heard.Count == 2 && _heard[1].Cue == nameof(SoundCue.ResearchComplete),
 			"Only the committed enqueue and unlock should trigger, in that order");
 		GameManager.Instance.EndSession();
 	}

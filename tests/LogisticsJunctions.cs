@@ -10,6 +10,7 @@ public partial class LogisticsJunctions : Node
 
     public override void _Ready()
     {
+        TranslationServer.SetLocale(L10n.Chinese); // Assertions match the zh source copy regardless of user settings.
         try
         {
             ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
@@ -621,15 +622,15 @@ public partial class LogisticsJunctions : Node
         buyer.SetInputSlotFilter(0, ItemManager.IronOreId);
         Place(world, BuildingKind.Market, new(2, 0), 0);
         var preview = new BlueprintPreview(world, 1);
-        // Preview handles exhausted samples and a full live bank, without crediting or decaying session research.
+        // A preview streams a viable sample without touching the live bank or shared sample value.
         var research = ResearchManager.Instance;
         const string sample = ItemManager.CopperOreId;
         int previousValue = research.GetResearchValue(sample);
-        research.SetResearchValue(sample, 0);
+        research.SetResearchValue(sample, 50);
         research.ApplyData(research.StoredDataCapacity);
         Require(research.IsDataStorageFull, "Could not fill the live bank for the blueprint preview");
         int stored = research.StoredData;
-        int researchData = research.CurrentData;
+        int researchData = research.CurrentProgress;
         Credits money = world.Money, earned = world.Earned;
         int credits = 0;
         world.FundsGained += (_, _) => credits++;
@@ -638,16 +639,15 @@ public partial class LogisticsJunctions : Node
         Require(lab.IsProducing && !lab.Machine!.StudyPausedForStorage, "Full live storage paused the preview lab");
         preview.AdvanceTicks(12 * BuildingManager.TicksPerSecond);
         Require(money == world.Money && earned == world.Earned && credits == 0 &&
-                researchData == research.CurrentData && stored == research.StoredData && research.GetResearchValue(sample) == 0,
+                researchData == research.CurrentProgress && stored == research.StoredData && research.GetResearchValue(sample) == 50,
             "Preview changed economy or research");
         preview.Stop();
-        research.SetResearchValue(sample, 50);
         var packed = ItemManager.Instance.Create(sample, 2);
         Require(preview.TrySetInput(0, sample) && lab.Machine!.Accept(packed), "Could not stage a packed preview sample");
         preview.AdvanceTicks(1);
-        Require(lab.IsProducing && lab.ProcessingDurationTicks == 80 * 80 * 80, "Packed preview did not simulate the recipe's actual work");
+        Require(lab.IsProducing && lab.ProcessingDurationTicks == 50 * 100 * 100, "Packed preview did not simulate one tick per data point");
         lab.Machine!.AdvanceTicks(lab.ProcessingDurationTicks);
-        Require(lab.InputCount == 0 && lab.OutputCount == 0 && research.CurrentData == researchData &&
+        Require(lab.InputCount == 0 && lab.OutputCount == 0 && research.CurrentProgress == researchData &&
                 research.StoredData == stored && research.GetResearchValue(sample) == 50,
             "Completing a packed preview modified the live session's research");
         preview.Stop();

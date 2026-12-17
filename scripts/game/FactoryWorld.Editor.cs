@@ -123,8 +123,8 @@ public sealed partial class FactoryWorld
 
 	private void ApplyPlacement(PlacedBuilding building, LayoutEdit? edit)
 	{
-		Credits cost = PlacementCost(building.Definition, building.Cell, out var replaced);
-		if (!FreeBuild) cost += building.Box?.Definition.InstallationCost ?? 0;
+		var replaced = ReplaceableBelt(building.Definition, building.Cell);
+		Credits cost = FreeBuild ? 0 : PlacementCost(building.Definition, replaced) + (building.Box?.Definition.InstallationCost ?? 0);
 		if (replaced != null)
 		{
 			Credits sale = FreeBuild || replaced.PendingPurchase ? 0 : InventorySaleValue(replaced);
@@ -134,7 +134,7 @@ public sealed partial class FactoryWorld
 			cost += sale;
 			if (sale != 0)
 			{
-				Money += sale;
+				SetMoney(Money + sale, saleIncome: true);
 				Earned += sale;
 				FundsGained?.Invoke(replaced, sale);
 				if (edit != null) { edit.Proceeds += sale; edit.Sales += sale; }
@@ -163,7 +163,7 @@ public sealed partial class FactoryWorld
 
 	private int _pendingPurchaseCount;
 	private bool _settlingPurchases;
-	private bool SettlePendingPurchases(LayoutEdit? edit = null, bool silent = false)
+	private bool SettlePendingPurchases(LayoutEdit? edit = null, bool silent = false, bool allowStationDelivery = false)
 	{
 		if (_pendingPurchaseCount == 0 || _settlingPurchases) return false;
 		bool changed = false;
@@ -176,7 +176,13 @@ public sealed partial class FactoryWorld
 				var building = _buildings[i];
 				if (building.PendingPurchasePrice is not Credits cost || building.BlueprintLocked || !CanAffordPlacement(Money, cost)) continue;
 				var demand = building.PendingPartsDemand;
-				if (!TryPayParts(demand, out var legacy)) continue;
+				if (!TryPayParts(demand, out var legacy))
+				{
+					// Before the backpack unlocks, the commissioning part can come from the line
+					// facing the station. Take it only when this purchase can settle in full.
+					if (!allowStationDelivery || building.Kind != BuildingKind.ResearchLab || !TryDeliverStationPart(building)) continue;
+					demand = default;
+				}
 				var delivered = building.DeliveredParts;
 				building.DeliveredParts = default;
 				_pendingPurchaseCount--;
@@ -191,6 +197,25 @@ public sealed partial class FactoryWorld
 		}
 		finally { _settlingPurchases = ConstructionSoundsSuppressed = false; }
 		return changed;
+	}
+
+	private bool TryDeliverStationPart(PlacedBuilding station)
+	{
+		for (int inlet = 0; inlet < station.InputPorts.Count; inlet++)
+		{
+			var facing = station.InputPorts[inlet].Opposite;
+			if (At(facing.Cell) is not { PendingPurchase: false } neighbor) continue;
+			for (int port = 0; port < neighbor.OutputPorts.Count; port++)
+			{
+				if (neighbor.OutputPorts[port] != facing || !TryResolvePort(neighbor, port, input: false, out var sender, out int outlet, out var resources) ||
+					_inFlight.ContainsKey(new Outlet(sender, outlet)) || sender.GetDispatchItem(outlet, station, inlet, resources, CurrentTick) is not { } item) continue;
+				sender.BeginDelivery(outlet, item, CurrentTick, inFlight: false);
+				sender.CompleteOutputDelivery(outlet, item);
+				FeedMachine(station, item, 1);
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static bool ContainsAddition(LayoutEdit edit, PlacedBuilding building)
@@ -222,7 +247,7 @@ public sealed partial class FactoryWorld
 			edit.Sales += sale;
 			if (sale + refund > 0) FundsGained?.Invoke(building, sale + refund);
 		}
-		Money += edit.Proceeds;
+		SetMoney(Money + edit.Proceeds, saleIncome: edit.Sales > 0);
 		Earned += edit.Sales;
 		_editHistory.Push(edit);
 		if (edit.Proceeds > 0) SoundTriggers.Pulse(SoundCue.Income, group[0].Cell);

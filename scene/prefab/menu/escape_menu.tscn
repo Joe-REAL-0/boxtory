@@ -1,0 +1,210 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/EscapeMenu.cs" id="EscapeMenu"]
+[ext_resource type="Script" path="res://scripts/ui/ChamferPanelContainer.cs" id="ChamferPanelContainer"]
+[ext_resource type="Font" path="res://assets/ui/ui_bold_font.tres" id="ui_bold_font"]
+[ext_resource type="Script" path="res://scripts/ui/RecessedSlotContainer.cs" id="RecessedSlotContainer"]
+[ext_resource type="Font" path="res://assets/ui/ui_font.tres" id="ui_font"]
+[ext_resource type="Font" path="res://assets/ui/mono_bold_font.tres" id="mono_bold_font"]
+[ext_resource type="Script" path="res://scripts/ui/BlueprintActionButton.cs" id="BlueprintActionButton"]
+[ext_resource type="PackedScene" path="res://scene/prefab/menu/save_select_panel.tscn" id="save_select_panel"]
+[ext_resource type="PackedScene" path="res://scene/prefab/menu/settings_panel.tscn" id="settings_panel"]
+
+[node name="EscapeMenu" type="Control"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("EscapeMenu")
+
+[node name="Pause" type="Control" parent="."]
+unique_name_in_owner = true
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Scrim" type="ColorRect" parent="Pause"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.0431373, 0.0627451, 0.0862745, 0.64)
+
+[node name="Center" type="CenterContainer" parent="Pause"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Card" type="PanelContainer" parent="Pause/Center"]
+script = ExtResource("ChamferPanelContainer")
+SpineColor = Color(0.1686275, 0.2313725, 0.3058824, 1)
+custom_minimum_size = Vector2(420, 0)
+
+[node name="Padding" type="MarginContainer" parent="Pause/Center/Card"]
+mouse_filter = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="Body" type="VBoxContainer" parent="Pause/Center/Card/Padding"]
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Pause/Center/Card/Padding/Body"]
+text = "车间已暂停"
+theme_override_fonts/font = ExtResource("ui_bold_font")
+theme_override_font_sizes/font_size = 22
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+
+[node name="SummaryWell" type="PanelContainer" parent="Pause/Center/Card/Padding/Body"]
+script = ExtResource("RecessedSlotContainer")
+
+[node name="Padding" type="MarginContainer" parent="Pause/Center/Card/Padding/Body/SummaryWell"]
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_bottom = 10
+
+[node name="Summary" type="VBoxContainer" parent="Pause/Center/Card/Padding/Body/SummaryWell/Padding"]
+theme_override_constants/separation = 8
+
+[node name="Slot" type="Label" parent="Pause/Center/Card/Padding/Body/SummaryWell/Padding/Summary"]
+unique_name_in_owner = true
+text = "槽位"
+theme_override_fonts/font = ExtResource("ui_bold_font")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+text_overrun_behavior = 3
+
+[node name="Divider" type="ColorRect" parent="Pause/Center/Card/Padding/Body/SummaryWell/Padding/Summary"]
+custom_minimum_size = Vector2(0, 2)
+mouse_filter = 2
+color = Color(0.1686275, 0.2313725, 0.3058824, 1)
+
+[node name="Metrics" type="GridContainer" parent="Pause/Center/Card/Padding/Body/SummaryWell/Padding/Summary"]
+columns = 2
+theme_override_constants/v_separation = 5
+
+[node name="FundsCaption" type="Label" parent="Pause/Center/Card/Padding/Body/SummaryWell/Padding/Summary/Metrics"]
+text = "持有资金"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+
+[node name="Funds" type="Label" parent="Pause/Center/Card/Padding/Body/SummaryWell/Padding/Summary/Metrics"]
+unique_name_in_owner = true
+text = "¥0"
+theme_override_fonts/font = ExtResource("mono_bold_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.9607843, 0.7254902, 0.2588235, 1)
+size_flags_horizontal = 3
+horizontal_alignment = 2
+
+[node name="EarnedCaption" type="Label" parent="Pause/Center/Card/Padding/Body/SummaryWell/Padding/Summary/Metrics"]
+text = "累计收入"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+
+[node name="Earned" type="Label" parent="Pause/Center/Card/Padding/Body/SummaryWell/Padding/Summary/Metrics"]
+unique_name_in_owner = true
+text = "¥0"
+theme_override_fonts/font = ExtResource("mono_bold_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+size_flags_horizontal = 3
+horizontal_alignment = 2
+
+[node name="PlayTimeCaption" type="Label" parent="Pause/Center/Card/Padding/Body/SummaryWell/Padding/Summary/Metrics"]
+text = "游玩时长"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+
+[node name="PlayTime" type="Label" parent="Pause/Center/Card/Padding/Body/SummaryWell/Padding/Summary/Metrics"]
+unique_name_in_owner = true
+text = "00:00:00"
+theme_override_fonts/font = ExtResource("mono_bold_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+size_flags_horizontal = 3
+horizontal_alignment = 2
+
+[node name="Resume" type="Button" parent="Pause/Center/Card/Padding/Body"]
+unique_name_in_owner = true
+script = ExtResource("BlueprintActionButton")
+custom_minimum_size = Vector2(0, 42)
+text = "继续游戏"
+Accent = 1
+ShortcutTag = "ESC"
+
+[node name="Commands" type="GridContainer" parent="Pause/Center/Card/Padding/Body"]
+columns = 2
+theme_override_constants/v_separation = 8
+theme_override_constants/h_separation = 8
+
+[node name="QuickSave" type="Button" parent="Pause/Center/Card/Padding/Body/Commands"]
+unique_name_in_owner = true
+script = ExtResource("BlueprintActionButton")
+custom_minimum_size = Vector2(0, 36)
+text = "快速保存"
+Accent = 0
+ShortcutTag = ""
+size_flags_horizontal = 3
+
+[node name="SaveAs" type="Button" parent="Pause/Center/Card/Padding/Body/Commands"]
+unique_name_in_owner = true
+script = ExtResource("BlueprintActionButton")
+custom_minimum_size = Vector2(0, 36)
+text = "另存为"
+Accent = 0
+ShortcutTag = ""
+size_flags_horizontal = 3
+
+[node name="Settings" type="Button" parent="Pause/Center/Card/Padding/Body/Commands"]
+unique_name_in_owner = true
+script = ExtResource("BlueprintActionButton")
+custom_minimum_size = Vector2(0, 36)
+text = "系统设置"
+Accent = 0
+ShortcutTag = ""
+size_flags_horizontal = 3
+
+[node name="Return" type="Button" parent="Pause/Center/Card/Padding/Body/Commands"]
+unique_name_in_owner = true
+script = ExtResource("BlueprintActionButton")
+custom_minimum_size = Vector2(0, 36)
+text = "返回主菜单"
+Accent = 0
+ShortcutTag = ""
+size_flags_horizontal = 3
+
+[node name="StatusWell" type="PanelContainer" parent="Pause/Center/Card/Padding/Body"]
+script = ExtResource("RecessedSlotContainer")
+
+[node name="Padding" type="MarginContainer" parent="Pause/Center/Card/Padding/Body/StatusWell"]
+mouse_filter = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_bottom = 4
+
+[node name="Status" type="Label" parent="Pause/Center/Card/Padding/Body/StatusWell/Padding"]
+unique_name_in_owner = true
+text = ""
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+custom_minimum_size = Vector2(0, 20)
+text_overrun_behavior = 3
+
+[node name="SaveSelectPanel"  parent="." instance=ExtResource("save_select_panel")]
+visible = false
+
+[node name="SettingsPanel"  parent="." instance=ExtResource("settings_panel")]
+visible = false

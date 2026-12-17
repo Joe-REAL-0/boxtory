@@ -8,6 +8,7 @@ script = ExtResource("1")
 Id = "silicon_ore"
 DisplayName = "硅矿石"
 Value = 2
+InitialResearchValue = 250
 ProcessingDifficulty = 1
 PackingLevel = 0
 Icon = ExtResource("Icon")

@@ -1,0 +1,34 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/WarehouseView.cs" id="WarehouseView"]
+[ext_resource type="PackedScene" path="res://scene/prefab/machine/port_diagram.tscn" id="port_diagram"]
+[ext_resource type="Font" path="res://assets/ui/ui_bold_font.tres" id="ui_bold"]
+
+[node name="WarehouseView" type="VBoxContainer"]
+script = ExtResource("WarehouseView")
+theme_override_constants/separation = 8
+
+[node name="StockTitle" type="Label" parent="."]
+text = "库存"
+theme_override_fonts/font = ExtResource("ui_bold")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
+
+[node name="WarehouseInventory" type="GridContainer" parent="."]
+columns = 5
+size_flags_horizontal = 4
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+
+[node name="Divider" type="ColorRect" parent="."]
+mouse_filter = 2
+custom_minimum_size = Vector2(0, 1)
+color = Color(0.168627, 0.231373, 0.305882, 1)
+
+[node name="PortTitle" type="Label" parent="."]
+text = "出货端口"
+theme_override_fonts/font = ExtResource("ui_bold")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
+
+[node name="Ports" parent="." instance=ExtResource("port_diagram")]

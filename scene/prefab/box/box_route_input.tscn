@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/prefab/box/box_route_edge.tscn" id="Base"]
+
+[node name="Route" instance=ExtResource("Base")]
+mouse_default_cursor_shape = 0
+RouteColor = Color(0.960784, 0.725490, 0.258824, 1)

@@ -8,6 +8,7 @@ public partial class SessionPersistence : Node
 {
     public override void _Ready()
     {
+        TranslationServer.SetLocale(L10n.Chinese); // Assertions match the zh source copy regardless of user settings.
         var saves = SaveManager.Instance;
         var directory = Directory.CreateTempSubdirectory("boxtory-session-");
         string originalDirectory = saves.SaveDirectoryPath;
@@ -29,12 +30,13 @@ public partial class SessionPersistence : Node
             }
             Require(Engine.PhysicsTicksPerSecond == BuildingManager.TicksPerSecond && Engine.PhysicsTicksPerSecond == 20,
                 "Physics and simulation must use the same fixed rate");
-            Require(MachineManager.Instance.GetInfo(BuildingKind.Belt).HalfTransferTicks == 10 && RecipeManager.Instance.GetInfo(RecipeManager.SourceId(ItemManager.CopperOreId)).DurationTicks == 13, "Applying player preferences changed the simulation timing");
+            Require(MachineManager.Instance.GetInfo(BuildingKind.Belt).HalfTransferTicks == 10, "Applying player preferences changed the belt timing");
             ResearchManager.Instance.ImportUnlocks(["K01"]);
             CheckExactCredits();
             CheckResourceBoxPersistence();
             ResearchManager.Instance.ImportUnlocks(["K01", ResearchManager.BackpackTechnology]);
             CheckBackpackPersistence();
+            CheckSampleValueMigration(saves);
 
             gm.StartingFunds = 8000;
             Require(saves.TryStartNewSavedSession(1, "Original"), "Could not start saved session");
@@ -43,22 +45,40 @@ public partial class SessionPersistence : Node
             Require(world.Money == 8000 && fresh.World.Money == 8000 && fresh.World.WorldTick == 0 && fresh.PlayTimeTicks == 0,
                 "New save did not use the configured start state");
             var research = ResearchManager.Instance;
-            Require(ResearchSystem.StationTechnologies.All(research.TryPurchase),
+            Require(ResearchSystem.StationTechnologies.All(ResearchSystem.CompleteCredit),
                 "Could not unlock the research station");
-            Require(world.TryPlace(BuildingKind.ResearchLab, new(8, 6), 0) &&
-                world.At(new(8, 6)) is { PendingPurchase: false }, "Could not build a paid research station");
+            ResearchSystem.BuildStation(world, new(8, 6));
             Require(!research.IsUnlocked(ResearchManager.GetNode(ResearchManager.DataStorageTechnology)) && research.StoredDataCapacity == 1000 &&
                 research.TryEnqueue(ResearchManager.DataStorageTechnology), "New session inherited expanded storage or could not research it");
-            research.ApplyData(1000);
-            Require(research.StoredDataCapacity == 5000, "Completed storage research did not expand the session's bank");
-            Require(research.TryEnqueue("M08"), "Could not start the first box's research chain");
-            research.ApplyData(5250); // Pay for M08 and bank the rest of the first box's research budget.
-            foreach (string id in new[] { "M09", "M15", "M16", "M17", "M18", "P04", "K04" })
-                Require(research.TryEnqueue(id) && research.IsUnlocked(ResearchManager.GetNode(id)), $"Could not fund {id} from stored data");
+            ResearchSystem.FundAndAdvance(1000);
+            Require(research.StoredDataCapacity == 3000, "Completed storage research did not expand the session's bank to tier I");
+            foreach (string id in new[] { "M08", "M09", "M15", "M16", "M17", "M18", "P04", "K04" })
+            {
+                Require(research.TryEnqueue(id), $"Could not enqueue {id}");
+                int cost = ResearchManager.GetNode(id).RequiredData;
+                Require(research.ApplyData(cost) == cost, $"Could not bank the cost of {id}");
+                ResearchSystem.SpendBank(cost);
+                Require(research.IsUnlocked(ResearchManager.GetNode(id)), $"Could not fund {id} from stored data");
+            }
             Require(research.TryEnqueue("L05"), "Could not queue buyer research");
-            research.ApplyData(1750);
+            ResearchSystem.FundAndAdvance(ResearchManager.GetNode("L05").RequiredData);
+            Require(research.TryEnqueue("L02"), "Could not start the pausable credit project");
+            Credits beforePause = world.Money;
+            world.AdvanceTicks(17);
+            Require(research.TryWithdraw("L02") && research.CurrentProgress == 0 && world.Money == beforePause - 17 &&
+                saves.SaveCurrentGame(), "Could not save a withdrawn project with an empty queue");
+            // Existing M29 slots could save up to 5,000 data without any higher storage technology.
+            var oldStorage = saves.ReadSaveDocument(1)!;
+            oldStorage.StoredResearchData = 4123;
+            File.WriteAllBytes(saves.GetSlotFilePath(1), JsonSerializer.SerializeToUtf8Bytes(oldStorage, SaveManager.JsonOptions));
+            Require(saves.TryLoadGame(1, out _) && research.StoredData == 4123 && research.IsDataStorageFull &&
+                research.ApplyData(2) == 0 && !research.IsUnlocked(ResearchManager.GetNode("M31")) && !research.IsUnlocked(ResearchManager.GetNode("M32")),
+                "Loading an old M29 bank lost data, accepted a deposit or granted a higher tier");
+            world = gm.ActiveWorld!;
+            Require(research.GetProgress(ResearchManager.GetNode("L02")) == 17 && research.Queue.Count == 0 && world.Money == beforePause - 17,
+                "An empty queue lost the saved credit progress or refunded its cost");
             Require(research.TryEnqueue("L04") && research.TryEnqueue("M30"), "Could not queue rollback fixture");
-            research.ApplyData(123);
+            ResearchSystem.SpendBank(123);
             research.SetResearchValue("gravity_wave_transceiver", 91);
             Require(world.TryPlace(BuildingKind.Buyer, new(5, 5), 0), "Could not place buyer");
             gm.AdvancePlayTime(350);
@@ -73,14 +93,30 @@ public partial class SessionPersistence : Node
             Require(!saves.TryStartNewSavedSession(2, "Failed restart"), "Failed write reported new session success");
             Require(gm.CurrentSaveSlot == 1 && gm.CurrentSaveName == "Original" && gm.ActiveWorld == world && gm.Funds == world.Money && gm.PlayTimeTicks == 350 && gm.IsPaused, "Write failure changed the active session");
             Require(!MachineManager.Instance.Create(BuildingKind.Buyer).Locked && research.CurrentProject?.Id == "L04" &&
-                research.Queue.Count == 2 && research.Queue[1] == "M30" && research.CurrentData == 123 &&
-                research.StoredDataCapacity == 5000 && research.GetResearchValue("gravity_wave_transceiver") == 91,
+                research.Queue.Count == 2 && research.Queue[1] == "M30" && research.CurrentProgress == 123 && research.GetProgress(ResearchManager.GetNode("L02")) == 17 &&
+                research.StoredDataCapacity == 3000 && research.StoredData == 4000 && research.GetResearchValue("gravity_wave_transceiver") == 91,
                 "Failed restart lost the active session's research state");
             Require(File.ReadAllBytes(saves.GetSlotFilePath(1)).AsSpan().SequenceEqual(oldBytes), "Write failure changed the original slot");
             Directory.Delete(blockedTarget);
             Require(saves.TrySaveCurrentGameAs(2, "Renamed") && gm.IsPaused && gm.ActiveWorld == world, "Retry did not preserve paused world");
             var committed = saves.ReadSaveDocument(2)!;
+            committed.Version = 27;
+            const string legacySupply = "source:copper_ore";
+            committed.Prototypes!.Recipes.Add(new() { Id = legacySupply, DurationTicks = 13, Outputs = [new() { ResourceId = ItemManager.CopperOreId, Amount = 1 }] });
+            foreach (var crate in committed.Prototypes.Machines.Where(machine => machine.Kind == BuildingKind.CopperSource)) crate.RecipeIds.Add(legacySupply);
+            committed.World.Buildings.Add(new() { Kind = BuildingKind.CopperSource, CellX = 9, CellY = 9, RemainingStock = 3 });
+            File.WriteAllText(saves.GetSlotFilePath(2), JsonSerializer.Serialize(committed, SaveManager.JsonOptions));
             Require(gm.CurrentSaveSlot == 2 && committed.SaveName == "Renamed" && committed.PlayTimeTicks == 350 && committed.World.Money == world.Money, "Save-as retry wrote the wrong session");
+            Require(saves.TryLoadGame(2, out _) && research.TryEnqueue("L02") && research.TryWithdraw("M30") && research.CurrentProgress == 123 &&
+                research.TryWithdraw("L04") && research.CurrentProgress == 17 && research.GetProgress(ResearchManager.GetNode("L04")) == 123,
+                "Switching heads after save-as transferred or erased another node's progress");
+            Require(!RecipeManager.Instance.TryGetInfo(legacySupply, out _) && gm.ActiveWorld!.At(new(9, 9)) is { RemainingStock: 3 } crateStock &&
+                crateStock.Definition.Recipes.Count == 0, "Retiring the supply recipe lost saved stock or left the crate with a recipe");
+            gm.ActiveWorld!.AdvanceTicks(1);
+            Require(research.CurrentProgress == 18 && gm.Funds == world.Money - 1, "Resuming a credit project recharged old work");
+            Require(saves.TryLoadGame(2, out _) && research.StoredData == 4000, "Resaving or reloading lost the remaining legacy surplus");
+            world = gm.ActiveWorld!;
+            gm.IsPaused = true;
 
             var buyer = committed.World.Buildings.Single(b => b.Kind == BuildingKind.Buyer);
             buyer.InputSlotFilters = [ItemManager.CopperIngotId];
@@ -132,9 +168,14 @@ public partial class SessionPersistence : Node
             byte[] legacyBytes = File.ReadAllBytes(legacyPath);
             Require(!saves.TryLoadGame(3, out var rejected) && rejected == null, "Loaded a v4 session against the Demo catalog");
             Require(gm.ActiveWorld == world && gm.IsPaused && gm.CurrentSaveSlot == 2 && gm.CurrentSaveName == "Renamed" &&
-                gm.PlayTimeTicks == 350 && research.CurrentProject?.Id == "L04" && research.CurrentData == 123,
+                gm.PlayTimeTicks == 350 && research.CurrentProject?.Id == "L04" && research.CurrentProgress == 123,
                 "Rejecting a v4 session changed the active session");
             Require(File.ReadAllBytes(legacyPath).AsSpan().SequenceEqual(legacyBytes), "Rejecting a v4 session rewrote its slot");
+            ResearchSystem.SpendBank(1000);
+            Require(research.StoredData == 3000 && research.ApplyData(2) == 0, "A tier-I bank accepted new data at its limit");
+            ResearchSystem.SpendBank(1);
+            Require(research.StoredData == 2999 && research.ApplyData(2) == 1 && research.StoredData == 3000,
+                "Spending below the tier-I limit did not release exactly the freed space");
             var inFlightWorld = new FactoryWorld(3, 3, freeBuild: true);
             Require(inFlightWorld.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place in-flight buyer");
             Require(inFlightWorld.TryPlace(BuildingKind.Belt, Vector2I.Right, 0), "Could not place purchase receiver");
@@ -161,6 +202,55 @@ public partial class SessionPersistence : Node
         {
             saves.SaveDirectoryPath = originalDirectory;
             directory.Delete(recursive: true);
+        }
+    }
+
+    private static void CheckSampleValueMigration(SaveManager saves)
+    {
+        const int slot = 3;
+        const string contacts = "gold_contacts", project = ResearchManager.DataStorageTechnology;
+        var research = ResearchManager.Instance;
+        research.ImportUnlocks(ResearchSystem.StationTechnologies);
+        var legacy = new GameSaveDocument
+        {
+            Version = 28, SlotIndex = slot, SaveName = "Sample values",
+            Prototypes = PrototypeCatalog.CaptureFactory(), UnlockedResearch = research.ExportUnlocks(),
+            StoredResearchData = 126, ResearchQueue = [project], ResearchProgress = new() { [project] = 37 },
+            World = new() { Money = 317, Buildings = [new() { Kind = BuildingKind.ResearchLab, Processing = new()
+            {
+                Inputs = [new() { SlotIndex = 0, ItemId = contacts, Count = 1 }],
+                Jobs = [new() { RecipeId = RecipeManager.StudyRecipeId, ItemId = contacts,
+                    StreamingStudy = true, ElapsedTicks = 11, DurationTicks = 120 }]
+            } }] }
+        };
+        var items = legacy.Prototypes.Items.ToDictionary(item => item.Id);
+        items[contacts].ResearchValue = 120; // Three completed studies from the old default of 150.
+        items["gold_ingot"].ResearchValue = 100;
+        items["gold_ore"].ResearchValue = 50;
+        items["silicon_ore"].ResearchValue = 0;
+        items["silicon_stock"].ResearchValue = 95; // Within the old range, but off the decay grid.
+        items["silicon_wafer"].ResearchValue = 160; // On the grid, but above the old default of 150.
+        items[ItemManager.CopperOreId].ResearchValue = 40;
+        File.WriteAllText(saves.GetSlotFilePath(slot), JsonSerializer.Serialize(legacy, SaveManager.JsonOptions));
+
+        Require(saves.TryLoadGame(slot, out var world), "Could not load the v28 sample snapshot");
+        CheckState(world!, 800);
+        // A current-version value can eventually fall back into the old range. Do not rebase it again.
+        research.SetResearchValue("gold_ore", 40);
+        Require(saves.SaveCurrentGame() && saves.ReadSaveDocument(slot)!.Version == SaveManager.CurrentSaveVersion &&
+            saves.TryLoadGame(slot, out world), "Could not round-trip migrated sample values");
+        CheckState(world!, 40);
+
+        void CheckState(FactoryWorld loaded, int oreValue)
+        {
+            Require(research.GetResearchValue(contacts) == 4970 && research.GetResearchValue("gold_ingot") == 2000 &&
+                research.GetResearchValue("gold_ore") == oreValue, "Migration lost previous sample decay or applied the bonus twice");
+            Require(research.GetResearchValue("silicon_ore") == 0 && research.GetResearchValue("silicon_stock") == 95 &&
+                research.GetResearchValue("silicon_wafer") == 160 && research.GetResearchValue(ItemManager.CopperOreId) == 40,
+                "Migration replenished an exhausted sample or changed a custom or unmodified value");
+            Require(loaded.Money == 317 && research.StoredData == 126 && research.CurrentProject?.Id == project &&
+                research.CurrentProgress == 37 && loaded.At(Vector2I.Zero) is { ProcessingDurationTicks: 120, ProcessingElapsedTicks: 11 },
+                "Sample migration changed the bank, project progress, or an active station's captured job");
         }
     }
 
@@ -198,13 +288,16 @@ public partial class SessionPersistence : Node
     {
         Credits n = 999;
         Require(default(Credits).ToString() == "0" && ((Credits)100).ToString() == "100" && n.ToString() == "999" &&
-            (n + 1).ToString() == "1.000k" && ((Credits)1234).ToString() == "1.234k", "Credit unit formatting changed");
+            (n + 1).ToString() == "1k" && ((Credits)560_000).ToString() == "560k" &&
+            ((Credits)(-560_100)).ToString() == "-560.1k" && ((Credits)560_010).ToString() == "560.01k" &&
+            ((Credits)560_001).ToString() == "560.001k" && ((Credits)1_234_999).ToString() == "1.234M",
+            "Compact amounts must preserve leading fractional zeros and omit trailing zeros");
         Credits power = 1;
         string[] suffixes = ["k", "M", "B", "T", "Q", "aa", "ab", "ac"];
         foreach (var suffix in suffixes)
         {
             power *= 1000;
-            Require(power.ToString() == "1.000" + suffix && power - 1 < power && power - 1 + 1 == power,
+            Require(power.ToString() == "1" + suffix && power - 1 < power && power - 1 + 1 == power,
                 "Credit suffix or base-1000 carry/borrow failed at " + suffix);
         }
         Credits original = power;
@@ -215,7 +308,7 @@ public partial class SessionPersistence : Node
         Require((Credits)long.MinValue + long.MaxValue == -1 && (Credits)long.MaxValue + 1 == -(Credits)long.MinValue,
             "A long boundary overflowed before becoming credits");
         for (int i = 8; i < 31; i++) power *= 1000;
-        Require(power.ToString() == "1.000az" && (power * 1000).ToString() == "1.000ba", "Letter suffix rollover failed");
+        Require(power.ToString() == "1az" && (power * 1000).ToString() == "1ba", "Letter suffix rollover failed");
         var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = power + 7, Earned = power - 1 });
         Require(!world.TrySpend(power + 8) && !world.TrySpend(-1) && world.Money == power + 7,
             "Rejected spending changed the wallet or accepted a visually identical larger price");
@@ -269,14 +362,22 @@ public partial class SessionPersistence : Node
             }
             Require(PlacedBuilding.Deserialize(source.Serialize()).RemainingStock == 0,
                 $"Loading an exhausted {kind} replenished its stock");
-            CheckResourceBoxDispatchEveryTick(kind);
+        }
+        foreach (var kind in Enum.GetValues<BuildingKind>())
+        {
+            if (MachineManager.Instance.GetInfo(kind).SourceItemId == null) continue;
+            for (int variant = 0; variant < MachineManager.Instance.VariantCount(kind); variant++)
+            {
+                Require(MachineManager.Instance.GetInfo(kind, variant).Recipes.Count == 0, $"{kind}:{variant} exposes a supply recipe");
+                CheckResourceBoxDispatchEveryTick(kind, variant);
+            }
         }
     }
 
-    private static void CheckResourceBoxDispatchEveryTick(BuildingKind kind)
+    private static void CheckResourceBoxDispatchEveryTick(BuildingKind kind, int variant)
     {
         var world = new FactoryWorld(2, 1, freeBuild: true);
-        Require(world.TryPlace(kind, Vector2I.Zero, 0) && world.TryPlace(BuildingKind.Warehouse, Vector2I.Right, 0),
+        Require(world.TryPlace(kind, Vector2I.Zero, 0, variant) && world.TryPlace(BuildingKind.Warehouse, Vector2I.Right, 0),
             $"Could not build the {kind} dispatch fixture");
         var source = world.At(Vector2I.Zero)!;
         world.AdvanceTicks(1);

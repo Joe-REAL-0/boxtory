@@ -8,10 +8,7 @@ public partial class InfoManager : Node
 	private static readonly StringName TitleKey = new("_boxtory_hover_title");
 	private static readonly StringName BodyKey = new("_boxtory_hover_body");
 	private static readonly StringName RichBodyKey = new("_boxtory_hover_rich_body");
-	private const int PaddingX = 10;
-	private const int PaddingY = 6;
-	private const int DividerGap = 5;
-	private const float MaxWidth = 360;
+	private float _maxWidth, _dividerGap, _bodyGap, _bottomInset;
 	private Control? _canvas;
 	private Control _tip = null!;
 	private Label _title = null!;
@@ -62,13 +59,10 @@ public partial class InfoManager : Node
 		_title = _tip.GetNode<Label>("Title");
 		_body = _tip.GetNode<RichTextLabel>("Body");
 		_divider = _tip.GetNode<ColorRect>("Divider");
-		var style = StyleManager.Instance;
-		style.ApplyLabelStyle(_title, style.UiBoldFont, style.SizeLabelControl, style.InkPrimary);
-		_body.AddThemeFontOverride("normal_font", style.UiFont);
-		_body.AddThemeFontSizeOverride("normal_font_size", style.SizeBodyMeta);
-		_body.AddThemeColorOverride("default_color", style.InkSecondary);
-		_divider.Color = style.BorderStruct;
-		_tip.Draw += DrawPanel;
+		_maxWidth = _tip.Size.X;
+		_dividerGap = _divider.GetOffset(Side.Top) - _title.GetOffset(Side.Bottom);
+		_bodyGap = _body.GetOffset(Side.Top) - _divider.GetOffset(Side.Bottom);
+		_bottomInset = _tip.Size.Y - _body.GetOffset(Side.Bottom);
 		canvas.Resized += FitText;
 		_refreshText = true;
 		SetProcess(true);
@@ -79,7 +73,6 @@ public partial class InfoManager : Node
 		SetProcess(false);
 		if (_canvas == null) return;
 		_canvas.Resized -= FitText;
-		_tip.Draw -= DrawPanel;
 		_canvas = null;
 		_tip = null!;
 		_title = null!;
@@ -132,41 +125,23 @@ public partial class InfoManager : Node
 	{
 		if (!_tip.Visible) return;
 		var bounds = _canvas!.Size;
-		var style = StyleManager.Instance;
-		float titleWidth = style.UiBoldFont.GetMultilineStringSize(_title.Text, fontSize: style.SizeLabelControl).X;
-		_body.Size = new Vector2(Mathf.Max(1, Mathf.Min(MaxWidth, bounds.X) - 2 * PaddingX), _body.Size.Y);
-		float bodyWidth = _body.GetContentWidth();
-		float width = Mathf.Min(Mathf.Ceil(Mathf.Max(titleWidth, bodyWidth)) + 2 * PaddingX, Mathf.Min(MaxWidth, bounds.X));
-		float contentWidth = Mathf.Max(1, width - 2 * PaddingX);
-		float titleEnd = PlaceLabel(_title, contentWidth, PaddingY);
-		float end = titleEnd;
+		float maxWidth = Mathf.Min(_maxWidth, bounds.X);
+		_tip.Size = new Vector2(maxWidth, _tip.Size.Y);
+		float titleWidth = _title.GetThemeFont("font").GetMultilineStringSize(_title.Text,
+			fontSize: _title.GetThemeFontSize("font_size")).X;
+		float width = Mathf.Max(titleWidth + maxWidth - _title.Size.X,
+			_body.GetContentWidth() + maxWidth - _body.Size.X);
+		_tip.Size = new Vector2(Mathf.Min(maxWidth, Mathf.Ceil(width)), _tip.Size.Y);
+		_title.Size = new Vector2(_title.Size.X, _title.GetMinimumSize().Y);
+		float end = _title.GetRect().End.Y;
 		_divider.Visible = _body.Visible = _body.Text.Length != 0;
 		if (_body.Visible)
 		{
-			_divider.Position = new Vector2(PaddingX, titleEnd + DividerGap);
-			_divider.Size = new Vector2(contentWidth, 1);
-			_body.Position = new Vector2(PaddingX, titleEnd + 2 * DividerGap + 1);
-			_body.Size = new Vector2(contentWidth, _body.Size.Y);
-			_body.Size = new Vector2(contentWidth, _body.GetContentHeight());
+			_divider.Position = new Vector2(_divider.Position.X, end + _dividerGap);
+			_body.Position = new Vector2(_body.Position.X, _divider.GetRect().End.Y + _bodyGap);
+			_body.Size = new Vector2(_body.Size.X, _body.GetContentHeight());
 			end = _body.GetRect().End.Y;
 		}
-		_tip.Size = new Vector2(width, Mathf.Min(end + PaddingY, bounds.Y));
-		_tip.QueueRedraw();
-	}
-
-	private static float PlaceLabel(Label label, float width, float top)
-	{
-		label.Position = new Vector2(PaddingX, top);
-		// Wrapped height depends on the new width, not the previous hover's width.
-		label.Size = new Vector2(width, label.Size.Y);
-		label.Size = new Vector2(width, label.GetMinimumSize().Y);
-		return top + label.Size.Y;
-	}
-
-	private void DrawPanel()
-	{
-		var style = StyleManager.Instance;
-		style.DrawChamferPanel(_tip, new Rect2(Vector2.One, _tip.Size - Vector2.One * 2), 6f,
-			style.SurfacePanelSolid, style.BorderStruct, allCorners: true);
+		_tip.Size = new Vector2(_tip.Size.X, Mathf.Min(end + _bottomInset, bounds.Y));
 	}
 }

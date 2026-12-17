@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/ConstructionMaterials.cs" id="ConstructionMaterials"]
+[ext_resource type="PackedScene" path="res://scene/prefab/common/item_info.tscn" id="item_info"]
+
+[node name="ConstructionMaterials" type="HBoxContainer"]
+script = ExtResource("ConstructionMaterials")
+mouse_filter = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 2
+
+[node name="Level1" parent="." instance=ExtResource("item_info")]
+mouse_filter = 2
+visible = false
+custom_minimum_size = Vector2(32, 32)
+offset_right = 32.0
+offset_bottom = 32.0
+AlwaysShowQuantity = true
+
+[node name="Level2" parent="." instance=ExtResource("item_info")]
+mouse_filter = 2
+visible = false
+custom_minimum_size = Vector2(32, 32)
+offset_right = 32.0
+offset_bottom = 32.0
+AlwaysShowQuantity = true
+
+[node name="Small" parent="." instance=ExtResource("item_info")]
+mouse_filter = 2
+visible = false
+custom_minimum_size = Vector2(32, 32)
+offset_right = 32.0
+offset_bottom = 32.0
+AlwaysShowQuantity = true
+
+[node name="Transceiver" parent="." instance=ExtResource("item_info")]
+mouse_filter = 2
+visible = false
+custom_minimum_size = Vector2(32, 32)
+offset_right = 32.0
+offset_bottom = 32.0
+AlwaysShowQuantity = true

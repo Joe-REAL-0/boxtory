@@ -1,0 +1,55 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://assets/ui/production_readouts.tres" id="Theme"]
+[ext_resource type="PackedScene" path="res://scene/prefab/inspector/production_buffer.tscn" id="Buffer"]
+
+[node name="StageRow" type="HBoxContainer"]
+theme = ExtResource("Theme")
+theme_override_constants/separation = 8
+
+[node name="InputBuffer" parent="." instance=ExtResource("Buffer")]
+
+[node name="MachineProgress" type="VBoxContainer" parent="."]
+custom_minimum_size = Vector2(104, 0)
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = 1
+
+[node name="Rate" type="Label" parent="MachineProgress"]
+theme_type_variation = &"StockRate"
+horizontal_alignment = 2
+
+[node name="Progress" type="ProgressBar" parent="MachineProgress"]
+theme_type_variation = &"MachineBar"
+show_percentage = false
+custom_minimum_size = Vector2(0, 8)
+
+[node name="ActiveProcesses" type="VBoxContainer" parent="."]
+visible = false
+custom_minimum_size = Vector2(176, 0)
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Divider" type="ColorRect" parent="ActiveProcesses"]
+mouse_filter = 2
+custom_minimum_size = Vector2(0, 1)
+color = Color(0.168627, 0.231373, 0.305882, 1)
+
+[node name="Heading" type="Label" parent="ActiveProcesses"]
+theme_type_variation = &"StockHeading"
+text = "加工进程"
+
+[node name="Waiting" type="Label" parent="ActiveProcesses"]
+theme_type_variation = &"StockCaption"
+text = "等待原料"
+
+[node name="OutputBlocked" type="Label" parent="ActiveProcesses"]
+visible = false
+theme_type_variation = &"StockCaption"
+text = "等待输出空间"
+
+[node name="ResearchStatus" type="Label" parent="ActiveProcesses"]
+visible = false
+theme_type_variation = &"StockCaption"
+
+[node name="OutputBuffer" parent="." instance=ExtResource("Buffer")]

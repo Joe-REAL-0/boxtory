@@ -1,0 +1,34 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://assets/ui/production_readouts.tres" id="Theme"]
+
+[node name="Buffer" type="VBoxContainer"]
+theme = ExtResource("Theme")
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(36, 0)
+
+[node name="InputHeading" type="Label" parent="."]
+theme_type_variation = &"StockCaption"
+text = "输入缓存"
+
+[node name="SampleHeading" type="Label" parent="."]
+theme_type_variation = &"StockCaption"
+visible = false
+text = "样品"
+
+[node name="OutputHeading" type="Label" parent="."]
+theme_type_variation = &"StockCaption"
+visible = false
+text = "输出缓存"
+
+[node name="Slots" type="GridContainer" parent="."]
+columns = 4
+size_flags_horizontal = 0
+theme_override_constants/h_separation = 3
+theme_override_constants/v_separation = 3
+
+[node name="Empty" type="Label" parent="."]
+theme_type_variation = &"StockCaption"
+visible = false
+horizontal_alignment = 1
+text = "—"

@@ -103,6 +103,8 @@ public sealed class BuildingSaveData
 	public int DeliveredEnginesLv2 { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public int DeliveredSmallEngines { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int DeliveredTransceivers { get; set; }
 }
 
 public sealed record JunctionMotionSaveData(ItemSaveData Item, long ReadyTick);
@@ -168,6 +170,12 @@ public sealed class FactoryWorldSaveData
 	public byte? PurchasedPlots { get; set; }
 	public Credits Money { get; set; } = FactoryWorld.StartingMoney;
 	public Credits Earned { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public bool HasEmergencyLoan { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int TicksWithoutReceipts { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public CashFlowTick[]? RecentCashFlow { get; set; }
 	// Pre-backpack construction stock remains spendable without taking inventory slots.
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public int UploadedEnginesLv1 { get; set; }
@@ -202,7 +210,10 @@ public sealed class GameSaveDocument
 	}
 	public List<string>? UnlockedResearch { get; set; }
 	public List<string>? ResearchQueue { get; set; }
+	// Pre-v27: progress belonged to the one saved queue head.
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public int CurrentResearchData { get; set; }
+	public Dictionary<string, int>? ResearchProgress { get; set; }
 	public int StoredResearchData { get; set; }
 	public PrototypeSnapshot? Prototypes { get; set; }
 	public FactoryWorldSaveData World { get; set; } = new();
@@ -231,7 +242,11 @@ public partial class SaveManager : Node
 	internal const int PreCrateVariantsSaveVersion = 13;
 	internal const int PreIrisSaveVersion = 14;
 	internal const int PrePlotSaveVersion = 15;
-	public const int CurrentSaveVersion = 23;
+	private const int CreditQueueSaveVersion = 25;
+	private const int NodeProgressSaveVersion = 27;
+	private const int RecipeFreeCratesSaveVersion = 28;
+	private const int SampleValueSaveVersion = 29;
+	public const int CurrentSaveVersion = SampleValueSaveVersion;
 	private static bool SupportsVersion(int version) => version is >= LegacyResearchSaveVersion and <= CurrentSaveVersion;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
@@ -286,15 +301,15 @@ public partial class SaveManager : Node
 	}
 
 	// Item values and grants live in the prototype snapshot; restore the queue alongside it on rollback.
-	private readonly record struct ResearchState(List<string> Unlocks, List<string> Queue, int CurrentData, int StoredData)
+	private readonly record struct ResearchState(List<string> Unlocks, List<string> Queue, Dictionary<string, int> Progress, int StoredData)
 	{
 		internal static ResearchState Capture(ResearchManager research) =>
-			new(research.ExportUnlocks(), new(research.Queue), research.CurrentData, research.StoredData);
+			new(research.ExportUnlocks(), new(research.Queue), research.ExportProgress(), research.StoredData);
 
 		internal void Restore(ResearchManager research)
 		{
 			research.ImportUnlocks(Unlocks, applyGrants: false);
-			research.ImportQueue(Queue, CurrentData, StoredData);
+			research.ImportQueue(Queue, StoredData, Progress);
 		}
 	}
 
@@ -368,7 +383,7 @@ public partial class SaveManager : Node
 			PlayTimeTicks = Math.Max(0, playTimeTicks),
 			UnlockedResearch = research.Unlocks,
 			ResearchQueue = research.Queue,
-			CurrentResearchData = research.CurrentData,
+			ResearchProgress = research.Progress,
 			StoredResearchData = research.StoredData,
 			Prototypes = PrototypeCatalog.CaptureFactory(),
 			World = world.Serialize()
@@ -437,7 +452,16 @@ public partial class SaveManager : Node
 			PrototypeCatalog.BeginChange();
 			try
 			{
-				if (doc.Version < CurrentSaveVersion)
+				if (doc.Version < RecipeFreeCratesSaveVersion)
+				{
+					static bool CrateRecipe(string id) => id is "source:iron_ore" or "source:copper_ore" or "source:singularity_crystal"
+						or "source:carbon_ore" or "source:gold_ore" or "source:silicon_ore";
+					doc.Prototypes.Recipes.RemoveAll(recipe => CrateRecipe(recipe.Id));
+					foreach (var machine in doc.Prototypes.Machines) machine.RecipeIds.RemoveAll(CrateRecipe);
+					if (doc.Version <= 21)
+						foreach (var node in doc.Prototypes.Research) node.Recipes.RemoveAll(CrateRecipe);
+				}
+				if (doc.Version < 24)
 				{
 					// Only pre-plot worlds need their original five-by-five floor moved to the center.
 					if (doc.Version < 19 && !doc.World.PurchasedPlots.HasValue && !doc.Prototypes.Research.Exists(node => ResearchManager.LandExpansionTechnologies.Contains(node.Id)))
@@ -446,6 +470,8 @@ public partial class SaveManager : Node
 					ResearchSaveMigration.Apply(doc, PrototypeCatalog.Capture());
 				}
 				var catalog = CatalogLoader.Load();
+				if (doc.Version < SampleValueSaveVersion)
+					ResearchSaveMigration.UpgradeSampleValues(doc.Prototypes.Items, catalog);
 				PrototypeCatalog.RestoreFactory(doc.Prototypes, catalog);
 				research.LoadDefinitions(catalog);
 				var unlocks = doc.UnlockedResearch;
@@ -455,7 +481,11 @@ public partial class SaveManager : Node
 					foreach (var node in doc.Prototypes.Research) if (node.Unlocked) unlocks.Add(node.Id);
 				}
 				research.RestoreSavedUnlocks(unlocks ?? throw new InvalidDataException("Missing research unlock state."));
-				research.ImportQueue(doc.ResearchQueue, doc.CurrentResearchData, doc.StoredResearchData);
+				if (doc.Version >= NodeProgressSaveVersion)
+					research.ImportQueue(doc.ResearchQueue, doc.StoredResearchData, doc.ResearchProgress);
+				else
+					research.ImportQueue(doc.ResearchQueue, doc.StoredResearchData, legacyHeadProgress: doc.CurrentResearchData,
+						allowCreditProjects: doc.Version >= CreditQueueSaveVersion);
 			}
 			finally { PrototypeCatalog.EndChange(); }
 			BlueprintManager.Instance?.RefreshMigratedLayouts();
@@ -497,7 +527,12 @@ public partial class SaveManager : Node
 		ValidateSlot(slotIndex);
 		string path = GetSlotFilePath(slotIndex);
 		if (!File.Exists(path)) return false;
-		File.Delete(path);
+		try { File.Delete(path); }
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+		{
+			GD.PushWarning($"Failed to delete slot {slotIndex}: {ex.Message}");
+			return false;
+		}
 		SlotDeleted?.Invoke(slotIndex);
 		return true;
 	}
@@ -508,19 +543,19 @@ public partial class SaveManager : Node
 		string defaultName = GameManager.DefaultSaveName(slotIndex);
 		string path = GetSlotFilePath(slotIndex);
 		if (!File.Exists(path))
-			return new SaveSlotSummary(slotIndex, false, defaultName, "空槽位", 0, 0, 0, 0);
+			return new SaveSlotSummary(slotIndex, false, defaultName, L10n.Text("空槽位"), 0, 0, 0, 0);
 
 		try
 		{
 			var doc = ReadSaveDocument(slotIndex);
 			if (doc?.World == null)
-				return new SaveSlotSummary(slotIndex, false, defaultName, "存档损坏", 0, 0, 0, 0, IsCorrupted: true);
+				return new SaveSlotSummary(slotIndex, false, defaultName, L10n.Text("存档损坏"), 0, 0, 0, 0, IsCorrupted: true);
 
 			return new SaveSlotSummary(
 				slotIndex,
 				true,
 				string.IsNullOrWhiteSpace(doc.SaveName) ? defaultName : doc.SaveName,
-				string.IsNullOrWhiteSpace(doc.SavedAtIso) ? "未知时间" : doc.SavedAtIso,
+				string.IsNullOrWhiteSpace(doc.SavedAtIso) ? L10n.Text("未知时间") : doc.SavedAtIso,
 				doc.World.Money,
 				doc.World.Earned,
 				doc.PlayTimeTicks,
@@ -528,7 +563,7 @@ public partial class SaveManager : Node
 		}
 		catch
 		{
-			return new SaveSlotSummary(slotIndex, false, defaultName, "存档损坏", 0, 0, 0, 0, IsCorrupted: true);
+			return new SaveSlotSummary(slotIndex, false, defaultName, L10n.Text("存档损坏"), 0, 0, 0, 0, IsCorrupted: true);
 		}
 	}
 

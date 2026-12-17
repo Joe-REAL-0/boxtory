@@ -1,23 +1,20 @@
-[gd_resource type="Resource" script_class="RecipeResource" load_steps=5 format=3]
+[gd_resource type="Resource" script_class="RecipeResource" format=3 uid="uid://bhttpy4ckgo7a"]
 
-[ext_resource type="Script" path="res://scripts/resources/RecipeResource.cs" id="1"]
-[ext_resource type="Script" path="res://scripts/resources/AmountResource.cs" id="2"]
+[ext_resource type="Script" uid="uid://dxpa61hu1uw8s" path="res://scripts/resources/RecipeResource.cs" id="1"]
+[ext_resource type="Script" uid="uid://cq1f7rd5jge2s" path="res://scripts/resources/AmountResource.cs" id="2"]
 
 [sub_resource type="Resource" id="Amount_0"]
 script = ExtResource("2")
 ResourceId = "iron_rotor"
-Amount = 1
 WildcardIds = PackedStringArray("packing_level_0")
 
 [sub_resource type="Resource" id="Amount_1"]
 script = ExtResource("2")
 ResourceId = "funds"
-Amount = 10
+Amount = 5
 
 [resource]
 script = ExtResource("1")
 Id = "sale:iron_rotor"
 Inputs = Array[ExtResource("2")]([SubResource("Amount_0")])
 Outputs = Array[ExtResource("2")]([SubResource("Amount_1")])
-DurationTicks = 0
-PackingLevelDelta = 0

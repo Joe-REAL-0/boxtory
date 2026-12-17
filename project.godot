@@ -24,7 +24,6 @@ ItemManager="*res://scripts/manager/ItemManager.tscn"
 RecipeManager="*res://scripts/manager/RecipeManager.cs"
 MachineManager="*res://scripts/manager/MachineManager.tscn"
 ResearchManager="*res://scripts/manager/ResearchManager.cs"
-StyleManager="*res://scripts/manager/StyleManager.cs"
 SceneManager="*res://scripts/manager/SceneManager.cs"
 InfoManager="*res://scripts/manager/InfoManager.cs"
 BlueprintManager="*res://scripts/manager/BlueprintManager.cs"
@@ -36,7 +35,6 @@ SaveManager="*res://scripts/manager/SaveManager.cs"
 window/size/viewport_width=1080
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
-window/stretch/aspect="keep"
 
 [dotnet]
 
@@ -48,8 +46,8 @@ theme/custom="res://assets/ui/toggles.tres"
 
 [internationalization]
 
-locale/fallback="zh_CN"
 locale/translations=PackedStringArray("res://data/localization/en.po")
+locale/fallback="zh_CN"
 
 [physics]
 

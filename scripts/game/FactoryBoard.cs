@@ -10,7 +10,14 @@ public partial class FactoryBoard : Control
 	private int BoardHeight => _world?.Height ?? FactoryWorld.DefaultHeight;
 	private TileMapLayer? _floor;
 	private Node2D? _land;
-	private (FactoryWorld? World, int Owned, int Unlocked, bool Affordable) _landState;
+	private (FactoryWorld? World, int Owned, bool Offered) _landState;
+	private string _plotPrice = "";
+	private static Texture2D? _plotLock;
+	private static readonly Color LockedPlotColor = new("303236");
+	private const float PlotFlashSeconds = 0.32f, PlotRevealSeconds = 0.55f;
+	private struct PlotFeedback { internal float Remaining; internal string? PaidPrice; }
+	private PlotFeedback[]? _plotFeedback;
+	private bool _animatingPlots;
 	private int _blueprintBoxLevel;
 	internal BlueprintPreview? Preview { get; set; }
 	public int BlueprintBoxLevel
@@ -93,7 +100,6 @@ public partial class FactoryBoard : Control
 
 	internal (Credits Cost, InstallationParts Materials) PlacementQuote()
 	{
-		if (World.FreeBuild) return default;
 		Credits cost = 0;
 		InstallationParts materials = default;
 		if (_placementGroup != null)
@@ -111,7 +117,7 @@ public partial class FactoryBoard : Control
 		void Add(BuildingDefinition definition, Vector2I cell, BoxBlueprint? blueprint)
 		{
 			if (World.MatchingBuilding(definition, cell) != null) return;
-			cost += World.PlacementCost(definition, cell, out _) + (blueprint?.Compiled.InstallationCost ?? 0);
+			cost += World.PlacementCost(definition, World.ReplaceableBelt(definition, cell)) + (blueprint?.Compiled.InstallationCost ?? 0);
 			materials += FactoryWorld.PlacementParts(definition, blueprint);
 		}
 	}
@@ -130,6 +136,8 @@ public partial class FactoryBoard : Control
 				if (IsInsideTree() && _world != null) { _world.FundsGained -= OnFundsGained; _world.PurchaseCompleted -= OnPurchaseCompleted; }
 				ClearIncomeLabels();
 				ClearPurchaseTweens();
+				_plotFeedback = null;
+				_animatingPlots = false;
 				_world = value;
 				_itemTick = -1;
 				_itemTickFraction = 0;
@@ -186,6 +194,17 @@ public partial class FactoryBoard : Control
 
 	public override void _Process(double delta)
 	{
+		if (_animatingPlots)
+		{
+			_animatingPlots = false;
+			foreach (ref var effect in _plotFeedback.AsSpan())
+			{
+				if (effect.Remaining <= 0) continue;
+				effect.Remaining = Mathf.Max(0f, effect.Remaining - (float)delta);
+				_animatingPlots |= effect.Remaining > 0;
+			}
+			_land!.QueueRedraw();
+		}
 		if (!DeleteMode || _hover == Outside || !IsVisibleInTree()) return;
 		var pointer = GetLocalMousePosition();
 		if (pointer == _refundPointer) return;
@@ -199,25 +218,16 @@ public partial class FactoryBoard : Control
 		foreach (Node child in _overlay.GetChildren()) child.QueueFree();
 	}
 
+	private static readonly PackedScene IncomeLabelScene = GD.Load<PackedScene>("res://scene/prefab/hud/income_label.tscn");
+
 	private void OnFundsGained(PlacedBuilding building, Credits amount)
 	{
 		if (_overlay == null || !IsVisibleInTree()) return;
-		var font = StyleManager.Instance.MonoBoldFont;
-		string text = $"+¥{amount}";
-		var textSize = font.GetStringSize(text, HorizontalAlignment.Left, -1, 14);
-		var label = new Label
-		{
-			Text = text,
-			MouseFilter = MouseFilterEnum.Ignore,
-			Size = textSize,
-			Position = new Vector2((building.Cell.X + building.Size.X * 0.5f) * CellSize - textSize.X * 0.5f,
-				building.Cell.Y * CellSize - textSize.Y)
-		};
-		label.AddThemeFontOverride("font", font);
-		label.AddThemeFontSizeOverride("font_size", 14);
-		label.AddThemeColorOverride("font_color", StyleManager.Instance.SignalAmber);
-		label.AddThemeColorOverride("font_outline_color", StyleManager.Instance.OutlineHard);
-		label.AddThemeConstantOverride("outline_size", 2);
+		var label = IncomeLabelScene.Instantiate<Label>();
+		label.Text = $"+¥{amount}";
+		var textSize = label.GetCombinedMinimumSize();
+		label.Position = new Vector2((building.Cell.X + building.Size.X * 0.5f) * CellSize - textSize.X * 0.5f,
+			building.Cell.Y * CellSize - textSize.Y);
 		_overlay.AddChild(label);
 		var tween = label.CreateTween().SetParallel();
 		tween.TweenProperty(label, "position", label.Position + new Vector2(0, -35), 1.0);
@@ -246,10 +256,12 @@ public partial class FactoryBoard : Control
 		if (demand.IsEmpty && node.Materials == null) return;
 		if (node.Materials == null)
 		{
-			node.Materials = new ConstructionMaterials { Name = "RequiredItems", ZIndex = 3 };
+			node.Materials = ConstructionMaterials.CreateForBoard();
+			node.Materials.Name = "RequiredItems";
+			node.Materials.ZIndex = 3;
 			node.AddChild(node.Materials);
 		}
-		node.Materials.Display(demand, World.AvailableParts);
+		node.Materials.Display(demand);
 		if (demand.IsEmpty) return;
 		var area = Footprint(building.Cell, building.Size);
 		var size = node.Materials.GetCombinedMinimumSize();
@@ -356,42 +368,60 @@ public partial class FactoryBoard : Control
 	{
 		if (_land == null) return;
 		var world = _world is { HasLandPlots: true } ? _world : null;
-		var state = (world, world?.PurchasedPlotCount ?? 0, world == null ? 0 : ResearchManager.Instance.UnlockedLandPairs,
-			world != null && world.Money >= world.NextPlotPrice);
+		var state = (World: world, Owned: world?.PurchasedPlotCount ?? 0, Offered: world?.AvailablePlotPurchases > 0);
 		if (_landState == state) return;
+		bool ownershipChanged = world != _landState.World || state.Owned != _landState.Owned;
 		_landState = state;
-		if (_floor != null && world != null)
+		if (ownershipChanged && _floor != null && world != null)
 			for (int plot = 0; plot < FactoryWorld.PlotNames.Length; plot++)
 			{
+				bool owned = world.OwnsPlot(plot);
 				var origin = FactoryWorld.PlotOrigin(plot);
 				for (int y = origin.Y; y < origin.Y + FactoryWorld.PlotSize; y++)
 					for (int x = origin.X; x < origin.X + FactoryWorld.PlotSize; x++)
 					{
 						var cell = new Vector2I(x, y);
-						if (world.OwnsPlot(plot)) _floor.SetCell(cell, 0, new Vector2I((x + y) & 1, 0));
+						if (owned) _floor.SetCell(cell, 0, new Vector2I((x + y) & 1, 0));
 						else _floor.EraseCell(cell);
 					}
 			}
+		_plotPrice = _landState.Offered ? $"¥{world!.NextPlotPrice}" : "";
 		_land.QueueRedraw();
+	}
+
+	internal void FlashPlot(int plot) => StartPlotFeedback(plot, PlotFlashSeconds, null);
+
+	internal void RevealPlot(int plot, Credits paid) => StartPlotFeedback(plot, PlotRevealSeconds, $"¥{paid}");
+
+	private void StartPlotFeedback(int plot, float seconds, string? paidPrice)
+	{
+		_plotFeedback ??= new PlotFeedback[FactoryWorld.PlotNames.Length];
+		_plotFeedback[plot] = new PlotFeedback { Remaining = seconds, PaidPrice = paidPrice };
+		_animatingPlots = true;
+		_land!.QueueRedraw();
 	}
 
 	private void DrawLandPlots()
 	{
-		if (_world is not { HasLandPlots: true, AvailablePlotPurchases: > 0 } world) return;
+		if (_world is not { HasLandPlots: true } world || !(_landState.Offered || _animatingPlots)) return;
 		var style = StyleManager.Instance;
 		var canvas = _land!;
 		for (int plot = 0; plot < FactoryWorld.PlotNames.Length; plot++)
 		{
-			if (world.OwnsPlot(plot)) continue;
+			var effect = _plotFeedback?[plot] ?? default;
+			bool revealing = world.OwnsPlot(plot);
+			if (revealing ? effect.Remaining <= 0 || effect.PaidPrice == null : !_landState.Offered) continue;
 			var rect = Footprint(FactoryWorld.PlotOrigin(plot), Vector2I.One * FactoryWorld.PlotSize);
-			var accent = style.SignalAmber;
-			canvas.DrawRect(rect, style.BgCanvas);
-			canvas.DrawRect(rect.Grow(-2), accent.Darkened(0.86f));
-			style.DrawCornerBrackets(canvas, rect.Grow(-5), accent, 12, 2);
-			var mid = new Vector2(rect.Position.X, rect.GetCenter().Y);
-			canvas.DrawString(style.UiBoldFont, mid, $"{L10n.Text(FactoryWorld.PlotNames[plot])} · 5×5", HorizontalAlignment.Center, rect.Size.X, 14, accent);
-			canvas.DrawString(style.UiFont, mid + new Vector2(0, 20), $"¥{world.NextPlotPrice}", HorizontalAlignment.Center, rect.Size.X, 13,
-				_landState.Affordable ? accent : style.SignalCoral);
+			float cover = revealing ? Mathf.SmoothStep(0f, 1f, effect.Remaining / PlotRevealSeconds) : 1f;
+			float ink = revealing ? Mathf.SmoothStep(0.4f, 1f, effect.Remaining / PlotRevealSeconds) : 1f;
+			float flash = revealing ? 0f : Mathf.SmoothStep(0f, 1f, effect.Remaining / PlotFlashSeconds);
+			canvas.DrawRect(rect, new Color(style.OutlineHard, cover));
+			canvas.DrawRect(rect.Grow(-1), new Color(LockedPlotColor.Lerp(style.SignalCoral, flash), cover));
+			var center = rect.GetCenter();
+			var foreground = new Color(Colors.White, ink);
+			canvas.DrawTexture(_plotLock ??= GD.Load<Texture2D>("res://assets/research_lock.svg"), center - new Vector2(12, 24), foreground);
+			canvas.DrawString(style.MonoBoldFont, new Vector2(rect.Position.X, center.Y + 21),
+				revealing ? effect.PaidPrice! : _plotPrice, HorizontalAlignment.Center, rect.Size.X, 14, foreground);
 		}
 	}
 
@@ -711,7 +741,7 @@ public partial class FactoryBoard : Control
 				if (_world.CanPurchasePlot(plot))
 				{
 					var rect = Footprint(FactoryWorld.PlotOrigin(plot), Vector2I.One * FactoryWorld.PlotSize);
-					StyleManager.Instance.DrawCornerBrackets(canvas, rect.Grow(-3), StyleManager.Instance.SignalAmber, 16f, 2f);
+					StyleManager.Instance.DrawCornerBrackets(canvas, rect.Grow(-3), StyleManager.Instance.InkPrimary, 12f, 2f);
 				}
 				return;
 			}
