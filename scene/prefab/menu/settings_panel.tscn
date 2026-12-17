@@ -275,6 +275,33 @@ theme_override_styles/hover = SubResource("Hover")
 theme_override_styles/hover_pressed = SubResource("Hover")
 theme_override_styles/focus = SubResource("Focus")
 
+[node name="TutorialWell" type="PanelContainer" parent="Settings/Center/Card/Padding/Body"]
+script = ExtResource("RecessedSlotContainer")
+
+[node name="Padding" type="MarginContainer" parent="Settings/Center/Card/Padding/Body/TutorialWell"]
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="TutorialRow" type="HBoxContainer" parent="Settings/Center/Card/Padding/Body/TutorialWell/Padding"]
+
+[node name="Caption" type="Label" parent="Settings/Center/Card/Padding/Body/TutorialWell/Padding/TutorialRow"]
+text = "教程提示"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+size_flags_horizontal = 3
+
+[node name="ResetTutorial" type="Button" parent="Settings/Center/Card/Padding/Body/TutorialWell/Padding/TutorialRow"]
+unique_name_in_owner = true
+script = ExtResource("BlueprintActionButton")
+custom_minimum_size = Vector2(148, 32)
+text = "重置提示播放状态"
+Accent = 0
+ShortcutTag = ""
+
 [node name="StatusWell" type="PanelContainer" parent="Settings/Center/Card/Padding/Body"]
 script = ExtResource("RecessedSlotContainer")
 

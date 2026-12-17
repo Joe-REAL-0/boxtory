@@ -12,6 +12,8 @@
 [ext_resource type="Script" path="res://scripts/ui/GlobalResearchQueue.cs" id="GlobalResearchQueue"]
 [ext_resource type="PackedScene" path="res://scene/prefab/menu/emergency_loan_dialog.tscn" id="emergency_loan_dialog"]
 [ext_resource type="PackedScene" path="res://scene/prefab/menu/escape_menu.tscn" id="escape_menu"]
+[ext_resource type="Script" path="res://scripts/ui/TutorialDialog.cs" id="TutorialDialog"]
+[ext_resource type="Font" path="res://assets/ui/ui_font.tres" id="ui_font"]
 
 [sub_resource type="StyleBoxFlat" id="Status"]
 bg_color = Color(0.0392157, 0.0588235, 0.0823529, 1)
@@ -36,6 +38,14 @@ border_width_top = 1
 content_margin_top = 2.0
 border_width_bottom = 1
 content_margin_bottom = 2.0
+
+[sub_resource type="StyleBoxFlat" id="TutorialPanel"]
+bg_color = Color(0.0666667, 0.0941176, 0.129412, 0.96)
+border_color = Color(0.168627, 0.231373, 0.305882, 1)
+border_width_left = 1
+border_width_right = 1
+border_width_top = 1
+border_width_bottom = 1
 
 [node name="GlobalUI" type="CanvasLayer" node_paths=PackedStringArray("FundsReadout", "ResearchReadout", "ResearchCapacityReadout", "ResearchBalanceRow")]
 layer = 10
@@ -302,6 +312,76 @@ grow_horizontal = 0
 theme_override_constants/separation = 4
 mouse_filter = 2
 script = ExtResource("GlobalResearchQueue")
+
+[node name="TutorialDialog" type="PanelContainer" parent="SessionOverlay"]
+visible = false
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -304.0
+offset_top = 64.0
+offset_right = -16.0
+offset_bottom = 64.0
+grow_horizontal = 0
+mouse_filter = 0
+mouse_default_cursor_shape = 2
+theme_override_styles/panel = SubResource("TutorialPanel")
+script = ExtResource("TutorialDialog")
+
+[node name="Margin" type="MarginContainer" parent="SessionOverlay/TutorialDialog"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_bottom = 10
+
+[node name="Rows" type="VBoxContainer" parent="SessionOverlay/TutorialDialog/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Header" type="HBoxContainer" parent="SessionOverlay/TutorialDialog/Margin/Rows"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="SessionOverlay/TutorialDialog/Margin/Rows/Header"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("ui_bold")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.960784, 0.72549, 0.258824, 1)
+text = "提示"
+size_flags_horizontal = 3
+
+[node name="Progress" type="Label" parent="SessionOverlay/TutorialDialog/Margin/Rows/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 10
+theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+text = "1 / 1 · 点击继续"
+horizontal_alignment = 2
+
+[node name="Divider" type="ColorRect" parent="SessionOverlay/TutorialDialog/Margin/Rows"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.168627, 0.231373, 0.305882, 1)
+
+[node name="Body" type="RichTextLabel" parent="SessionOverlay/TutorialDialog/Margin/Rows"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_fonts/normal_font = ExtResource("ui_font")
+theme_override_font_sizes/normal_font_size = 12
+theme_override_colors/default_color = Color(0.92549, 0.94902, 0.972549, 1)
+custom_minimum_size = Vector2(240, 0)
+bbcode_enabled = false
+text = ""
+fit_content = true
+scroll_active = false
+autowrap_mode = 3
 
 [node name="PausedLabel" type="Label" parent="SessionOverlay"]
 unique_name_in_owner = true

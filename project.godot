@@ -29,6 +29,7 @@ InfoManager="*res://scripts/manager/InfoManager.cs"
 BlueprintManager="*res://scripts/manager/BlueprintManager.cs"
 GameManager="*res://scripts/manager/GameManager.cs"
 SaveManager="*res://scripts/manager/SaveManager.cs"
+TutorialManager="*res://scripts/manager/TutorialManager.cs"
 
 [display]
 

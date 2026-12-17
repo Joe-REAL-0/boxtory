@@ -34,6 +34,7 @@ public sealed partial class SettingsPanel : Control
 		_volumeSlider.ValueChanged += val => _volumeValueLabel.Text = $"{Mathf.RoundToInt((float)val * 100f)}%";
 		GetNode<Button>("%Back").Pressed += Close;
 		GetNode<Button>("%Reset").Pressed += ResetDefaults;
+		GetNode<Button>("%ResetTutorial").Pressed += ResetTutorials;
 		GetNode<Button>("%Apply").Pressed += ApplyAndSave;
 		SyncFromGameManager();
 	}
@@ -86,6 +87,12 @@ public sealed partial class SettingsPanel : Control
 		};
 		GameManager.Instance.ApplySettings(data, persist: true);
 		SessionMenuLayout.SetStatus(_statusFeedbackLabel, L10n.Text("已应用设置。"));
+	}
+
+	private void ResetTutorials()
+	{
+		TutorialManager.Instance.ResetAll();
+		SessionMenuLayout.SetStatus(_statusFeedbackLabel, L10n.Text("已重置教程提示，重新进入游戏后将再次播放。"));
 	}
 
 	public override void _UnhandledInput(InputEvent @event)

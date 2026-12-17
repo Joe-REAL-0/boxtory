@@ -2623,3 +2623,90 @@ msgstr "Research speed"
 
 msgid "净收入"
 msgstr "Net income"
+
+msgid "提示"
+msgstr "Tip"
+
+msgid "教程提示"
+msgstr "Tutorial tips"
+
+msgid "重置提示播放状态"
+msgstr "Reset tutorial tips"
+
+msgid "已重置教程提示，重新进入游戏后将再次播放。"
+msgstr "Tutorial tips reset. They will play again from the start."
+
+msgid "{0} / {1} · 点击继续"
+msgstr "{0} / {1} · Click to continue"
+
+msgid "你放置了第一台生产机器。"
+msgstr "You placed your first machine."
+
+msgid "点击机器打开详情面板，在顶部选择配方；没有选好配方的机器不会开始生产。"
+msgstr "Click a machine to open its detail panel and pick a recipe at the top. Without a recipe, the machine won't produce anything."
+
+msgid "生产所需的原料可以通过传送带或背包送入机器。"
+msgstr "Feed input materials via conveyor belts or your backpack."
+
+msgid "你放置了第一条传送带。"
+msgstr "You placed your first conveyor belt."
+
+msgid "传送带沿箭头方向运送物品，按 R 旋转、按 F 镜像。"
+msgstr "Belts carry items in the arrow direction. Press R to rotate, F to mirror."
+
+msgid "传送带两端可以对接机器，也可以彼此串接。"
+msgstr "Belt ends connect to machines or chain into other belts."
+
+msgid "你获得了第一笔收入。"
+msgstr "You earned your first income."
+
+msgid "成品被采购站等设施收购后会自动结算入账。"
+msgstr "Finished goods sold to buyers and stations settle into your credit balance automatically."
+
+msgid "画面左上角显示当前信用点和每秒净收入。"
+msgstr "The top-left HUD shows your current credits and net income per second."
+
+msgid "你把第一项研究加入了科研队列。"
+msgstr "You queued your first research project."
+
+msgid "科研消耗研究数据，库存不足时会改用信用点。"
+msgstr "Research consumes stored data; when data runs out it draws credits instead."
+
+msgid "可以在科研页查看进度或调整队列顺序。"
+msgstr "Open the Research tab to track progress or reorder the queue."
+
+msgid "一项科研完成了，新的机器或功能已经解锁。"
+msgstr "A research project finished and new machines or features are now unlocked."
+
+msgid "在科研页可以继续规划下一项研究。"
+msgstr "Head to the Research tab to plan your next project."
+
+msgid "主线里程碑完成，新的阶段已经开放。"
+msgstr "A main milestone is complete — a new phase has opened up."
+
+msgid "继续完成后续里程碑可以解锁更高级的机器与科技。"
+msgstr "Keep completing milestones to unlock advanced machines and technologies."
+
+msgid "你购买了新的地块。"
+msgstr "You purchased a new plot."
+
+msgid "可以在新地块上继续扩建工厂。"
+msgstr "Build your factory across the new land."
+
+msgid "蓝图形装箱已部署。"
+msgstr "A blueprint box has been deployed."
+
+msgid "装箱内的机器会按蓝图自动协同工作。"
+msgstr "The machines inside will cooperate automatically as defined by the blueprint."
+
+msgid "物品已放入背包。"
+msgstr "Items were picked up into your backpack."
+
+msgid "背包里的物品可以用于建造，也可以出售换取信用点。"
+msgstr "Items in your backpack can be used for construction or sold for credits."
+
+msgid "游戏已保存。"
+msgstr "Game saved."
+
+msgid "可以在暂停菜单的存档管理中切换或新建槽位。"
+msgstr "Use Save Slots in the pause menu to switch or create save files."
