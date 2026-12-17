@@ -35,6 +35,8 @@ public sealed class BuildingSaveData
 	public int CellY { get; set; }
 	public int Rotation { get; set; }
 	public bool Mirrored { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public long? PowerOffTick { get; set; }
 
 	public int RemainingStock { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

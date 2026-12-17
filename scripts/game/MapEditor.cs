@@ -100,6 +100,8 @@ internal sealed class MapEditor(FactoryBoard board, Func<Vector2, Vector2I> cell
 				board.GroupSelection = selection;
 				_dragStart = null;
 				board.SelectionBox = null;
+				if (board.PowerMode && box.Size != Vector2I.One && selection.Count != 0)
+					SetSelectionPower(selection.Any(building => !building.PoweredOn));
 				if (board.DeleteMode && box.Size != Vector2I.One) DeleteSelection();
 				return true;
 			}
@@ -108,7 +110,7 @@ internal sealed class MapEditor(FactoryBoard board, Func<Vector2, Vector2I> cell
 			if (cell.X < 0) return false;
 			if (click.ShiftPressed && board.Selected == null && board.PlacementGroup == null)
 			{
-				if (!board.DeleteMode && board.GroupSelection.Count == 0) enterInspect();
+				if (!board.DeleteMode && !board.PowerMode && board.GroupSelection.Count == 0) enterInspect();
 				_dragStart = cell;
 				UpdateBox(click.Position);
 				return true;
@@ -128,12 +130,12 @@ internal sealed class MapEditor(FactoryBoard board, Func<Vector2, Vector2I> cell
 				}
 				return true;
 			}
-			board.GroupSelection = Array.Empty<PlacedBuilding>();
+			if (!board.PowerMode) board.GroupSelection = Array.Empty<PlacedBuilding>();
 			return false;
 		}
 		if (input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } && Active)
 		{
-			Clear();
+			if (board.PowerMode) enterInspect(); else Clear();
 			return true;
 		}
 		if (input is not InputEventKey { Pressed: true, Echo: false } key) return false;
@@ -142,7 +144,11 @@ internal sealed class MapEditor(FactoryBoard board, Func<Vector2, Vector2I> cell
 			DeleteSelection();
 			return true;
 		}
-		if (key.Keycode == Key.Escape && Active) { Clear(); return true; }
+		if (key.Keycode == Key.Escape && Active)
+		{
+			if (board.PowerMode) enterInspect(); else Clear();
+			return true;
+		}
 		if (key.Keycode == Key.R && _activeStamp is { } active)
 		{
 			SetPlacementGroup((active.Stamp, (active.Rotation + 1) & 3));
@@ -185,6 +191,19 @@ internal sealed class MapEditor(FactoryBoard board, Func<Vector2, Vector2I> cell
 		board.GroupSelection = Array.Empty<PlacedBuilding>();
 		board.SelectionBox = null;
 		changed();
+	}
+
+	internal void TogglePowerAt(Vector2I cell)
+	{
+		if (board.World.At(cell) is not { } target) return;
+		bool poweredOn = !target.PoweredOn;
+		if (board.GroupSelection.Contains(target)) SetSelectionPower(poweredOn);
+		else board.World.SetBuildingPower(target, poweredOn);
+	}
+
+	private void SetSelectionPower(bool poweredOn)
+	{
+		foreach (var building in board.GroupSelection) board.World.SetBuildingPower(building, poweredOn);
 	}
 
 	private void CaptureSelection(bool cut)

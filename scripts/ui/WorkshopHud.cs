@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 
-public enum HudMode { Inspect, Build, Demolish }
+public enum HudMode { Inspect, Build, Demolish, Power }
 
 /// <summary>
 /// Floating Workshop HUD; the shared header lives in GlobalSessionUI.
@@ -93,11 +93,23 @@ public partial class WorkshopHud : Control
 	private Label _inspectTitle = null!;
 	private Label _inspectStatusText = null!;
 	private StatusDotControl _inspectStatusDot = null!;
+	private BaseButton _inspectPower = null!;
 	private SearchDropdown? _openPicker;
 	private BlueprintLibraryWindow? _boxBrowser;
 	private Label _notice = null!;
 	private Tween? _noticeTimer;
-	internal FactoryWorld? StockWorld { get; set; }
+	private FactoryWorld? _stockWorld;
+	internal FactoryWorld? StockWorld
+	{
+		get => _stockWorld;
+		set
+		{
+			if (_stockWorld == value) return;
+			if (_stockWorld != null && IsInsideTree()) _stockWorld.BuildingPowerChanged -= OnBuildingPowerChanged;
+			_stockWorld = value;
+			if (_stockWorld != null && IsInsideTree()) _stockWorld.BuildingPowerChanged += OnBuildingPowerChanged;
+		}
+	}
 	internal event Action? StockChanged;
 	public bool IsPickerOpen => _openPicker != null || _boxBrowser?.Visible == true;
 	private InspectorStockView? _stockView;
@@ -120,6 +132,7 @@ public partial class WorkshopHud : Control
 	private HBoxContainer _keybindLegend = null!;
 	private KeycapActionChip _buildKeyChip = null!;
 	private KeycapActionChip _demolishKeyChip = null!;
+	private KeycapActionChip _powerKeyChip = null!;
 	private KeycapActionChip _returnKeyChip = null!;
 	private KeycapActionChip _menuKeyChip = null!;
 
@@ -159,6 +172,7 @@ public partial class WorkshopHud : Control
 
 	public override void _EnterTree()
 	{
+		if (_stockWorld != null) _stockWorld.BuildingPowerChanged += OnBuildingPowerChanged;
 		GameManager.Instance.SettingsChanged += RefreshProductionLight;
 		BlueprintManager.Instance.BlueprintsChanged += RefreshFavoriteCards;
 		RefreshFavoriteCards();
@@ -166,6 +180,7 @@ public partial class WorkshopHud : Control
 
 	public override void _ExitTree()
 	{
+		if (_stockWorld != null) _stockWorld.BuildingPowerChanged -= OnBuildingPowerChanged;
 		GameManager.Instance.SettingsChanged -= RefreshProductionLight;
 		BlueprintManager.Instance.BlueprintsChanged -= RefreshFavoriteCards;
 	}
@@ -203,12 +218,18 @@ public partial class WorkshopHud : Control
 		_inspectTitle = GetNode<Label>("BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent/Header/Title");
 		_inspectStatusText = GetNode<Label>("BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent/Header/Status");
 		_inspectStatusDot = GetNode<StatusDotControl>("BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent/Header/StatusDot");
+		_inspectPower = GetNode<BaseButton>("BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent/Header/PowerSwitch");
+		_inspectPower.Toggled += poweredOn =>
+		{
+			if (_inspected is { } building) StockWorld?.SetBuildingPower(building, poweredOn);
+		};
 		_notice = GetNode<Label>("WorkshopNotice");
 		_bottomRightAnchor = GetNode<VBoxContainer>("BottomRightAnchor");
 		_keybindLegend = GetNode<HBoxContainer>("BottomRightAnchor/KeybindLegend");
 		_buildKeyChip = GetNode<KeycapActionChip>("BottomRightAnchor/KeybindLegend/Build");
 		_demolishKeyChip = GetNode<KeycapActionChip>("BottomRightAnchor/KeybindLegend/Demolish");
 		_returnKeyChip = GetNode<KeycapActionChip>("BottomRightAnchor/KeybindLegend/Return");
+		_powerKeyChip = GetNode<KeycapActionChip>("BottomRightAnchor/KeybindLegend/Power");
 		_menuKeyChip = GetNode<KeycapActionChip>("BottomRightAnchor/KeybindLegend/Menu");
 		for (int i = 0; i < Categories.Length; i++)
 		{
@@ -225,6 +246,7 @@ public partial class WorkshopHud : Control
 		_pauseKeyChip.Clicked += () => PauseToggleRequested?.Invoke();
 		InfoManager.Instance.Register(_pauseKeyChip, "空格 (Space)", "暂停 / 继续游戏时间");
 		_buildKeyChip.Clicked += () => ModeRequested?.Invoke(_mode == HudMode.Build ? HudMode.Inspect : HudMode.Build);
+		_powerKeyChip.Clicked += () => ModeRequested?.Invoke(_mode == HudMode.Power ? HudMode.Inspect : HudMode.Power);
 		_demolishKeyChip.Clicked += () => ModeRequested?.Invoke(_mode == HudMode.Demolish ? HudMode.Inspect : HudMode.Demolish);
 		_returnKeyChip.Clicked += () => CancelRequested?.Invoke();
 		_menuKeyChip.Clicked += () => MenuRequested?.Invoke();
@@ -268,8 +290,8 @@ public partial class WorkshopHud : Control
 
 		_buildKeyChip.ActiveAccent = mode == HudMode.Build ? StyleManager.Instance.SignalCyan : null;
 		_demolishKeyChip.ActiveAccent = mode == HudMode.Demolish ? StyleManager.Instance.SignalCoral : null;
-		_returnKeyChip.Visible = mode == HudMode.Demolish;
-
+		_powerKeyChip.ActiveAccent = mode == HudMode.Power ? StyleManager.Instance.SignalCyan : null;
+		_returnKeyChip.Visible = mode is HudMode.Demolish or HudMode.Power;
 		UpdateBottomModules(animate && changed, userInitiated: animate && changed);
 		if (changed) HudModeChanged?.Invoke();
 	}
@@ -505,6 +527,7 @@ public partial class WorkshopHud : Control
 		_inspectStatusText.Text = badge;
 		_inspectStatusText.Show();
 		_inspectStatusDot.Hide();
+		_inspectPower.Hide();
 		_inspectorBody.AddChild(settings);
 		_inspectorDynamic.Add(settings);
 		FitInspector();
@@ -819,6 +842,11 @@ public partial class WorkshopHud : Control
 		_productionView?.RefreshProgress();
 	}
 
+	private void OnBuildingPowerChanged(PlacedBuilding building)
+	{
+		if (building == _inspected) UpdateInspectionReadouts(building);
+	}
+
 	private void RefreshProductionLight()
 	{
 		if (_inspected is not { } building) return;
@@ -830,10 +858,18 @@ public partial class WorkshopHud : Control
 			return;
 		}
 		var cores = building.ProcessingCores;
-		_inspectStatusText.Visible = !cores.IsEmpty;
-		_inspectStatusDot.Visible = !cores.IsEmpty && GameManager.Instance.Settings.ShowsProductionLight(building);
-		if (cores.IsEmpty) return;
+		_inspectPower.Show();
+		_inspectPower.SetPressedNoSignal(building.PoweredOn);
+		_inspectStatusText.Visible = !building.PoweredOn || !cores.IsEmpty;
+		_inspectStatusDot.Visible = GameManager.Instance.Settings.ShowsProductionLight(building);
 		bool running = building.IsProducing;
+		_inspectStatusDot.StatusColor = StyleManager.Instance.ProductionLightColor(building.PoweredOn, running);
+		if (!building.PoweredOn)
+		{
+			_inspectStatusText.Text = L10n.Text("电源已关闭");
+			return;
+		}
+		if (cores.IsEmpty) return;
 		if (building.Kind == BuildingKind.Uploader)
 		{
 			var uploader = building.Machine!;

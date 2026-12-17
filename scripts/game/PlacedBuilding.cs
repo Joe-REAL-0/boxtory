@@ -55,6 +55,32 @@ public sealed class PlacedBuilding
 	private readonly MachinePort?[] _machineOutputs;
 
 	public BuildingDefinition Definition { get; }
+	// While the power is off all device deadlines remain relative to this frozen world tick.
+	internal long? PowerOffTick { get; private set; }
+	public bool PoweredOn => !PowerOffTick.HasValue;
+	internal long SimulationTick(long worldTick) => PowerOffTick ?? worldTick;
+
+	internal void SetPowerOffTick(long? stopped, long resumeDelay = 0)
+	{
+		if (resumeDelay > 0 && PowerOffTick is long paused)
+		{
+			if (_beltState is { MovingItem: not null } belt) belt.ReadyTick = checked(belt.ReadyTick + resumeDelay);
+			for (int i = 0; i < _junctionMotions.Length; i++)
+				if (_junctionMotions[i] is { Item: not null } motion)
+					_junctionMotions[i] = motion with { ReadyTick = checked(motion.ReadyTick + resumeDelay) };
+			_machine?.ResumeLogistics(paused, resumeDelay);
+		}
+		PowerOffTick = stopped;
+		if (_box != null)
+			foreach (var device in _box.Devices.Values)
+				if (!device._offInBlueprint) device.SetPowerOffTick(stopped, resumeDelay);
+	}
+	private bool _offInBlueprint;
+	internal void SetLayoutPower(bool off)
+	{
+		_offInBlueprint = _insideBox && off;
+		SetPowerOffTick(off ? 0 : null);
+	}
 	public string? SelectedRecipeId { get; private set; }
 	internal event Action? RecipeSelectionChanged;
 
@@ -78,7 +104,7 @@ public sealed class PlacedBuilding
 
 	private void SelectRecipe(Recipe? recipe)
 	{
-		_machine = recipe == null ? null : new ProcessingStage(Definition, recipe);
+		_machine = recipe == null ? null : new ProcessingStage(this, recipe);
 		SelectedRecipeId = recipe?.Id;
 		_nativeCores = _insideBox || _machine == null ? Array.Empty<ProcessingCore>() :
 			[ProcessingCore.Native(_machine, InputPorts.Count, OutputPorts.Count)];
@@ -114,13 +140,17 @@ public sealed class PlacedBuilding
 	{
 		_blueprint = blueprint;
 		BlueprintLocked = blueprint != null && researchLocked;
-		_box = runtime;
-		RefreshMachinePorts();
+		BindBox(runtime);
 	}
 
-	internal void RestoreBox(BoxRuntime runtime)
+	internal void RestoreBox(BoxRuntime runtime) => BindBox(runtime);
+
+	private void BindBox(BoxRuntime? runtime)
 	{
 		_box = runtime;
+		if (runtime != null)
+			foreach (var device in runtime.Devices.Values)
+				if (!device._offInBlueprint) device.SetPowerOffTick(PowerOffTick);
 		RefreshMachinePorts();
 	}
 
@@ -195,6 +225,7 @@ public sealed class PlacedBuilding
 	{
 		get
 		{
+			if (!PoweredOn) return false;
 			if (_box is not { } box) return _machine?.IsProducing ?? _isProducing;
 			foreach (var core in box.Cores)
 				foreach (var (_, stage) in core.Stages)
@@ -468,7 +499,7 @@ public sealed class PlacedBuilding
 		return false;
 	}
 	internal float BeltAVisualProgress(long tick, double tickFraction) => _beltState!.MovingItem == null || _beltState.ReadyTick == 0 ? 0 :
-		(float)Math.Clamp(1 - ((BeltAReadyTick - tick) - tickFraction) / Definition.HalfTransferTicks, 0, 1);
+		(float)Math.Clamp(1 - ((BeltAReadyTick - SimulationTick(tick)) - (PoweredOn ? tickFraction : 0)) / Definition.HalfTransferTicks, 0, 1);
 	internal void SetConnectedBeltInputs(int mask) => _beltState!.ConnectedInputs = mask;
 	internal void BeginBeltTick() => _beltState!.BeginTick();
 	internal int TakeNextBeltInput() => _reservedInputs[0].Active ? -1 : DirectionalPort(_beltState!.TakeNextInput());
@@ -685,7 +716,7 @@ public sealed class PlacedBuilding
 		if (Kind == BuildingKind.Warehouse) _nextOutputByItem = new(StringComparer.Ordinal);
 		if (definition.ProcessingLevel.HasValue && !definition.RequiresRecipeSelection)
 		{
-			_machine = new ProcessingStage(definition);
+			_machine = new ProcessingStage(this);
 			if (!insideBox) _nativeCores = [ProcessingCore.Native(_machine, InputPorts.Count, OutputPorts.Count)];
 		}
 		RefreshMachinePorts();
@@ -750,6 +781,7 @@ public sealed class PlacedBuilding
 
 	internal void ClearItems()
 	{
+		if (!PoweredOn) PowerOffTick = 0; // Clearing the preview also resets its clock.
 		_input.Clear();
 		_output.Clear();
 		Array.Clear(_reservedInputs);
@@ -789,7 +821,7 @@ public sealed class PlacedBuilding
 	{
 		var motion = _junctionMotions[port];
 		item = motion.Item!;
-		progress = item == null ? 0 : (float)Math.Clamp(1 - ((motion.ReadyTick - tick) - fraction) / Definition.HalfTransferTicks, 0, 1);
+		progress = item == null ? 0 : (float)Math.Clamp(1 - ((motion.ReadyTick - SimulationTick(tick)) - (PoweredOn ? fraction : 0)) / Definition.HalfTransferTicks, 0, 1);
 		return item != null;
 	}
 
@@ -961,7 +993,7 @@ public sealed class PlacedBuilding
 
 	internal ItemDefinition? GetDispatchItem(int outputPort, PlacedBuilding receiver, int inputPort, IReadOnlyList<string>? edgeResources, long tick, bool stagedOnly = false)
 	{
-		if (Definition.IsBox || !IsOutputEnabled(outputPort) || receiver.LogisticsInputOnly && !Definition.IsTransport) return null;
+		if (!PoweredOn || !receiver.PoweredOn || Definition.IsBox || !IsOutputEnabled(outputPort) || receiver.LogisticsInputOnly && !Definition.IsTransport) return null;
 		// Check the destination's cooldown at arrival, not at the start of transport.
 		long? arrivalTick = receiver.Machine != null ? checked(tick + Definition.TravelTicksTo(receiver.Definition)) : null;
 		if (_machine is { } machine)
@@ -1025,6 +1057,7 @@ public sealed class PlacedBuilding
 			CellY = Cell.Y,
 			Rotation = Rotation,
 			Mirrored = Mirrored,
+			PowerOffTick = _insideBox ? null : PowerOffTick,
 			RemainingStock = RemainingStock,
 			IsProducing = _isProducing,
 			InputBuffer = _input.ConvertAll(item => item.Serialize()),
@@ -1075,6 +1108,7 @@ public sealed class PlacedBuilding
 		var definition = MachineManager.Instance.Create(data.Kind, data.Variant);
 		var building = new PlacedBuilding(definition, new Vector2I(data.CellX, data.CellY), data.Rotation, data.Mirrored, insideBox, preload: false)
 		{
+			PowerOffTick = data.PowerOffTick,
 			_isProducing = !definition.IsBox && !definition.ProcessingLevel.HasValue && data.IsProducing,
 			PendingPurchasePrice = data.PendingPurchase ? data.PendingPurchasePrice ?? definition.PlacementPrice : null,
 			DeliveredParts = new(new(data.DeliveredEnginesLv1, data.DeliveredEnginesLv2), data.DeliveredSmallEngines, data.DeliveredTransceivers),

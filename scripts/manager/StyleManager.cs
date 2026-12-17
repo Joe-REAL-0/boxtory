@@ -39,7 +39,8 @@ public sealed class StyleManager
 	public Color SignalCoralBacking { get; } = new("3A171A");
 	private static readonly Color ProductionGreen = new("63DC71");
 	private static readonly Color ProductionOrange = new("F59440");
-	internal Color ProductionLightColor(bool producing) => producing ? ProductionGreen : ProductionOrange;
+	internal Color ProductionLightColor(bool poweredOn, bool producing) =>
+		!poweredOn ? SignalCoral : producing ? ProductionGreen : ProductionOrange;
 
 	public Color InkPrimary { get; } = new("ECF2F8");
 	public Color InkSecondary { get; } = new("8FA3B8");

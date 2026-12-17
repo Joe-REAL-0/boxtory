@@ -1,9 +1,10 @@
 #nullable enable
+using System.Linq;
 using Godot;
 
 public partial class Workshop : Node2D
 {
-	private enum Mode { Inspect, Build, Demolish }
+	private enum Mode { Inspect, Build, Demolish, Power }
 	private readonly WorkspaceCamera _view = new();
 	private static readonly Vector2I Outside = new(-1, -1);
 	private static PackedScene? _researchScene;
@@ -55,7 +56,7 @@ public partial class Workshop : Node2D
 		if (_mode != Mode.Build) SetMode(Mode.Build);
 		Select((BuildingKind)kind);
 	}
-	public void SetMode(int mode) => SetMode((Mode)System.Math.Clamp(mode, 0, 2));
+	public void SetMode(int mode) => SetMode((Mode)System.Math.Clamp(mode, 0, 3));
 
 	public override void _Ready()
 	{
@@ -100,6 +101,7 @@ public partial class Workshop : Node2D
 		{
 			HudMode.Build => Mode.Build,
 			HudMode.Demolish => Mode.Demolish,
+			HudMode.Power => Mode.Power,
 			_ => Mode.Inspect
 		});
 		_hud.CancelRequested += HandleCancelAction;
@@ -395,6 +397,8 @@ public partial class Workshop : Node2D
 				if (plot >= 0 && !_world.OwnsPlot(plot)) PurchaseLand(plot);
 				else Inspect(_world.At(cell), userInitiated: true);
 			}
+			else if (_mode == Mode.Power)
+				_editor.TogglePowerAt(cell);
 			else if (cell != Outside && _mode == Mode.Demolish)
 			{
 				if (_world.At(cell) is { } target)
@@ -443,6 +447,9 @@ public partial class Workshop : Node2D
 				break;
 			case Key.X:
 				SetMode(_mode == Mode.Demolish ? Mode.Inspect : Mode.Demolish);
+				break;
+			case Key.P:
+				SetMode(_mode == Mode.Power ? Mode.Inspect : Mode.Power);
 				break;
 			case Key.Escape:
 				if (_mode != Mode.Inspect || _inspected != null)
@@ -505,11 +512,13 @@ public partial class Workshop : Node2D
 		ClearBuildSelection();
 		Inspect(null);
 		_board.DeleteMode = mode == Mode.Demolish;
+		_board.PowerMode = mode == Mode.Power;
 		_board.Refresh();
 		_hud.SetHudMode(mode switch
 		{
 			Mode.Build => HudMode.Build,
 			Mode.Demolish => HudMode.Demolish,
+			Mode.Power => HudMode.Power,
 			_ => HudMode.Inspect
 		});
 	}

@@ -15,6 +15,8 @@ public partial class SoundTriggerBehavior : Node
 			ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
 			TradeAndWorkspace();
 			TransportAndProduction();
+			PowerStopsMotionAndProduction();
+			PowerStopsFoldedMotion();
 			SameKindOrientation();
 			ResearchQueue();
 			await Playback();
@@ -109,6 +111,72 @@ public partial class SoundTriggerBehavior : Node
 			"Working smelter did not stop after its output blocked");
 		int contacts = Count(SoundCue.SourceFeed, "pulse");
 		Require(contacts > 0 && contacts < 10, "Supply crate handling must not be silent or click for every ore");
+		world.SetSoundMonitoring(false);
+	}
+
+	private void PowerStopsMotionAndProduction()
+	{
+		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 1000 });
+		Require(world.TryPlace(BuildingKind.Belt, Vector2I.Zero, 0) &&
+			world.TryPlace(BuildingKind.Market, Vector2I.Right, 0) &&
+			world.TryPlace(BuildingKind.Furnace, new(2, 2), 0), "Cannot build power sound fixture");
+		var belt = world.At(Vector2I.Zero)!;
+		var furnace = world.At(new(2, 2))!;
+		var ore = ItemManager.Instance.Create(ItemManager.CopperOreId);
+		Require(furnace.TrySelectRecipe(RecipeManager.CopperSmeltingId) && world.FeedMachine(furnace, ore, 1) == 1 &&
+			world.FeedMachine(belt, ore, 1) == 1, "Cannot prime power sound fixture");
+		world.SetSoundMonitoring(true);
+		_heard.Clear();
+		world.AdvanceTicks(belt.Definition.HalfTransferTicks + 1);
+		Require(world.Serialize().InFlightDeliveries.Count == 1 && Count(SoundCue.ConveyorMotion, "start") == 1 &&
+			Count(SoundCue.IndustrialWork, "start") == 1, "Live work did not start both loops");
+		world.SetBuildingPower(belt, false);
+		world.SetBuildingPower(furnace, false);
+		Require(Count(SoundCue.ConveyorMotion, "stop") == 1 && Count(SoundCue.IndustrialWork, "stop") == 1,
+			"Power-off did not release active voices");
+		_heard.Clear();
+		world.AdvanceTicks(100);
+		world.SetSoundMonitoring(false);
+		world.SetSoundMonitoring(true);
+		Require(_heard.Count == 0, "Held cargo restarted transport audio during ticks or route rebuild");
+		world.SetBuildingPower(belt, true);
+		world.SetBuildingPower(furnace, true);
+		world.AdvanceTicks(1);
+		Require(Count(SoundCue.ConveyorMotion, "start") == 1 && Count(SoundCue.IndustrialWork, "start") == 1,
+			"Restoring power missed resumed transport or production");
+		world.SetSoundMonitoring(false);
+	}
+
+	private void PowerStopsFoldedMotion()
+	{
+		var layout = new FactoryWorld(3, 3, freeBuild: true);
+		Require(layout.TryPlace(BuildingKind.Unpacker, new(0, 1), 0) &&
+			layout.TryPlace(BuildingKind.Belt, new(1, 1), 0) &&
+			layout.TryPlace(BuildingKind.Furnace, new(2, 1), 0) &&
+			layout.At(new(2, 1))!.TrySelectRecipe(RecipeManager.CopperSmeltingId), "Cannot build folded sound fixture");
+		var compiled = BlueprintCompiler.Compile(layout, 1, null);
+		Require(compiled.Ok, compiled.Message);
+		var blueprint = new BoxBlueprint { Id = "power-folded-sound", Level = 1, Compiled = compiled.Compiled };
+		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 1000, Inventory = ResearchSystem.EngineBag(1) });
+		Require(world.TryPlace(BuildingKind.BoxLv1, Vector2I.One, 0), "Cannot place folded sound box");
+		var box = world.At(Vector2I.One)!;
+		Require(world.AssignBoxBlueprint(box, blueprint) &&
+			box.Box!.Devices["0,1"].Machine!.Accept(ItemManager.Instance.Create(ItemManager.CopperOreId, 1)), "Cannot prime folded sound box");
+		world.SetSoundMonitoring(true);
+		_heard.Clear();
+		for (int i = 0; i < 400 && world.Serialize().InFlightDeliveries.Count == 0; i++) world.AdvanceTicks(1);
+		var cargo = world.Serialize().InFlightDeliveries;
+		Require(cargo.Count > 0 && cargo[0].ProcessTransfer && Count(SoundCue.ConveyorMotion, "start") == 1,
+			"Folded route did not dispatch with transport audio");
+		world.SetBuildingPower(box, false);
+		Require(Count(SoundCue.ConveyorMotion, "stop") == 1, "Stopped box retained its folded motion voice");
+		_heard.Clear();
+		world.AdvanceTicks(100);
+		world.SetSoundMonitoring(false);
+		world.SetSoundMonitoring(true);
+		Require(_heard.Count == 0, "Rebuilding stopped folded routes restarted audio");
+		world.SetBuildingPower(box, true);
+		Require(Count(SoundCue.ConveyorMotion, "start") == 1, "Resuming a folded shipment missed its remaining transport audio");
 		world.SetSoundMonitoring(false);
 	}
 

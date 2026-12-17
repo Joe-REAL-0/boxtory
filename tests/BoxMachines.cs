@@ -1335,9 +1335,20 @@ public partial class BoxMachines : Node
         Require(saved.InFlightDeliveries[0].Sequence == first.Sequence && saved.InFlightDeliveries[1].Sequence > first.Sequence,
             "Overlapping shipments did not retain their dispatch sequence");
 
-        var resumed = FactoryWorld.Deserialize(JsonSerializer.Deserialize<FactoryWorldSaveData>(JsonSerializer.Serialize(saved))!,
+        // Stop with two reserved process arrivals; wall time must not consume either deadline.
+        world.SetBuildingPower(box, false);
+        world.AdvanceTicks(travel + interval);
+        var paused = world.Serialize();
+        Require(destination.InputCount == 0 && destination.GetInputSlot(0).Reserved == 2 &&
+            JsonSerializer.Serialize(saved.InFlightDeliveries) == JsonSerializer.Serialize(paused.InFlightDeliveries),
+            "A stopped box advanced an internal shipment or released a reserved inlet");
+        var resumed = FactoryWorld.Deserialize(JsonSerializer.Deserialize<FactoryWorldSaveData>(JsonSerializer.Serialize(paused))!,
             blueprintResolver: id => id == blueprint.Id ? blueprint : null);
         Require(resumed.LoadWarnings.Count == 0, string.Join("; ", resumed.LoadWarnings));
+        Require(!resumed.At(box.Cell)!.PoweredOn, "Reload restarted a stopped box");
+        resumed.AdvanceTicks(travel);
+        world.SetBuildingPower(box, true);
+        resumed.SetBuildingPower(resumed.At(box.Cell)!, true);
         var resumedBox = resumed.At(box.Cell)!.Box!;
         var resumedSource = resumedBox.Devices[sourceId];
         var resumedDestination = resumedBox.Devices[destinationId];
@@ -1345,6 +1356,7 @@ public partial class BoxMachines : Node
 
         // Without an exterior receiver completed batches fill the output, then ingots fill the inlet.
         int batchLimit = 4 / batchSize;
+        int batchTicks = RecipeManager.Instance.GetInfo(product).DurationTicks;
         int shipmentLimit = batchLimit + destination.Definition.InputStackLimit;
         int lastArrival = firstArrival + (shipmentLimit - 1) * interval;
         for (int tick = saveTick + 1; tick <= lastArrival + travel + interval; tick++)
@@ -1353,7 +1365,7 @@ public partial class BoxMachines : Node
             resumed.AdvanceTicks(1);
             int dispatched = Math.Min(shipmentLimit, 1 + (tick - firstDispatch) / interval);
             int arrived = tick < firstArrival ? 0 : Math.Min(shipmentLimit, 1 + (tick - firstArrival) / interval);
-            int finished = tick < firstArrival ? 0 : Math.Min(batchLimit, (tick - firstArrival) / 20);
+            int finished = tick < firstArrival ? 0 : Math.Min(batchLimit, (tick - firstArrival) / batchTicks);
             var deliveries = world.Serialize().InFlightDeliveries;
             Require(deliveries.Count == dispatched - arrived && source.OutputCount == 100 - dispatched &&
                 destination.GetInputSlot(0).Reserved == dispatched - arrived,

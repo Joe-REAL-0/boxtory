@@ -24,6 +24,14 @@ public partial class MapEdits : Node
 			void Button(int x, int y, bool down, bool shift = false) => Push(new InputEventMouseButton
 				{ Position = Point(x, y), ButtonIndex = MouseButton.Left, Pressed = down, ShiftPressed = shift });
 			void Click(int x, int y, bool shift = false) { Button(x, y, true, shift); Button(x, y, false, shift); }
+			void InspectUpperCorner(PlacedBuilding building)
+			{
+				var corner = new Vector2(building.Cell.X + building.Size.X, building.Cell.Y) * FactoryBoard.CellSize;
+				var position = board.GetGlobalTransformWithCanvas() * (corner + new Vector2(-8, 8));
+				Push(new InputEventMouseButton { Position = position, ButtonIndex = MouseButton.Left, Pressed = true });
+				Push(new InputEventMouseButton { Position = position, ButtonIndex = MouseButton.Left });
+				Check(board.Inspected == building && building.PoweredOn, "Clicking the building corner must inspect, not switch power");
+			}
 			void SelectPair()
 			{
 				Button(2, 1, true, true);
@@ -58,6 +66,29 @@ public partial class MapEdits : Node
 			Click(3, 1, shift: true);
 			Click(2, 1);
 			Check(world.Buildings.Count == 4 && board.Selected == null, "Shift did not repeat placement through the final plain click");
+			KeyPress(Key.P);
+			Click(1, 1);
+			var market = world.At(new(2, 1))!;
+			var outside = world.At(new(3, 1))!;
+			Check(board.PowerMode && !cutter.PoweredOn && market.PoweredOn, "Single power click changed the wrong building");
+			Click(1, 1, shift: true); Click(2, 1, shift: true);
+			Check(!cutter.PoweredOn && market.PoweredOn, "Point selection changed power before confirmation");
+			Click(2, 1);
+			Check(!cutter.PoweredOn && !market.PoweredOn && outside.PoweredOn, "Group did not follow the clicked building");
+			Click(1, 1);
+			Check(cutter.PoweredOn && market.PoweredOn && outside.PoweredOn, "Clicking a selected building toggled only itself");
+			KeyPress(Key.Escape);
+			Check(!board.PowerMode && board.GroupSelection.Count == 0, "Escape did not leave power mode and clear its selection");
+			KeyPress(Key.P);
+			Click(1, 1);
+			SelectPair();
+			Check(cutter.PoweredOn && market.PoweredOn && outside.PoweredOn, "Mixed marquee did not turn on the selected buildings");
+			SelectPair();
+			Check(!cutter.PoweredOn && !market.PoweredOn && outside.PoweredOn, "Marquee did not turn off just the selected buildings");
+			Click(1, 1);
+			KeyPress(Key.P);
+			Check(!board.PowerMode && board.GroupSelection.Count == 0, "P kept the old power selection active");
+			InspectUpperCorner(cutter);
 			KeyPress(Key.X);
 			Click(4, 1, shift: true); Click(3, 1, shift: true); Click(4, 1, shift: true);
 			Check(world.Buildings.Count == 4 && board.GroupSelection.Count == 1 && board.GroupSelection[0].Cell == new Vector2I(3, 1), "Shift-click did not toggle demolition targets");
@@ -195,6 +226,11 @@ public partial class MapEdits : Node
 				"Unfunded draft construction was delayed, charged, or omitted from its installation quote");
 			KeyPress(Key.Z, true);
 			Check(draft.TryPlace(BuildingKind.Processor, Vector2I.Zero, 0), "Could not seed blueprint draft");
+			InspectUpperCorner(draft.At(Vector2I.Zero)!);
+			KeyPress(Key.P); Click(0, 0);
+			Check(!draft.At(Vector2I.Zero)!.PoweredOn && world.At(new(1, 2))!.PoweredOn,
+				"Blueprint power click did not stay within the draft");
+			Click(0, 0); KeyPress(Key.P);
 			Button(0, 0, true, true); Button(0, 0, false);
 			KeyPress(Key.C, true); Click(1, 1);
 			Check(board.PlacementGroup == null, "Plain group placement kept the stamp armed");

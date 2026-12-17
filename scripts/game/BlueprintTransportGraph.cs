@@ -114,7 +114,7 @@ internal sealed class BlueprintTransportGraph
 					break;
 				}
 				// A reachable belt cycle would have a second incoming edge at its entry belt.
-				if (to.Kind != BuildingKind.Belt || shared.Contains(edge.To.DeviceId) ||
+				if (to.Kind != BuildingKind.Belt || to.PoweredOff || shared.Contains(edge.To.DeviceId) ||
 					to.LogisticsInputOnly && !BuildingDefinition.IsTransportKind(from.Kind) ||
 					!OutgoingHops.TryGetValue(new(edge.To.DeviceId, 0), out var next)) break;
 				(belts ??= new()).Add(edge.To.DeviceId);

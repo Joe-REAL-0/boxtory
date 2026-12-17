@@ -136,7 +136,7 @@ public sealed partial class FactoryWorld
 
 			// A resumed/loaded box may already own shipments on a folded belt route.
 			foreach (var (cargo, _) in world._processCargo.UnorderedItems)
-				if (world._outgoing.TryGetValue(cargo.Outlet, out var link) && link.FoldedBelts)
+				if (cargo.Owner.PoweredOn && world._outgoing.TryGetValue(cargo.Outlet, out var link) && link.FoldedBelts)
 				{
 					_anchors.Add(cargo.Owner.Cell);
 					FoldedMotion(cargo.Owner, cargo.Delivery.ArrivalTick);
@@ -144,7 +144,7 @@ public sealed partial class FactoryWorld
 			foreach (var source in _active.Keys)
 				if (source.Cue == SoundCue.ConveyorMotion && !_anchors.Contains(source.Cell)) Stop(source);
 			foreach (var (outlet, shipment) in world._inFlight)
-				if (shipment.ArrivalTick > world.CurrentTick) DeliveryMotion(outlet.Sender, shipment.Inlet.Receiver);
+				if (!shipment.HeldTicks.HasValue && shipment.ArrivalTick > world.CurrentTick) DeliveryMotion(outlet.Sender, shipment.Inlet.Receiver);
 
 			void Visit(PlacedBuilding device)
 			{

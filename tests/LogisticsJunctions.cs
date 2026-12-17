@@ -18,6 +18,7 @@ public partial class LogisticsJunctions : Node
                 for (int variant = 1; variant < MachineManager.Instance.VariantCount(kind); variant++)
                     MachineManager.Instance.SetUnlocked(kind, variant, true);
             BeltInputsOpenOnDeparture();
+            PowerHoldsCargoAndJobs();
             BeltMotionAndThroughput();
             BeltDispatchWithoutCooldown();
             BeltMixedTiersAndInlets();
@@ -69,6 +70,52 @@ public partial class LogisticsJunctions : Node
         var building = world.At(cell)!;
         if (kind == BuildingKind.Furnace) Require(building.TrySelectRecipe(recipe), "Cannot configure processor");
         return building;
+    }
+
+    private static void PowerHoldsCargoAndJobs()
+    {
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 1000 });
+        var belt = Place(world, BuildingKind.Belt, Vector2I.Zero, 0);
+        var furnace = Place(world, BuildingKind.Furnace, Vector2I.Right, 0);
+        var ore = ItemManager.Instance.Create(ItemManager.CopperOreId);
+        Require(world.FeedMachine(belt, ore, 1) == 1, "Could not prime the belt");
+        world.AdvanceTicks(3);
+        float offset = world.BeltAVisualOffset(belt, 0);
+        world.SetBuildingPower(belt, false);
+        world.AdvanceTicks(100);
+        Require(offset > 0 && world.BeltAVisualOffset(belt, 0.9) == offset && !world.HasMovingItems,
+            "A stopped belt finished its internal handoff");
+        world.SetBuildingPower(belt, true);
+        world.AdvanceTicks(belt.Definition.HalfTransferTicks);
+        int left = world.Serialize().InFlightDeliveries.Single().RemainingArrivalTicks!.Value;
+        world.SetBuildingPower(furnace, false);
+        world.SetBuildingPower(belt, false);
+        world.AdvanceTicks(100);
+        world = FactoryWorld.Deserialize(world.Serialize());
+        belt = world.At(Vector2I.Zero)!;
+        furnace = world.At(Vector2I.Right)!;
+        world.SetBuildingPower(belt, true);
+        world.AdvanceTicks(100);
+        var input = new StockLocation(furnace, furnace, StockArea.Input, 0);
+        Require(furnace.InputCount == 0 && furnace.GetInputSlot(0).Reserved == 1 && world.FeedMachine(furnace, ore, 1) == 0 &&
+            world.PutStock(input, ore, 1) == 0 && world.Serialize().InFlightDeliveries.Single().RemainingArrivalTicks == left,
+            "An off destination accepted stock, or its shipment resumed before both ends were on");
+        world.SetBuildingPower(furnace, true);
+        world.AdvanceTicks(left - 1);
+        Require(furnace.InputCount == 0, "Resuming skipped the remaining travel time");
+        world.AdvanceTicks(4);
+        int elapsed = furnace.ProcessingElapsedTicks;
+        int remaining = furnace.ProcessingDurationTicks - elapsed;
+        Require(elapsed == 3 && world.FeedMachine(furnace, ore, 1) == 1, "Resumed cargo did not start the expected batch");
+        world.SetBuildingPower(furnace, false);
+        world.AdvanceTicks(remaining + 1);
+        world = FactoryWorld.Deserialize(world.Serialize());
+        furnace = world.At(Vector2I.Right)!;
+        Require(!furnace.PoweredOn && !furnace.IsProducing && furnace.ProcessingElapsedTicks == elapsed && furnace.OutputCount == 0 &&
+            world.TryTakeStock(new(furnace, furnace, StockArea.Input, 0), ore.Id, 0).Count == 0, "Stopped job or stock changed on reload");
+        world.SetBuildingPower(furnace, true);
+        world.AdvanceTicks(remaining);
+        Require(furnace.OutputCount == 1 && furnace.InputCount == 1, "Resuming duplicated or restarted the paused batch");
     }
 
     private static void MachineBeltIntakeVisuals()

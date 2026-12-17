@@ -10,7 +10,7 @@ using Godot;
 /// </summary>
 public partial class BlueprintWorkbench : Node2D
 {
-	private enum Mode { Inspect, Build, Demolish }
+	private enum Mode { Inspect, Build, Demolish, Power }
 	private readonly WorkspaceCamera _view = new();
 	private static readonly Vector2I Outside = new(-1, -1);
 	private static PackedScene? _inletSettingsPrefab, _diagnosticLabelPrefab, _diagnosticButtonPrefab;
@@ -103,6 +103,7 @@ public partial class BlueprintWorkbench : Node2D
 		{
 			HudMode.Build => Mode.Build,
 			HudMode.Demolish => Mode.Demolish,
+			HudMode.Power => Mode.Power,
 			_ => Mode.Inspect
 		});
 		_hud.CancelRequested += HandleCancelAction;
@@ -222,6 +223,7 @@ public partial class BlueprintWorkbench : Node2D
 		_board.Preview = _preview;
 		_board.BlueprintBoxLevel = _boxLevel;
 		_board.World = _world;
+		_hud.StockWorld = _world;
 		_editor = new MapEditor(_board, CellAt, () => SetMode(Mode.Inspect), RefreshLayout);
 		_editor.GroupRotationChanged += steps => { _hud.SetGroupRotation(steps); RefreshPlacementCost(); };
 		_view.Reset(ViewBounds.GetCenter(), _view.Zoom);
@@ -613,6 +615,8 @@ public partial class BlueprintWorkbench : Node2D
 			if (button.ButtonIndex != MouseButton.Left) return;
 			if (_mode == Mode.Inspect)
 				Inspect(_world.At(cell), userInitiated: true);
+			else if (_mode == Mode.Power)
+				_editor.TogglePowerAt(cell);
 			else if (cell != Outside && _mode == Mode.Demolish)
 			{
 				var target = _world.At(cell);
@@ -655,6 +659,9 @@ public partial class BlueprintWorkbench : Node2D
 				break;
 			case Key.X:
 				SetMode(_mode == Mode.Demolish ? Mode.Inspect : Mode.Demolish);
+				break;
+			case Key.P:
+				SetMode(_mode == Mode.Power ? Mode.Inspect : Mode.Power);
 				break;
 			case Key.Escape when _mode != Mode.Inspect || _inspected != null || _inspectedInlet.HasValue:
 				SetMode(Mode.Inspect);
@@ -718,11 +725,13 @@ public partial class BlueprintWorkbench : Node2D
 		ClearBuildSelection();
 		Inspect(null);
 		_board.DeleteMode = mode == Mode.Demolish;
+		_board.PowerMode = mode == Mode.Power;
 		_board.Refresh();
 		_hud.SetHudMode(mode switch
 		{
 			Mode.Build => HudMode.Build,
 			Mode.Demolish => HudMode.Demolish,
+			Mode.Power => HudMode.Power,
 			_ => HudMode.Inspect
 		});
 	}

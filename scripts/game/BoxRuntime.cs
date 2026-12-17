@@ -50,6 +50,7 @@ internal sealed class BoxRuntime
 							throw new ArgumentException($"Box device output filter changed: {id}.");
 					}
 				device = PlacedBuilding.Deserialize(saved, blueprintResolver: null, insideBox: true);
+				device.SetLayoutPower(layout.PoweredOff);
 			}
 			_devices.Add(id, device);
 		}

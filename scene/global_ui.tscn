@@ -46,6 +46,7 @@ ResearchCapacityReadout = NodePath("SessionOverlay/GlobalResources/ResearchData/
 ResearchBalanceRow = NodePath("SessionOverlay/GlobalResources/ResearchData/Readout/Rows/Balance")
 BuildCaption = "建筑模式"
 DemolishCaption = "拆除模式"
+PowerCaption = "电源控制模式"
 
 [node name="SessionOverlay" type="Control" parent="."]
 anchor_right = 1.0
