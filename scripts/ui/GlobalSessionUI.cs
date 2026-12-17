@@ -14,6 +14,7 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 	private Label _modeStatus = null!;
 	[Export] private string BuildCaption { get; set; } = "";
 	[Export] private string DemolishCaption { get; set; } = "";
+	[Export] private string PowerCaption { get; set; } = "";
 	private string _inspectCaption = "";
 	private HBoxContainer _resources = null!;
 	private RecessedSlotContainer _fundsWell = null!;
@@ -143,6 +144,7 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 		{
 			HudMode.Build => (BuildCaption, style.SignalCyan),
 			HudMode.Demolish => (DemolishCaption, style.SignalCoral),
+			HudMode.Power => (PowerCaption, style.SignalCyan),
 			_ => (_inspectCaption, style.InkSecondary)
 		};
 		_modeStatus.Text = text;

@@ -28,6 +28,7 @@ public partial class FactoryBoard : Control
 	private Vector2 _refundPointer;
 	private Node2D? _belts;
 	private Node2D? _machinery;
+	private Node2D? _powerControls;
 	private Node2D? _overlay;
 	private Node2D? _ports;
 	private Node2D? _items;
@@ -54,6 +55,18 @@ public partial class FactoryBoard : Control
 	private int _variant;
 	private bool _mirrored;
 	private bool _deleteMode;
+	private bool _powerMode;
+	internal bool PowerMode
+	{
+		get => _powerMode;
+		set
+		{
+			if (_powerMode == value) return;
+			_powerMode = value;
+			_overlay?.QueueRedraw();
+			RefreshProductionLights();
+		}
+	}
 	public bool PlacementMirrored
 	{
 		get => _mirrored;
@@ -127,13 +140,13 @@ public partial class FactoryBoard : Control
 			bool sizeChanged = _world == null || _world.Width != value.Width || _world.Height != value.Height;
 			if (_world != value)
 			{
-				if (IsInsideTree() && _world != null) { _world.FundsGained -= OnFundsGained; _world.PurchaseCompleted -= OnPurchaseCompleted; }
+				if (IsInsideTree() && _world != null) DisconnectWorld(_world);
 				ClearIncomeLabels();
 				ClearPurchaseTweens();
 				_world = value;
 				_itemTick = -1;
 				_itemTickFraction = 0;
-				if (IsInsideTree()) { _world.FundsGained += OnFundsGained; _world.PurchaseCompleted += OnPurchaseCompleted; }
+				if (IsInsideTree()) ConnectWorld(_world);
 			}
 			if (IsNodeReady() && sizeChanged) RebuildFloor();
 			Refresh();
@@ -165,16 +178,32 @@ public partial class FactoryBoard : Control
 	{
 		PrototypeCatalog.Changed += InvalidateDrawDefinitions;
 		GameManager.Instance.SettingsChanged += RefreshProductionLights;
-		if (_world != null) { _world.FundsGained += OnFundsGained; _world.PurchaseCompleted += OnPurchaseCompleted; }
+		if (_world != null) ConnectWorld(_world);
 	}
 	public override void _ExitTree()
 	{
 		PrototypeCatalog.Changed -= InvalidateDrawDefinitions;
 		GameManager.Instance.SettingsChanged -= RefreshProductionLights;
-		if (_world != null) { _world.FundsGained -= OnFundsGained; _world.PurchaseCompleted -= OnPurchaseCompleted; }
+		if (_world != null) DisconnectWorld(_world);
 		ClearPurchaseTweens();
 		ClearIncomeLabels();
 	}
+
+	private void ConnectWorld(FactoryWorld world)
+	{
+		world.FundsGained += OnFundsGained;
+		world.PurchaseCompleted += OnPurchaseCompleted;
+		world.BuildingPowerChanged += OnBuildingPowerChanged;
+	}
+
+	private void DisconnectWorld(FactoryWorld world)
+	{
+		world.FundsGained -= OnFundsGained;
+		world.PurchaseCompleted -= OnPurchaseCompleted;
+		world.BuildingPowerChanged -= OnBuildingPowerChanged;
+	}
+
+	private void OnBuildingPowerChanged(PlacedBuilding building) => Refresh();
 
 	public override void _Notification(int what)
 	{
@@ -281,7 +310,11 @@ public partial class FactoryBoard : Control
 	}
 
 
-	private void RefreshProductionLights() => _machinery?.QueueRedraw();
+	private void RefreshProductionLights()
+	{
+		_machinery?.QueueRedraw();
+		_powerControls?.QueueRedraw();
+	}
 
 	public override void _Ready()
 	{
@@ -309,6 +342,9 @@ public partial class FactoryBoard : Control
 		_overlay = new Node2D { Name = "Highlights", ZIndex = 6 };
 		_overlay.Draw += DrawOverlay;
 		AddChild(_overlay);
+		_powerControls = new Node2D { Name = "PowerControls", ZIndex = 8 };
+		_powerControls.Draw += DrawPowerControls;
+		AddChild(_powerControls);
 	}
 
 	private void RebuildFloor()
@@ -340,6 +376,7 @@ public partial class FactoryBoard : Control
 		RefreshLandPlots();
 		_belts?.QueueRedraw();
 		_machinery?.QueueRedraw();
+		if (PowerMode) _powerControls?.QueueRedraw();
 		_overlay?.QueueRedraw();
 		_items?.QueueRedraw();
 		_ports?.QueueRedraw();
@@ -581,11 +618,26 @@ public partial class FactoryBoard : Control
 		}
 	}
 
-	private static void DrawProductionLight(CanvasItem canvas, bool producing, Rect2 rect)
+	private static void DrawProductionLight(CanvasItem canvas, bool poweredOn, bool producing, Vector2 position)
 	{
-		var lampRect = new Rect2(rect.End - new Vector2(10, 10), new Vector2(6, 6));
-		canvas.DrawRect(lampRect, StyleManager.Instance.OutlineHard);
-		canvas.DrawRect(lampRect.Grow(-1), StyleManager.Instance.ProductionLightColor(producing));
+		var lamp = new Rect2(position, new Vector2(6, 6));
+		canvas.DrawRect(lamp, StyleManager.Instance.OutlineHard);
+		canvas.DrawRect(lamp.Grow(-1), StyleManager.Instance.ProductionLightColor(poweredOn, producing));
+	}
+
+	private void DrawPowerControls()
+	{
+		if (!PowerMode || _world == null) return;
+		var canvas = _powerControls!;
+		var settings = GameManager.Instance.Settings;
+		foreach (var building in _world.Buildings)
+		{
+			var rect = Footprint(building.Cell, building.Size);
+			var key = new Rect2(rect.End.X - 14, rect.Position.Y + 2, 12, 12);
+			BuildingPowerButton.DrawKey(canvas, key, building.PoweredOn);
+			if (settings.ShowsProductionLight(building))
+				DrawProductionLight(canvas, building.PoweredOn, building.IsProducing, key.Position + new Vector2(-8, 3));
+		}
 	}
 
 	private void DrawMachinery()
@@ -616,9 +668,9 @@ public partial class FactoryBoard : Control
 						8,
 						StyleManager.Instance.InkPrimary);
 				}
-				bool showLight = GameManager.Instance.Settings.ShowsProductionLight(building);
+				bool showLight = !PowerMode && GameManager.Instance.Settings.ShowsProductionLight(building);
 				if (building.Blueprint is { } blueprint) DrawBoxBlueprint(canvas, rect, blueprint, showLight);
-				if (showLight) DrawProductionLight(canvas, producing, rect);
+				if (showLight) DrawProductionLight(canvas, building.PoweredOn, producing, rect.End - new Vector2(10, 10));
 			}
 		}
 	}
@@ -629,7 +681,7 @@ public partial class FactoryBoard : Control
 		if (_blueprintBoxLevel > 0)
 			DrawBlueprintBoundaryPorts(canvas, _blueprintBoxLevel);
 
-		var selectionColor = DeleteMode ? StyleManager.Instance.SignalCoral : StyleManager.Instance.SignalCyan;
+		var selectionColor = DeleteMode ? StyleManager.Instance.SignalCoral : PowerMode ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan;
 		foreach (var building in GroupSelection)
 			StyleManager.Instance.DrawCornerBrackets(canvas, Footprint(building.Cell, building.Size).Grow(-2), selectionColor, 10f, 2f);
 		if (SelectionBox is Rect2I selection)
@@ -710,8 +762,7 @@ public partial class FactoryBoard : Control
 			}
 			var hovered = _world?.At(_hover);
 			var highlight = Footprint(hovered?.Cell ?? _hover, hovered?.Size ?? Vector2I.One);
-			if (hovered != null && hovered == _inspected) return;
-			var bracketColor = hovered != null ? StyleManager.Instance.SignalCyan : StyleManager.Instance.InkSecondary;
+			var bracketColor = hovered != null && PowerMode ? StyleManager.Instance.SignalAmber : hovered != null ? StyleManager.Instance.SignalCyan : StyleManager.Instance.InkSecondary;
 			StyleManager.Instance.DrawCornerBrackets(canvas, highlight.Grow(-2), bracketColor, 10f, 2f);
 			return;
 		}

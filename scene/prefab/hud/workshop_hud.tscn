@@ -11,6 +11,7 @@
 [ext_resource type="SystemFont" path="res://assets/ui/ui_bold_font.tres" id="ui_bold_font"]
 [ext_resource type="SystemFont" path="res://assets/ui/ui_font.tres" id="ui_font"]
 [ext_resource type="Script" uid="uid://cmc7j6ifof2eo" path="res://scripts/ui/WorkshopHud.cs" id="WorkshopHud"]
+[ext_resource type="Script" path="res://scripts/ui/BuildingPowerButton.cs" id="building_power_button"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_14o67"]
 
@@ -362,6 +363,16 @@ layout_mode = 2
 mouse_filter = 2
 script = ExtResource("StatusDotControl")
 
+[node name="PowerSwitch" type="BaseButton" parent="BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent/Header"]
+layout_mode = 2
+custom_minimum_size = Vector2(24, 24)
+size_flags_horizontal = 4
+size_flags_vertical = 4
+mouse_default_cursor_shape = 2
+toggle_mode = true
+script = ExtResource("building_power_button")
+tooltip_text = "建筑电源：关闭后暂停进出货与加工，保留当前进度。"
+
 [node name="Divider" type="ColorRect" parent="BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent" unique_id=476707077]
 custom_minimum_size = Vector2(0, 1)
 layout_mode = 2
@@ -472,6 +483,14 @@ script = ExtResource("KeycapActionChip")
 KeyText = "X"
 Clickable = true
 ActionText = "拆除"
+
+[node name="Power" type="Control" parent="BottomRightAnchor/KeybindLegend"]
+layout_mode = 2
+mouse_default_cursor_shape = 2
+script = ExtResource("KeycapActionChip")
+KeyText = "P"
+Clickable = true
+ActionText = "电源"
 
 [node name="Return" type="Control" parent="BottomRightAnchor/KeybindLegend" unique_id=505567013]
 visible = false

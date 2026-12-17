@@ -37,7 +37,7 @@ theme_override_colors/font_color = Color(0.925490, 0.949020, 0.972549, 1)
 visible = false
 
 [node name="Production" type="Label" parent="Products"]
-text = "正在生产："
+text = "配方产物："
 vertical_alignment = 1
 mouse_filter = 2
 theme_override_fonts/font = ExtResource("ui_bold_font")

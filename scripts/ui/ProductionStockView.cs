@@ -369,6 +369,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		foreach (var core in _building.ProcessingCores)
 			foreach (var (_, stage) in core.Stages)
 			{
+				if (!stage.PoweredOn) continue;
 				if (stage.Definition.Kind == BuildingKind.Market)
 				{
 					fundsProduction += MarketFundsRate(stage);
@@ -448,11 +449,12 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			}
 		}
 		RefreshBoxRates();
-		foreach (var progress in _machineProgress) progress.Refresh();
+		bool poweredOn = _building.PoweredOn;
+		foreach (var progress in _machineProgress) progress.Refresh(poweredOn);
 		foreach (var process in _processes) process.Refresh();
 		foreach (var (stage, waiting, blocked, research) in _serviceStatus)
 		{
-			bool idle = stage.FirstActive == null;
+			bool idle = stage.PoweredOn && stage.FirstActive == null;
 			research.Visible = idle && HasStudyRecipe(stage);
 			blocked.Visible = idle && !research.Visible && stage.IsOutputBlocked;
 			waiting.Visible = idle && !research.Visible && !blocked.Visible;
@@ -548,11 +550,11 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		private double _shownRate = -1;
 		internal void Invalidate() => (_elapsed, _duration, _shownRate) = (-1, -1, -1);
 
-		internal void Refresh()
+		internal void Refresh(bool poweredOn)
 		{
 			int elapsed = option.Active ? option.ElapsedTicks : -1;
 			int duration = option.Active ? option.DurationTicks : option.Recipe.DurationTicks;
-			double rate = ItemRate(option, duration);
+			double rate = poweredOn ? ItemRate(option, duration) : 0;
 			if (rate != _shownRate)
 			{
 				_shownRate = rate;
@@ -574,7 +576,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		private long _revision = -1;
 		private string _sample = "";
 		private Recipe? _recipe;
-		private bool _paused, _accelerating;
+		private bool _paused, _accelerating, _poweredOn;
 
 		internal void Invalidate()
 		{
@@ -586,6 +588,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 
 		internal void Refresh()
 		{
+			bool poweredOn = stage.PoweredOn;
 			var research = ResearchManager.Instance;
 			var head = research.CurrentProject;
 			var item = stage.DisplayInput();
@@ -618,10 +621,10 @@ internal sealed partial class ProductionStockView : VBoxContainer
 					_sample = L10n.Format("{0}：{1} · 科研速度 +1/刻 · {2} 刻 · 0 数据", L10n.Text(item.Name), L10n.Text(accelerating ? "加速中" : "加速燃料"), ticks);
 				else _sample = L10n.Format("{0}（打包等级 {1}）：每刻 +1 数据 · 共 {2} 刻", L10n.Text(item.Name), level, ticks);
 			}
-			if (!sampleChanged && _stored == research.StoredData && _capacity == research.StoredDataCapacity && _paused == paused) return;
-			(_stored, _capacity, _paused) = (research.StoredData, research.StoredDataCapacity, paused);
-			string note = paused ? $"\n{StudyStoragePause}" : stage.IsPreview ? L10n.Text("（蓝图预览）") : "";
-			gain.Text = L10n.Format("未分配数据：{0} / {1}{2}\n{3}", _stored, _capacity, note, _sample);
+			if (!sampleChanged && _stored == research.StoredData && _capacity == research.StoredDataCapacity && _paused == paused && _poweredOn == poweredOn) return;
+			(_stored, _capacity, _paused, _poweredOn) = (research.StoredData, research.StoredDataCapacity, paused, poweredOn);
+			string note = poweredOn && paused ? $"\n{StudyStoragePause}" : stage.IsPreview ? L10n.Text("（蓝图预览）") : "";
+			gain.Text = L10n.Format("未分配数据：{0} / {1}{2}\n{3}", _stored, _capacity, note, poweredOn ? _sample : L10n.Text("电源已关闭"));
 		}
 	}
 
@@ -630,11 +633,12 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		private int _shownElapsed = -1;
 		private int _shownDuration = -1;
 		private double _shownRate = -1;
-		private bool _shownPaused, _shownAccelerating;
+		private bool _shownPaused, _shownAccelerating, _shownPoweredOn;
 		internal void Invalidate() => (_shownElapsed, _shownDuration, _shownRate) = (-1, -1, -1);
 
 		internal void Refresh()
 		{
+			bool poweredOn = stage.PoweredOn;
 			int elapsed = option.Active ? option.ElapsedTicks : -1;
 			int duration = option.Active ? option.DurationTicks : -1;
 			bool study = option.IsStudy;
@@ -642,12 +646,14 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			bool paused = study && stage.StudyPausedForStorage;
 			bool pauseChanged = paused != _shownPaused;
 			_shownPaused = paused;
+			bool powerChanged = poweredOn != _shownPoweredOn;
+			_shownPoweredOn = poweredOn;
 			bool accelerating = study && stage.IsAccelerating;
 			bool accelerationChanged = accelerating != _shownAccelerating;
 			_shownAccelerating = accelerating;
 			if (option.Active)
 			{
-				double rate = study ? 0 : ItemRate(option, duration);
+				double rate = study || !poweredOn ? 0 : ItemRate(option, duration);
 				if (!study && rate != _shownRate)
 				{
 					_shownRate = rate;
@@ -665,7 +671,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 					targetIcon.SetItem(output.Item.Id, output.Amount, packingLevel: output.Item.PackingLevel);
 				}
 			}
-			if (_shownElapsed == elapsed && !durationChanged && !pauseChanged && !accelerationChanged) return;
+			if (_shownElapsed == elapsed && !durationChanged && !pauseChanged && !accelerationChanged && !powerChanged) return;
 			bool previouslyFinished = _shownElapsed >= 0 && _shownElapsed == _shownDuration;
 			_shownDuration = duration;
 			_shownElapsed = elapsed;
@@ -674,13 +680,13 @@ internal sealed partial class ProductionStockView : VBoxContainer
 
 			bool finished = elapsed == duration;
 			bar.SetProgress(elapsed, duration);
-			if (durationChanged || previouslyFinished != finished || pauseChanged || accelerationChanged)
+			if (durationChanged || previouslyFinished != finished || pauseChanged || accelerationChanged || powerChanged)
 			{
-				if (study) status.Text = L10n.Text(accelerating ? "科研加速中" : paused ? "满库暂停" : finished ? "已完成" : "数据 +1/刻");
+				if (study) status.Text = L10n.Text(!poweredOn ? "电源已关闭" : accelerating ? "科研加速中" : paused ? "满库暂停" : finished ? "已完成" : "数据 +1/刻");
 				status.ThemeTypeVariation = paused || finished ? "ProcessWarning" : "ProcessStatus";
 				string timing = L10n.Format("{0} · 耗时 {1}", stageLabel, GameManager.FormatDuration(option.DurationTicks));
 				InfoManager.Instance.Register(status, L10n.Text(study ? "研究进程" : "加工进程"),
-					accelerating ? L10n.Format("{0}\n全厂科研速度 +1/刻，燃料用完后结束。", timing) :
+					!poweredOn ? timing : accelerating ? L10n.Format("{0}\n全厂科研速度 +1/刻，燃料用完后结束。", timing) :
 					paused ? L10n.Format("{0}\n{1}。队列消耗库存后继续。", timing, StudyStoragePause) :
 					finished && !study ? L10n.Format("{0}\n已完成，等待输出", timing) : timing);
 			}

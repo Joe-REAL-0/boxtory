@@ -1068,6 +1068,12 @@ msgstr "Building group · {0}°  [R] Rotate"
 msgid "建造"
 msgstr "Build"
 
+msgid "电源"
+msgstr "Power"
+
+msgid "电源控制模式"
+msgstr "Power control mode"
+
 msgid "引力波收发器"
 msgstr "Gravitational Wave Transceiver"
 
@@ -1422,8 +1428,8 @@ msgstr "Orange block"
 msgid "欢迎来到Boxtory"
 msgstr "Welcome to Boxtory"
 
-msgid "正在生产："
-msgstr "Producing:"
+msgid "配方产物："
+msgstr "Recipe output:"
 
 msgid "正在采购:"
 msgstr "Buying:"
@@ -2505,3 +2511,9 @@ msgstr "Error · {0}"
 
 msgid "项目说明"
 msgstr "Project description"
+
+msgid "建筑电源：关闭后暂停进出货与加工，保留当前进度。"
+msgstr "Building power: switch off to pause transfers and processing without losing progress."
+
+msgid "电源已关闭"
+msgstr "Powered off"
