@@ -17,6 +17,7 @@ public sealed partial class FactoryWorld
 		internal Credits Proceeds, Sales;
 	}
 	private readonly Stack<LayoutEdit> _editHistory = new();
+	internal bool ConstructionSoundsSuppressed { get; private set; }
 
 	internal bool CanEditPlace(BuildingDefinition definition, Vector2I cell, int rotation, BoxBlueprint? blueprint) =>
 		CanPlace(definition, cell, rotation) &&
@@ -53,15 +54,31 @@ public sealed partial class FactoryWorld
 	{
 		var definition = MachineManager.Instance.Create(layout.Kind, layout.Variant);
 		var blueprint = ResolveStampBlueprint(layout);
-		if (layout.BlueprintId != null && blueprint == null || !CanEditPlace(definition, cell, layout.Rotation, blueprint)) return false;
+		if (layout.BlueprintId != null && blueprint == null || !CanEditPlace(definition, cell, layout.Rotation, blueprint))
+		{
+			SoundTriggers.Pulse(SoundCue.Rejected, cell);
+			return false;
+		}
 		if (MatchingBuilding(definition, cell) is { } existing)
-			return OrientBuilding(existing, layout.Rotation, layout.Mirrored, recordEdit: true);
+		{
+			bool mirror = existing.Mirrored != layout.Mirrored;
+			bool rotate = existing.Rotation != (layout.Rotation & 3);
+			OrientBuilding(existing, layout.Rotation, layout.Mirrored, recordEdit: true);
+			if (mirror || rotate) SoundTriggers.Pulse(mirror ? SoundCue.Mirror : SoundCue.Rotate, cell);
+			return true;
+		}
 		var edit = new LayoutEdit();
-		ApplyPlacement(CreateFromLayout(layout, cell, definition), edit);
+		var building = CreateFromLayout(layout, cell, definition);
+		ApplyPlacement(building, edit);
 		_editHistory.Push(edit);
+		SoundTriggers.Pulse(PlacementCue(building), cell);
 		SettlePendingPurchases(edit);
 		return true;
 	}
+
+	internal SoundCue PlacementCue(PlacedBuilding building) => building.PendingPurchase ? SoundCue.GhostPlace :
+		!FreeBuild && building.Box != null ? SoundCue.BoxDeploy :
+		building.Definition.IsTransport ? SoundCue.BeltPlace : SoundCue.MachinePlace;
 
 	private bool OrientBuilding(PlacedBuilding building, int rotation, bool mirrored, bool recordEdit)
 	{
@@ -91,7 +108,7 @@ public sealed partial class FactoryWorld
 		}
 		if (edit == null) return true;
 		_editHistory.Push(edit);
-		SettlePendingPurchases(edit);
+		SettlePendingPurchases(edit, silent: true);
 		return true;
 	}
 
@@ -146,11 +163,12 @@ public sealed partial class FactoryWorld
 
 	private int _pendingPurchaseCount;
 	private bool _settlingPurchases;
-	private bool SettlePendingPurchases(LayoutEdit? edit = null, bool allowStationDelivery = false)
+	private bool SettlePendingPurchases(LayoutEdit? edit = null, bool silent = false, bool allowStationDelivery = false)
 	{
 		if (_pendingPurchaseCount == 0 || _settlingPurchases) return false;
 		bool changed = false;
 		_settlingPurchases = true;
+		ConstructionSoundsSuppressed = silent;
 		try
 		{
 			for (int i = 0; i < _buildings.Count; i++)
@@ -177,7 +195,7 @@ public sealed partial class FactoryWorld
 				PurchaseCompleted?.Invoke(building);
 			}
 		}
-		finally { _settlingPurchases = false; }
+		finally { _settlingPurchases = ConstructionSoundsSuppressed = false; }
 		return changed;
 	}
 
@@ -232,6 +250,7 @@ public sealed partial class FactoryWorld
 		SetMoney(Money + edit.Proceeds, saleIncome: edit.Sales > 0);
 		Earned += edit.Sales;
 		_editHistory.Push(edit);
+		if (edit.Proceeds > 0) SoundTriggers.Pulse(SoundCue.Income, group[0].Cell);
 		if (deposits != default) Inventory.BagChanged();
 		SettlePendingPurchases(edit);
 		return true;
@@ -324,7 +343,7 @@ public sealed partial class FactoryWorld
 		_topologyDirty = true;
 		_editHistory.Pop();
 		if (!bagChange.IsEmpty || legacyRefund != default) Inventory.BagChanged();
-		SettlePendingPurchases();
+		SettlePendingPurchases(silent: true);
 		return true;
 	}
 

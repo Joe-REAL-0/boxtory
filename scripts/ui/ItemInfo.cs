@@ -83,8 +83,7 @@ public partial class ItemInfo : BaseButton
 		if (_interact == null || @event is not InputEventMouseButton { ButtonIndex: MouseButton.Left or MouseButton.Right } click) return;
 		AcceptEvent();
 		if (!click.Pressed || Disabled || !IsVisibleInTree()) return;
-		if (click.ButtonIndex == MouseButton.Right && (_itemId == null || _reserved || _quantity <= 0)) return;
-		_interact(_stockLocation, click, _itemId, _packingLevel);
+		_interact(_stockLocation, click, _reserved || _quantity <= 0 ? null : _itemId, _packingLevel);
 	}
 
 	public override void _ExitTree() => PrototypeCatalog.Changed -= RefreshDisplay;
