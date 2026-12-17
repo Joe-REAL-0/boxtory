@@ -6,6 +6,8 @@ Boxtory 是一款 2D 工厂建造游戏。开局只有一块 **5×5 的地块**�
 
 公开 Demo 开放[奇点工坊策划案](docs/Singularity_Workshop_Design.md)的第一阶段。界面沿用[触感蓝图](docs/UI_Visual_Style.md)，物品按[冷铆工业](docs/Art_Direction.md)绘制为原生 16×16 像素 PNG，世界和物品栏共用同一贴图。
 
+音效素材放在 `data/sfx/`，游戏启动时按[音效清单](docs/Sound_Effect_Manifest.md#素材接入与触发检测)加载。用 `godot --path . -- --trace-sound` 可在素材缺失时检查触发事件。
+
 ## 数据定义与通配符配方
 
 物品、机器、配方和科研节点都使用自定义 Godot `Resource`，各对象分别保存在 `data/items/`、`data/machines/`、`data/recipes/` 和 `data/research/` 中的独立 `.tres` 文件。`ItemManager`、`RecipeManager`、`MachineManager` 和 `ResearchManager` 在启动时读取 `data/catalog.tres`，统一管理原型；运行时建筑和物品通过对应 Manager 创建独立副本。

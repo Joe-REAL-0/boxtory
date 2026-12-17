@@ -66,7 +66,11 @@ internal sealed partial class BackpackView : Control
 	internal void Toggle()
 	{
 		_panel.Visible = !_panel.Visible;
-		if (_panel.Visible) RefreshBag();
+		if (_panel.Visible)
+		{
+			RefreshBag();
+			SoundTriggers.Pulse(SoundCue.PanelOpen);
+		}
 	}
 
 	private void Refresh()

@@ -275,6 +275,7 @@ public partial class ResearchManager : Node
 			!IsResearchable(node) || IsUnlocked(node) || !HasPrerequisites(node) || _queue.Contains(id) ||
 			node.RequiredData > 0 && !HasResearchStation) return false;
 		_queue.Add(id);
+		SoundTriggers.Pulse(SoundCue.ResearchQueued);
 		return true;
 	}
 
@@ -363,10 +364,14 @@ public partial class ResearchManager : Node
 			_queue.RemoveAt(0);
 			Unlock(project);
 			SetGrants(project, true);
+			NotifyResearchComplete(project);
 			unlocked = true;
 		}
 		if (unlocked) world.RefreshLockedBoxes();
 	}
+
+	private static void NotifyResearchComplete(ResearchNode node) => SoundTriggers.Pulse(
+		node.Category == ResearchCategory.Main ? SoundCue.MilestoneComplete : SoundCue.ResearchComplete);
 
 	internal void ImportQueue(IReadOnlyList<string>? ids, int storedData, IReadOnlyDictionary<string, int>? progressById = null,
 		int legacyHeadProgress = 0, bool allowCreditProjects = true)
