@@ -826,6 +826,8 @@ public partial class FactoryBoard : Control
 			DrawJunctionHousing(canvas);
 			canvas.DrawSetTransform(center, (rotation & 3) * Mathf.Pi / 2, artScale);
 			DrawJunction(canvas, definition, placed);
+			canvas.DrawSetTransform(center, 0, Vector2.One * scale);
+			DrawTransportLevel(canvas, definition.TransportLevel);
 		}
 		else
 		{
@@ -848,7 +850,12 @@ public partial class FactoryBoard : Control
 		// Leave the upright housing below cargo; the oriented tracks mask it as it passes under them.
 		float angle = cover ? (crossing.Rotation & 3) * Mathf.Pi / 2 : 0;
 		canvas.DrawSetTransform(rect.GetCenter(), angle, new Vector2(cover && crossing.Mirrored ? -scale : scale, scale));
-		if (cover) DrawJunction(canvas, crossing.Definition, crossing);
+		if (cover)
+		{
+			DrawJunction(canvas, crossing.Definition, crossing);
+			canvas.DrawSetTransform(rect.GetCenter(), 0, Vector2.One * scale);
+			DrawTransportLevel(canvas, crossing.Definition.TransportLevel);
+		}
 		else DrawJunctionHousing(canvas);
 		canvas.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
 	}
@@ -906,7 +913,6 @@ public partial class FactoryBoard : Control
 			canvas.DrawRect(new Rect2(-4, -4, 8, 8), StyleManager.Instance.OutlineHard);
 			canvas.DrawRect(new Rect2(-2, -2, 4, 4), StyleManager.Instance.SignalAmber);
 		}
-		DrawTransportLevel(canvas, definition.TransportLevel);
 	}
 
 	private static void DrawTransportLevel(CanvasItem canvas, int level)
