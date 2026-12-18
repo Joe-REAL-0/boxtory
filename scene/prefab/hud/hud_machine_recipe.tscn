@@ -8,25 +8,6 @@
 
 [node name="Products" type="HBoxContainer" parent="."]
 
-
-[node name="AllSales" type="Label" parent="Products"]
-text = "ui.selling_all_sellable_loose_items"
-vertical_alignment = 1
-mouse_filter = 2
-theme_override_fonts/font = ExtResource("ui_bold_font")
-theme_override_font_sizes/font_size = 13
-theme_override_colors/font_color = Color(0.925490, 0.949020, 0.972549, 1)
-visible = false
-
-[node name="Sale" type="Label" parent="Products"]
-text = "ui.selling"
-vertical_alignment = 1
-mouse_filter = 2
-theme_override_fonts/font = ExtResource("ui_bold_font")
-theme_override_font_sizes/font_size = 13
-theme_override_colors/font_color = Color(0.925490, 0.949020, 0.972549, 1)
-visible = false
-
 [node name="Study" type="Label" parent="Products"]
 text = ""
 vertical_alignment = 1

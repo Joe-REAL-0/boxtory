@@ -1,8 +1,0 @@
-[gd_scene format=3]
-
-[ext_resource type="Script" path="res://scripts/ui/BlueprintActionButton.cs" id="BlueprintActionButton"]
-
-[node name="Clear" type="Button"]
-script = ExtResource("BlueprintActionButton")
-text = "ui.auto_sell_all_loose_items"
-custom_minimum_size = Vector2(180,40)

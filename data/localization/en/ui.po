@@ -82,10 +82,6 @@ msgstr "Any item (clear filter)"
 msgid "ui.auto"
 msgstr "Auto"
 
-#: scene/prefab/hud/hud_clear_sale.tscn:7
-msgid "ui.auto_sell_all_loose_items"
-msgstr "Auto-sell all items"
-
 #: scene/prefab/menu/settings_panel.tscn:271
 msgid "ui.autosave_on_exit"
 msgstr "Autosave on exit"
@@ -1870,10 +1866,6 @@ msgstr "Search products"
 msgid "ui.search_purchase_items"
 msgstr "Search purchase items"
 
-#: scripts/ui/WorkshopHud.cs:1174
-msgid "ui.search_sellable_items"
-msgstr "Search sellable items"
-
 msgid "ui.select_a_research_project"
 msgstr "{0}\n{1}. Select a research project."
 
@@ -1924,14 +1916,6 @@ msgstr "Sell slot"
 #: scripts/ui/BackpackView.cs:34
 msgid "ui.sell_the_whole_stack_at_its_current_price_unpack_cargo_first_folding_eng"
 msgstr "Sell the whole stack at its current price. Packed cargo sells for 100× per packing level."
-
-#: scene/prefab/hud/hud_machine_recipe.tscn:22
-msgid "ui.selling"
-msgstr "Selling:"
-
-#: scene/prefab/hud/hud_machine_recipe.tscn:13
-msgid "ui.selling_all_sellable_loose_items"
-msgstr "Selling: all sellable goods"
 
 #: scripts/ui/ResearchTree.cs:329
 msgid "ui.sells_loose_items"

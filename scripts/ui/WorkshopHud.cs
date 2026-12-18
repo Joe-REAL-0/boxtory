@@ -24,6 +24,7 @@ public partial class WorkshopHud : Control
 	public event Action? MenuRequested;
 	public event Action? PauseToggleRequested;
 	internal event Action? ConfigurationChanged;
+	internal event Action<PlacedBuilding, string>? RecipeChosen;
 	internal event Action? HudModeChanged;
 
 	private static PackedScene? _scene;
@@ -39,7 +40,6 @@ public partial class WorkshopHud : Control
 	private static readonly PackedScene PurchaseSelectorScene = GD.Load<PackedScene>("res://scene/prefab/hud/hud_purchase_selector.tscn");
 	private static readonly PackedScene DisablePurchaseScene = GD.Load<PackedScene>("res://scene/prefab/hud/hud_disable_purchase.tscn");
 	private static readonly PackedScene ClearRecipeScene = GD.Load<PackedScene>("res://scene/prefab/hud/hud_clear_recipe.tscn");
-	private static readonly PackedScene ClearSaleScene = GD.Load<PackedScene>("res://scene/prefab/hud/hud_clear_sale.tscn");
 	private static readonly PackedScene RecipeOptionScene = GD.Load<PackedScene>("res://scene/prefab/hud/hud_recipe_option.tscn");
 	private static readonly PackedScene PurchaseOptionScene = GD.Load<PackedScene>("res://scene/prefab/hud/hud_purchase_option.tscn");
 	private const int BlueprintCategory = 4;
@@ -602,7 +602,7 @@ public partial class WorkshopHud : Control
 		_inspectTitle.TooltipText = building.Kind == BuildingKind.Belt ? "" : building.Definition.HoverDescription;
 		ClearInspectorContent();
 
-		_inspectedRecipeKey = RecipeSelectionKey(building);
+		_inspectedRecipeKey = building.SelectedRecipeId;
 		_inspectedBlueprint = building.Blueprint;
 		_inspectedCompiledBox = building.CompiledBox;
 		_inspectedBox = building.Box;
@@ -627,12 +627,12 @@ public partial class WorkshopHud : Control
 			return;
 		}
 
-		if (building.Definition.RequiresRecipeSelection || building.Kind == BuildingKind.Market)
+		if (building.Definition.RequiresRecipeSelection)
 		{
 			var selector = CreateMachineRecipeSelector(building);
 			_inspectorBody.AddChild(selector);
 			_inspectorDynamic.Add(selector);
-			if (building.Definition.RequiresRecipeSelection && _inspectedRecipeKey == null) return;
+			if (_inspectedRecipeKey == null) return;
 		}
 		else if (building.Kind == BuildingKind.Buyer)
 		{
@@ -783,7 +783,7 @@ public partial class WorkshopHud : Control
 
 	private void UpdateInspectionReadouts(PlacedBuilding building)
 	{
-		if ((_missingParts != null) != building.PendingPurchase || _inspectedRecipeKey != RecipeSelectionKey(building) || _boxBlueprintOptionsDirty || _inspectedBlueprint != building.Blueprint ||
+		if ((_missingParts != null) != building.PendingPurchase || _inspectedRecipeKey != building.SelectedRecipeId || _boxBlueprintOptionsDirty || _inspectedBlueprint != building.Blueprint ||
 			_inspectedCompiledBox != building.CompiledBox || _inspectedBox != building.Box)
 		{
 			RebuildInspectorContent(building);
@@ -1090,9 +1090,6 @@ public partial class WorkshopHud : Control
 	// Helpers & Blueprint Sub-Controls
 	// -------------------------------------------------------------------------
 
-	private static string? RecipeSelectionKey(PlacedBuilding building) =>
-		building.Kind == BuildingKind.Market ? building.GetInputSlotFilter(0) : building.SelectedRecipeId;
-
 	private Control CreateMachineRecipeSelector(PlacedBuilding building)
 	{
 		static ItemInfo ProductTile(ResourceAmount product)
@@ -1102,18 +1099,11 @@ public partial class WorkshopHud : Control
 			return tile;
 		}
 		var section = MachineRecipeScene.Instantiate<VBoxContainer>();
-		bool sale = building.Kind == BuildingKind.Market;
-		string? key = RecipeSelectionKey(building);
-		var current = key == null ? null : building.Definition.FindRecipe(sale ? RecipeManager.SaleId(key) : key);
+		var current = building.SelectedRecipeId is { } id ? building.Definition.FindRecipe(id) : null;
 		var anchor = section.GetNode<BlueprintActionButton>("MachineRecipeSelector");
 		var content = section.GetNode<HBoxContainer>("Products");
-		content.Visible = sale || current is { Outputs.Count: > 0 };
-		if (sale)
-		{
-			content.GetNode<Label>(current == null ? "AllSales" : "Sale").Show();
-			if (current != null) content.AddChild(ProductTile(current.Inputs[0]));
-		}
-		else if (content.Visible && current != null)
+		content.Visible = current is { Outputs.Count: > 0 };
+		if (content.Visible && current != null)
 		{
 			if (current.ResearchOutputMultiplier > 0)
 			{
@@ -1127,14 +1117,16 @@ public partial class WorkshopHud : Control
 				foreach (var product in current.Outputs) content.AddChild(ProductTile(product));
 			}
 		}
-		bool Available(Recipe recipe) => sale
-			? RecipeManager.Instance.IsUnlocked(recipe.Id) && ItemManager.Instance.IsUnlocked(recipe.Inputs[0].ResourceId)
-			: building.Definition.CanSelectRecipe(recipe);
 		void Select(Recipe? recipe)
 		{
-			string? next = sale ? recipe?.Inputs[0].ResourceId : recipe?.Id;
-			if (_inspected != building || next == RecipeSelectionKey(building) || recipe != null && !Available(recipe)) return;
-			if (sale ? building.Machine!.HasCommittedStock : !building.TrySelectRecipe(next))
+			string? next = recipe?.Id;
+			if (_inspected != building || recipe != null && !building.Definition.CanSelectRecipe(recipe)) return;
+			if (next == building.SelectedRecipeId)
+			{
+				if (next != null) RecipeChosen?.Invoke(building, next);
+				return;
+			}
+			if (!building.TrySelectRecipe(next))
 			{
 				var dialog = RecipeBlockedScene.Instantiate<AcceptDialog>();
 				dialog.Confirmed += dialog.QueueFree;
@@ -1143,30 +1135,29 @@ public partial class WorkshopHud : Control
 				dialog.PopupCentered();
 				return;
 			}
-			if (sale) building.SetInputSlotFilter(0, next);
 			UpdateInspectionReadouts(building);
 			SoundTriggers.Pulse(SoundCue.Configure);
+			if (next != null) RecipeChosen?.Invoke(building, next);
 			ConfigurationChanged?.Invoke();
 		}
 		var picker = SearchDropdown.Create(menu =>
 		{
-			if (sale || current != null)
+			if (current != null)
 			{
-				var clear = (sale ? ClearSaleScene : ClearRecipeScene).Instantiate<BlueprintActionButton>();
-				if (current == null) clear.Accent = BlueprintActionButton.AccentKind.Primary;
+				var clear = ClearRecipeScene.Instantiate<BlueprintActionButton>();
 				menu.AddOption(clear, () => Select(null));
 			}
 			foreach (var recipe in building.Definition.Recipes)
 			{
-				if (!Available(recipe)) continue;
+				if (!building.Definition.CanSelectRecipe(recipe)) continue;
 				var row = RecipeOptionScene.Instantiate<BlueprintActionButton>();
-				row.Name = sale ? recipe.Inputs[0].ResourceId : recipe.Id;
+				row.Name = recipe.Id;
 				if (current == recipe) row.Accent = BlueprintActionButton.AccentKind.Primary;
 				var strip = row.GetNode<RecipeInfo>("Recipe");
 				strip.SetRecipe(recipe);
 				row.TooltipText = L10n.Format("ui.base_time", RecipeInfo.ProductName(recipe), GameManager.FormatDuration(recipe.DurationTicks));
 				string names = "";
-				foreach (var product in sale ? recipe.Inputs : recipe.Outputs)
+				foreach (var product in recipe.Outputs)
 				{
 					string name = product.ResourceId == RecipeManager.ResearchDataId ? L10n.Text("ui.research_data") : L10n.Text(ItemManager.Instance.GetInfo(product.ResourceId).Name);
 					names = names.Length == 0 ? name : $"{names} {name}";
@@ -1174,7 +1165,7 @@ public partial class WorkshopHud : Control
 				menu.AddOption(row, () => Select(recipe), names, recipe.Id);
 				row.CustomMinimumSize = row.CustomMinimumSize.Max(strip.GetCombinedMinimumSize() + new Vector2(4, 4));
 			}
-		}, 1, L10n.Text(sale ? "ui.search_sellable_items" : "ui.search_products"), refreshOnCatalogChange: true, heading: L10n.Text("ui.select_recipe"));
+		}, 1, L10n.Text("ui.search_products"), refreshOnCatalogChange: true, heading: L10n.Text("ui.select_recipe"));
 		TrackPicker(picker);
 		anchor.AddChild(picker);
 		return section;

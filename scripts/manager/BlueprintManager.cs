@@ -284,7 +284,8 @@ public partial class BlueprintManager : Node
 			RecompileLayouts(_order.Where(id => HasMigratedLayout(_blueprints[id])), loadingLibrary: true);
 
 		static bool HasMigratedLayout(BoxBlueprint bp) => bp.LegacyUploaderDefinition != null || bp.Compiled.PreBackpackUploadRevision != null ||
-			bp.Compiled.PreWildcardStudyRevision != null || bp.Compiled.PreCargoDriveRevision != null || bp.Compiled.PreTargetedUploadRevision != null;
+			bp.Compiled.PreWildcardStudyRevision != null || bp.Compiled.PreCargoDriveRevision != null || bp.Compiled.PreTargetedUploadRevision != null ||
+			bp.Compiled.PreAutoSaleRevision != null;
 	}
 
 	private void RecompileLayouts(IEnumerable<string> ids, string? alreadyCompiled = null, bool loadingLibrary = false,
@@ -306,7 +307,11 @@ public partial class BlueprintManager : Node
 			bool legacyFilters = false;
 			if (loadingLibrary)
 			{
-				foreach (var layout in blueprint.Buildings) legacyFilters |= ResearchSaveMigration.UpgradeLayoutFilters(layout);
+				foreach (var layout in blueprint.Buildings)
+				{
+					if (layout.HasLegacySaleFilter) layout.InputSlotFilters![0] = null;
+					legacyFilters |= ResearchSaveMigration.UpgradeLayoutFilters(layout);
+				}
 				// A nested layout's compiled state is flattened, so its own placements need not mention the upgraded device.
 				foreach (var device in previous.Devices)
 				{
@@ -324,6 +329,8 @@ public partial class BlueprintManager : Node
 			// must still invalidate installed state and follow the normal rebind/purchase path.
 			if (loadingLibrary)
 			{
+				blueprint.Compiled.PreAutoSaleRevision = previous.Devices.Exists(d => d.Layout.HasLegacySaleFilter)
+					? previous.Revision : previous.PreAutoSaleRevision;
 				blueprint.Compiled.PreBackpackUploadRevision = legacyFilters ? previous.Revision : previous.PreBackpackUploadRevision;
 				blueprint.Compiled.PreWildcardStudyRevision = preWildcardStudy && previous.Devices.Exists(d => d.Layout.Kind == BuildingKind.ResearchLab)
 					? previous.Revision : previous.PreWildcardStudyRevision;

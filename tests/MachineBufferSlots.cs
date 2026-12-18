@@ -303,7 +303,9 @@ public partial class MachineBufferSlots : Node
         world.AdvanceTicks(1);
         Require(world.Earned == price * 8 && market.InputCount == 0, "The market left sellable stock for another tick");
         world.AdvanceTicks(10);
-        world = FactoryWorld.Deserialize(world.Serialize());
+        var legacy = world.Serialize();
+        legacy.Buildings.Find(b => b.Kind == BuildingKind.Market)!.InputSlotFilters = [ItemManager.IronIngotId];
+        world = FactoryWorld.Deserialize(legacy); // Former sale selection must not block the connected copper supplier.
         Credits earned = world.Earned;
         world.AdvanceTicks(200);
         Require(world.Earned - earned == price * 100, "The trade line did not sustain 100 actual sales in 200 ticks on a level-three belt");
