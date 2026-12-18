@@ -128,7 +128,7 @@ public sealed partial class ResearchTree : Control
 
 	private void SwitchStandaloneWorkspace(WorkspaceKind kind)
 	{
-		if (GameManager.Instance.IsEmergencyLoanPending || kind == WorkspaceKind.Research) return;
+		if (kind == WorkspaceKind.Research) return;
 		var tree = GetTree();
 		void OpenBlueprints()
 		{
@@ -233,7 +233,7 @@ public sealed partial class ResearchTree : Control
 	private void BindDetails()
 	{
 		_detail = GetNode<ChamferPanelContainer>("%ResearchDetail");
-		GetNode<BlueprintActionButton>("%CloseDetail").Pressed += () => { if (!GameManager.Instance.IsEmergencyLoanPending) TryCloseDetail(); };
+		GetNode<BlueprintActionButton>("%CloseDetail").Pressed += () => TryCloseDetail();
 		_detailScroll = GetNode<ScrollContainer>("%DetailScroll");
 		_detailSheet = _detailScroll.GetNode<Control>("Sheet");
 		_detailSheet.MinimumSizeChanged += FitDetail;
@@ -426,7 +426,6 @@ public sealed partial class ResearchTree : Control
 
 	private void Enqueue()
 	{
-		if (GameManager.Instance.IsEmergencyLoanPending) return;
 		if (_selected is not { } node) return;
 		var research = ResearchManager.Instance;
 		if (research.TryEnqueue(node.Id)) RefreshMap();
@@ -434,7 +433,7 @@ public sealed partial class ResearchTree : Control
 
 	private void Withdraw()
 	{
-		if (!GameManager.Instance.IsEmergencyLoanPending && _selected is { } node && ResearchManager.Instance.TryWithdraw(node.Id))
+		if (_selected is { } node && ResearchManager.Instance.TryWithdraw(node.Id))
 			RefreshMap();
 	}
 
@@ -657,7 +656,7 @@ public sealed partial class ResearchTree : Control
 		}
 	}
 
-	private bool MapInputBlocked => !IsVisibleInTree() || GameManager.Instance.IsEmergencyLoanPending || _sessionUi.Menu.Visible;
+	private bool MapInputBlocked => !IsVisibleInTree() || _sessionUi.Menu.Visible;
 
 	public override void _Input(InputEvent e)
 	{

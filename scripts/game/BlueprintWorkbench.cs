@@ -495,7 +495,7 @@ public partial class BlueprintWorkbench : Node2D
 
 	public override void _PhysicsProcess(double delta)
 	{
-		if (_preview.Playing && !GameManager.Instance.IsPaused && !GameManager.Instance.IsEmergencyLoanPending)
+		if (_preview.Playing && !GameManager.Instance.IsPaused)
 		{
 			if (_preview.AdvanceTicks(1)) RefreshWorld();
 			_hud.RefreshProcessingProgress();
@@ -504,7 +504,6 @@ public partial class BlueprintWorkbench : Node2D
 
 	public override void _Process(double delta)
 	{
-		if (GameManager.Instance.IsEmergencyLoanPending) return;
 		_board.UpdateItemAnimation(_preview.Playing && !GameManager.Instance.IsPaused
 			? Engine.GetPhysicsInterpolationFraction() : null);
 		if (_view.Pan(delta, !_hud.IsPickerOpen && !IsLibraryOpen && !_nameInput.HasFocus(), ViewBounds))
@@ -544,11 +543,6 @@ public partial class BlueprintWorkbench : Node2D
 
 	public override void _Input(InputEvent e)
 	{
-		if (GameManager.Instance.IsEmergencyLoanPending)
-		{
-			GetViewport().SetInputAsHandled();
-			return;
-		}
 		if (_hud.IsPickerOpen) return;
 		if (IsLibraryOpen) return;
 		if (_nameInput.HasFocus())
@@ -588,7 +582,6 @@ public partial class BlueprintWorkbench : Node2D
 
 	public override void _UnhandledInput(InputEvent e)
 	{
-		if (GameManager.Instance.IsEmergencyLoanPending) return;
 		if (IsLibraryOpen) return;
 		if (_hud.IsPickerOpen)
 		{

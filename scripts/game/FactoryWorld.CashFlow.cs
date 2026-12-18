@@ -18,17 +18,20 @@ public sealed partial class FactoryWorld
 {
 	internal const int MinimumProductionFunds = 65; // Ore crate (20), furnace (30), market (15).
 	internal const int EmergencyLoanPrincipal = 100, EmergencyLoanRepayment = 120;
+	internal const int EmergencyLoanRepaymentThreshold = 300;
 	private const int FlowWindow = BuildingManager.TicksPerSecond;
+	internal const int AidObservationTicks = 6 * BuildingManager.TicksPerSecond;
+	internal const int AidDeclineCooldownTicks = 10 * 60 * BuildingManager.TicksPerSecond;
 	private readonly CashFlowTick[] _cashFlow;
 	private int _ticksWithoutReceipts;
+	private int _aidCooldownTicksRemaining;
 	private int _flowIndex;
 	internal Credits NetCreditsPerSecond { get; private set; }
 	internal long ResearchCreditsPerSecond { get; private set; }
 	internal long ResearchDataPerSecond { get; private set; }
 	internal bool HasEmergencyLoan { get; private set; }
-	internal bool CanFundStarterLine => Money >= MinimumProductionFunds || CanFundStarterLineBySelling();
-	internal bool NeedsBankruptcyProtection => !FreeBuild && _ticksWithoutReceipts == FlowWindow && !CanFundStarterLine;
-	internal bool ShouldOfferEmergencyLoan => !HasEmergencyLoan && NeedsBankruptcyProtection;
+	internal bool ShouldOfferEmergencyLoan => !FreeBuild && !HasEmergencyLoan && _aidCooldownTicksRemaining == 0 &&
+		_ticksWithoutReceipts == AidObservationTicks && Money < MinimumProductionFunds && !CanFundStarterLineBySelling();
 
 	private bool CanFundStarterLineBySelling()
 	{
@@ -65,6 +68,13 @@ public sealed partial class FactoryWorld
 		return true;
 	}
 
+	internal bool TryDeclineEmergencyLoan()
+	{
+		if (!ShouldOfferEmergencyLoan) return false;
+		_aidCooldownTicksRemaining = AidDeclineCooldownTicks;
+		return true;
+	}
+
 #if BOXTORY_DEBUG
 	internal void SetDebugBalance(Credits balance) => SetMoney(balance, financing: true);
 #endif
@@ -78,7 +88,7 @@ public sealed partial class FactoryWorld
 			if (!financing && balance > _money)
 			{
 				_ticksWithoutReceipts = 0;
-				if (saleIncome && HasEmergencyLoan && balance >= EmergencyLoanRepayment)
+				if (saleIncome && HasEmergencyLoan && balance >= EmergencyLoanRepaymentThreshold)
 				{
 					HasEmergencyLoan = false;
 					balance -= EmergencyLoanRepayment;
@@ -101,7 +111,8 @@ public sealed partial class FactoryWorld
 		ResearchCreditsPerSecond -= expired.ResearchCredits;
 		ResearchDataPerSecond -= expired.ResearchData;
 		expired = default;
-		if (_ticksWithoutReceipts < FlowWindow) _ticksWithoutReceipts++;
+		if (_ticksWithoutReceipts < AidObservationTicks) _ticksWithoutReceipts++;
+		if (_aidCooldownTicksRemaining > 0) _aidCooldownTicksRemaining--;
 	}
 
 	internal void RecordResearchSpend(bool credits, int amount)
@@ -128,9 +139,11 @@ public sealed partial class FactoryWorld
 	private void RestoreCashFlow(FactoryWorldSaveData save)
 	{
 		HasEmergencyLoan = save.HasEmergencyLoan;
-		if (save.TicksWithoutReceipts is < 0 or > FlowWindow || save.RecentCashFlow is { Length: > FlowWindow })
-			throw new ArgumentException("Invalid saved cash-flow window.");
+		if (save.TicksWithoutReceipts is < 0 or > AidObservationTicks || save.AidCooldownTicksRemaining is < 0 or > AidDeclineCooldownTicks ||
+			save.RecentCashFlow is { Length: > FlowWindow })
+			throw new ArgumentException("Invalid saved cash-flow or aid window.");
 		_ticksWithoutReceipts = save.TicksWithoutReceipts;
+		_aidCooldownTicksRemaining = save.AidCooldownTicksRemaining;
 		if (save.RecentCashFlow is not { } ticks) return;
 		for (int age = 0; age < ticks.Length; age++)
 		{

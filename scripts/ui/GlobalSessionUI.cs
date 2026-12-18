@@ -37,12 +37,14 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 	internal EscapeMenu Menu { get; private set; } = null!;
 	internal float ResearchContentTop => (GameManager.Instance.IsPaused ? _pausedLabel.OffsetBottom : _workspaceTabs.OffsetBottom) + 8f;
 	private Control _tutorialDialog = null!;
+	private EmergencyLoanDialog _loanOffer = null!;
 
 	/// <summary>Raised when the player picks a workspace tab.</summary>
 	internal event Action<WorkspaceKind>? WorkspaceRequested;
 
 	internal bool BlocksWorld(Vector2 pointer) => _overlay.Visible &&
-		(Hit(_workspaceTabs, pointer) || Hit(_resources, pointer) || Hit(ResearchQueue, pointer) || Hit(_tutorialDialog, pointer));
+		(Hit(_workspaceTabs, pointer) || Hit(_resources, pointer) || Hit(ResearchQueue, pointer) ||
+		 Hit(_tutorialDialog, pointer) || Hit(_loanOffer, pointer));
 
 	private static bool Hit(Control control, Vector2 pointer) => control.IsVisibleInTree() &&
 		new Rect2(Vector2.Zero, control.Size).HasPoint(control.GetGlobalTransformWithCanvas().AffineInverse() * pointer);
@@ -54,6 +56,7 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 		_pausedLabel = _overlay.GetNode<Label>("PausedLabel");
 		ResearchQueue = _overlay.GetNode<GlobalResearchQueue>("ResearchQueue");
 		_tutorialDialog = _overlay.GetNode<Control>("TutorialDialog");
+		_loanOffer = _overlay.GetNode<EmergencyLoanDialog>("EmergencyLoanDialog");
 		Menu = _overlay.GetNode<EscapeMenu>("EscapeMenu");
 		if (_workspaceTabs == null)
 		{
@@ -152,6 +155,7 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 
 	internal void SetMode(HudMode mode)
 	{
+		_loanOffer.SetBuildMode(mode == HudMode.Build);
 		var style = StyleManager.Instance;
 		var (text, color) = mode switch
 		{
