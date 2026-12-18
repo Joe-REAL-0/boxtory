@@ -923,7 +923,7 @@ public partial class BoxMachines : Node
         world.AdvanceTicks(1);
         var saved = JsonSerializer.Deserialize<FactoryWorldSaveData>(JsonSerializer.Serialize(world.Serialize()))!;
         var restored = FactoryWorld.Deserialize(saved, blueprintResolver: id => id == buyer.Id ? buyer : seller);
-        Require(restored.Money == 98 && restored.Earned == 0, "Purchase did not debit its recipe before completion, or double-charged at load");
+        Require(restored.Money == FactoryWorld.StartingMoney - 2 && restored.Earned == 0, "Purchase did not debit its recipe before completion, or double-charged at load");
         Credits receipt = 0;
         restored.FundsGained += (owner, value) =>
         {

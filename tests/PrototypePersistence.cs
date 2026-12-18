@@ -739,7 +739,7 @@ public partial class PrototypePersistence : Node
     {
         var old = PreEngineDocument(saves, SaveManager.PreEngineSaveVersion);
         old.Prototypes!.Research.Single(node => node.Id == "K04").Description = "Saved prototype description";
-        old.World.Money = 215;
+        old.World.Money = 235;
         old.ResearchQueue = ["K05"];
         old.CurrentResearchData = 623; // The first 500 fund the iris portion split out of K05.
         old.StoredResearchData = 0;
@@ -754,11 +754,11 @@ public partial class PrototypePersistence : Node
             ResearchManager.GetNode("K04").Description != "Saved prototype description" &&
             Unlocked("P06") && research.BackpackSlotCount == 0 && research.BackpackStackCapacity == 10,
             "Loading a pre-backpack save lost its queue or starting capacity, restored obsolete research text, or changed its source file");
-        Require(!research.TryEnqueue("L09") && research.TryEnqueue("L02") && GameManager.Instance.Funds == 215,
+        Require(!research.TryEnqueue("L09") && research.TryEnqueue("L02") && GameManager.Instance.Funds == 235,
             "Migrated backpack project could not wait behind its data predecessor");
         ResearchSystem.FundAndAdvance(ResearchManager.GetNode("K05").RequiredData - 123);
-        ResearchSystem.SpendBank(150);
-        Require(GameManager.Instance.Funds == 65 && research.TryEnqueue("L09") && !research.TryEnqueue("L10"), "Migrated backpack research has incorrect price or availability");
+        ResearchSystem.SpendBank(220);
+        Require(GameManager.Instance.Funds == 15 && research.TryEnqueue("L09") && !research.TryEnqueue("L10"), "Migrated backpack research has incorrect price or availability");
         ResearchSystem.FundAndAdvance(749);
         Require(research.CurrentProject?.Id == "L09" && research.BackpackSlotCount == 4 && !research.TryEnqueue("L10"),
             "An unfinished expansion increased capacity or admitted its dependent");
@@ -1175,7 +1175,7 @@ public partial class PrototypePersistence : Node
             Require(ItemManager.Instance.IsUnlocked("folding_iris") && RecipeManager.Instance.IsUnlocked("folding_engine_iris") &&
                 !ItemManager.Instance.IsUnlocked(ItemManager.CopperIngotId) && !RecipeManager.Instance.IsUnlocked(RecipeManager.CopperSmeltingId) &&
                 research.GetResearchValue(Transceiver) == 0 &&
-                ResearchManager.GetNode("M12") is { RequiredFunds: 280 } motor && motor.Description != customNode.Description &&
+                ResearchManager.GetNode("M12") is { RequiredFunds: 420 } motor && motor.Description != customNode.Description &&
                 ResearchManager.GetNode("L05").RequiredData == 800,
                 "Iris migration lost saved item or recipe overrides, or restored obsolete research definitions");
             Require(world!.Money == 211 && world.UploadedEngines.Level1 == 1 &&

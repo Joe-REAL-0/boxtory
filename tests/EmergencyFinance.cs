@@ -16,10 +16,13 @@ public partial class EmergencyFinance : Node
         try
         {
             saves.SaveDirectoryPath = directory.FullName;
+            FinanceAssets.Check();
+            CheckStartingEconomy(saves, game);
             CheckLoanLedger(saves, game);
             CheckProductionRepayment(saves, game);
+            await CheckExhaustedLoan(saves, game);
             await CheckWorkshop(saves, game);
-            GD.Print("Emergency finance: rolling net and research spend, loan eligibility, settlement, saved liability, HUD and slot refusal passed.");
+            GD.Print("Emergency finance: rolling net, research spend, loan eligibility and settlement, HUD, slot refusal and exhausted-loan recovery passed.");
             GetTree().Quit();
         }
         catch (Exception error)
@@ -34,6 +37,36 @@ public partial class EmergencyFinance : Node
             saves.SaveDirectoryPath = originalDirectory;
             directory.Delete(recursive: true);
         }
+    }
+
+    private static void CheckStartingEconomy(SaveManager saves, GameManager game)
+    {
+        Require(game.StartingFunds == 200, "New sessions must start with 200 credits");
+        var research = ResearchManager.Instance;
+        foreach (string id in new[] { "P02", "P03", "L02", "K01" })
+        {
+            Require(saves.TryStartNewSavedSession(1, "startup research"), "Could not start the economy fixture");
+            var world = game.ActiveWorld!;
+            var node = ResearchManager.GetNode(id);
+            Require(world.Money == 200 && saves.ReadSaveDocument(1)!.World.Money == 200 &&
+                node.RequiredFunds >= 220 && research.TryEnqueue(id), $"Invalid opening balance or technology price for {id}");
+            world.AdvanceTicks(240);
+            Require(world.Money == 0 && research.CurrentProgress == 200 && !research.IsUnlocked(node),
+                $"Starting funds alone unlocked {id}");
+            world = SaveAndReload(saves, 1);
+            Require(world.Money == 0 && research.CurrentProject?.Id == id && research.CurrentProgress == 200 && !research.IsUnlocked(node),
+                $"Reload lost saved spending or unlocked {id}");
+            int remaining = node.RequiredFunds - research.CurrentProgress;
+            world.CreditPlayerSale(remaining - 1);
+            world.AdvanceTicks(remaining);
+            Require(world.Money == 0 && research.CurrentProgress == node.RequiredFunds - 1 && !research.IsUnlocked(node),
+                $"{id} unlocked before receiving its full credit cost");
+            world.CreditPlayerSale(1);
+            world.AdvanceTicks(1);
+            Require(world.Money == 0 && research.IsUnlocked(node) && research.Queue.Count == 0,
+                $"Sale income did not complete {id} at its exact cost");
+        }
+        game.EndSession();
     }
 
     private static void CheckLoanLedger(SaveManager saves, GameManager game)
@@ -124,6 +157,88 @@ public partial class EmergencyFinance : Node
         if (!saves.SaveCurrentGame() || !saves.TryLoadGame(slot, out var restored) || restored == null)
             throw new InvalidOperationException($"Could not save and reload finance slot {slot}");
         return restored;
+    }
+
+    private async Task CheckExhaustedLoan(SaveManager saves, GameManager game)
+    {
+        const int slot = 2;
+        const string name = "exhausted loan";
+        game.StartingFunds = 200;
+        Require(saves.TryStartNewSavedSession(3, "untouched neighbor") && saves.TryStartNewSavedSession(slot, name),
+            "Could not stage isolated slots for debt recovery");
+        byte[] first = File.ReadAllBytes(saves.GetSlotFilePath(1)), third = File.ReadAllBytes(saves.GetSlotFilePath(3));
+        var world = game.ActiveWorld!;
+        world.AdvanceTicks(20);
+        Require(world.TrySpend(world.Money) && world.TryAcceptEmergencyLoan() && world.TrySpend(100),
+            "Could not exhaust the first loan without making a sale");
+        world.AdvanceTicks(20);
+
+        var main = GD.Load<PackedScene>("res://scene/main.tscn").Instantiate<MainScene>();
+        main.InitialScene = GD.Load<PackedScene>("res://scene/workbench.tscn");
+        AddChild(main);
+        var host = main.GetNode<Node>("SceneContent");
+        var workshop = (Workshop)host.GetChild(0);
+        workshop.SetPhysicsProcess(false);
+        var dialog = main.GetNode<Window>("GlobalUI/SessionOverlay/EmergencyLoanDialog");
+        await Layout();
+        Require(dialog.Visible && !((Button)dialog.FindChild("AcceptLoan", true, false)).IsVisibleInTree() &&
+            !((Button)dialog.FindChild("DeclineLoan", true, false)).IsVisibleInTree() && !world.TryAcceptEmergencyLoan(),
+            "Exhausting the principal offered another loan or a destructive refusal");
+        long tick = world.CurrentTick, playTime = game.PlayTimeTicks;
+        workshop._PhysicsProcess(BuildingManager.TickSeconds);
+        Require(world.CurrentTick == tick && game.PlayTimeTicks == playTime, "The outstanding-debt decision failed to pause production");
+        Click(dialog, "ContinueProduction");
+        await Layout();
+        for (int i = 0; i < 40; i++) workshop._PhysicsProcess(BuildingManager.TickSeconds);
+        await Layout();
+        Require(!dialog.Visible && game.ActiveWorld == world && world.CurrentTick == tick + 40 && game.PlayTimeTicks == playTime + 40 &&
+            world.Money == 0 && world.HasEmergencyLoan, "Continuing an insolvent factory did not resume simulation without another prompt or loan");
+
+        // A small receipt is not recovery: slow production must not be interrupted at each sale.
+        world.CreditPlayerSale(1);
+        for (int i = 0; i < 20; i++) workshop._PhysicsProcess(BuildingManager.TickSeconds);
+        await Layout();
+        Require(!dialog.Visible && !game.IsPaused, "A small sale rearmed debt distress while assets remained below the line cost");
+        world.CreditPlayerSale(64); // Solvent again, but still below the 120-credit repayment threshold.
+        await Layout();
+        Require(world.HasEmergencyLoan && world.TrySpend(64), "Could not stage a distinct insolvency episode");
+        for (int i = 0; i < 20; i++) workshop._PhysicsProcess(BuildingManager.TickSeconds);
+        await Layout();
+        long savedTick = world.CurrentTick;
+        Click(dialog, "SaveAndReturn");
+        await Layout();
+        var saved = saves.ReadSaveDocument(slot);
+        Require(host.GetChild(0) is MainMenu && !dialog.Visible && !game.IsInSession && saved != null &&
+            saved.SaveName == name && saved.World.HasEmergencyLoan && saved.World.Money == 1 && saved.World.WorldTick == savedTick,
+            "Returning to the menu did not persist the current indebted factory");
+        Require(saves.TryLoadGame(slot, out var restored) && restored != null, "Could not return to the saved indebted factory");
+        game.LaunchSessionInWorkshop();
+        ((Workshop)host.GetChild(0)).SetPhysicsProcess(false);
+        await Layout();
+        byte[] beforeRestart = File.ReadAllBytes(saves.GetSlotFilePath(slot));
+        Click(dialog, "RestartSlot");
+        await Layout();
+        var confirmation = dialog.GetNode<Window>("DeleteConfirmation");
+        Require(confirmation.Visible && !((Button)confirmation.FindChild("ConfirmDeletion", true, false)).IsVisibleInTree(),
+            "Restart exposed a direct slot deletion");
+        Click(confirmation, "CancelDeletion");
+        await Layout();
+        Require(!confirmation.Visible && dialog.Visible && game.ActiveWorld == restored &&
+            File.ReadAllBytes(saves.GetSlotFilePath(slot)).AsSpan().SequenceEqual(beforeRestart), "Cancelling restart changed the world or its save");
+        Click(dialog, "RestartSlot");
+        await Layout();
+        Click(confirmation, "ConfirmRestart");
+        await Layout();
+        var restarted = saves.ReadSaveDocument(slot);
+        Require(!dialog.Visible && host.GetChild(0) is Workshop && game.IsInSession && game.CurrentSaveSlot == slot &&
+            game.ActiveWorld != restored && game.ActiveWorld is { HasEmergencyLoan: false } fresh && fresh.Money == game.StartingFunds &&
+            restarted != null && restarted.SlotIndex == slot && restarted.SaveName == name && !restarted.World.HasEmergencyLoan &&
+            restarted.World.Money == game.StartingFunds && restarted.World.Earned == 0 &&
+            File.ReadAllBytes(saves.GetSlotFilePath(1)).AsSpan().SequenceEqual(first) && File.ReadAllBytes(saves.GetSlotFilePath(3)).AsSpan().SequenceEqual(third),
+            "Confirmed restart did not replace only the active slot with a fresh debt-free factory");
+        main.QueueFree();
+        await Layout();
+        game.EndSession();
     }
 
     private async Task CheckWorkshop(SaveManager saves, GameManager game)
