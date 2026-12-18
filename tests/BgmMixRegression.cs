@@ -36,7 +36,8 @@ internal static class BgmMixRegression
 		await Until(() => Mathf.IsEqualApprox(music.VolumeLinear, 0.2f), "Intro never reached the selected gain");
 		music.Seek((float)music.Stream!.GetLength() - 1.5f);
 		await Until(() => music.VolumeLinear is > 0.01f and < 0.15f, "Outro did not fade before the track ended");
-		await Until(() => !music.Playing, "Automatic soundtrack did not leave a gap after the outro");
+		// Playback can end on the audio thread before Finished schedules the gap on the main thread.
+		await Until(() => !music.Playing && music.Stream == null, "Automatic soundtrack did not leave a gap after the outro");
 		music._Process(9);
 		Check(!music.Playing, "The second song cut the silent interval short");
 		music._Process(6);
