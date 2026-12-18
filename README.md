@@ -8,6 +8,8 @@ Boxtory 是一款 2D 工厂建造游戏。开局拥有 **3×3 的厂区**和 **2
 
 `data/sfx/` 内置[音效清单](docs/Sound_Effect_Manifest.md)中的 22 个音效。物品自动运输静音。生产机器开工时播放电机声，研究站分析样品时播放数据流声，采购、出售和上传站共用送料声。手动出售与出售站自动成交共用入账音，每次结算响一次。用 `godot --path . -- --trace-sound` 可查看每次触发和循环启停。
 
+进入主菜单或车间后先随机静默 **8–18 秒**。主菜单播放《开工之前》，车间从《五乘五》起按顺序播放六首曲目。每首自然结束后重新抽取 **10–15 秒**的静默间隔；音乐开头用 **2 秒**渐入，末尾用 **3 秒**渐出。切换世界、蓝图和科研页不会重新计时或换曲；静默和渐变只影响 BGM，不影响机器与操作音效。七首 WAV 位于 `assets/music/`。
+
 ## 数据定义与通配符配方
 
 物品、机器、配方和科研节点都使用自定义 Godot `Resource`，各对象分别保存在 `data/items/`、`data/machines/`、`data/recipes/` 和 `data/research/` 中的独立 `.tres` 文件。`ItemManager`、`RecipeManager`、`MachineManager` 和 `ResearchManager` 在启动时读取 `data/catalog.tres`，统一管理原型；运行时建筑和物品通过对应 Manager 创建独立副本。

@@ -82,6 +82,7 @@ public partial class Workshop : Node2D
 				return;
 			}
 		}
+		MusicManager.Instance.SetMenu(false);
 		_world = manager.ActiveWorld!;
 		AttachWorldHandlers();
 		_board.World = _world;
