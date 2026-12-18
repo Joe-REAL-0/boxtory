@@ -99,9 +99,23 @@ public partial class BlueprintManager : Node
 		if (!_blueprints.ContainsKey(id)) _order.Add(id);
 		_blueprints[id] = bp;
 
-		RecompileDependents([id], alreadyCompiled: id);
-
-		if (!string.IsNullOrEmpty(savePath)) SaveToFile(savePath);
+		var affected = FindDependents([id]);
+		if (!string.IsNullOrEmpty(savePath))
+		{
+			// Recompiling updates dependent graphs in place. Keep their old references until
+			// the complete new library is durable; never rebind running machines on a failed save.
+			var originals = new List<(BoxBlueprint, CompiledBoxData, CompiledBoxData?)>();
+			RecompileLayouts(affected, alreadyCompiled: id, originals: originals);
+			if (!TrySaveToFile(savePath))
+			{
+				foreach (var (child, compiled, legacy) in originals) (child.Compiled, child.LegacyUploaderDefinition) = (compiled, legacy);
+				if (previous != null) _blueprints[id] = previous;
+				else { _blueprints.Remove(id); _order.Remove(id); }
+				return result with { Ok = false, Message = L10n.Text("ui.save_failed_check_disk_space_and_write_permissions") };
+			}
+		}
+		else RecompileLayouts(affected, alreadyCompiled: id);
+		RefreshWorldBoxes(GameManager.Instance.ActiveWorld, affected);
 		BlueprintsChanged?.Invoke();
 		savedBlueprint = bp;
 		return result;
@@ -218,7 +232,9 @@ public partial class BlueprintManager : Node
 		if (removed.Count != 0)
 		{
 			_order.RemoveAll(id => !_blueprints.ContainsKey(id));
-			RecompileDependents(removed);
+			var affected = FindDependents(removed);
+			RecompileLayouts(affected);
+			RefreshWorldBoxes(GameManager.Instance.ActiveWorld, affected);
 		}
 		if (!string.IsNullOrEmpty(savePath)) SaveToFile(savePath);
 		BlueprintsChanged?.Invoke();
@@ -249,7 +265,7 @@ public partial class BlueprintManager : Node
 		return world;
 	}
 
-	private void RecompileDependents(IEnumerable<string> changedIds, string? alreadyCompiled = null)
+	private HashSet<string> FindDependents(IEnumerable<string> changedIds)
 	{
 		var affected = new HashSet<string>(changedIds, StringComparer.Ordinal);
 		var changed = new Queue<string>(affected);
@@ -257,8 +273,7 @@ public partial class BlueprintManager : Node
 			foreach (var bp in _blueprints.Values)
 				if (bp.Buildings.Any(building => building.BlueprintId == id) && affected.Add(bp.Id)) changed.Enqueue(bp.Id);
 
-		RecompileLayouts(affected, alreadyCompiled);
-		RefreshWorldBoxes(GameManager.Instance?.ActiveWorld, affected);
+		return affected;
 	}
 
 	// Shared libraries load before a slot's unlocks. Rebuild migrated graphs against those saved
@@ -273,7 +288,8 @@ public partial class BlueprintManager : Node
 	}
 
 	private void RecompileLayouts(IEnumerable<string> ids, string? alreadyCompiled = null, bool loadingLibrary = false,
-		bool preWildcardStudy = false, bool preCargoDrive = false, bool preTargetedUpload = false)
+		bool preWildcardStudy = false, bool preCargoDrive = false, bool preTargetedUpload = false,
+		List<(BoxBlueprint, CompiledBoxData, CompiledBoxData?)>? originals = null)
 	{
 		var visiting = new HashSet<string>(StringComparer.Ordinal);
 		var compiled = new HashSet<string>(StringComparer.Ordinal);
@@ -286,6 +302,7 @@ public partial class BlueprintManager : Node
 			foreach (var placement in blueprint.Buildings)
 				if (Get(placement.BlueprintId) is { } child) Recompile(child);
 			var previous = blueprint.Compiled;
+			originals?.Add((blueprint, previous, blueprint.LegacyUploaderDefinition));
 			bool legacyFilters = false;
 			if (loadingLibrary)
 			{
@@ -377,24 +394,38 @@ public partial class BlueprintManager : Node
 			preCargoDrive: version < CargoDriveLibraryVersion, preTargetedUpload: version < TargetedUploadLibraryVersion);
 	}
 
-	public void SaveToFile(string? path = null)
+	public void SaveToFile(string? path = null) => TrySaveToFile(path ?? GameDataPaths.Blueprints);
+
+	private bool TrySaveToFile(string path)
 	{
-		path ??= GameDataPaths.Blueprints;
+		string? ownedTemp = null;
 		try
 		{
-			var directory = System.IO.Path.GetDirectoryName(ProjectSettings.GlobalizePath(path));
+			var destination = ProjectSettings.GlobalizePath(path);
+			var directory = System.IO.Path.GetDirectoryName(destination);
 			if (!string.IsNullOrEmpty(directory)) System.IO.Directory.CreateDirectory(directory);
-			using var file = FileAccess.Open(path, FileAccess.ModeFlags.Write);
-			if (file == null)
+			var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+			using (var stream = new System.IO.FileStream(temporary, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write, System.IO.FileShare.None))
 			{
-				GD.PushWarning($"BlueprintManager: failed to open {path}: {FileAccess.GetOpenError()}");
-				return;
+				ownedTemp = temporary;
+				JsonSerializer.Serialize(stream, new LibraryData(GetAll(), Folders, TargetedUploadLibraryVersion), JsonOptions);
 			}
-			file.StoreString(SerializeToJson());
+			System.IO.File.Move(temporary, destination, overwrite: true);
+			ownedTemp = null;
+			return true;
 		}
 		catch (Exception ex)
 		{
 			GD.PushWarning($"BlueprintManager: failed to save blueprints to {path}: {ex.Message}");
+			return false;
+		}
+		finally
+		{
+			if (ownedTemp != null)
+			{
+				try { System.IO.File.Delete(ownedTemp); }
+				catch (Exception ex) { GD.PushWarning($"BlueprintManager: failed to remove temporary library: {ex.Message}"); }
+			}
 		}
 	}
 
