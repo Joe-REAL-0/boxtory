@@ -25,6 +25,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 	private Control _mainOverlay = null!;
 	private LineEdit _nameInput = null!, _folderInput = null!;
 	private BlueprintActionButton _up = null!, _root = null!, _preview = null!, _cut = null!, _copy = null!, _paste = null!, _rename = null!, _favorite = null!, _create = null!, _deleteButton = null!, _cancelDelete = null!;
+	private BlueprintActionButton _close = null!, _cancelFolder = null!;
 	private string? _folderId, _selectionAnchor, _selectedFolderId;
 	private readonly HashSet<string> _selected = new(StringComparer.Ordinal);
 	private BlueprintDeletion? _pendingDelete;
@@ -86,7 +87,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		_deleteMessage = GetNode<Label>("%DeleteBlueprintMessage");
 
 		_preview = BindButton("%PreviewAllBlueprints", TogglePreview);
-		BindButton("%CloseBlueprintLibrary", Close);
+		_close = BindButton("%CloseBlueprintLibrary", Close);
 		_root = BindButton("%RootBlueprintFolder", () => Navigate(null));
 		_up = BindButton("%ParentBlueprintFolder", () => Navigate(ParentFolder()));
 		BindButton("%NewBlueprintFolder", OpenFolderDialog);
@@ -96,7 +97,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		_deleteButton = BindButton("%DeleteSelectedBlueprint", RequestDelete);
 		_rename = BindButton("%RenameBlueprint", Rename);
 		_favorite = BindButton("%FavoriteBlueprint", ToggleFavorite);
-		BindButton("%CancelCreateBlueprintFolder", _folderDialog.Hide);
+		_cancelFolder = BindButton("%CancelCreateBlueprintFolder", _folderDialog.Hide);
 		_create = BindButton("%ConfirmCreateBlueprintFolder", CreateFolder);
 		_cancelDelete = BindButton("%CancelDeleteBlueprint", CancelDelete);
 		BindButton("%ConfirmDeleteBlueprint", ConfirmDelete);
@@ -141,6 +142,22 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		CancelDelete();
 		Hide();
 		_shell = null;
+	}
+
+	internal Rect2? TutorialCloseTarget() => WorkshopHud.TutorialRect(_folderDialog.Visible ? _cancelFolder : _deleteDialog.Visible ? _cancelDelete : _close);
+
+	internal Rect2? TutorialInstallTarget(string? blueprintId)
+	{
+		if (!IsVisibleInTree() || !_selectionBrowser) return null;
+		var manager = BlueprintManager.Instance;
+		for (int i = 0, n = _grid.GetChildCount(); i < n; i++)
+		{
+			if (_grid.GetChild(i) is not BlueprintLibraryCard { Disabled: false, IsFolder: false } card ||
+				(blueprintId != null && card.EntryId != blueprintId) || manager.Get(card.EntryId) is not { } bp ||
+				IsInstalled(bp) || ResearchManager.Instance.IsBlueprintLocked(bp)) continue;
+			return WorkshopHud.TutorialScrollTarget(card, _scroll);
+		}
+		return !_showAll ? WorkshopHud.TutorialRect(_preview) : null;
 	}
 
 	public override void _Input(InputEvent @event)

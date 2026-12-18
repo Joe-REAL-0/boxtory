@@ -1145,6 +1145,7 @@ public static class BlueprintCompiler
 	internal static bool MatchesPreviousRevision(CompiledBoxData data, string revision) =>
 		!string.IsNullOrEmpty(revision) && (data.LegacyUploaderRevision == revision || data.PreTargetedUploadRevision == revision ||
 		data.PreBackpackUploadRevision == revision || data.PreWildcardStudyRevision == revision || data.PreCargoDriveRevision == revision ||
+		data.PreAutoSaleRevision == revision ||
 		ComputeRevision(data, copperPlateCatalog: true) == revision ||
 		ComputeRevision(data, era: CatalogEra.BeforeCargoDrive, copperPlateCatalog: true) == revision ||
 		ComputeRevision(data, era: CatalogEra.BeforeCargoDrive) == revision ||

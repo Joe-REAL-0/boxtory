@@ -202,6 +202,18 @@ internal sealed class PlayerInventory
 		Changed?.Invoke();
 	}
 
+	internal bool CanTakeStock(FactoryWorld world, StockLocation location)
+	{
+		if (Hand.Item != null || SlotCount == 0 || !world.CanTransferStock(location)) return false;
+		var slot = location.Area == StockArea.Input ? location.Device.GetInputSlot(location.Index) : location.Device.GetOutputSlot(location.Index);
+		return slot.Item != null && slot.Count > (location.Area == StockArea.Input ? slot.Occupied : 0);
+	}
+
+	private static void ReportAction(FactoryWorld world, TutorialGoal goal)
+	{
+		if (world == GameManager.Instance.ActiveWorld) TutorialManager.Instance.Report(goal);
+	}
+
 	internal bool TakeStock(FactoryWorld world, StockLocation location, string? itemId, int packingLevel, bool bulk = false)
 	{
 		if (world.FreeBuild) return false;
@@ -211,6 +223,7 @@ internal sealed class PlayerInventory
 		Hand = taken;
 		Changed?.Invoke();
 		SoundTriggers.Pulse(SoundCue.ItemTake, location.Owner.Cell);
+		ReportAction(world, TutorialGoal.PickUpStock);
 		return true;
 	}
 
@@ -266,7 +279,9 @@ internal sealed class PlayerInventory
 		int moved = Math.Min(Hand.Count, SpaceInSlot(index, Hand.Item));
 		if (moved == 0) return Reject();
 		AddToSlot(index, Hand.Item, moved);
-		return Release(moved);
+		Release(moved);
+		ReportAction(world, TutorialGoal.StoreInBag);
+		return true;
 	}
 
 	internal bool Sell(FactoryWorld world, Vector2I? cell = null)
@@ -277,6 +292,7 @@ internal sealed class PlayerInventory
 		world.CreditPlayerSale(value);
 		Changed?.Invoke();
 		SoundTriggers.Pulse(SoundCue.Income, cell);
+		ReportAction(world, TutorialGoal.SellHeld);
 		return true;
 	}
 

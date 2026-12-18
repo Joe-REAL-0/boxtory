@@ -327,21 +327,33 @@ theme_override_constants/separation = 4
 mouse_filter = 2
 script = ExtResource("GlobalResearchQueue")
 
-[node name="TutorialDialog" type="PanelContainer" parent="SessionOverlay"]
+; Above the blueprint browser (20), but hidden while the global escape/settings menu is open.
+[node name="TutorialLayer" type="CanvasLayer" parent="SessionOverlay"]
+layer = 21
+
+[node name="Guidance" type="Control" parent="SessionOverlay/TutorialLayer"]
 visible = false
-anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -304.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="TutorialHighlight" type="Control" parent="SessionOverlay/TutorialLayer/Guidance"]
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="TutorialDialog" type="PanelContainer" parent="SessionOverlay/TutorialLayer/Guidance"]
+visible = false
+offset_left = 16.0
 offset_top = 64.0
-offset_right = -16.0
+offset_right = 304.0
 offset_bottom = 64.0
-grow_horizontal = 0
 mouse_filter = 0
-mouse_default_cursor_shape = 2
 theme_override_styles/panel = SubResource("TutorialPanel")
 script = ExtResource("TutorialDialog")
 
-[node name="Margin" type="MarginContainer" parent="SessionOverlay/TutorialDialog"]
+[node name="Margin" type="MarginContainer" parent="SessionOverlay/TutorialLayer/Guidance/TutorialDialog"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/margin_left = 12
@@ -349,36 +361,36 @@ theme_override_constants/margin_right = 12
 theme_override_constants/margin_top = 10
 theme_override_constants/margin_bottom = 10
 
-[node name="Rows" type="VBoxContainer" parent="SessionOverlay/TutorialDialog/Margin"]
+[node name="Rows" type="VBoxContainer" parent="SessionOverlay/TutorialLayer/Guidance/TutorialDialog/Margin"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 6
 
-[node name="Header" type="HBoxContainer" parent="SessionOverlay/TutorialDialog/Margin/Rows"]
+[node name="Header" type="HBoxContainer" parent="SessionOverlay/TutorialLayer/Guidance/TutorialDialog/Margin/Rows"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 8
 
-[node name="Title" type="Label" parent="SessionOverlay/TutorialDialog/Margin/Rows/Header"]
+[node name="Title" type="Label" parent="SessionOverlay/TutorialLayer/Guidance/TutorialDialog/Margin/Rows/Header"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_fonts/font = ExtResource("ui_bold")
 theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.960784, 0.72549, 0.258824, 1)
 text = "ui.tip"
-size_flags_horizontal = 3
 
-[node name="Progress" type="Label" parent="SessionOverlay/TutorialDialog/Margin/Rows/Header"]
+[node name="Progress" type="Label" parent="SessionOverlay/TutorialLayer/Guidance/TutorialDialog/Margin/Rows/Header"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_fonts/font = ExtResource("ui_font")
 theme_override_font_sizes/font_size = 10
 theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
-text = "1 / 1 · 点击继续"
+clip_text = true
+size_flags_horizontal = 3
 horizontal_alignment = 2
 
-[node name="Skip" type="Button" parent="SessionOverlay/TutorialDialog/Margin/Rows/Header"]
+[node name="Skip" type="Button" parent="SessionOverlay/TutorialLayer/Guidance/TutorialDialog/Margin/Rows/Header"]
 unique_name_in_owner = true
 layout_mode = 2
 focus_mode = 0
@@ -393,23 +405,22 @@ theme_override_styles/hover = SubResource("SkipButtonHover")
 theme_override_styles/pressed = SubResource("SkipButtonHover")
 text = "ui.skip_tutorial"
 
-[node name="Divider" type="ColorRect" parent="SessionOverlay/TutorialDialog/Margin/Rows"]
+[node name="Divider" type="ColorRect" parent="SessionOverlay/TutorialLayer/Guidance/TutorialDialog/Margin/Rows"]
 custom_minimum_size = Vector2(0, 1)
 layout_mode = 2
 mouse_filter = 2
 color = Color(0.168627, 0.231373, 0.305882, 1)
 
-[node name="Body" type="RichTextLabel" parent="SessionOverlay/TutorialDialog/Margin/Rows"]
+[node name="Body" type="RichTextLabel" parent="SessionOverlay/TutorialLayer/Guidance/TutorialDialog/Margin/Rows"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_fonts/normal_font = ExtResource("ui_font")
 theme_override_font_sizes/normal_font_size = 12
 theme_override_colors/default_color = Color(0.92549, 0.94902, 0.972549, 1)
-custom_minimum_size = Vector2(240, 0)
+custom_maximum_size = Vector2(262, -1)
 bbcode_enabled = false
 text = ""
 fit_content = true
-scroll_active = false
 autowrap_mode = 3
 
 [node name="PausedLabel" type="Label" parent="SessionOverlay"]

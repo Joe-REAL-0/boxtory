@@ -78,6 +78,7 @@ public sealed class BlueprintBuildingData : IJsonOnDeserialized
 	public int? UploadTargetSlot { get; set; }
 	public string?[]? InputSlotFilters { get; set; }
 	internal bool HasLegacyUploaderSlots => Kind == BuildingKind.Uploader && InputSlotFilters is [FoldingEngines.Level1Id, FoldingEngines.Level2Id];
+	internal bool HasLegacySaleFilter => Kind == BuildingKind.Market && InputSlotFilters is [not null];
 	public string? PurchaseItemId { get; set; }
 	// Legacy blueprints stored the buyer's purchase choice in its virtual input slot.
 	[JsonInclude, JsonPropertyName("InputSlotAcceptedItemIds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -169,7 +170,7 @@ public sealed class BlueprintBuildingData : IJsonOnDeserialized
 				if (building.GetOutputFilter(direction) != filter) return false;
 			}
 		}
-		if (InputSlotFilters is { } filters && building.Machine is { } machine)
+		if (Kind != BuildingKind.Market && InputSlotFilters is { } filters && building.Machine is { } machine)
 		{
 			if (filters.Length != machine.InputSlotCount) return false;
 			for (int slot = 0; slot < filters.Length; slot++)
@@ -266,6 +267,8 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 	internal string? PreWildcardStudyRevision { get; set; }
 	[JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	internal string? PreCargoDriveRevision { get; set; }
+	[JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	internal string? PreAutoSaleRevision { get; set; }
 	public List<CompiledDevice> Devices { get; set; } = new();
 	public List<CompiledEdge> Edges { get; set; } = new();
 	public List<CompiledCore> Cores { get; set; } = new();

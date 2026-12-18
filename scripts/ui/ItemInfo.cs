@@ -41,6 +41,22 @@ public partial class ItemInfo : BaseButton
 		if (controlsChanged) RefreshDisplay();
 	}
 
+	internal static Rect2? FindTutorialStockTarget(Control parent, FactoryWorld world)
+	{
+		if (!parent.IsVisibleInTree()) return null;
+		if (parent is ItemInfo slot)
+		{
+			if (slot._interact == null || slot.Disabled || slot._itemId == null || slot._reserved || slot._quantity <= 0 ||
+				!world.Inventory.CanTakeStock(world, slot._stockLocation)) return null;
+			for (var ancestor = slot.GetParent(); ancestor is Control; ancestor = ancestor.GetParent())
+				if (ancestor is ScrollContainer scroll) return WorkshopHud.TutorialScrollTarget(slot, scroll);
+			return WorkshopHud.TutorialRect(slot);
+		}
+		for (int i = 0, n = parent.GetChildCount(); i < n; i++)
+			if (parent.GetChild(i) is Control child && FindTutorialStockTarget(child, world) is { } target) return target;
+		return null;
+	}
+
 	internal void ShowCapacity(int capacity)
 	{
 		if (_capacity == capacity) return;

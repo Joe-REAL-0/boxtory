@@ -77,6 +77,8 @@ public sealed partial class ResearchTree : Control
 	private Texture2D _fundsIcon = null!;
 	private string _enqueueCaption = "";
 
+	internal Rect2? TutorialObstruction => WorkshopHud.TutorialRect(_detail);
+
 	internal bool TryCloseDetail()
 	{
 		if (_selected == null) return false;

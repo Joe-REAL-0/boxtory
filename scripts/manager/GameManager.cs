@@ -125,6 +125,7 @@ public partial class GameManager : Node
 
 	internal void AttachSession(int slotIndex, string saveName, long playTimeTicks, FactoryWorld world)
 	{
+		if (ActiveWorld != world) TutorialManager.Instance.EndSession();
 		ActiveWorld?.BindToGameManager(false);
 		SetSaveIdentity(slotIndex, saveName);
 		_playTimeTicks = Math.Max(0, playTimeTicks);
@@ -139,6 +140,7 @@ public partial class GameManager : Node
 	{
 		IsPaused = false;
 		_isInSession = false;
+		TutorialManager.Instance.EndSession();
 		ActiveWorld?.BindToGameManager(false);
 		ActiveWorld = null;
 	}
