@@ -119,8 +119,8 @@
 
 ## 5. 字体与数据排版（Typography）
 
-- **UI 中文主字体栈**：`"HarmonyOS Sans SC", "Source Han Sans SC", "Microsoft YaHei UI", "Noto Sans CJK SC"` —— 笔画平直、字怀开阔的现代黑体。
-- **数值与键帽等宽字体栈**：`"JetBrains Mono", "Cascadia Mono", "Consolas", monospace` —— 所有金钱（`¥100`）、游玩时长（`⏱ 00:01:23`）、库存数量（`×12`）、网格坐标（`(-2, 1)`）、快捷键字母（`B` `X` `R`）必须使用等宽数字（Tabular Figures），保证产线跳字时 UI 零抖动。
+- **UI 正文与标题**：随游戏分发[缝合像素字体 12px 简体中文版](https://github.com/TakWolf/fusion-pixel-font/releases/tag/2026.11.10)，使用比例版；标题通过 Godot `FontVariation` 加粗。
+- **数值与键帽**：使用同字体的等宽版，资金、计时、库存、坐标和快捷键的数字宽度固定。主字体没有的符号（如 `⌫`、`∞`、`−`）由随包的 [DejaVu Sans Mono 2.37](https://github.com/dejavu-fonts/dejavu-fonts/releases/tag/version_2_37) 补齐。字体文件与原始许可证位于 `assets/fonts/`。
 
 | 层级代号 | 字号 / 字重 | 颜色 Token | 适用范围 |
 | :--- | :--- | :--- | :--- |

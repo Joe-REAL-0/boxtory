@@ -48,6 +48,12 @@ public partial class BlueprintMosaicEditor : GridContainer
 		}
 	}
 
+	public override void _Notification(int what)
+	{
+		if (what != NotificationTranslationChanged || !IsNodeReady() || Engine.IsEditorHint()) return;
+		for (int i = 0; i < _buttons.Length; i++) Refresh(i);
+	}
+
 	public override void _Draw() => MosaicArt.Draw(this, new Rect2(Vector2.Zero, Size), _mosaic);
 
 	private void Populate(SearchDropdown menu)
@@ -58,9 +64,10 @@ public partial class BlueprintMosaicEditor : GridContainer
 		{
 			var button = (_tilePrefab ??= GD.Load<PackedScene>("res://scene/prefab/blueprint/blueprint_mosaic_tile.tscn")).Instantiate<Button>();
 			button.Name = "Tile_" + id.Replace(':', '_');
-			button.TooltipText = L10n.Text(tile.Name);
+			string name = tile.Name;
+			button.TooltipText = name;
 			button.Draw += () => tile.Draw(button, new Rect2(Vector2.Zero, button.Size).Grow(-3));
-			menu.AddOption(button, () => Choose(id), L10n.Text(tile.Name), id);
+			menu.AddOption(button, () => Choose(id), name, id);
 		}
 
 		void Choose(string? id)
@@ -74,7 +81,7 @@ public partial class BlueprintMosaicEditor : GridContainer
 		var button = _buttons[quadrant];
 		bool hasImage = MosaicArt.TryGet(_mosaic.At(quadrant), out var tile);
 		button.GetNode<Label>("EmptyMark").Visible = !hasImage;
-		string name = hasImage ? L10n.Text(tile.Name) : L10n.Text(button.GetMeta("empty").AsString());
-		button.TooltipText = $"{button.AccessibilityName} · {name}";
+		string name = hasImage ? tile.Name : L10n.Text(button.GetMeta("empty").AsString());
+		button.TooltipText = $"{button.Atr(button.AccessibilityName)} · {name}";
 	}
 }

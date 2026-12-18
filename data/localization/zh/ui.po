@@ -2179,10 +2179,6 @@ msgstr "这类样品已不能产出研究数据，请换一种样品。"
 msgid "ui.this_workshop_will_replace_the_progress_in_this_slot"
 msgstr "此槽位原有的进度将被当前车间替换。"
 
-#: scene/prefab/inspector/production_logistics_rate.tscn:9
-msgid "ui.throughput_limit"
-msgstr "物流上限："
-
 #: scripts/ui/MosaicArt.cs:33
 msgid "ui.times"
 msgstr "乘 ×"

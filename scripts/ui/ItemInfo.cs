@@ -172,7 +172,7 @@ public partial class ItemInfo : BaseButton
 			}
 			RegisterTooltip("ui.accepts", text.ToString());
 		}
-		else RegisterTooltip(_slotDetails.Length == 0 ? "" : "ui.buffer_slot", _slotDetails.Length == 0 ? "" : "ui.any_item");
+		else RegisterTooltip(_slotDetails.Length == 0 ? "" : "ui.buffer_slot", _slotDetails.Length == 0 ? "" : L10n.Text("ui.any_item"));
 		_icon ??= GetNode<TextureRect>("Icon");
 		_icon.Texture = itemId == null ? null : FactoryBoard.GetItemTexture(itemId);
 		_icon.SelfModulate = ghost ? new Color(1f, 1f, 1f, 0.36f) : Colors.White;
