@@ -11,7 +11,7 @@ msgid "tutorial.backpack_unlocked.1"
 msgstr "im.OS已经接入工厂的管理系统啦！现在你可以把物品拿在手上，放进im.OS提供的云端空间了。"
 
 msgid "tutorial.backpack_unlocked.2"
-msgstr "左键点击物品即可拿起一个,按住shift则可以拿起10个，按 E 打开背包，再左键点击空格把物品放进去"
+msgstr "左键点击物品即可拿起一个,按住shift则可以拿起10个，按 E 打开背包，可以将物品放进去"
 
 msgid "tutorial.backpack_unlocked.3"
 msgstr "手持物品时,右键就可以快捷地将物品卖出,不过你最多只能手持10个物品"
