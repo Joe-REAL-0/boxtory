@@ -316,8 +316,11 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 			for (int i = 0; i < routes.Count; i++)
 			{
 				int delay = 0;
-				if (input && routes[i].Edges.Count > 0 && layouts[routes[i].Edges[0].From.DeviceId] is { Kind: BuildingKind.Belt } first)
-					delay += BuildingDefinition.HalfTransferTicksFor(first.Kind, first.Variant);
+				if (input && routes[i].Edges.Count > 0)
+				{
+					var first = layouts[routes[i].Edges[0].From.DeviceId];
+					if (BuildingDefinition.IsTransportKind(first.Kind)) delay += BuildingDefinition.HalfTransferTicksFor(first.Kind, first.Variant);
+				}
 				foreach (var edge in routes[i].Edges)
 				{
 					var from = layouts[edge.From.DeviceId];

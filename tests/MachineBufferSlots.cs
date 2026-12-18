@@ -14,6 +14,7 @@ public partial class MachineBufferSlots : Node
             ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
             NativeArrivalDeadline();
             HandTransfers();
+            HandJunctionIntake();
             PrimitiveRecipeSelection();
             RestoreLegacyFurnace();
             OutputBlockage();
@@ -77,6 +78,45 @@ public partial class MachineBufferSlots : Node
         Require(preview.TryTakeStock(new(source, source, StockArea.Input, 0), ore.Id, 0).Count == 0 &&
             preview.PutStock(new(source, source, StockArea.Output, 0), ore, 1) == 0, "Transferred preview inventory");
     }
+
+    private static void HandJunctionIntake()
+    {
+        var ore = ItemManager.Instance.Create(ItemManager.CopperOreId);
+        foreach (var kind in new[] { BuildingKind.Splitter, BuildingKind.Crossing })
+        {
+            var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 100 });
+            Require(world.TryPlace(kind, FurnaceCell, 0), "Could not place the disconnected hand-feed fixture");
+            var junction = world.At(FurnaceCell)!;
+            int port = kind == BuildingKind.Crossing ? 1 : 0;
+            int half = junction.Definition.HalfTransferTicks;
+            world.AdvanceTicks(17); // Insertion is timed from the hand transfer, not from placement or tick zero.
+            int accepted = kind == BuildingKind.Splitter ? world.FeedMachine(junction, ore, 2) :
+                world.PutStock(new(junction, junction, StockArea.Input, port), ore, 2);
+            Require(accepted == 1 && junction.GetInputSlot(port).Item?.Id == ore.Id && junction.JunctionInputProgress(port, world.CurrentTick, 0) == 0,
+                "Hand transfer did not start at the disconnected inlet edge");
+            world.AdvanceTicks(3);
+            Require(Math.Abs(junction.JunctionInputProgress(port, world.CurrentTick, 0.5) - 3.5 / half) < 0.0001,
+                "Hand intake did not interpolate linearly");
+            world.SetBuildingPower(junction, false);
+            world.AdvanceTicks(2 * half);
+            world = FactoryWorld.Deserialize(world.Serialize());
+            junction = world.At(FurnaceCell)!;
+            Require(!world.HasMovingItems && Math.Abs(junction.JunctionInputProgress(port, world.CurrentTick, 0.9) - 3.0 / half) < 0.0001,
+                "Power-off or reload advanced the hand-fed item");
+            var sink = FurnaceCell + junction.OutputPorts[port].Facing;
+            Require(world.TryPlace(BuildingKind.Warehouse, sink, 0), "Could not connect hand-fed junction");
+            world.SetBuildingPower(junction, true);
+            world.AdvanceTicks(half - 4);
+            Require(junction.GetInputSlot(port).Item?.Id == ore.Id && !junction.TryGetJunctionMotion(port, world.CurrentTick, 0, out _, out _),
+                "New demand routed a paused hand-fed item before it reached center");
+            world.AdvanceTicks(1);
+            Require(junction.InputCount == 0 && junction.TryGetJunctionMotion(port, world.CurrentTick, 0, out var item, out float progress) &&
+                item.Id == ore.Id && progress == 0, "Hand-fed cargo did not start its exit half on the resumed center deadline");
+            world.AdvanceTicks(2 * half);
+            Require(world.At(sink)!.InputCount == 1 && !world.HasMovingItems, "Hand-fed cargo did not arrive exactly once");
+        }
+    }
+
     private static void NativeArrivalDeadline()
     {
         var world = new FactoryWorld(freeBuild: true);

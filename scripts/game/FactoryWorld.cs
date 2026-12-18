@@ -164,16 +164,26 @@ public sealed partial class FactoryWorld
 			var start = sender.OutputPorts[port];
 			double left = shipment.HeldTicks is int held ? held : shipment.ArrivalTick - CurrentTick - tickFraction;
 			float progress = (float)Math.Clamp(1 - left / shipment.TravelTicks, 0, 1);
-			if (source.IsTransport)
+			var outletCenter = (Vector2)(start.Cell - sender.Cell) + Vector2.One * 0.5f - (Vector2)sender.Size * 0.5f;
+			var (receiver, inlet) = shipment.Inlet;
+			// A crossing inside a box is hidden: keep that shipment on the visible shell's port axis.
+			if (receiver.Kind == BuildingKind.Crossing && !_owners.ContainsKey(receiver))
+			{
+				position = outletCenter + (Vector2)start.Facing + CrossingLane.FromEdge(
+					receiver.InputPorts[inlet].Facing, receiver.OutputPorts[inlet].Facing, progress);
+				cargo = shipment.Item;
+				return true;
+			}
+			if (source.IsTransport || receiver.Kind is BuildingKind.Splitter or BuildingKind.Crossing)
 				progress = 0.5f + progress * 0.5f;
-			else if (shipment.Inlet.Receiver.Kind == BuildingKind.Belt)
+			else if (receiver.Kind == BuildingKind.Belt)
 			{
 				// Finish at belt speed regardless of how far the waiting item has emerged.
 				// At the boundary (d = 0.5) this is exactly a linear half-cell transfer.
 				float d = shipment.DockDistance;
 				progress += (1 - progress) * (d + (0.5f - d) * progress);
 			}
-			position = (Vector2)(start.Cell - sender.Cell) + Vector2.One * 0.5f - (Vector2)sender.Size * 0.5f + (Vector2)start.Facing * progress;
+			position = outletCenter + (Vector2)start.Facing * progress;
 			cargo = shipment.Item;
 			return true;
 		}
@@ -458,7 +468,7 @@ public sealed partial class FactoryWorld
 	}
 
 	internal int PutStock(StockLocation location, ItemDefinition item, int count) =>
-		count > 0 && CanTransferStock(location) ? location.Device.PutStock(location.Area, location.Index, item, count) : 0;
+		count > 0 && CanTransferStock(location) ? location.Device.PutStock(location.Area, location.Index, item, count, CurrentTick) : 0;
 
 	private bool CanTransferStock(StockLocation location)
 	{
@@ -492,7 +502,7 @@ public sealed partial class FactoryWorld
 		{
 			if (!TryResolvePort(building, port, input: true, out var device, out int inlet, out var resources) ||
 				!device.PoweredOn || resources != null && !resources.Contains(item.Id)) continue;
-			moved += device.FeedInput(inlet, item, count - moved);
+			moved += device.FeedInput(inlet, item, count - moved, CurrentTick);
 		}
 		return moved;
 	}
@@ -1010,7 +1020,7 @@ public sealed partial class FactoryWorld
 
 	private bool TryRouteSplitter(PlacedBuilding splitter)
 	{
-		if (!splitter.PoweredOn || splitter.SplitterRoutingItem() is not { } item || !_routingSplitters.Add(splitter)) return false;
+		if (!splitter.PoweredOn || splitter.SplitterRoutingItem(CurrentTick) is not { } item || !_routingSplitters.Add(splitter)) return false;
 		int stagingPort = -1;
 		bool routed = splitter.PriorityOutputPort is int preferred && TryRoute(preferred);
 		for (int i = 0; !routed && i < splitter.OutputPorts.Count; i++)
@@ -1044,7 +1054,7 @@ public sealed partial class FactoryWorld
 			}
 			// A shipment from this very outlet releases the target at or before our internal handoff.
 			// Otherwise prefer a ready branch, but stage one item locally if every branch is blocked.
-			long arrivalTick = checked(CurrentTick + splitter.Definition.TransferTicks);
+			long arrivalTick = checked(CurrentTick + splitter.Definition.HalfTransferTicks + splitter.Definition.TravelTicksTo(receiver.Definition));
 			if ((!CanReceive(link) || !receiver.CanAcceptAt(link.Inlet.Port, item, arrivalTick)) && !_inFlight.ContainsKey(link.Outlet) &&
 				(receiver.Kind != BuildingKind.Splitter || !TryRouteSplitter(receiver) || !CanReceive(link)))
 			{
@@ -1085,7 +1095,7 @@ public sealed partial class FactoryWorld
 		}
 	}
 
-	private static bool CanReceive(DispatchLink link) => link.Inlet.Receiver.CanReceiveAt(link.Inlet.Port);
+	private bool CanReceive(DispatchLink link) => link.Inlet.Receiver.CanReceiveAt(link.Inlet.Port, CurrentTick);
 
 	private ItemDefinition? DispatchItem(DispatchLink link) => _inFlight.ContainsKey(link.Outlet) ? null :
 		link.Outlet.Sender.GetDispatchItem(link.Outlet.Port, link.Inlet.Receiver, link.Inlet.Port, link.Resources, CurrentTick);
@@ -1100,7 +1110,7 @@ public sealed partial class FactoryWorld
 		_releasedProcessingOutput |= outlet.Sender.Machine != null;
 		int travel = outlet.Sender.Definition.TravelTicksTo(receiver.Definition);
 		long arrival = checked(CurrentTick + travel);
-		receiver.ReserveInput(input, item, arrivalTick: arrival);
+		receiver.ReserveInput(input, item, arrivalTick: arrival, dispatchTick: CurrentTick);
 		_inFlight.Add(outlet, new Delivery(link.Inlet, item, arrival, travel, ++_deliverySequence, dockDistance));
 		if (_sounds is { } sounds)
 		{

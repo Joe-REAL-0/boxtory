@@ -514,12 +514,25 @@ public partial class FactoryBoard : Control
 	{
 		var center = (Vector2)junction.Cell + Vector2.One * 0.5f;
 		for (int inlet = 0; inlet < junction.InputPorts.Count; inlet++)
-			if (junction.GetInputSlot(inlet).Item is { } waiting) DrawItem(_items!, waiting, center);
+		{
+			if (junction.GetInputSlot(inlet).Item is not { } waiting) continue;
+			float progress = junction.JunctionInputProgress(inlet, _world!.CurrentTick, _itemTickFraction);
+			var facing = junction.InputPorts[inlet].Facing;
+			var offset = junction.Kind == BuildingKind.Crossing
+				? CrossingLane.FromEdge(facing, junction.OutputPorts[inlet].Facing, progress)
+				: (Vector2)facing * (0.5f * (1 - progress));
+			DrawItem(_items!, waiting, center + offset);
+		}
 		for (int port = 0; port < junction.OutputPorts.Count; port++)
 		{
 			var exit = (Vector2)junction.OutputPorts[port].Facing * 0.5f;
 			if (junction.TryGetJunctionMotion(port, _world!.CurrentTick, _itemTickFraction, out var moving, out float progress))
-				DrawItem(_items!, moving, center + exit * progress);
+			{
+				var motionOffset = junction.Kind == BuildingKind.Crossing
+					? CrossingLane.FromEdge(junction.OutputPorts[port].Facing, junction.InputPorts[port].Facing, 1 - progress)
+					: exit * progress;
+				DrawItem(_items!, moving, center + motionOffset);
+			}
 			if (junction.GetOutputSlot(port).Item is { } output) DrawItem(_items!, output, center + exit);
 			if (_world.TryGetDelivery(junction, port, out var shipment, out var offset, _itemTickFraction))
 				DrawItem(_items!, shipment, center + offset);
@@ -921,8 +934,8 @@ public partial class FactoryBoard : Control
 				int width = pass == 0 ? trackWidth : pass == 1 ? trackWidth - 2 : 2;
 				if (crossing && input != -output)
 				{
-					var a = input * 7;
-					var b = output * 7;
+					var a = input * (CellSize * CrossingLane.CornerInset);
+					var b = output * (CellSize * CrossingLane.CornerInset);
 					DrawTrack(canvas, input * edge, a, width, stroke);
 					DrawTrack(canvas, a, a + b, width, stroke);
 					DrawTrack(canvas, a + b, b, width, stroke);

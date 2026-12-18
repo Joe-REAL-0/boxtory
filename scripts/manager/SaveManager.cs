@@ -69,6 +69,10 @@ public sealed class BuildingSaveData
 	public ItemSaveData?[]? SplitterOutputs { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public JunctionMotionSaveData?[]? JunctionMotions { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public long[]? JunctionInputReadyTicks { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public long[]? JunctionOutputReadyTicks { get; set; }
 	public ItemSaveData?[] CrossingOutputs { get; set; } = Array.Empty<ItemSaveData?>();
 
 	public int? PriorityOutputPort { get; set; }
@@ -109,7 +113,7 @@ public sealed class BuildingSaveData
 	public int DeliveredTransceivers { get; set; }
 }
 
-public sealed record JunctionMotionSaveData(ItemSaveData Item, long ReadyTick);
+public sealed record JunctionMotionSaveData(ItemSaveData Item, long ReadyTick, int DurationTicks = 0);
 
 public sealed class BoxInstanceSaveData
 {

@@ -23,6 +23,8 @@ public partial class LogisticsJunctions : Node
             BeltDispatchWithoutCooldown();
             BeltMixedTiersAndInlets();
             TransportRates();
+            MixedJunctionHandoffs();
+            CancelledJunctionOutput();
             DirectOutputRate();
             BoxDeliveryPositions();
             MachineBeltIntakeVisuals();
@@ -41,7 +43,7 @@ public partial class LogisticsJunctions : Node
             SaturatedPriority();
             ReopenedSplitters();
             SplitterControls();
-            ParallelSplitterSlots();
+            SplitterPortStaging();
             LogisticsOnlyBelt();
             LogisticsOnlyBoxBoundary();
             ReplaceActiveBelt(BuildingKind.Crossing);
@@ -517,12 +519,21 @@ public partial class LogisticsJunctions : Node
         foreach (var kind in new[] { BuildingKind.Splitter, BuildingKind.Crossing })
             for (int level = 0; level < 3; level++)
             {
-                int half = new[] { 20, 10, 4 }[level];
+                int half = new[] { 10, 5, 2 }[level];
                 int variant = kind == BuildingKind.Crossing ? level * 3 : level;
                 var world = StockedWarehouse();
                 var transport = Place(world, kind, new(2, 2), 0, variant);
                 var sink = Place(world, BuildingKind.Warehouse, new(3, 2), 0);
-                world.AdvanceTicks(2);
+                var source = world.At(Center + Vector2I.Left)!;
+                Require(transport.Definition.HalfTransferTicks == half, $"Wrong half-cell duration for {kind} tier {level + 1}");
+                world.AdvanceTicks(1);
+                Require(world.TryGetDelivery(source, 1, out _, out var inletEdge) && inletEdge.IsEqualApprox(Vector2.Right * 0.5f),
+                    "Warehouse shipment did not start at the shared inlet edge");
+                world.AdvanceTicks(half - 1);
+                Require(world.TryGetDelivery(source, 1, out _, out var approaching, 0.5) &&
+                    approaching.IsEqualApprox(Vector2.Right * (1 - 0.25f / half)) && transport.InputCount == 0 &&
+                    !transport.TryGetJunctionMotion(0, world.CurrentTick, 0, out _, out _), "Cargo skipped or accelerated its intake half");
+                world.AdvanceTicks(1);
                 Require(transport.TryGetJunctionMotion(0, world.CurrentTick, 0, out var cargo, out float progress) &&
                     cargo.Id == ItemManager.CopperOreId && progress == 0 && transport.InputCount == 0 && transport.OutputCount == 0,
                     $"{kind} tier {level + 1} did not release its inlet when starting internal motion");
@@ -552,6 +563,75 @@ public partial class LogisticsJunctions : Node
                         $"{kind} tier {level + 1} missed delivery {item}, including after reload");
                 }
             }
+    }
+
+    private static void MixedJunctionHandoffs()
+    {
+        foreach (var sendingKind in new[] { BuildingKind.Belt, BuildingKind.Splitter, BuildingKind.Crossing })
+        foreach (var receivingKind in new[] { BuildingKind.Splitter, BuildingKind.Crossing })
+        foreach (int senderLevel in new[] { 0, 2 })
+        {
+            int receiverLevel = 2 - senderLevel;
+            var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 1000 });
+            var sender = Place(world, sendingKind, Center + Vector2I.Left, 0, sendingKind == BuildingKind.Crossing ? senderLevel * 3 : senderLevel);
+            var receiver = Place(world, receivingKind, Center, 0, receivingKind == BuildingKind.Crossing ? receiverLevel * 3 : receiverLevel);
+            var sink = Place(world, BuildingKind.Warehouse, Center + Vector2I.Right, 0);
+            var ore = ItemManager.Instance.Create(ItemManager.CopperOreId);
+            Require(world.PutStock(new(sender, sender, StockArea.Output, 0), ore, 1) == 1, "Could not prime the mixed-tier outlet");
+            world.AdvanceTicks(1);
+            Require(world.TryGetDelivery(sender, 0, out _, out var start) && start.IsEqualApprox(Vector2.Right * 0.5f),
+                "Mixed-tier handoff did not start at the shared edge");
+            int sharedHalf = Math.Max(sender.Definition.HalfTransferTicks, receiver.Definition.HalfTransferTicks);
+            world.AdvanceTicks(sharedHalf / 2);
+            world = FactoryWorld.Deserialize(world.Serialize());
+            sender = world.At(sender.Cell)!;
+            receiver = world.At(receiver.Cell)!;
+            sink = world.At(sink.Cell)!;
+            Require(world.TryGetDelivery(sender, 0, out _, out var middle) && middle.IsEqualApprox(Vector2.Right * 0.75f),
+                "Mixed-tier transfer did not preserve linear progress across reload");
+            world.AdvanceTicks(sharedHalf - sharedHalf / 2 - 1);
+            Require(world.TryGetDelivery(sender, 0, out _, out _) && !receiver.TryGetJunctionMotion(0, world.CurrentTick, 0, out _, out _),
+                "The faster endpoint shortened the shared leg");
+            world.AdvanceTicks(1);
+            Require(!world.TryGetDelivery(sender, 0, out _, out _) && receiver.TryGetJunctionMotion(0, world.CurrentTick, 0, out var arriving, out float progress) &&
+                arriving.Id == ore.Id && progress == 0, "Mixed-tier handoff repeated the receiving half or delayed routing");
+            world.AdvanceTicks(receiver.Definition.HalfTransferTicks);
+            Require(world.TryGetDelivery(receiver, 0, out _, out var edge) && edge.IsEqualApprox(Vector2.Right * 0.5f),
+                "Receiver did not dispatch at its local exit deadline");
+            world.AdvanceTicks(receiver.Definition.HalfTransferTicks);
+            Require(sink.InputCount == 1 && !world.HasMovingItems, "Mixed-tier handoff lost cargo or delivered twice");
+        }
+    }
+
+    private static void CancelledJunctionOutput()
+    {
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 1000 });
+        var splitter = Place(world, BuildingKind.Splitter, Center, 0);
+        var first = Place(world, BuildingKind.Warehouse, Center + splitter.OutputPorts[0].Facing, 0);
+        var second = Place(world, BuildingKind.Warehouse, Center + splitter.OutputPorts[1].Facing, 0);
+        var ore = ItemManager.Instance.Create(ItemManager.CopperOreId);
+        Require(world.PutStock(new(splitter, splitter, StockArea.Output, 0), ore, 1) == 1, "Could not prime the first outlet");
+        world.AdvanceTicks(1);
+        Require(world.TryGetDelivery(splitter, 0, out _, out _) && world.TryRemove(first.Cell) && splitter.GetOutputSlot(0).Item?.Id == ore.Id,
+            "Disconnecting the receiver did not return the in-flight item to its outlet");
+        first = Place(world, BuildingKind.Warehouse, first.Cell, 0);
+        Require(world.PutStock(new(splitter, splitter, StockArea.Output, 1), ore, 1) == 1, "Could not prime the independent outlet");
+        world.AdvanceTicks(1);
+        Require(world.TryGetDelivery(splitter, 1, out _, out _) && !world.TryGetDelivery(splitter, 0, out _, out _),
+            "Cancellation reset the sending outlet's cooldown or held another outlet");
+        world.SetBuildingPower(splitter, false);
+        world.AdvanceTicks(30);
+        world = FactoryWorld.Deserialize(world.Serialize());
+        splitter = world.At(Center)!;
+        world.SetBuildingPower(splitter, true);
+        int half = splitter.Definition.HalfTransferTicks;
+        world.AdvanceTicks(half - 2);
+        Require(splitter.GetOutputSlot(0).Item?.Id == ore.Id && !world.TryGetDelivery(splitter, 0, out _, out _), "Reload released the returned item early");
+        world.AdvanceTicks(1);
+        Require(world.TryGetDelivery(splitter, 0, out _, out _) && splitter.OutputCount == 0, "Returned output missed its original deadline");
+        world.AdvanceTicks(half);
+        Require(world.At(first.Cell)!.InputCount == 1 && world.At(second.Cell)!.InputCount == 1 && !world.HasMovingItems,
+            "Cancellation and independent dispatch did not conserve both items");
     }
 
     private static FactoryWorld StockedWarehouse() => FactoryWorld.Deserialize(new FactoryWorldSaveData
@@ -784,7 +864,7 @@ public partial class LogisticsJunctions : Node
             Require(resumedBelt.GetOutputSlot(0).Item?.Id == ItemManager.CopperOreId && resumedBelt.BeltMovingItem == null,
                 "Reloaded A did not settle at B on its original deadline");
             resumed.AdvanceTicks(20);
-            Require(resumedBelt.GetInputSlot(0).Item?.Id == ItemManager.CopperOreId && resumedBelt.InputCount == 1 && !resumedBelt.CanReceiveAt(0),
+            Require(resumedBelt.GetInputSlot(0).Item?.Id == ItemManager.CopperOreId && resumedBelt.InputCount == 1 && !resumedBelt.CanReceiveAt(0, resumed.CurrentTick),
                 "Blocked belt did not hold one further item in the shared intake");
         }
     }
@@ -808,7 +888,7 @@ public partial class LogisticsJunctions : Node
             var sinkCell = Center + Vector2I.Right;
             Place(world, BuildingKind.Warehouse, sinkCell, 0);
             world.AdvanceTicks(1);
-            Require(!belt.CanReceiveAt(0), "Occupied shared intake accepted another shipment");
+            Require(!belt.CanReceiveAt(0, world.CurrentTick), "Occupied shared intake accepted another shipment");
             world = FactoryWorld.Deserialize(world.Serialize());
             belt = world.At(Center)!;
             int duration = new[] { 20, 10, 4 }[tier];
@@ -996,8 +1076,8 @@ public partial class LogisticsJunctions : Node
         Place(world, BuildingKind.IronSource, Center + Side(bIn), (bIn + rotation + 2) & 3);
         var cutter = Place(world, BuildingKind.Furnace, Center + Side(aOut), (aOut + rotation) & 3);
         var furnace = Place(world, BuildingKind.Furnace, Center + Side(bOut), (bOut + rotation) & 3, recipe: RecipeManager.IronSmeltingId);
-        world.AdvanceTicks(2); // Both sources deliver one tick after the first dispatch.
         int half = cross.Definition.HalfTransferTicks;
+        world.AdvanceTicks(1 + half);
         Require(cross.InputCount == 0 && cross.TryGetJunctionMotion(0, world.CurrentTick, 0, out var movingA, out _) &&
             movingA.Id == ItemManager.CopperOreId && cross.TryGetJunctionMotion(1, world.CurrentTick, 0, out var movingB, out _) &&
             movingB.Id == ItemManager.IronOreId, "Crossing did not launch both lanes independently");
@@ -1018,7 +1098,7 @@ public partial class LogisticsJunctions : Node
         Place(world, BuildingKind.IronSource, Center + Vector2I.Down, 3);
         Place(world, BuildingKind.Market, Center + Vector2I.Up, 3);
         Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
-        world.AdvanceTicks(2);
+        world.AdvanceTicks(1 + cross.Definition.HalfTransferTicks);
         world.TryRemove(Center + Vector2I.Right); // The internal movement must still reach the now disconnected exit.
 		world.AdvanceTicks(10 * cross.Definition.TransferTicks);
 		Require(world.Earned == 20 && cross.CrossingOutputSlots[0]?.Id == ItemManager.CopperOreId &&
@@ -1051,7 +1131,7 @@ public partial class LogisticsJunctions : Node
             "Concurrent outputs lost round-robin order or duplicated a sale");
     }
 
-    private static void ParallelSplitterSlots()
+    private static void SplitterPortStaging()
     {
         var world = StockedWarehouse();
         var splitter = Place(world, BuildingKind.Splitter, Center, 0);
@@ -1060,20 +1140,23 @@ public partial class LogisticsJunctions : Node
             var facing = splitter.OutputPorts[port].Facing;
             Place(world, BuildingKind.Belt, Center + facing, Array.IndexOf(Directions, facing));
         }
-        world.AdvanceTicks(4); // Warehouse deliveries on ticks 2, 3 and 4 can claim distinct exits.
         int half = splitter.Definition.HalfTransferTicks;
-        for (int port = 0; port < 3; port++)
-            Require(splitter.TryGetJunctionMotion(port, world.CurrentTick, 0, out _, out float progress) &&
-                Math.Abs(progress - (2 - port) / (float)half) < 0.0001f, "Independent exits shared an internal cooldown");
         world.AdvanceTicks(1);
-        Require(splitter.InputCount == 1 && splitter.OutputCount == 0, "Fourth item did not wait at center behind three reserved exits");
-        // Disconnect after routing: each moving item must still reach its chosen edge, never duplicate or reroute.
-        for (int port = 0; port < 3; port++) world.TryRemove(Center + splitter.OutputPorts[port].Facing);
+        for (int port = 0; port < 3; port++)
+        {
+            world.AdvanceTicks(half);
+            Require(splitter.OutputCount == port && splitter.TryGetJunctionMotion(port, world.CurrentTick, 0, out var item, out float progress) &&
+                item.Id == ItemManager.CopperOreId && progress == 0, $"Item {port + 1} did not claim the next connected exit");
+            Require(world.TryRemove(Center + splitter.OutputPorts[port].Facing), "Could not disconnect the committed route");
+        }
         world = FactoryWorld.Deserialize(world.Serialize());
         splitter = world.At(Center)!;
         world.AdvanceTicks(half);
-        Require(splitter.OutputCount == 3 && splitter.InputCount == 1 && splitter.StoredItemValue == 8,
-            "The splitter did not retain exactly four items after disconnect and reload");
+        var source = world.At(Center + Vector2I.Left)!;
+        Credits unitValue = ItemManager.Instance.Create(ItemManager.CopperOreId).LiquidationValue;
+        Require(Enumerable.Range(0, 3).All(port => splitter.GetOutputSlot(port).Item?.Id == ItemManager.CopperOreId) &&
+            splitter.InputCount == 1 && splitter.StoredItemValue == unitValue * 4 && source.StoredItemValue + splitter.StoredItemValue == unitValue * 100 &&
+            !world.HasMovingItems, "Disconnect and reload rerouted, lost or duplicated the four committed items");
         Require(world.TryTakeStock(new(splitter, splitter, StockArea.Output, 1), ItemManager.CopperOreId, 0).Count == 1 &&
             splitter.GetOutputSlot(1).Item == null && splitter.OutputCount == 2 && splitter.InputCount == 1,
             "Taking a splitter output removed the wrong item");
@@ -1105,7 +1188,7 @@ public partial class LogisticsJunctions : Node
         Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
         Place(world, BuildingKind.Market, Center + Vector2I.Up, 3);
         splitter.PriorityOutputPort = 1;
-        world.AdvanceTicks(2);
+        world.AdvanceTicks(1 + splitter.Definition.HalfTransferTicks);
         Require(splitter.TryGetJunctionMotion(1, world.CurrentTick, 0, out _, out _), "First item skipped an empty priority belt");
         var seen = new HashSet<long>();
         var fallbacks = new List<int>();
@@ -1132,7 +1215,7 @@ public partial class LogisticsJunctions : Node
         Place(world, BuildingKind.Market, Center + Vector2I.Right, 0);
         var preferred = Place(world, BuildingKind.Furnace, Center + Vector2I.Down, 1);
         splitter.PriorityOutputPort = 1;
-        world.AdvanceTicks(2 + splitter.Definition.TransferTicks);
+        world.AdvanceTicks(1 + 3 * splitter.Definition.HalfTransferTicks);
         Require(world.Earned == 0 && preferred.InputCount > 0 && preferred.IsProducing,
             "Fallback used while preferred machine was open, or preferred input was not processed");
         world.TryRemove(preferred.Cell);
@@ -1183,7 +1266,7 @@ public partial class LogisticsJunctions : Node
             restored.SetOutputAllowlist(1, []);
             Require(PlacedBuilding.Deserialize(restored.Serialize()).GetOutputAllowlist(1) is { Count: 0 },
                 "An empty allowlist became unrestricted on reload");
-            world.AdvanceTicks(2);
+            world.AdvanceTicks(1 + splitter.Definition.HalfTransferTicks);
             Require(splitter.TryGetJunctionMotion(2, world.CurrentTick, 0, out var item, out _) && item.Id == ItemManager.CopperOreId,
                 $"Disabled or filtered splitter output received cargo at rotation {rotation}");
             splitter.SetOutputEnabled(0, true);
