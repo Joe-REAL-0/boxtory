@@ -23,6 +23,17 @@ public partial class SearchDropdown : CanvasLayer
 	private bool _refreshOnCatalogChange;
 	private long _shownCatalogRevision = -1;
 	public event Action<bool>? OpenChanged;
+	internal Rect2? TutorialPanel => Visible ? WorkshopHud.TutorialRect(_panel) : null;
+
+	internal Rect2? TutorialOption(string optionId)
+	{
+		if (!Visible) return null;
+		foreach (var (button, _, id) in _searchable)
+			if (id == optionId && button.Visible) return WorkshopHud.TutorialScrollTarget(button, _scroll);
+		// The player may have filtered the requested option out of the list.
+		return WorkshopHud.TutorialRect(_search);
+	}
+
 
 	internal static SearchDropdown Create(Action<SearchDropdown> populate, int columns, string hint,
 		bool refreshOnCatalogChange = false, string heading = "ui.select_item")

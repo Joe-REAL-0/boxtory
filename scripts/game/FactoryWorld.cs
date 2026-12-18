@@ -77,6 +77,7 @@ public sealed partial class FactoryWorld
 
 	public bool HasMovingItems => _inFlight.Count != 0 || _processCargo.Count != 0;
 	public event Action<PlacedBuilding, Credits>? FundsGained;
+	internal event Action<Vector2I>? MachineSold;
 	public event Action<PlacedBuilding>? PurchaseCompleted;
 	internal event Action<PlacedBuilding>? BoxInstalled;
 	public event Action<PlacedBuilding>? BuildingPowerChanged;
@@ -458,7 +459,7 @@ public sealed partial class FactoryWorld
 	internal int PutStock(StockLocation location, ItemDefinition item, int count) =>
 		count > 0 && CanTransferStock(location) ? location.Device.PutStock(location.Area, location.Index, item, count) : 0;
 
-	private bool CanTransferStock(StockLocation location)
+	internal bool CanTransferStock(StockLocation location)
 	{
 		if (FreeBuild || !IsLiveStockLocation(location) || !location.Device.PoweredOn) return false;
 		// A finite source retains its staged item until the delivery settles.
@@ -802,6 +803,7 @@ public sealed partial class FactoryWorld
 	{
 		if (income == 0) return false;
 		CreditFunds(owner, income);
+		if (income > 0) MachineSold?.Invoke(owner.Cell);
 		if (_sounds != null) SoundTriggers.Pulse(SoundCue.Income, owner.Cell);
 		return true;
 	}

@@ -82,10 +82,6 @@ msgstr "不限物品（清除筛选）"
 msgid "ui.auto"
 msgstr "自动"
 
-#: scene/prefab/hud/hud_clear_sale.tscn:7
-msgid "ui.auto_sell_all_loose_items"
-msgstr "自动出售全部货物"
-
 #: scene/prefab/menu/settings_panel.tscn:271
 msgid "ui.autosave_on_exit"
 msgstr "退出时自动保存"
@@ -1878,10 +1874,6 @@ msgstr "搜索产物名称"
 msgid "ui.search_purchase_items"
 msgstr "搜索采购品名称"
 
-#: scripts/ui/WorkshopHud.cs:1174
-msgid "ui.search_sellable_items"
-msgstr "搜索出售物品名称"
-
 msgid "ui.select_a_research_project"
 msgstr "{0}\n{1}。请选择研究项目。"
 
@@ -1936,14 +1928,6 @@ msgstr "右键按当前售价出售整叠手持物品；打包货按打包等级
 #: scripts/ui/BackpackView.cs:87
 msgid "ui.quick_sell_quote"
 msgstr "右键出售：+¥{0}"
-
-#: scene/prefab/hud/hud_machine_recipe.tscn:22
-msgid "ui.selling"
-msgstr "出售物品："
-
-#: scene/prefab/hud/hud_machine_recipe.tscn:13
-msgid "ui.selling_all_sellable_loose_items"
-msgstr "出售范围：全部可售货物"
 
 #: scripts/ui/ResearchTree.cs:329
 msgid "ui.sells_loose_items"
@@ -2247,6 +2231,12 @@ msgstr "建设中"
 #: scripts/ui/InspectorStockView.cs:100
 msgid "ui.unit_price"
 msgstr "单价 ¥{0}"
+
+msgid "ui.debug_tutorial_help"
+msgstr "/tutorial <教程ID> · 从第一页立即播放；按 Tab 补全 ID。"
+
+msgid "ui.debug_tutorial_unavailable"
+msgstr "无法播放 {0}。请在车间使用以下教程 ID：{1}。"
 
 #: scripts/debug/DebugManager.cs:74
 msgid "ui.unknown_command"

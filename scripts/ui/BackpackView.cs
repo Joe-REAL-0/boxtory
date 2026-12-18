@@ -9,6 +9,7 @@ internal sealed partial class BackpackView : Control
 	private GridContainer _grid = null!;
 	private readonly List<ItemInfo> _cells = new();
 	private ItemInfo _held = null!;
+	private Control _sale = null!;
 	private Label _quote = null!, _capacity = null!;
 
 	internal void Bind(FactoryWorld value)
@@ -30,12 +31,12 @@ internal sealed partial class BackpackView : Control
 		_capacity = GetNode<Label>("BackpackPanel/Inset/Column/Header/Capacity");
 		_held = GetNode<ItemInfo>("HandItem");
 		_quote = GetNode<Label>("HandQuote");
-		var sell = GetNode<Control>("BackpackPanel/Inset/Column/Sale");
-		InfoManager.Instance.Register(sell, "ui.sell_held_items", "ui.quick_sell_stack_details");
-		sell.GuiInput += e =>
+		_sale = GetNode<Control>("BackpackPanel/Inset/Column/Sale");
+		InfoManager.Instance.Register(_sale, "ui.sell_held_items", "ui.quick_sell_stack_details");
+		_sale.GuiInput += e =>
 		{
 			if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right }) return;
-			sell.AcceptEvent();
+			_sale.AcceptEvent();
 			if (Inventory.Hand.Item != null) Inventory.Sell(world);
 		};
 
@@ -102,6 +103,17 @@ internal sealed partial class BackpackView : Control
 			_cells[i].SetItem(slot.Item?.Id, slot.Count, packingLevel: slot.Item?.PackingLevel ?? 0);
 		}
 		for (int i = count; i < _cells.Count; i++) _cells[i].Hide();
+	}
+
+	internal Rect2? TutorialBagTarget(TutorialGoal goal)
+	{
+		if (!IsOpen) return null; // E opens the backpack; there is no on-screen toggle.
+		var held = Inventory.Hand.Item;
+		if (held != null && goal == TutorialGoal.SellHeld) return WorkshopHud.TutorialRect(_sale);
+		for (int i = 0; i < Inventory.SlotCount; i++)
+			if (held == null ? Inventory.Slot(i).Count > 0 : Inventory.SpaceInSlot(i, held) > 0)
+				return WorkshopHud.TutorialRect(_cells[i]);
+		return null;
 	}
 
 	private void AddSlot(int index)

@@ -115,6 +115,9 @@ public sealed partial class DebugManager
 				break;
 			case Argument.Resource: Suggest("credit"); Suggest("data"); break;
 			case Argument.ResearchAction: Suggest("lock"); Suggest("unlock"); break;
+			case Argument.Tutorial:
+				foreach (string id in TutorialManager.Instance.Ids) Suggest(id);
+				break;
 			case Argument.BgmAction: Suggest("list"); Suggest("play"); Suggest("stop"); Suggest("auto"); Suggest("volume"); break;
 			case Argument.BgmTrack:
 				if (!_words[1].Value(line).Equals("play", IgnoreCase)) break;

@@ -51,6 +51,7 @@ public partial class BlueprintWorkbench : Node2D
 	private Label _compileStatusLabel = null!;
 	private Label _installationQuote = null!;
 	private TactileTabButton _saveBtn = null!;
+	private Control? _firstScanError;
 	private Label _diagnosticsHeading = null!;
 	private ScrollContainer _diagnosticsScroll = null!;
 	private VBoxContainer _diagnosticsList = null!;
@@ -238,20 +239,50 @@ public partial class BlueprintWorkbench : Node2D
 		_lv2Btn.Active = _boxLevel == 2;
 	}
 
+	internal Rect2? TutorialSaveTarget()
+	{
+		if (!_interactive || !IsVisibleInTree() || !CanEditTier(_boxLevel)) return null;
+		if (IsLibraryOpen) return _library.TutorialCloseTarget();
+		if (_hud.IsPickerOpen) return null;
+		if (!_saveBtn.Disabled)
+		{
+			if (_compiledPreview is { } preview)
+				foreach (var device in preview.Devices)
+					if (!MachineManager.Instance.IsUnlocked(device.Layout.Kind, device.Layout.Variant))
+						return WorkshopHud.TutorialRect(_hud.SessionUI?.TutorialTab(WorkspaceKind.Research));
+			return _mode == Mode.Build ? _hud.TutorialModeTarget(HudMode.Inspect) : WorkshopHud.TutorialRect(_saveBtn);
+		}
+		if (_world.Buildings.Count > 0)
+			return _mode == Mode.Build ? _hud.TutorialModeTarget(HudMode.Inspect) : WorkshopHud.TutorialScrollTarget(_firstScanError, _diagnosticsScroll);
+		if (_selected != BuildingKind.Belt) return _hud.TutorialBuildTarget(BuildingKind.Belt);
+		var definition = _board.PlacementDefinition!;
+		var output = definition.OutputPorts[0].InWorld(Vector2I.Zero, definition.Size, _rotation, _board.PlacementMirrored);
+		foreach (var port in _ports)
+		{
+			if (port.Facing != output.Facing) continue;
+			var cell = port.Cell - output.Cell;
+			var rect = _board.GetGlobalTransformWithCanvas() * new Rect2((Vector2)cell * FactoryBoard.CellSize, Vector2.One * FactoryBoard.CellSize);
+			if (CellAt(rect.GetCenter()) == cell) return rect;
+		}
+		return null;
+	}
+
 	private void SaveCurrentBlueprint()
 	{
-		if (!CanEditTier(_boxLevel) || BlueprintManager.Instance == null) return;
+		if (!_interactive || !IsVisibleInTree() || !CanEditTier(_boxLevel) || BlueprintManager.Instance == null) return;
 		var result = BlueprintManager.Instance.SaveFromWorld(
 			_editingBlueprintId,
 			_nameInput.Text,
 			_boxLevel,
 			_world,
 			out var saved, GameDataPaths.Blueprints, _admissionOverrides, _mosaicEditor.Mosaic, _library.FolderId);
-		ShowDiagnostics(result);
+		// A storage error leaves the layout valid. Keep Save available for retry.
+		bool invalidLayout = result.Diagnostics.Any(issue => issue.Severity == BlueprintDiagnosticSeverity.Error);
+		if (result.Ok || invalidLayout) ShowDiagnostics(result);
 
 		if (!result.Ok || saved == null)
 		{
-			SetStatusMessage(_compileStatusLabel.GetMeta("save_failure").AsString(), StyleManager.Instance.SignalCoral);
+			SetStatusMessage(invalidLayout ? _compileStatusLabel.GetMeta("save_failure").AsString() : result.Message, StyleManager.Instance.SignalCoral);
 			return;
 		}
 
@@ -260,6 +291,8 @@ public partial class BlueprintWorkbench : Node2D
 		_nameInput.Text = saved.Name;
 		_deleteBtn.Visible = true;
 		SetStatusMessage(L10n.Format(_compileStatusLabel.GetMeta("saved").AsString(), saved.Name, saved.Compiled.Summary), StyleManager.Instance.SignalCyan);
+		if (!ResearchManager.Instance.IsBlueprintLocked(saved))
+			TutorialManager.Instance.Report(TutorialGoal.SaveBlueprint, blueprintId: saved.Id);
 	}
 
 	private void DeleteCurrentBlueprint()
@@ -421,6 +454,7 @@ public partial class BlueprintWorkbench : Node2D
 		_flash?.Kill();
 		_flash = null;
 		_focusedIssue = null;
+		_firstScanError = null;
 		_diagnosticOverlay.Hide();
 		_saveBtn.Disabled = !result.Ok;
 		_saveBtn.MouseDefaultCursorShape = result.Ok ? Control.CursorShape.PointingHand : Control.CursorShape.Arrow;
@@ -438,12 +472,14 @@ public partial class BlueprintWorkbench : Node2D
 			{
 				var label = (_diagnosticLabelPrefab ??= GD.Load<PackedScene>("res://scene/prefab/blueprint/blueprint_diagnostic_label.tscn")).Instantiate<Label>();
 				if (error) label.ThemeTypeVariation = "ErrorLabel";
+				if (error) _firstScanError ??= label;
 				label.Text = L10n.Format(label.GetMeta(error ? "error" : "warning").AsString(), issue.Message);
 				_diagnosticsList.AddChild(label);
 				continue;
 			}
 			var button = (_diagnosticButtonPrefab ??= GD.Load<PackedScene>("res://scene/prefab/blueprint/blueprint_diagnostic_button.tscn")).Instantiate<Button>();
 			if (error) button.ThemeTypeVariation = "ErrorButton";
+			if (error) _firstScanError ??= button;
 			button.Text = L10n.Format(button.GetMeta(error ? "error" : "warning").AsString(), issue.Message);
 			button.Pressed += () => FocusDiagnostic(issue);
 			_diagnosticsList.AddChild(button);

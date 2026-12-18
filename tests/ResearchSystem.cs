@@ -1349,29 +1349,9 @@ public partial class ResearchSystem : Node
 			var market = Place(world, BuildingKind.Market, new Vector2I(1, 2));
 			Click(viewport, board.GetGlobalTransformWithCanvas() * (new Vector2(1.5f, 2.5f) * FactoryBoard.CellSize));
 			await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout);
-			async System.Threading.Tasks.Task<Button> FindSale(string query, string option)
-			{
-				var anchor = (Button)hud.FindChild("MachineRecipeSelector", true, false);
-				Click(viewport, anchor);
-				await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-				var search = (LineEdit)anchor.FindChild("Search", true, false);
-				foreach (char letter in query)
-					viewport.PushInput(new InputEventKey { Unicode = letter, Pressed = true }, inLocalCoords: true);
-				await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-				await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-				var choice = (Button)anchor.FindChild(option, true, false);
-				var scroll = (ScrollContainer)anchor.FindChild("Scroll", true, false);
-				Require(choice.IsVisibleInTree() && scroll.GetGlobalRect().HasPoint(choice.GetGlobalRect().GetCenter()),
-					$"Sale option '{option}' not in the results for '{search.Text}': {choice.GetGlobalRect()}, viewport {scroll.GetGlobalRect()}");
-				return choice;
-			}
-			var ingot = ItemManager.Instance.Create(ItemManager.IronIngotId);
-			var ore = ItemManager.Instance.Create(ItemManager.CopperOreId);
-			Click(viewport, await FindSale(L10n.Text(ingot.Name), ingot.Id));
-			Require(market.CanAcceptAt(0, ingot) && !market.CanAcceptAt(0, ore), "Selecting a sale did not restrict incoming goods");
-			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			Click(viewport, await FindSale("no matches", "Clear"));
-			Require(market.CanAcceptAt(0, ingot) && market.CanAcceptAt(0, ore), "Automatic sales did not restore mixed input");
+			Require(board.Inspected == market && hud.FindChild("MachineRecipeSelector", true, false) == null &&
+				hud.FindChild("ProductionStock", true, false) is Control stock && stock.IsVisibleInTree(),
+				"The Sales Station inspector must show stock without offering a recipe selector.");
 		}
 		finally
 		{

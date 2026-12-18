@@ -403,7 +403,8 @@ public sealed class PlacedBuilding
 
 	internal void RestoreInputSlotFilters(string?[]? filters, string? legacyPurchaseItemId = null)
 	{
-		if (_machine == null) return;
+		// Older stations stored the UI's selected sale item as a physical slot filter.
+		if (_machine == null || Kind == BuildingKind.Market) return;
 		if (filters != null)
 		{
 			if (filters.Length != _machine.InputSlotCount) throw new ArgumentException("Input filters do not match the machine's slots.");

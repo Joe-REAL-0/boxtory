@@ -397,6 +397,7 @@ internal sealed class ProcessingStage
 	{
 		if ((uint)index >= _inputs.Length) throw new ArgumentOutOfRangeException(nameof(index));
 		if (_inputFilters[index] == itemId) return;
+		if (Definition.Kind == BuildingKind.Market) throw new InvalidOperationException("Sales stations sell automatically; their input is not configurable.");
 		if (itemId != null && (!ItemManager.Instance.TryGetInfo(itemId, out _) ||
 			Definition.Kind == BuildingKind.Buyer && RecipeManager.Instance.FindPurchaseForItem(itemId) == null))
 			throw new ArgumentException($"Unknown filter item '{itemId}'.", nameof(itemId));

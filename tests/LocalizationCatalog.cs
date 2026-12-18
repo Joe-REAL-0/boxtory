@@ -27,88 +27,218 @@ public partial class LocalizationCatalog : Node
 			CheckStarterLine();
 			var main = GD.Load<PackedScene>("res://scene/main.tscn").Instantiate<MainScene>();
 			AddChild(main);
-			Require(!tutorial.HasActiveTutorial, "Opening the main menu started a workshop tutorial.");
-			GameManager.Instance.AttachSession(1, "Localization", 0, new FactoryWorld());
-			GameManager.Instance.LaunchSessionInWorkshop();
 			var ui = main.GetNode<GlobalSessionUI>("GlobalUI");
-			var dialog = ui.GetNode<TutorialDialog>("SessionOverlay/TutorialDialog");
+			var dialog = ui.GetNode<TutorialDialog>("SessionOverlay/TutorialLayer/Guidance/TutorialDialog");
 			var body = dialog.GetNode<RichTextLabel>("Margin/Rows/Body");
-			TranslationServer.SetLocale(L10n.Chinese);
-			await Frame();
-			Require(dialog.IsVisibleInTree() && tutorial.ActiveId == TutorialManager.FirstProductionLine && body.Text.Length > 0 && body.Text != tutorial.CurrentRawText,
-				$"Entering the workshop did not show the first production line before any player action. visible={dialog.IsVisibleInTree()}, active={tutorial.ActiveId}, body={body.Text}");
-			string chineseOpening = body.Text;
-			int openingSegments = tutorial.SegmentCount;
-			TranslationServer.SetLocale(L10n.English);
-			await Frame();
-			Require(body.Text.Length > 0 && body.Text != chineseOpening && body.Text != tutorial.CurrentRawText, "The opening tutorial did not switch to English.");
-			TranslationServer.SetLocale(L10n.Chinese);
-			SoundTriggers.Pulse(SoundCue.BoxDeploy);
-			for (int i = 0; i < openingSegments; i++) await Click(dialog);
-			await Frame();
-			Require(tutorial.ActiveId == "box_deploy" && tutorial.SegmentCount == 2 && body.Text.Length > 0 && body.Text != tutorial.CurrentRawText,
-				$"Numbered tutorial did not display its first translated segment: active={tutorial.ActiveId}, segment={tutorial.SegmentIndex}/{tutorial.SegmentCount}, dialog={dialog.GetGlobalRect()}, body={body.Text}.");
-			string firstSegment = body.Text;
-			await Click(dialog);
-			Require(tutorial.SegmentIndex == 1 && body.Text != firstSegment, "Click did not display the second numbered segment.");
-			string chineseSegment = body.Text;
-			var hud = main.GetNode<Node>("SceneContent").GetChild<Workshop>(0).GetNode<WorkshopHud>("UI/WorkshopHud");
-			hud.SetCursorTelemetry(Vector2I.Zero, null, 0);
-			TranslationServer.SetLocale(L10n.English);
-			await Frame();
-			Require(body.Text.Length > 0 && body.Text != chineseSegment && body.Text != tutorial.CurrentRawText, "Switching locale did not translate the active segment.");
-			Require(hud.GetNode<Label>("BottomRightAnchor/SessionTelemetry/Margin/Readouts/Target").Text.Contains("Empty tile"), "Cursor telemetry retained the previous locale.");
+			var progress = dialog.GetNode<Label>("Margin/Rows/Header/Progress");
+			var chinese = ResourceLoader.Load<Translation>("res://data/localization/zh/tutorial.po");
 			var english = ResourceLoader.Load<Translation>("res://data/localization/en/tutorial.po");
-			TranslationServer.RemoveTranslation(english);
-			Require(tutorial.CurrentText == chineseSegment && tutorial.SegmentCount == 2, "Missing English text did not fall back to Chinese without shortening the tutorial.");
-			TranslationServer.AddTranslation(english);
-			SoundTriggers.Pulse(SoundCue.LandPurchase);
-			SoundTriggers.Pulse(SoundCue.LandPurchase);
-			await Click(dialog);
-			Require(tutorial.ActiveId == "land_purchase" && tutorial.IsPlayed("box_deploy"), "Finishing one tutorial did not advance to the queued tutorial.");
-			await Click(dialog);
-			Require(tutorial.SegmentIndex == 1 && body.Text.Length > 0 && body.Text != tutorial.CurrentRawText, "Second numbered segment was not loaded.");
-			SoundTriggers.Pulse(SoundCue.BoxDeploy);
-			await Click(dialog);
-			Require(!tutorial.HasActiveTutorial && !dialog.Visible, "Played or duplicate queued tutorials replayed.");
-			using (var state = JsonDocument.Parse(File.ReadAllText(tutorial.StatePath)))
-				Require(state.RootElement.GetProperty("played").GetArrayLength() == 3 && tutorial.IsPlayed(TutorialManager.FirstProductionLine), "Completed tutorial state was not persisted.");
+			const string line = TutorialManager.FirstProductionLine, income = "first_income";
+			static string Paragraph(Translation catalog, string id, int paragraph)
+			{
+				string key = $"tutorial.{id}.{paragraph}";
+				string text = catalog.GetMessage(key).ToString();
+				Require(text.Length != 0 && text != key, $"Missing original paragraph {catalog.Locale}/{key}.");
+				return text;
+			}
+			void ExpectPage(string id, int page, int count, TutorialGoal goal, string text)
+			{
+				Require(dialog.IsVisibleInTree() && tutorial.ActiveId == id && tutorial.CurrentGoal == goal &&
+					tutorial.SegmentIndex == page - 1 && tutorial.SegmentCount == count,
+					$"Expected {id} {page}/{count} ({goal}); got {tutorial.ActiveId} {tutorial.SegmentIndex + 1}/{tutorial.SegmentCount} ({tutorial.CurrentGoal}), visible={dialog.IsVisibleInTree()}.");
+				Require(body.Text == text && tutorial.CurrentText == text, $"{id} {page}/{count} ({goal}) expected verbatim '{text}'; dialog='{body.Text}', manager='{tutorial.CurrentText}'.");
+				string counter = goal == TutorialGoal.Read ? L10n.Format("ui.click_to_continue", page, count) : $"{page} / {count}";
+				Require(progress.Text == counter, $"{id}: expected page counter '{counter}', got '{progress.Text}'.");
+				if (goal == TutorialGoal.Read) Require(ui.TutorialHighlightRect == null, $"Read page {id} {page} unexpectedly highlighted {ui.TutorialHighlightRect}.");
+			}
+			void ExpectIdle() => Require(!tutorial.HasActiveTutorial && tutorial.SegmentIndex == 0 && tutorial.SegmentCount == 0 &&
+				tutorial.CurrentText.Length == 0 && !dialog.IsVisibleInTree() && ui.TutorialHighlightRect == null,
+				$"Expected no tutorial; got {tutorial.ActiveId}, page {tutorial.SegmentIndex + 1}/{tutorial.SegmentCount}, visible={dialog.IsVisibleInTree()}, highlight={ui.TutorialHighlightRect}.");
+			ExpectIdle(); // The main menu is not a workshop.
+			foreach (bool inEnglish in new[] { false, true })
+			{
+				var catalog = inEnglish ? english : chinese;
+				var locale = inEnglish ? L10n.English : L10n.Chinese;
+				int count = inEnglish ? 7 : 8;
+				TranslationServer.SetLocale(locale);
+				tutorial.ResetAll();
+				var world = new FactoryWorld();
+				GameManager.Instance.AttachSession(inEnglish ? 2 : 1, $"Localization {locale}", 0, world);
+				GameManager.Instance.LaunchSessionInWorkshop();
+				var workshop = main.GetNode<Node>("SceneContent").GetChild<Workshop>(0);
+				var hud = workshop.GetNode<WorkshopHud>("UI/WorkshopHud");
+				var board = workshop.GetNode<FactoryBoard>("World/FactoryBoard");
+				Vector2 Cell(Vector2I cell) => board.GetGlobalTransformWithCanvas() * (((Vector2)cell + Vector2.One * .5f) * FactoryBoard.CellSize);
+				Control Target(string name) => hud.FindChild(name, owned: false) is Control control && control.IsVisibleInTree() ? control :
+					throw new InvalidOperationException($"{name} not visible in {locale}/{hud.Mode} for {tutorial.ActiveId}/{tutorial.CurrentGoal}, pickerOpen={hud.IsPickerOpen}.");
+				void ExpectTarget(Vector2 point, string name) => Require(ui.TutorialHighlightRect is { } rect && rect.HasPoint(point),
+					$"{locale}/{tutorial.CurrentGoal}: expected highlight at {name} ({point}), got {ui.TutorialHighlightRect}.");
+				void Page(int displayPage, TutorialGoal goal, int paragraph, string? clause = null) =>
+					ExpectPage(line, displayPage, count, goal, clause ?? Paragraph(catalog, line, paragraph));
+				var build = hud.GetNode<Control>("BottomRightAnchor/KeybindLegend/Build");
+				async Task SelectCard(BuildingKind kind, int category)
+				{
+					if (hud.Mode != HudMode.Build) await Click(build);
+					if (hud.FindChild(kind.ToString(), owned: false) is not Control card || !card.IsVisibleInTree())
+						await Click(Target($"Category{category}"));
+					var requested = Target(kind.ToString());
+					ExpectTarget(Center(requested), requested.Name);
+					await Click(requested);
+					Require(workshop.GetSelection() == (int)kind, $"{locale}: clicking {kind} selected {workshop.GetSelection()} instead.");
+				}
+				var furnace = new Vector2I(2, 2);
+				var source = furnace + Vector2I.Left;
+				var market = furnace + Vector2I.Right;
+				await Frame();
+				Page(1, TutorialGoal.Read, 1);
+				if (inEnglish)
+				{
+					await Click(body);
+					Page(2, TutorialGoal.PlaceIronSource, 2);
+					ExpectTarget(Center(Target("Pause")), "pause chip");
+					await PressSpace();
+					Require(workshop.IsTimePaused, "English ore-box paragraph: Space did not pause the workshop.");
+					ExpectTarget(Center(build), "Build");
+					await SelectCard(BuildingKind.IronSource, 0);
+					await ClickAt(Cell(source));
+					Page(3, TutorialGoal.PlaceFurnace, 3);
+				}
+				else
+				{
+					workshop.SetTimePaused(true);
+					TranslationServer.SetLocale(L10n.English);
+					await Frame();
+					ExpectPage(line, 1, 7, TutorialGoal.Read, Paragraph(english, line, 1));
+					TranslationServer.SetLocale(L10n.Chinese);
+					await Frame();
+					Page(1, TutorialGoal.Read, 1);
+					TranslationServer.RemoveTranslation(english);
+					try
+					{
+						TranslationServer.SetLocale(L10n.English);
+						await Frame();
+						Page(1, TutorialGoal.Read, 1); // Chinese text and its eight-page action plan must fall back together.
+					}
+					finally { TranslationServer.AddTranslation(english); }
+					TranslationServer.SetLocale(L10n.Chinese);
+					await Frame();
+					await Click(body);
+					Page(2, TutorialGoal.Read, 2); // Acknowledging the welcome must not skip the contract.
+					await Click(body);
+					Page(3, TutorialGoal.PlaceFurnace, 3, "先按B打开建筑模式,找到冶炼炉,把它摆下来,");
+					await Click(body);
+					await ToSignal(GetTree().CreateTimer(10.2), SceneTreeTimer.SignalName.Timeout);
+					Page(3, TutorialGoal.PlaceFurnace, 3, "先按B打开建筑模式,找到冶炼炉,把它摆下来,"); // Neither text clicks nor idle time place a furnace.
+					ExpectTarget(Center(build), "Build");
+					await Click(build);
+					ExpectTarget(Center(Target("Furnace")), "Furnace");
+					await Click(Target("Category0")); // The catalog still permits browsing away.
+					ExpectTarget(Center(Target("Category1")), "furnace category");
+				}
+				await SelectCard(BuildingKind.Furnace, 1);
+				string placementText = body.Text;
+				await ClickAt(Cell(furnace));
+				if (inEnglish)
+				{
+					Page(3, TutorialGoal.PlaceMarket, 3); // Same paragraph; no recipe selected yet.
+					await SelectCard(BuildingKind.Market, 0);
+					ExpectTarget(Cell(market), "sale tile before recipe selection");
+					await ClickAt(Cell(market));
+				}
+				string inspectionText = inEnglish ? Paragraph(english, line, 4) : "之后点击这个冶炼炉,在其中选择冶炼铁锭的配方";
+				if (!inEnglish) Require(placementText + inspectionText == Paragraph(chinese, line, 3), "The split furnace instruction must reproduce every character of Chinese paragraph 3.");
+				Page(4, TutorialGoal.InspectFurnace, inEnglish ? 4 : 3, inspectionText);
+				if (!inEnglish)
+				{
+					// English still needs its ore box; switching back must remember this furnace.
+					TranslationServer.SetLocale(L10n.English);
+					await Frame();
+					ExpectPage(line, 2, 7, TutorialGoal.PlaceIronSource, Paragraph(english, line, 2));
+					TranslationServer.SetLocale(L10n.Chinese);
+					await Frame();
+					Page(4, TutorialGoal.InspectFurnace, 3, inspectionText);
+					Require(tutorial.FocusCell == furnace, "Switching page plans lost the placed furnace.");
+				}
+				ExpectTarget(Cell(furnace), "placed furnace");
+				await ClickAt(Cell(furnace));
+				Page(4, TutorialGoal.ChooseIronRecipe, inEnglish ? 4 : 3, inspectionText);
+				var inspector = Target("BuildingInspector");
+				Require(dialog.GetGlobalRect().End.X < inspector.GetGlobalRect().Position.X, "Tutorial covered the furnace inspector.");
+				var selector = Target("MachineRecipeSelector");
+				ExpectTarget(Center(selector), "recipe selector");
+				if (!inEnglish) Capture("tutorial-inspector"); // Never suspend a windowed run with the transient picker open.
+				await Click(selector);
+				Require(hud.IsPickerOpen, $"{locale}: selector click did not open the recipe picker; focus={GetViewport().GuiGetFocusOwner()?.GetPath()}.");
+				var recipe = Target(RecipeManager.IronSmeltingId);
+				ExpectTarget(Center(recipe), "iron recipe option");
+				await Click(recipe);
+				Require(world.At(furnace)?.SelectedRecipeId == RecipeManager.IronSmeltingId,
+					$"{locale}: recipe click did not configure furnace: pickerOpen={hud.IsPickerOpen}, focus={GetViewport().GuiGetFocusOwner()?.GetPath()}.");
+				if (!inEnglish)
+				{
+					Page(5, TutorialGoal.PlaceMarket, 4);
+					await SelectCard(BuildingKind.Market, 0);
+					await ClickAt(Cell(new Vector2I(4, 4)));
+					Page(5, TutorialGoal.PlaceMarket, 4); // Right kind, not connected to the furnace.
+					Require(dialog.GetGlobalRect().Position.X > GetViewport().GetVisibleRect().GetCenter().X, "Tutorial stayed left with inspector closed.");
+					await SelectCard(BuildingKind.Market, 0);
+					await ClickAt(Cell(market));
+					Page(6, TutorialGoal.PlaceIronSource, 5);
+					await SelectCard(BuildingKind.IronSource, 0);
+					await ClickAt(Cell(source));
+				}
+				Page(inEnglish ? 5 : 7, TutorialGoal.EarnIncome, inEnglish ? 5 : 6);
+				SoundTriggers.Pulse(SoundCue.Income); // A notification is not a sale at this station.
+				Page(inEnglish ? 5 : 7, TutorialGoal.EarnIncome, inEnglish ? 5 : 6);
+				await PressSpace();
+				Require(!workshop.IsTimePaused, $"{locale}: Space did not resume the workshop.");
+				world.AdvanceTicks(600);
+				await Frame();
+				Require(world.Earned == 30, $"{locale}: production line sold {world.Earned} credits; expected ten iron ingots for 30 credits.");
+				if (inEnglish)
+				{
+					Page(6, TutorialGoal.Read, 6);
+					await Click(body);
+				}
+				Page(count, TutorialGoal.OpenResearch, 7);
+				await Click(ui.TutorialTab(WorkspaceKind.Research));
+				Require(tutorial.IsPlayed(line), $"{locale}: opening Research did not persist the production lesson.");
+				ExpectPage(income, 1, 3, TutorialGoal.Read, Paragraph(catalog, income, 1));
+				await Click(ui.TutorialTab(WorkspaceKind.Factory));
+				if (!inEnglish)
+				{
+					hud.SetCursorTelemetry(Vector2I.Zero, null, 0);
+					TranslationServer.SetLocale(L10n.English);
+					await Frame();
+					ExpectPage(income, 1, 3, TutorialGoal.Read, Paragraph(english, income, 1));
+					Require(hud.GetNode<Label>("BottomRightAnchor/SessionTelemetry/Margin/Readouts/Target").Text.Contains("Empty tile"), "Cursor telemetry retained the previous locale.");
+					TranslationServer.SetLocale(L10n.Chinese);
+					await Frame();
+				}
+				await Click(body);
+				ExpectPage(income, 2, 3, TutorialGoal.InspectMarket, Paragraph(catalog, income, 2));
+				await ClickAt(Cell(market));
+				ExpectPage(income, 3, 3, TutorialGoal.Read, Paragraph(catalog, income, 3));
+				await Click(body);
+				ExpectIdle();
+				using var state = JsonDocument.Parse(File.ReadAllText(tutorial.StatePath));
+				Require(state.RootElement.GetProperty("played").GetArrayLength() == 2 && tutorial.IsPlayed(income), $"{locale}: both completed tutorials were not persisted.");
+			}
 			ui.Menu.OpenMenu();
 			ui.Menu.GetNode<Button>("%Settings").EmitSignal(BaseButton.SignalName.Pressed);
 			var settings = ui.Menu.GetNode<SettingsPanel>("SettingsPanel");
 			settings.GetNode<Button>("%ResetTutorial").EmitSignal(BaseButton.SignalName.Pressed);
-			Require(!tutorial.IsPlayed(TutorialManager.FirstProductionLine) && !tutorial.IsPlayed("box_deploy") && !tutorial.IsPlayed("land_purchase"), "Settings did not reset played state.");
+			Require(!tutorial.IsPlayed(TutorialManager.FirstProductionLine) && !tutorial.IsPlayed("first_income"), "Settings did not reset played state.");
 			settings.Close();
 			ui.Menu.CloseMenu();
 			SoundTriggers.Pulse(SoundCue.BoxDeploy);
 			await Frame();
 			Require(tutorial.SegmentIndex == 0 && dialog.Visible, "Reset tutorial could not replay.");
 			Require(ui.BlocksWorld(dialog.GetGlobalRect().GetCenter()), "Tutorial dialog allowed world input through.");
-			if (DisplayServer.GetName() != "headless")
-			{
-				await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-				using var image = GetViewport().GetTexture().GetImage();
-				image.SavePng("res://.godot/localization-tutorial.png");
-			}
-			var skip = dialog.GetNode<Button>("Margin/Rows/Header/Skip");
-			string autoId = tutorial.ActiveId!;
-			int autoSegment = tutorial.SegmentIndex;
-			dialog.AutoAdvanceDelay = 0.4;
-			await ToSignal(GetTree().CreateTimer(0.25), SceneTreeTimer.SignalName.Timeout);
-			var dialogViewport = dialog.GetViewport();
-			var motionPosition = dialog.GetGlobalRect().GetCenter();
-			dialogViewport.PushInput(new InputEventMouseMotion { Position = motionPosition, GlobalPosition = motionPosition }, inLocalCoords: true);
-			await ToSignal(GetTree().CreateTimer(0.25), SceneTreeTimer.SignalName.Timeout);
-			Require(tutorial.ActiveId == autoId && tutorial.SegmentIndex == autoSegment, "Dialog interaction did not reset the auto-advance countdown.");
-			await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout);
-			Require(tutorial.ActiveId != autoId || tutorial.SegmentIndex != autoSegment, "Idle tutorial dialog did not auto-advance after the timeout.");
+			Capture("localization-tutorial");
 			SoundTriggers.Pulse(SoundCue.LandPurchase);
 			string skipId = tutorial.ActiveId!;
-			dialog.AutoAdvanceDelay = 60;
-			var skipPosition = skip.GetGlobalRect().GetCenter();
-			dialogViewport.PushInput(new InputEventMouseMotion { Position = skipPosition, GlobalPosition = skipPosition }, inLocalCoords: true);
-			dialogViewport.PushInput(new InputEventMouseButton { Position = skipPosition, GlobalPosition = skipPosition, ButtonIndex = MouseButton.Left, Pressed = true }, inLocalCoords: true);
-			dialogViewport.PushInput(new InputEventMouseButton { Position = skipPosition, GlobalPosition = skipPosition, ButtonIndex = MouseButton.Left, Pressed = false }, inLocalCoords: true);
+			await Click(dialog.GetNode<Button>("Margin/Rows/Header/Skip"));
 			await Frame();
 			Require(!tutorial.HasActiveTutorial && !dialog.Visible, "Skip did not dismiss the tutorial.");
 			Require(tutorial.IsPlayed(skipId) && tutorial.IsPlayed("land_purchase"), "Skip did not record the dismissed tutorials as played.");
@@ -117,12 +247,13 @@ public partial class LocalizationCatalog : Node
 			Require(!tutorial.HasActiveTutorial, "A skipped tutorial replayed.");
 			await CheckEmptySlotTooltip(main);
 			await CheckBlueprintCaptions(main.GetNode<Node>("SceneContent").GetChild<Workshop>(0));
-			GD.Print("Localization catalog passed: legacy/custom names, numbered segments, locale switch, Chinese fallback, click progression, auto-advance, skip, queue, persistence and settings reset.");
+			GD.Print("Localization catalog passed: guided tutorials, fallback, replay, skip, persistence, empty-slot tooltips and blueprint captions.");
 			GetTree().Quit();
 		}
 		catch (Exception ex) { GD.PushError(ex.ToString()); GetTree().Quit(1); }
 		finally
 		{
+			GameManager.Instance.EndSession();
 			tutorial.StatePath = previousPath;
 			SaveManager.Instance.SaveDirectoryPath = previousDirectory;
 			directory.Delete(recursive: true);
@@ -233,15 +364,31 @@ public partial class LocalizationCatalog : Node
 		PrototypeCatalog.ResetToResources();
 	}
 
-	private async Task Click(Control dialog)
+	private static Vector2 Center(Control control) => control.GetGlobalTransformWithCanvas() * (control.Size * .5f);
+	private Task Click(Control control) => ClickAt(Center(control));
+
+	private async Task PressSpace()
 	{
+		GetViewport().PushInput(new InputEventKey { Keycode = Key.Space, Pressed = true }, true);
+		GetViewport().PushInput(new InputEventKey { Keycode = Key.Space }, true);
 		await Frame();
-		var viewport = dialog.GetViewport();
-		var position = dialog.GetGlobalRect().GetCenter();
-		viewport.PushInput(new InputEventMouseMotion { Position = position, GlobalPosition = position }, inLocalCoords: true);
-		viewport.PushInput(new InputEventMouseButton { Position = position, GlobalPosition = position, ButtonIndex = MouseButton.Left, Pressed = true }, inLocalCoords: true);
-		viewport.PushInput(new InputEventMouseButton { Position = position, GlobalPosition = position, ButtonIndex = MouseButton.Left, Pressed = false }, inLocalCoords: true);
+	}
+
+	private async Task ClickAt(Vector2 position)
+	{
+		var viewport = GetViewport();
+		viewport.PushInput(new InputEventMouseMotion { Position = position, GlobalPosition = position }, true);
+		viewport.PushInput(new InputEventMouseButton { Position = position, GlobalPosition = position, ButtonIndex = MouseButton.Left, Pressed = true }, true);
+		viewport.PushInput(new InputEventMouseButton { Position = position, GlobalPosition = position, ButtonIndex = MouseButton.Left }, true);
 		await Frame();
+	}
+
+	private void Capture(string name)
+	{
+		if (DisplayServer.GetName() == "headless") return;
+		using var image = GetWindow().GetTexture().GetImage();
+		Require(image != null && !image.IsEmpty() && image.SavePng($"res://.godot/{name}.png") == Error.Ok,
+			$"Could not capture {name} from the rendered window ({DisplayServer.GetName()}).");
 	}
 
 	private async Task Frame()
