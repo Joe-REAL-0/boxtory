@@ -8,7 +8,7 @@ internal sealed partial class BackpackView : Control
 	private ChamferPanelContainer _panel = null!;
 	private GridContainer _grid = null!;
 	private readonly List<ItemInfo> _cells = new();
-	private ItemInfo _held = null!;
+	private ItemInfo _held = null!, _sale = null!;
 	private Label _quote = null!, _capacity = null!;
 
 	internal void Bind(FactoryWorld value)
@@ -30,7 +30,7 @@ internal sealed partial class BackpackView : Control
 		_capacity = GetNode<Label>("BackpackPanel/Inset/Column/Header/Capacity");
 		_held = GetNode<ItemInfo>("HandItem");
 		_quote = GetNode<Label>("HandQuote");
-		var sell = GetNode<ItemInfo>("BackpackPanel/Inset/Column/Sale/SaleSlot");
+		var sell = _sale = GetNode<ItemInfo>("BackpackPanel/Inset/Column/Sale/SaleSlot");
 		InfoManager.Instance.Register(sell, "ui.sell_held_items", "ui.sell_the_whole_stack_at_its_current_price_unpack_cargo_first_folding_eng");
 		sell.GuiInput += e =>
 		{
@@ -102,6 +102,17 @@ internal sealed partial class BackpackView : Control
 			_cells[i].SetItem(slot.Item?.Id, slot.Count, packingLevel: slot.Item?.PackingLevel ?? 0);
 		}
 		for (int i = count; i < _cells.Count; i++) _cells[i].Hide();
+	}
+
+	internal Rect2? TutorialBagTarget(TutorialGoal goal)
+	{
+		if (!IsOpen) return null; // E opens the backpack; there is no on-screen toggle.
+		var held = Inventory.Hand.Item;
+		if (held != null && goal == TutorialGoal.SellHeld) return WorkshopHud.TutorialRect(_sale);
+		for (int i = 0; i < Inventory.SlotCount; i++)
+			if (held == null ? Inventory.Slot(i).Count > 0 : Inventory.SpaceInSlot(i, held) > 0)
+				return WorkshopHud.TutorialRect(_cells[i]);
+		return null;
 	}
 
 	private void AddSlot(int index)

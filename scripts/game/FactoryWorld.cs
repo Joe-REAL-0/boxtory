@@ -77,6 +77,7 @@ public sealed partial class FactoryWorld
 
 	public bool HasMovingItems => _inFlight.Count != 0 || _processCargo.Count != 0;
 	public event Action<PlacedBuilding, Credits>? FundsGained;
+	internal event Action<Vector2I>? MachineSold;
 	public event Action<PlacedBuilding>? PurchaseCompleted;
 	internal event Action<PlacedBuilding>? BoxInstalled;
 	public event Action<PlacedBuilding>? BuildingPowerChanged;
@@ -460,7 +461,7 @@ public sealed partial class FactoryWorld
 	internal int PutStock(StockLocation location, ItemDefinition item, int count) =>
 		count > 0 && CanTransferStock(location) ? location.Device.PutStock(location.Area, location.Index, item, count) : 0;
 
-	private bool CanTransferStock(StockLocation location)
+	internal bool CanTransferStock(StockLocation location)
 	{
 		if (FreeBuild || !IsLiveStockLocation(location) || !location.Device.PoweredOn) return false;
 		// A finite source retains its staged item until the delivery settles.
@@ -802,6 +803,12 @@ public sealed partial class FactoryWorld
 		RefreshTopology();
 	}
 
+	private void CreditMachineSale(PlacedBuilding owner, Credits income)
+	{
+		CreditFunds(owner, income);
+		if (income > 0) MachineSold?.Invoke(owner.Cell);
+	}
+
 	internal bool AdvanceMachines()
 	{
 		bool changed = false;
@@ -816,7 +823,7 @@ public sealed partial class FactoryWorld
 				changed |= wasProducing != stage.IsProducing;
 				income += stage.DrainFunds();
 			}
-			CreditFunds(owner, income);
+			CreditMachineSale(owner, income);
 			changed |= income != 0;
 		}
 		return changed;
@@ -841,7 +848,7 @@ public sealed partial class FactoryWorld
 		{
 			Credits sale = 0;
 			foreach (var (_, stage) in core.Stages) sale += stage.DrainFunds();
-			CreditFunds(owner, sale);
+			CreditMachineSale(owner, sale);
 			changed |= sale != 0;
 		}
 		return changed;

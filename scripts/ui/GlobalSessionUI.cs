@@ -36,11 +36,24 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 	internal GlobalResearchQueue ResearchQueue { get; private set; } = null!;
 	internal EscapeMenu Menu { get; private set; } = null!;
 	internal float ResearchContentTop => (GameManager.Instance.IsPaused ? _pausedLabel.OffsetBottom : _workspaceTabs.OffsetBottom) + 8f;
-	private Control _tutorialDialog = null!;
+	private Control _guidance = null!;
+	private Control _tutorialHighlight = null!;
+	private TutorialDialog _tutorialDialog = null!;
+	private Transform2D _highlightTransform;
+	internal Rect2? TutorialHighlightRect { get; private set; }
+	internal Workshop? TutorialWorkshop { get; set; }
 	private EmergencyLoanDialog _loanOffer = null!;
 
 	/// <summary>Raised when the player picks a workspace tab.</summary>
 	internal event Action<WorkspaceKind>? WorkspaceRequested;
+
+	internal Control TutorialTab(WorkspaceKind kind) => kind switch
+	{
+		WorkspaceKind.Factory => _factoryTab,
+		WorkspaceKind.Blueprints => _blueprintTab,
+		WorkspaceKind.Research => _researchTab,
+		_ => throw new ArgumentOutOfRangeException(nameof(kind))
+	};
 
 	internal bool BlocksWorld(Vector2 pointer) => _overlay.Visible &&
 		(Hit(_workspaceTabs, pointer) || Hit(_resources, pointer) || Hit(ResearchQueue, pointer) ||
@@ -55,7 +68,9 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 		_pauseFrame = _overlay.GetNode<Control>("PauseFrame");
 		_pausedLabel = _overlay.GetNode<Label>("PausedLabel");
 		ResearchQueue = _overlay.GetNode<GlobalResearchQueue>("ResearchQueue");
-		_tutorialDialog = _overlay.GetNode<Control>("TutorialDialog");
+		_guidance = _overlay.GetNode<Control>("TutorialLayer/Guidance");
+		_tutorialHighlight = _guidance.GetNode<Control>("TutorialHighlight");
+		_tutorialDialog = _guidance.GetNode<TutorialDialog>("TutorialDialog");
 		_loanOffer = _overlay.GetNode<EmergencyLoanDialog>("EmergencyLoanDialog");
 		Menu = _overlay.GetNode<EscapeMenu>("EscapeMenu");
 		if (_workspaceTabs == null)
@@ -76,6 +91,10 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 			_overlay.Hide();
 			SetActiveWorkspace(WorkspaceKind.Factory);
 		}
+		_overlay.VisibilityChanged += SyncGuidanceVisibility;
+		Menu.VisibilityChanged += SyncGuidanceVisibility;
+		_tutorialDialog.VisibilityChanged += OnDialogVisibilityChanged;
+		_tutorialHighlight.Draw += DrawTutorialHighlight;
 		var game = GameManager.Instance;
 		game.PauseChanged += ShowPause;
 		game.EconomyChanged += UpdateFunds;
@@ -84,6 +103,10 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 
 	public override void _ExitTree()
 	{
+		_overlay.VisibilityChanged -= SyncGuidanceVisibility;
+		Menu.VisibilityChanged -= SyncGuidanceVisibility;
+		_tutorialDialog.VisibilityChanged -= OnDialogVisibilityChanged;
+		_tutorialHighlight.Draw -= DrawTutorialHighlight;
 		GameManager.Instance.PauseChanged -= ShowPause;
 		GameManager.Instance.EconomyChanged -= UpdateFunds;
 	}
@@ -97,6 +120,66 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 	{
 		UpdateResearchBalance();
 		UpdateNetRate();
+		UpdateTutorialGuidance();
+	}
+
+	// CanvasLayers don't inherit CanvasItem visibility. Keep the tutorial's higher layer
+	// in lockstep with the session and wholly out of the way of the escape/settings menu.
+	private void SyncGuidanceVisibility()
+	{
+		_guidance.Visible = _overlay.IsVisibleInTree() && !Menu.Visible;
+		if (_guidance.Visible) TutorialManager.Instance.RefreshVisibility();
+		else ClearTutorialHighlight();
+	}
+
+	private void OnDialogVisibilityChanged()
+	{
+		if (!_tutorialDialog.IsVisibleInTree()) ClearTutorialHighlight();
+	}
+
+	private void ClearTutorialHighlight()
+	{
+		if (TutorialHighlightRect == null) return;
+		TutorialHighlightRect = null;
+		_tutorialHighlight.Hide();
+	}
+
+	private void UpdateTutorialGuidance()
+	{
+		if (!_tutorialDialog.IsVisibleInTree()) return;
+		var target = TutorialWorkshop?.TutorialTarget(TutorialManager.Instance.CurrentGoal);
+		var viewport = _guidance.GetViewportRect();
+		if (target is { } rect)
+		{
+			var clipped = rect.Intersection(viewport);
+			target = clipped.HasArea() ? clipped : null;
+		}
+		if (target is { } cue && _loanOffer.IsVisibleInTree() &&
+			cue.Grow(6f).Intersects(_loanOffer.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, _loanOffer.Size)))
+			target = null;
+		_tutorialDialog.Place(TutorialWorkshop?.TutorialObstruction, target?.Grow(6f));
+		if (target is not { } visible)
+		{
+			ClearTutorialHighlight();
+			return;
+		}
+		var transform = _tutorialHighlight.GetGlobalTransformWithCanvas();
+		if (TutorialHighlightRect == visible && _highlightTransform == transform) return;
+		TutorialHighlightRect = visible;
+		_highlightTransform = transform;
+		_tutorialHighlight.Show();
+		_tutorialHighlight.QueueRedraw();
+	}
+
+	private void DrawTutorialHighlight()
+	{
+		if (TutorialHighlightRect is not { } target) return;
+		// The target and stroke widths are in viewport coordinates, independent of camera/layer scale.
+		_tutorialHighlight.DrawSetTransformMatrix(_highlightTransform.AffineInverse());
+		var ring = target.Grow(3f).Intersection(_guidance.GetViewportRect().Grow(-2f));
+		if (!ring.HasArea()) return;
+		_tutorialHighlight.DrawRect(ring, StyleManager.Instance.BgCanvas, false, 5f);
+		_tutorialHighlight.DrawRect(ring, StyleManager.Instance.SignalAmber, false, 3f);
 	}
 
 	private void UpdateResearchBalance()
@@ -130,7 +213,6 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 		SetProcess(visible);
 		if (visible)
 		{
-			TutorialManager.Instance.RefreshVisibility();
 			UpdateFunds(GameManager.Instance.Funds, GameManager.Instance.TotalEarned);
 			UpdateResearchBalance();
 			UpdateNetRate();

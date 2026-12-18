@@ -80,6 +80,7 @@ public partial class WorkshopHud : Control
 	private HBoxContainer _placementStripAnchor = null!;
 	private ChamferPanelContainer _placementStrip = null!;
 	private KeycapActionChip _variantChip = null!;
+	private KeycapActionChip _reselectChip = null!, _rotateChip = null!;
 	private PanelContainer _placementCostPanel = null!;
 	private Label _placementFunds = null!, _placementFacing = null!;
 	private ConstructionMaterials _placementMaterials = null!;
@@ -116,6 +117,7 @@ public partial class WorkshopHud : Control
 	private InspectorStockView? _stockView;
 	private Label? _stockHeading;
 	private BlueprintActionButton? _purchaseSelector;
+	private BaseButton? _recipeSelector, _boxSelector;
 	private ProductionStockView? _productionView;
 	private ConstructionMaterials? _missingParts;
 	private Label? _missingFunds, _missingPartsHeading, _constructionNotice;
@@ -207,6 +209,8 @@ public partial class WorkshopHud : Control
 		_placementStripAnchor = GetNode<HBoxContainer>("PlacementStripAnchor");
 		_placementStrip = GetNode<ChamferPanelContainer>("PlacementStripAnchor/PlacementStrip");
 		_variantChip = GetNode<KeycapActionChip>("PlacementStripAnchor/PlacementStrip/Margin/Hints/Variant");
+		_rotateChip = GetNode<KeycapActionChip>("PlacementStripAnchor/PlacementStrip/Margin/Hints/Rotate");
+		_reselectChip = GetNode<KeycapActionChip>("PlacementStripAnchor/PlacementStrip/Margin/Hints/Reselect");
 		_placementCostPanel = GetNode<PanelContainer>("PlacementCost");
 		_placementFunds = GetNode<Label>("PlacementCost/Quote/PlacementFunds");
 		_placementFacing = GetNode<Label>("PlacementFacing");
@@ -240,7 +244,7 @@ public partial class WorkshopHud : Control
 			_categoryButtons.Add(tab);
 		}
 		GetNode<KeycapActionChip>("FloatingBuildDockAnchor/BuildCategoryBar/Margin/Categories/Exit").Clicked += () => CancelRequested?.Invoke();
-		GetNode<KeycapActionChip>("PlacementStripAnchor/PlacementStrip/Margin/Hints/Reselect").Clicked += () => CancelRequested?.Invoke();
+		_reselectChip.Clicked += () => CancelRequested?.Invoke();
 		_bottomRightAnchor.ItemRectChanged += FitInspector;
 		_inspector.MinimumSizeChanged += FitInspector;
 		_inspectorBody.MinimumSizeChanged += FitInspector;
@@ -537,6 +541,84 @@ public partial class WorkshopHud : Control
 		AnimateAnchorIn(_inspectorAnchor, ref _inspectorTween, -280f, InspectorTop, -16f, InspectorTop, new Vector2(8f, 0f));
 	}
 
+	internal static Rect2? TutorialRect(Control? control) => control is { } c && c.IsVisibleInTree()
+		? c.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, c.Size) : null;
+
+	internal Rect2? TutorialObstruction
+	{
+		get
+		{
+			var panel = TutorialRect(_inspectorAnchor);
+			if (_openPicker?.TutorialPanel is { } picker) return panel?.Merge(picker) ?? picker;
+			return panel;
+		}
+	}
+
+	internal Rect2? TutorialModeTarget(HudMode mode) => mode == _mode ? null : TutorialRect(mode switch
+	{
+		HudMode.Build => _buildKeyChip,
+		HudMode.Power => _powerKeyChip,
+		HudMode.Demolish => _demolishKeyChip,
+		_ => _mode == HudMode.Build ? _buildKeyChip : _returnKeyChip
+	});
+
+	private static int BuildCategory(BuildingKind kind)
+	{
+		for (int i = 0; i < Categories.Length; i++)
+			if (Array.IndexOf(Categories[i], kind) >= 0) return i;
+		return -1;
+	}
+
+	internal void ShowTutorialBuildCategory(BuildingKind kind)
+	{
+		int category = BuildCategory(kind);
+		if (category < 0 || _categoryButtons[category].Disabled) return;
+		SelectCategory(category);
+		foreach (var card in _cards)
+			if (card.Kind == kind && card.Blueprint == null)
+			{
+				// Newly built cards receive their sizes from the container after this input event.
+				Callable.From(() =>
+				{
+					if (GodotObject.IsInstanceValid(card) && card.IsVisibleInTree()) _cardScroll.EnsureControlVisible(card);
+				}).CallDeferred();
+				break;
+			}
+	}
+
+	internal Rect2? TutorialBuildTarget(BuildingKind kind)
+	{
+		if (_mode != HudMode.Build) return TutorialModeTarget(HudMode.Build);
+		if (_selectedKind.HasValue) return _selectedKind == kind ? null : TutorialRect(_reselectChip);
+		int category = BuildCategory(kind);
+		if (category >= 0 && category != _category) return TutorialRect(_categoryButtons[category]);
+		foreach (var card in _cards)
+			if (card.Kind == kind && card.Blueprint == null) return TutorialScrollTarget(card, _cardScroll);
+		return null;
+	}
+
+	internal static Rect2? TutorialScrollTarget(Control? control, ScrollContainer scroll)
+	{
+		if (TutorialRect(control) is not { } rect || TutorialRect(scroll) is not { } visible) return null;
+		var clipped = rect.Intersection(visible);
+		if (clipped.HasArea()) return clipped;
+		// Point at the scrollable edge without taking control of the player's scroll position.
+		if (rect.Position.X >= visible.End.X) return new Rect2(visible.End.X - 16, visible.Position.Y, 16, visible.Size.Y);
+		if (rect.End.X <= visible.Position.X) return new Rect2(visible.Position, new Vector2(16, visible.Size.Y));
+		float y = rect.Position.Y >= visible.End.Y ? visible.End.Y - 16 : visible.Position.Y;
+		return new Rect2(visible.Position.X, y, visible.Size.X, 16);
+	}
+
+	internal Rect2? TutorialRotateTarget => TutorialRect(_rotateChip);
+	internal Rect2? TutorialVariantTarget => TutorialRect(_variantChip);
+	internal Rect2? TutorialReselectTarget => TutorialRect(_reselectChip);
+	internal Rect2? TutorialPauseTarget => TutorialRect(_pauseKeyChip);
+	internal Rect2? TutorialRecipeTarget => _openPicker != null ? _openPicker.TutorialOption(RecipeManager.IronSmeltingId)
+		: TutorialScrollTarget(_recipeSelector, _inspectorScroll);
+	internal Rect2? TutorialInstallTarget(string? blueprintId) => _boxBrowser?.Visible == true ? _boxBrowser.TutorialInstallTarget(blueprintId)
+		: TutorialScrollTarget(_boxSelector, _inspectorScroll);
+	internal Rect2? TutorialStockTarget(FactoryWorld world) => IsPickerOpen ? null : ItemInfo.FindTutorialStockTarget(_inspectorBody, world);
+
 	public bool BlocksWorld(Vector2 viewportPosition) =>
 		IsVisibleInTree() &&
 		ContainsPoint(this, viewportPosition) &&
@@ -588,6 +670,7 @@ public partial class WorkshopHud : Control
 		_stockView = null;
 		_stockHeading = null;
 		_purchaseSelector = null;
+		_recipeSelector = _boxSelector = null;
 		_productionView = null;
 		_boxPortInspector = null;
 		_warehouseView = null;
@@ -720,7 +803,8 @@ public partial class WorkshopHud : Control
 	private void BuildBoxBlueprintSelector(PlacedBuilding building)
 	{
 		var selector = BoxConfigurationScene.Instantiate<VBoxContainer>();
-		selector.GetNode<Button>("ChooseBoxBlueprint").Pressed += OpenBoxBlueprintBrowser;
+		_boxSelector = selector.GetNode<Button>("ChooseBoxBlueprint");
+		_boxSelector.Pressed += OpenBoxBlueprintBrowser;
 		var clear = selector.GetNode<Button>("ClearBoxBlueprint");
 		clear.Visible = building.Blueprint != null;
 		clear.Pressed += () => BoxBlueprintSelected?.Invoke(building, null);
@@ -1100,7 +1184,7 @@ public partial class WorkshopHud : Control
 		}
 		var section = MachineRecipeScene.Instantiate<VBoxContainer>();
 		var current = building.SelectedRecipeId is { } id ? building.Definition.FindRecipe(id) : null;
-		var anchor = section.GetNode<BlueprintActionButton>("MachineRecipeSelector");
+		var anchor = _recipeSelector = section.GetNode<BlueprintActionButton>("MachineRecipeSelector");
 		var content = section.GetNode<HBoxContainer>("Products");
 		content.Visible = current is { Outputs.Count: > 0 };
 		if (content.Visible && current != null)

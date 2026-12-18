@@ -6,14 +6,61 @@ using System.Linq;
 using System.Text.Json;
 using Godot;
 
+internal enum TutorialGoal
+{
+	Read, PlaceFurnace, InspectFurnace, ChooseIronRecipe, PlaceMarket, PlaceIronSource, EarnIncome,
+	OpenResearch, InspectMarket, PlaceBeltOnExpansion, PlaceResearchStation, InspectResearchStation,
+	PickUpStock, StoreInBag, SellHeld, OpenBlueprints, SaveBlueprint, PlaceBox, InstallBlueprint, InspectInstalledBox
+}
+
 /// <summary>
-/// Autoload tutorial coordinator. Listens to gameplay cues (SoundTriggers) and drives the
-/// top-right TutorialDialog with multi-segment, play-once tutorial texts.
+/// Coordinates play-once tutorials. A page advances only on its declared gameplay goal
+/// (or an explicit acknowledgement for informational pages).
 /// Played state is persisted to its own file so resetting tutorials does not touch settings.
 /// </summary>
 public sealed partial class TutorialManager : Node
 {
-	public sealed record TutorialDefinition(string Id, SoundCue? Cue = null);
+	private enum Passage { Whole, BeforeFurnaceInspection, FromFurnaceInspection }
+	private sealed record Page(int Paragraph, TutorialGoal[] Goals, Passage Passage = Passage.Whole);
+	private sealed class TutorialDefinition(string id, Page[] chinese, Page[]? english = null)
+	{
+		internal readonly string Id = id;
+		internal readonly Page[] Chinese = chinese, English = english ?? chinese;
+		internal readonly string[] Keys = Enumerable.Range(1, Math.Max(chinese[^1].Paragraph, (english ?? chinese)[^1].Paragraph))
+			.Select(n => $"tutorial.{id}.{n}").ToArray();
+	}
+
+	private sealed class Playback(TutorialDefinition definition, Vector2I? focus)
+	{
+		internal readonly TutorialDefinition Definition = definition;
+		internal Vector2I? Focus = focus, Source, Market;
+		internal string? BlueprintId;
+		internal Page[] Pages = definition.Chinese;
+		internal int Segment, Action;
+		// Action identity is stable across translations, even when the author teaches them in a different order.
+		private uint _actionsDone, _paragraphsRead;
+		internal TutorialGoal Goal => Pages[Segment].Goals[Action];
+		internal bool Done(TutorialGoal goal) => (_actionsDone & (1u << (int)goal)) != 0;
+
+		internal bool Seek(bool english)
+		{
+			Pages = english ? Definition.English : Definition.Chinese;
+			for (Segment = 0; Segment < Pages.Length; Segment++)
+				for (Action = 0; Action < Pages[Segment].Goals.Length; Action++)
+					if (Goal == TutorialGoal.Read ? (_paragraphsRead & (1u << Pages[Segment].Paragraph)) == 0 : !Done(Goal))
+						return true;
+			return false;
+		}
+
+		internal void CompleteGoal()
+		{
+			if (Goal == TutorialGoal.Read) _paragraphsRead |= 1u << Pages[Segment].Paragraph;
+			else _actionsDone |= 1u << (int)Goal;
+		}
+	}
+
+	private static Page PageWith(int paragraph, params TutorialGoal[] goals) => new(paragraph, goals);
+	private static Page ReadPage(int paragraph) => PageWith(paragraph, TutorialGoal.Read);
 	internal const string FirstProductionLine = "first_production_line";
 	internal const string BackpackUnlocked = "backpack_unlocked";
 	internal const string BoxUnlocked = "box_unlocked";
@@ -21,13 +68,18 @@ public sealed partial class TutorialManager : Node
 
 	private static readonly TutorialDefinition[] Definitions =
 	[
-		new(FirstProductionLine),
-		new("first_income", SoundCue.Income),
-		new("land_purchase", SoundCue.LandPurchase),
-		new("box_deploy", SoundCue.BoxDeploy),
-		new(BackpackUnlocked),
-		new(BoxUnlocked),
-		new(ResearchStationUnlocked)
+		new(FirstProductionLine,
+			[ReadPage(1), ReadPage(2), new(3, [TutorialGoal.PlaceFurnace], Passage.BeforeFurnaceInspection),
+			 new(3, [TutorialGoal.InspectFurnace, TutorialGoal.ChooseIronRecipe], Passage.FromFurnaceInspection),
+			 PageWith(4, TutorialGoal.PlaceMarket), PageWith(5, TutorialGoal.PlaceIronSource), PageWith(6, TutorialGoal.EarnIncome), PageWith(7, TutorialGoal.OpenResearch)],
+			[ReadPage(1), PageWith(2, TutorialGoal.PlaceIronSource), PageWith(3, TutorialGoal.PlaceFurnace, TutorialGoal.PlaceMarket),
+			 PageWith(4, TutorialGoal.InspectFurnace, TutorialGoal.ChooseIronRecipe), PageWith(5, TutorialGoal.EarnIncome), ReadPage(6), PageWith(7, TutorialGoal.OpenResearch)]),
+		new("first_income", [ReadPage(1), PageWith(2, TutorialGoal.InspectMarket)], [ReadPage(1), PageWith(2, TutorialGoal.InspectMarket), ReadPage(3)]),
+		new("land_purchase", [ReadPage(1), PageWith(2, TutorialGoal.PlaceBeltOnExpansion)]),
+		new("box_deploy", [PageWith(1, TutorialGoal.InspectInstalledBox), ReadPage(2)]),
+		new(BackpackUnlocked, [ReadPage(1), PageWith(2, TutorialGoal.PickUpStock, TutorialGoal.StoreInBag), PageWith(3, TutorialGoal.SellHeld)]),
+		new(BoxUnlocked, [ReadPage(1), PageWith(2, TutorialGoal.OpenBlueprints, TutorialGoal.SaveBlueprint, TutorialGoal.PlaceBox, TutorialGoal.InstallBlueprint)]),
+		new(ResearchStationUnlocked, [PageWith(1, TutorialGoal.PlaceResearchStation), PageWith(2, TutorialGoal.InspectResearchStation), ReadPage(3)])
 	];
 
 	private sealed class TutorialStateSave
@@ -36,16 +88,15 @@ public sealed partial class TutorialManager : Node
 	}
 
 	private static readonly StringName Pulse = new("pulse");
+	private static readonly StringName IncomeCue = new(nameof(SoundCue.Income)), LandCue = new(nameof(SoundCue.LandPurchase)),
+		BoxCue = new(nameof(SoundCue.BoxDeploy));
 	private static TutorialManager? _instance;
 	public static TutorialManager Instance => _instance ??= CreateFallbackInstance();
 
-	private readonly Dictionary<string, TutorialDefinition> _byId = Definitions.ToDictionary(d => d.Id, StringComparer.Ordinal);
-	private readonly Dictionary<SoundCue, TutorialDefinition> _byCue = Definitions.Where(d => d.Cue.HasValue).ToDictionary(d => d.Cue!.Value);
+	private static readonly Dictionary<string, TutorialDefinition> ById = Definitions.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
 	private readonly HashSet<string> _played = new(StringComparer.Ordinal);
-	private readonly Queue<TutorialDefinition> _pending = new();
-	private Dictionary<string, string[]>? _segmentKeys;
-	private TutorialDefinition? _active;
-	private int _segment;
+	private readonly LinkedList<Playback> _pending = new();
+	private Playback? _active;
 	private TutorialDialog? _dialog;
 	private SoundTriggers? _triggers;
 	private string _customStatePath = string.Empty;
@@ -60,37 +111,49 @@ public sealed partial class TutorialManager : Node
 		set => _customStatePath = value ?? string.Empty;
 	}
 
-	public IReadOnlyList<TutorialDefinition> All => Definitions;
+	internal IEnumerable<string> Ids => ById.Keys;
 	public bool HasActiveTutorial => _active != null;
-	public string? ActiveId => _active?.Id;
-	public int SegmentIndex => _segment;
-	public int SegmentCount => _active is { } active ? GetSegmentKeys(active).Length : 0;
-	public string CurrentRawText => _active is { } active && _segment < SegmentCount ? GetSegmentKeys(active)[_segment] : string.Empty;
-	public string CurrentText => L10n.Text(CurrentRawText);
+	public string? ActiveId => _active?.Definition.Id;
+	public int SegmentIndex => _active?.Segment ?? 0;
+	public int SegmentCount => _active?.Pages.Length ?? 0;
+	internal TutorialGoal CurrentGoal => _active?.Goal ?? TutorialGoal.Read;
+	internal bool SourceFirst => _active is { Definition.Id: FirstProductionLine } run && run.Pages == run.Definition.English;
+	internal Vector2I? SourceCell => _active?.Source;
+	internal Vector2I? FocusCell => _active?.Focus;
+	internal Vector2I? MarketCell => _active?.Market;
+	internal string? BlueprintId => _active?.BlueprintId;
+	public string CurrentRawText => _active is { } run ? run.Definition.Keys[run.Pages[run.Segment].Paragraph - 1] : string.Empty;
+	public string CurrentText
+	{
+		get
+		{
+			string text = L10n.Text(CurrentRawText);
+			if (_active is not { } run || run.Pages[run.Segment].Passage == Passage.Whole) return text;
+			// The Chinese furnace paragraph contains two instructions. Page at the existing clause
+			// boundary; never substitute or normalize the author's words or punctuation.
+			int cut = text.IndexOf("之后", StringComparison.Ordinal);
+			if (cut <= 0) return text;
+			return run.Pages[run.Segment].Passage == Passage.BeforeFurnaceInspection ? text[..cut] : text[cut..];
+		}
+	}
+
+	private static readonly StringName EnglishCatalogProbe = new("tutorial.first_income.3"); // Only present in the English catalog.
+	private static bool English
+	{
+		get
+		{
+			if (!TranslationServer.GetLocale().StartsWith("en", StringComparison.OrdinalIgnoreCase)) return false;
+			using var translated = TranslationServer.Translate(EnglishCatalogProbe);
+			return translated != EnglishCatalogProbe;
+		}
+	}
+	internal void RefreshLanguage()
+	{
+		if (_active is not { } run || run.Pages == (English ? run.Definition.English : run.Definition.Chinese)) return;
+		if (!run.Seek(English)) Finish(run);
+	}
 
 	public bool IsPlayed(string id) => _played.Contains(id);
-
-	private string[] GetSegmentKeys(TutorialDefinition definition)
-	{
-		if (_segmentKeys == null)
-		{
-			var source = ResourceLoader.Load<Translation>("res://data/localization/zh/tutorial.po");
-			var sourceKeys = new HashSet<string>(source.GetMessageList(), StringComparer.Ordinal);
-			_segmentKeys = new Dictionary<string, string[]>(StringComparer.Ordinal);
-			foreach (var tutorial in Definitions)
-			{
-				var keys = new List<string>();
-				for (int number = 1; ; number++)
-				{
-					string key = $"tutorial.{tutorial.Id}.{number}";
-					if (!sourceKeys.Contains(key)) break;
-					keys.Add(key);
-				}
-				_segmentKeys.Add(tutorial.Id, keys.ToArray());
-			}
-		}
-		return _segmentKeys[definition.Id];
-	}
 
 	private static TutorialManager CreateFallbackInstance()
 	{
@@ -115,13 +178,40 @@ public sealed partial class TutorialManager : Node
 	}
 
 
-	internal void Trigger(string id)
+	internal void Trigger(string id, Vector2I? focus = null)
 	{
-		if (!_byId.TryGetValue(id, out var definition)) return;
-		if (_played.Contains(id) || _active == definition || _pending.Any(p => p.Id == id)) return;
-		_pending.Enqueue(definition);
+		if (!ById.TryGetValue(id, out var definition) || _played.Contains(definition.Id) ||
+			_active?.Definition == definition || FindPending(definition) != null) return;
+		_pending.AddLast(new Playback(definition, focus));
 		TryStartNext();
 	}
+
+	private LinkedListNode<Playback>? FindPending(TutorialDefinition definition)
+	{
+		for (var node = _pending.First; node != null; node = node.Next)
+			if (node.Value.Definition == definition) return node;
+		return null;
+	}
+
+#if BOXTORY_DEBUG
+	// Restart the requested lesson; suspend unrelated lessons without losing their page or target cell.
+	internal bool PlayNow(string id)
+	{
+		if (!ById.TryGetValue(id, out var definition) || _dialog is not { CanShow: true }) return false;
+		var queued = FindPending(definition);
+		if (queued != null) _pending.Remove(queued);
+		Vector2I? focus = queued?.Value.Focus;
+		if (_active is { } interrupted)
+		{
+			if (interrupted.Definition != definition) _pending.AddFirst(interrupted);
+			else focus = interrupted.Focus;
+		}
+		_active = new Playback(definition, focus);
+		_active.Seek(English);
+		StateChanged?.Invoke();
+		return true;
+	}
+#endif
 
 	internal void RegisterDialog(TutorialDialog dialog)
 	{
@@ -137,26 +227,53 @@ public sealed partial class TutorialManager : Node
 		if (_dialog == dialog) _dialog = null;
 	}
 
-	private void OnTriggered(StringName cue, StringName phase, Vector2I _)
+	private void OnTriggered(StringName cue, StringName phase, Vector2I cell)
 	{
 		if (phase != Pulse || !GameManager.Instance.IsInSession) return;
-		if (Enum.TryParse<SoundCue>(cue.ToString(), out var parsed) && _byCue.TryGetValue(parsed, out var definition))
-			Trigger(definition.Id);
+		Vector2I? focus = cell == SoundTriggers.NoCell ? null : cell;
+		if (cue == LandCue) Trigger("land_purchase", focus);
+		else if (cue == BoxCue) Trigger("box_deploy", focus);
+		else if (cue == IncomeCue) Trigger("first_income");
 	}
 
-	internal void Advance()
+	internal void MachineSold(Vector2I cell)
 	{
-		if (_active == null) return;
-		_segment++;
-		if (_segment < SegmentCount)
+		if (CurrentGoal == TutorialGoal.EarnIncome && MarketCell == cell) Report(TutorialGoal.EarnIncome);
+		Trigger("first_income", cell);
+	}
+
+	internal void RebindPlacement(TutorialGoal goal, Vector2I cell)
+	{
+		if (_active is not { Definition.Id: FirstProductionLine } run || !run.Done(goal)) return;
+		switch (goal)
+		{
+			case TutorialGoal.PlaceIronSource: run.Source = cell; break;
+			case TutorialGoal.PlaceFurnace: run.Focus = cell; break;
+			case TutorialGoal.PlaceMarket: run.Market = cell; break;
+		}
+	}
+
+	internal void Report(TutorialGoal goal, Vector2I? cell = null, string? blueprintId = null)
+	{
+		if (_active is not { } run || goal != CurrentGoal) return;
+		if (goal == TutorialGoal.PlaceMarket) run.Market = cell;
+		else if (goal == TutorialGoal.PlaceIronSource) run.Source = cell;
+		else if (goal == TutorialGoal.SaveBlueprint) run.BlueprintId = blueprintId;
+		else if (goal is TutorialGoal.PlaceFurnace or TutorialGoal.InspectFurnace or TutorialGoal.ChooseIronRecipe or TutorialGoal.PlaceBox or TutorialGoal.PlaceResearchStation)
+			run.Focus = cell;
+		run.CompleteGoal();
+		if (run.Seek(run.Pages == run.Definition.English))
 		{
 			StateChanged?.Invoke();
 			return;
 		}
-		string finished = _active.Id;
+		Finish(run);
+	}
+
+	private void Finish(Playback run)
+	{
 		_active = null;
-		_segment = 0;
-		if (_played.Add(finished)) SaveState();
+		if (_played.Add(run.Definition.Id)) SaveState();
 		if (!TryStartNext()) StateChanged?.Invoke();
 	}
 
@@ -166,14 +283,14 @@ public sealed partial class TutorialManager : Node
 		bool changed = false;
 		if (_active != null)
 		{
-			_played.Add(_active.Id);
+			_played.Add(_active.Definition.Id);
 			_active = null;
-			_segment = 0;
 			changed = true;
 		}
-		while (_pending.Count > 0)
+		while (_pending.First is { } node)
 		{
-			_played.Add(_pending.Dequeue().Id);
+			_played.Add(node.Value.Definition.Id);
+			_pending.RemoveFirst();
 			changed = true;
 		}
 		if (!changed) return;
@@ -187,8 +304,15 @@ public sealed partial class TutorialManager : Node
 		_played.Clear();
 		_pending.Clear();
 		_active = null;
-		_segment = 0;
 		SaveState();
+		StateChanged?.Invoke();
+	}
+
+	internal void EndSession()
+	{
+		if (_active == null && _pending.Count == 0) return;
+		_active = null;
+		_pending.Clear();
 		StateChanged?.Invoke();
 	}
 
@@ -196,8 +320,9 @@ public sealed partial class TutorialManager : Node
 	{
 		if (_active != null || _pending.Count == 0) return false;
 		if (_dialog is not { CanShow: true }) return false;
-		_active = _pending.Dequeue();
-		_segment = 0;
+		_active = _pending.First!.Value;
+		_pending.RemoveFirst();
+		if (!_active.Seek(English)) { Finish(_active); return true; }
 		StateChanged?.Invoke();
 		return true;
 	}
@@ -228,7 +353,7 @@ public sealed partial class TutorialManager : Node
 			var state = JsonSerializer.Deserialize<TutorialStateSave>(File.ReadAllText(path), SaveManager.JsonOptions);
 			if (state?.Played == null) return;
 			foreach (string id in state.Played)
-				if (_byId.ContainsKey(id)) _played.Add(id);
+				if (ById.TryGetValue(id, out var definition)) _played.Add(definition.Id);
 		}
 		catch (Exception ex)
 		{
