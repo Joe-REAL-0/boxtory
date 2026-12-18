@@ -249,6 +249,14 @@ msgstr "盒子 Lv.{0} · {1} 个加工核心"
 msgid "ui.box_size"
 msgstr "盒体规格"
 
+#: scene/prefab/blueprint/blueprint_panel.tscn:84
+msgid "ui.box_size_lv1"
+msgstr "1 级（3×3 → 1×1）"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:92
+msgid "ui.box_size_lv2"
+msgstr "2 级（5×5 → 2×2）"
+
 #: scripts/ui/ResearchTree.cs:417
 msgid "ui.boxed_supply"
 msgstr "箱装供货 · {0}"
@@ -1728,8 +1736,8 @@ msgid "ui.right"
 msgstr "朝右 →"
 
 #: scripts/ui/BackpackView.cs:111
-msgid "ui.right_click_to_take_1_shift_right_click_to_take_up_to_10_left_click_to_s"
-msgstr "右键拿 1 件\nShift + 右键最多拿 10 件\n左键放入，放不下时出售手持物品"
+msgid "ui.inventory_click_controls"
+msgstr "空手时左键拿 1 件（Shift + 左键最多拿 10 件）；手持时左键放入。\n右键出售整叠手持物品。"
 
 #: scene/prefab/blueprint/blueprint_library_window.tscn:130
 msgid "ui.root"
@@ -1911,11 +1919,15 @@ msgstr "出售手持物品"
 
 #: scene/prefab/hud/backpack_view.tscn:70
 msgid "ui.sell_slot"
-msgstr "出售槽"
+msgstr "快捷出售 · 右键"
 
 #: scripts/ui/BackpackView.cs:34
-msgid "ui.sell_the_whole_stack_at_its_current_price_unpack_cargo_first_folding_eng"
-msgstr "按当前售价结算整叠货物；打包货按打包等级每级 100 倍计价。"
+msgid "ui.quick_sell_stack_details"
+msgstr "右键按当前售价出售整叠手持物品；打包货按打包等级每级 100 倍计价。"
+
+#: scripts/ui/BackpackView.cs:87
+msgid "ui.quick_sell_quote"
+msgstr "右键出售：+¥{0}"
 
 #: scripts/ui/ResearchTree.cs:329
 msgid "ui.sells_loose_items"
@@ -2054,9 +2066,12 @@ msgstr "满库暂停"
 msgid "ui.storage_full_sample_output_paused"
 msgstr "库存已满 · 样品产出暂停"
 
+msgid "ui.acceleration_queue_empty"
+msgstr "研究队列为空 · 加速暂停"
+
 #: scripts/ui/GlobalSessionUI.cs:119
 msgid "ui.storage_full_sample_output_paused_until_the_queue_consumes_data_accelera"
-msgstr "\n库存已满，样品暂停产出。队列消耗数据后继续；加速不受影响。"
+msgstr "\n库存已满，样品暂停产出。队列消耗数据后继续；队列中有研究项目时仍可加速。"
 
 msgid "ui.stored_data_full_paused"
 msgstr "未分配数据：{0} / {1} · 满库暂停"
@@ -2138,10 +2153,6 @@ msgstr "这类样品已不能产出研究数据，请换一种样品。"
 #: scene/prefab/menu/save_select_panel.tscn:153
 msgid "ui.this_workshop_will_replace_the_progress_in_this_slot"
 msgstr "此槽位原有的进度将被当前车间替换。"
-
-#: scene/prefab/inspector/production_logistics_rate.tscn:9
-msgid "ui.throughput_limit"
-msgstr "物流上限："
 
 #: scripts/ui/MosaicArt.cs:33
 msgid "ui.times"
@@ -2453,3 +2464,147 @@ msgstr "拒绝后，工坊再运行 {0} 分钟才会再次提示。"
 #: scene/prefab/menu/emergency_loan_dialog.tscn:59
 msgid "ui.accept_loan"
 msgstr "接受贷款"
+
+msgid "ui.central_plot_expansion"
+msgstr "初始厂区：3×3 → 5×5"
+
+msgid "ui.clear_central_plot_before_relocking"
+msgstr "回退科技会收回 {0} 处建筑占用的地面，请先移除该建筑。"
+
+msgid "ui.bgm_help"
+msgstr "/bgm list 列出曲目编号和 ID；/bgm play <编号或 ID> 循环播放指定曲目；/bgm auto 恢复游戏自动配乐；/bgm stop 停止背景音乐；/bgm volume <0–100> 设置音乐音量。"
+
+msgid "ui.bgm_stopped"
+msgstr "已停止背景音乐。"
+
+msgid "ui.bgm_invalid_track"
+msgstr "请输入 1 到 {0} 之间的曲目编号或曲目 ID。使用 /bgm list 查看编号和 ID。"
+
+msgid "ui.bgm_load_failed"
+msgstr "无法加载音乐：{0}"
+
+msgid "ui.bgm_playing"
+msgstr "正在循环播放第 {0} 首：{1}"
+
+msgid "ui.bgm_invalid_volume"
+msgstr "音乐音量必须是 0 到 100 之间的整数。"
+
+msgid "ui.bgm_volume_set"
+msgstr "背景音乐音量：{0}%"
+
+msgid "ui.bgm_track_opening"
+msgstr "五乘五"
+
+msgid "ui.bgm_track_puzzle"
+msgstr "蓝图微光"
+
+msgid "ui.bgm_track_factory"
+msgstr "铜线成列"
+
+msgid "ui.bgm_track_drumless"
+msgstr "静默齿轮"
+
+msgid "ui.bgm_track_ambient"
+msgstr "折叠空间"
+
+msgid "ui.bgm_track_chamber"
+msgstr "盒中有盒"
+
+msgid "ui.bgm_track_title"
+msgstr "开工之前"
+
+msgid "ui.bgm_automatic"
+msgstr "已恢复自动播放背景音乐。"
+
+msgid "ui.sfx_help"
+msgstr "/sfx list 列出可用音效；/sfx play <id> [id ...] 同时试听所选音效，循环音会持续播放；/sfx stop [id] 停止指定音效，省略 id 则停止全部手动试听，不影响游戏音效。"
+
+msgid "ui.sfx_loop"
+msgstr "循环"
+
+msgid "ui.sfx_one_shot"
+msgstr "单次"
+
+msgid "ui.sfx_stopped_all"
+msgstr "已停止所有手动播放的音效。"
+
+msgid "ui.sfx_stopped"
+msgstr "已停止手动音效：{0}"
+
+msgid "ui.sfx_unknown"
+msgstr "未知音效 ID：{0}。使用 /sfx list 查看可用 ID。"
+
+msgid "ui.sfx_missing"
+msgstr "音效资源不可用：{0}。使用 /sfx list 查看可用音效。"
+
+msgid "ui.sfx_capacity"
+msgstr "此次未播放任何新音效。最多可同时试听 {0} 个单次音效，请等待部分音效结束，或使用 /sfx stop。"
+
+msgid "ui.sfx_playing"
+msgstr "正在手动播放音效：{0}"
+
+msgid "ui.sfx_cue_industrial_work"
+msgstr "工业机器运转"
+
+msgid "ui.sfx_cue_service_work"
+msgstr "服务机器运转"
+
+msgid "ui.sfx_cue_machine_place"
+msgstr "放置机器"
+
+msgid "ui.sfx_cue_belt_place"
+msgstr "铺设传送带"
+
+msgid "ui.sfx_cue_ghost_place"
+msgstr "放置蓝图虚影"
+
+msgid "ui.sfx_cue_box_deploy"
+msgstr "部署盒子"
+
+msgid "ui.sfx_cue_rotate"
+msgstr "旋转"
+
+msgid "ui.sfx_cue_mirror"
+msgstr "镜像翻转"
+
+msgid "ui.sfx_cue_variant"
+msgstr "切换变体"
+
+msgid "ui.sfx_cue_rejected"
+msgstr "操作被拒绝"
+
+msgid "ui.sfx_cue_item_take"
+msgstr "取出物品"
+
+msgid "ui.sfx_cue_item_put"
+msgstr "放入物品"
+
+msgid "ui.sfx_cue_income"
+msgstr "获得收益"
+
+msgid "ui.sfx_cue_land_purchase"
+msgstr "购买土地"
+
+msgid "ui.sfx_cue_panel_open"
+msgstr "打开面板"
+
+msgid "ui.sfx_cue_configure"
+msgstr "更改配置"
+
+msgid "ui.sfx_cue_research_queued"
+msgstr "研究加入队列"
+
+msgid "ui.sfx_cue_research_complete"
+msgstr "研究完成"
+
+msgid "ui.sfx_cue_milestone_complete"
+msgstr "达成里程碑"
+
+msgid "ui.sfx_cue_save_success"
+msgstr "存档成功"
+
+msgid "ui.sfx_cue_save_failure"
+msgstr "存档失败"
+
+msgid "ui.sfx_cue_research_data_flow"
+msgstr "研究数据传输"

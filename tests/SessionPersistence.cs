@@ -47,7 +47,7 @@ public partial class SessionPersistence : Node
             var research = ResearchManager.Instance;
             Require(ResearchSystem.StationTechnologies.All(ResearchSystem.CompleteCredit),
                 "Could not unlock the research station");
-            ResearchSystem.BuildStation(world, new(8, 6));
+            ResearchSystem.BuildStation(world, new(7, 6));
             Require(!research.IsUnlocked(ResearchManager.GetNode(ResearchManager.DataStorageTechnology)) && research.StoredDataCapacity == 1000 &&
                 research.TryEnqueue(ResearchManager.DataStorageTechnology), "New session inherited expanded storage or could not research it");
             ResearchSystem.FundAndAdvance(1000);
@@ -80,7 +80,7 @@ public partial class SessionPersistence : Node
             Require(research.TryEnqueue("L04") && research.TryEnqueue("M30"), "Could not queue rollback fixture");
             ResearchSystem.SpendBank(123);
             research.SetResearchValue("gravity_wave_transceiver", 91);
-            Require(world.TryPlace(BuildingKind.Buyer, new(5, 5), 0), "Could not place buyer");
+            Require(world.TryPlace(BuildingKind.Buyer, new(6, 8), 0), "Could not place buyer");
             gm.AdvancePlayTime(350);
             gm.IsPaused = true;
             gm.AdvancePlayTime(1);
@@ -110,8 +110,8 @@ public partial class SessionPersistence : Node
             Require(saves.TryLoadGame(2, out _) && research.TryEnqueue("L02") && research.TryWithdraw("M30") && research.CurrentProgress == 123 &&
                 research.TryWithdraw("L04") && research.CurrentProgress == 17 && research.GetProgress(ResearchManager.GetNode("L04")) == 123,
                 "Switching heads after save-as transferred or erased another node's progress");
-            Require(!RecipeManager.Instance.TryGetInfo(legacySupply, out _) && gm.ActiveWorld!.At(new(9, 9)) is { RemainingStock: 3 } crateStock &&
-                crateStock.Definition.Recipes.Count == 0, "Retiring the supply recipe lost saved stock or left the crate with a recipe");
+            Require(research.CentralPlotExpanded && !RecipeManager.Instance.TryGetInfo(legacySupply, out _) && gm.ActiveWorld!.At(new(9, 9)) is { RemainingStock: 3 } crateStock &&
+                crateStock.Definition.Recipes.Count == 0, "Loading the old 5×5 workshop lost floor space, crate stock or retired the wrong recipe");
             gm.ActiveWorld!.AdvanceTicks(1);
             Require(research.CurrentProgress == 18 && gm.Funds == world.Money - 1, "Resuming a credit project recharged old work");
             Require(saves.TryLoadGame(2, out _) && research.StoredData == 4000, "Resaving or reloading lost the remaining legacy surplus");
@@ -134,7 +134,7 @@ public partial class SessionPersistence : Node
             Require(restored.Money == world.Money, "Loading a selected purchase charged the buyer before the first tick");
             restored.AdvanceTicks(1);
             Require(restored.Money == world.Money - ItemManager.Instance.GetInfo(ItemManager.IronOreId).Value &&
-                restored.At(new(5, 5))!.DisplayOutput()?.Id == ItemManager.IronOreId, "Valid purchase was not restored");
+                restored.At(new(6, 8))!.DisplayOutput()?.Id == ItemManager.IronOreId, "Valid purchase was not restored");
             var activeWorld = new FactoryWorld(3, 3, freeBuild: true);
             Require(activeWorld.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place active buyer");
             var activeBuyer = activeWorld.At(Vector2I.Zero)!;
@@ -258,30 +258,35 @@ public partial class SessionPersistence : Node
     {
         const string id = ItemManager.IronOreId;
         var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Buildings = [new() {
-            Kind = BuildingKind.Warehouse, InputSlots = [new() { ItemId = id, Count = 19 }, new() { ItemId = id, PackingLevel = 1, Count = 1 }]
-        }] });
+            Kind = BuildingKind.Warehouse, InputSlots = [new() { ItemId = id, Count = 10 }, new() { ItemId = id, PackingLevel = 1, Count = 1 }]
+        }], Inventory = new() { Slots = [null, null, new() { ItemId = id, Count = 9 }] } });
         var warehouse = world.At(Vector2I.Zero)!;
         var loose = new StockLocation(warehouse, warehouse, StockArea.Input, 0);
         var packed = loose with { Index = 1 };
         var bag = world.Inventory;
-        for (int i = 0; i < 9; i++) Require(bag.TakeStock(world, loose, id, 0), "Could not take a loose item");
-        Require(bag.StoreOrSell(world, 2), "Could not store a stack");
-        for (int i = 0; i < 10; i++) Require(bag.TakeStock(world, loose, id, 0), "Could not fill the hand");
+        Require(bag.TakeStock(world, loose, id, 0) && bag.Hand.Count == 1 && bag.PutStock(world, loose),
+            "Could not pick up and return one loose item");
+        Require(bag.TakeStock(world, loose, id, 0, bulk: true) && bag.Hand.Count == 10, "Bulk pickup did not fill the hand");
         Require(!bag.TakeFromBag(2) && bag.Slot(2).Count == 9, "Full hand consumed the next item");
-        Require(bag.StoreOrSell(world, 2) && bag.Hand.Count == 9 && bag.Slot(2).Count == 10 && world.Earned == 0,
+        Require(bag.StoreInBag(world, 2) && bag.Hand.Count == 9 && bag.Slot(2).Count == 10 && world.Earned == 0,
             "Partial return sold the remainder or overfilled a slot");
-        Require(!bag.TakeStock(world, packed, id, 1) && warehouse.GetInputSlot(1).Count == 1, "Hand mixed packing grades");
+        Require(!bag.PutStock(world, packed) && warehouse.GetInputSlot(1).Count == 1 && bag.Hand.Count == 9 && world.Earned == 0,
+            "Incompatible stock slot consumed or sold held items");
         var json = JsonSerializer.Serialize(world.Serialize(), SaveManager.JsonOptions);
         world = FactoryWorld.Deserialize(JsonSerializer.Deserialize<FactoryWorldSaveData>(json, SaveManager.JsonOptions)!);
         bag = world.Inventory;
         Require(bag.Hand is { Count: 9, Item.Id: id } && bag.Slot(2) is { Count: 10, Item.Id: id } && bag.Slot(0).Count == 0,
             "Reload lost the hand, slot order, or stack counts");
         Credits money = world.Money, proceeds = (Credits)ItemManager.Instance.GetInfo(id).Value * 9;
-        Require(bag.StoreOrSell(world, 2) && bag.Hand.Item == null && world.Money == money + proceeds && world.Earned == proceeds,
-            "Full slot did not settle exactly the held stack");
+        Require(!bag.StoreInBag(world, 2) && bag.Hand.Count == 9 && world.Money == money && world.Earned == 0,
+            "Full backpack slot consumed or sold held items");
+        Require(bag.Sell(world) && bag.Hand.Item == null && world.Money == money + proceeds && world.Earned == proceeds,
+            "Explicit sale did not settle exactly the held stack");
         warehouse = world.At(Vector2I.Zero)!;
-        Require(bag.TakeStock(world, new(warehouse, warehouse, StockArea.Input, 1), id, 1) && !bag.Sell(world) &&
-            bag.Hand is { Count: 1, Item.PackingLevel: 1 } && world.Earned == proceeds, "Sale consumed or credited packed cargo");
+        Require(bag.TakeStock(world, new(warehouse, warehouse, StockArea.Input, 1), id, 1) && !bag.StoreInBag(world, 2) &&
+            bag.Hand is { Count: 1, Item.PackingLevel: 1 } && world.Earned == proceeds, "Backpack mixed packing grades or sold the remainder");
+        Credits packedValue = ItemManager.Instance.Create(id, 1).SaleValue;
+        Require(bag.Sell(world) && bag.Hand.Item == null && world.Earned == proceeds + packedValue, "Quick sale ignored the packing grade");
     }
 
     private static void CheckExactCredits()

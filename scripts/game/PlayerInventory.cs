@@ -202,18 +202,11 @@ internal sealed class PlayerInventory
 		Changed?.Invoke();
 	}
 
-	private int PickupLimit(string id, int level, bool bulk)
-	{
-		if (SlotCount == 0 || Hand.Item is { } held && (held.Id != id || held.PackingLevel != level)) return 0;
-		return Math.Min(bulk ? HandCapacity : 1, HandCapacity - Hand.Count);
-	}
-
 	internal bool CanTakeStock(FactoryWorld world, StockLocation location)
 	{
-		if (!world.CanTransferStock(location)) return false;
+		if (Hand.Item != null || SlotCount == 0 || !world.CanTransferStock(location)) return false;
 		var slot = location.Area == StockArea.Input ? location.Device.GetInputSlot(location.Index) : location.Device.GetOutputSlot(location.Index);
-		return slot.Count > (location.Area == StockArea.Input ? slot.Occupied : 0) && slot.Item is { } item &&
-			PickupLimit(item.Id, item.PackingLevel, bulk: false) > 0;
+		return slot.Item != null && slot.Count > (location.Area == StockArea.Input ? slot.Occupied : 0);
 	}
 
 	private static void ReportAction(FactoryWorld world, TutorialGoal goal)
@@ -224,24 +217,20 @@ internal sealed class PlayerInventory
 	internal bool TakeStock(FactoryWorld world, StockLocation location, string? itemId, int packingLevel, bool bulk = false)
 	{
 		if (world.FreeBuild) return false;
-		if (itemId == null) return Reject(location.Owner?.Cell);
-		int limit = PickupLimit(itemId, packingLevel, bulk);
-		if (limit == 0) return Reject(location.Owner?.Cell);
-		var taken = world.TryTakeStock(location, itemId, packingLevel, limit);
+		if (Hand.Item != null || SlotCount == 0 || itemId == null) return Reject(location.Owner?.Cell);
+		var taken = world.TryTakeStock(location, itemId, packingLevel, bulk ? HandCapacity : 1);
 		if (taken.Item == null) return Reject(location.Owner?.Cell);
-		Hand = new(taken.Item, Hand.Count + taken.Count);
+		Hand = taken;
 		Changed?.Invoke();
 		SoundTriggers.Pulse(SoundCue.ItemTake, location.Owner.Cell);
 		ReportAction(world, TutorialGoal.PickUpStock);
 		return true;
 	}
 
-	internal bool ReturnOrSell(FactoryWorld world, StockLocation location)
+	internal bool PutStock(FactoryWorld world, StockLocation location)
 	{
 		if (world.FreeBuild) return false;
-		if (Hand.Item == null || !world.IsLiveStockLocation(location)) return Reject(location.Owner?.Cell);
-		int moved = world.PutStock(location, Hand.Item, Hand.Count);
-		return moved > 0 ? Release(moved, location.Owner.Cell) : Sell(world, location.Owner.Cell);
+		return Hand.Item != null ? Release(world.PutStock(location, Hand.Item, Hand.Count), location.Owner?.Cell) : Reject(location.Owner?.Cell);
 	}
 
 	internal bool Feed(FactoryWorld world, PlacedBuilding machine)
@@ -252,13 +241,12 @@ internal sealed class PlayerInventory
 
 	internal bool TakeFromBag(int index, bool bulk = false)
 	{
-		if ((uint)index >= SlotCount) return Reject();
+		if (Hand.Item != null || (uint)index >= SlotCount) return Reject();
 		var slot = Slot(index);
 		if (slot.Item is not { } item) return Reject();
-		int count = Math.Min(slot.Count, PickupLimit(item.Id, item.PackingLevel, bulk));
-		if (count == 0) return Reject();
+		int count = Math.Min(slot.Count, bulk ? HandCapacity : 1);
 		_slots[index] = slot.Remove(count);
-		Hand = new(item, Hand.Count + count);
+		Hand = new(item, count);
 		BagChanged();
 		SoundTriggers.Pulse(SoundCue.ItemTake);
 		return true;
@@ -284,12 +272,12 @@ internal sealed class PlayerInventory
 		Changed?.Invoke();
 	}
 
-	internal bool StoreOrSell(FactoryWorld world, int index)
+	internal bool StoreInBag(FactoryWorld world, int index)
 	{
 		if (world.FreeBuild) return false;
 		if ((uint)index >= SlotCount || Hand.Item == null) return Reject();
 		int moved = Math.Min(Hand.Count, SpaceInSlot(index, Hand.Item));
-		if (moved <= 0) return Sell(world);
+		if (moved == 0) return Reject();
 		AddToSlot(index, Hand.Item, moved);
 		Release(moved);
 		ReportAction(world, TutorialGoal.StoreInBag);

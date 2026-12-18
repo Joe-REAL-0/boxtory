@@ -132,13 +132,13 @@ public partial class BlueprintWorkbench : Node2D
 	{
 		if (_panel == null) return;
 		bool locked = IsLocked;
-		bool advancedLocked = !CanEditTier(2);
-		if (_researchLock.Visible == locked && _lv2Btn.Disabled == advancedLocked && (_world != null || locked)) return;
+		bool showAdvanced = CanEditTier(2);
+		if (_researchLock.Visible == locked && _lv2Btn.Visible == showAdvanced && (_world != null || locked)) return;
 		_researchLock.Visible = locked;
 		_board.Visible = _hud.Visible = !locked;
 		_panel.Visible = !locked && _mode != Mode.Build;
-		_lv2Btn.SetDisabledState(advancedLocked);
-		_lv2Btn.TooltipText = _lv2Btn.Disabled ? L10n.Text("game.unlock_advanced_space_compression_to_create_5_5_blueprints") : "";
+		_lv2Btn.Visible = showAdvanced;
+		_lv2Btn.SetDisabledState(!showAdvanced);
 		SetInteractive(_interactive);
 		if (!locked && (_world == null || !CanEditTier(_boxLevel))) StartNewBlueprint(1);
 		_library.OnLibraryChanged();
@@ -643,7 +643,7 @@ public partial class BlueprintWorkbench : Node2D
 			}
 			if (button.ButtonIndex != MouseButton.Left) return;
 			if (_mode == Mode.Inspect)
-				Inspect(_world.At(cell), userInitiated: true);
+				Inspect(_world.At(cell));
 			else if (_mode == Mode.Power)
 				_editor.TogglePowerAt(cell);
 			else if (cell != Outside && _mode == Mode.Demolish)
@@ -765,13 +765,13 @@ public partial class BlueprintWorkbench : Node2D
 		});
 	}
 
-	private void Inspect(PlacedBuilding? building, bool userInitiated = false)
+	private void Inspect(PlacedBuilding? building)
 	{
 		_inspectedInlet = null;
 		_previewItemButton = null;
 		_inspectorPlayback = null;
 		_inspected = _board.Inspected = building;
-		_hud.SetInspection(building, _world.WarehouseInputMask(building), userInitiated);
+		_hud.SetInspection(building, _world.WarehouseInputMask(building));
 	}
 
 	private bool Place(BuildingKind kind, Vector2I cell)

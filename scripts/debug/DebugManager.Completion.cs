@@ -90,6 +90,8 @@ public sealed partial class DebugManager
 					end = Math.Max(end, _words[last].End);
 				}
 			}
+			else if (index > 2 && command.Suggestions is [_, Argument.SfxCue] && _words[1].Value(line).Equals("play", IgnoreCase))
+				argument = Argument.SfxCue;
 			else if (index > command.Suggestions.Length) return _matches;
 			else argument = command.Suggestions[index - 1];
 		}
@@ -115,6 +117,26 @@ public sealed partial class DebugManager
 			case Argument.ResearchAction: Suggest("lock"); Suggest("unlock"); break;
 			case Argument.Tutorial:
 				foreach (string id in TutorialManager.Instance.Ids) Suggest(id);
+				break;
+			case Argument.BgmAction: Suggest("list"); Suggest("play"); Suggest("stop"); Suggest("auto"); Suggest("volume"); break;
+			case Argument.BgmTrack:
+				if (!_words[1].Value(line).Equals("play", IgnoreCase)) break;
+				for (int i = 1; i <= MusicManager.TrackCount; i++)
+				{
+					string number = i.ToString(CultureInfo.InvariantCulture);
+					string id = MusicManager.TrackId(i);
+					if (number.StartsWith(prefix, IgnoreCase)) Add(number, BgmLabel(i));
+					else if (id.StartsWith(prefix, IgnoreCase) || L10n.Text(MusicManager.TitleKey(i)).StartsWith(prefix, IgnoreCase))
+						Add(id, BgmLabel(i));
+				}
+				break;
+			case Argument.SfxAction: Suggest("list"); Suggest("play"); Suggest("stop"); break;
+			case Argument.SfxCue:
+				string action = _words[1].Value(line);
+				if (!action.Equals("play", IgnoreCase) && !action.Equals("stop", IgnoreCase)) break;
+				foreach (var (id, cue) in SfxCues)
+					if (id.StartsWith(prefix, IgnoreCase) && _sounds.TryGetCue(cue, out _, out _))
+						Add(id, SfxLabel(id));
 				break;
 			case Argument.Slot:
 				int slots = GameManager.Instance.ActiveWorld?.Inventory.SlotCount ?? 0;

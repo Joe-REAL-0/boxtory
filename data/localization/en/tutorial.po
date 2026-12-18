@@ -11,10 +11,10 @@ msgid "tutorial.backpack_unlocked.1"
 msgstr "im.OS is now integrated with your factory management system! You can carry items in your hands and store them in the im.OS cloud storage."
 
 msgid "tutorial.backpack_unlocked.2"
-msgstr "Left-click an item to pick up one; hold Shift to pick up ten. Press E to open your backpack, then store items into it."
+msgstr "With an empty hand, left-click a factory stock slot to pick up one item, or Shift-click for up to ten. Press E to open your backpack, then left-click a slot to store as many held items as it can accept. You can pick items back up from a backpack slot the same way."
 
 msgid "tutorial.backpack_unlocked.3"
-msgstr "While holding items, right-click to sell them quickly. You can hold up to 10 items at once."
+msgstr "If a slot is full or won't accept the item, the rest stays in your hand. Right-click a stock slot, backpack slot or the factory floor to sell the whole held stack."
 
 msgid "tutorial.box_deploy.1"
 msgstr "The blueprint is in. Same box on the outside, a whole production line on the inside."

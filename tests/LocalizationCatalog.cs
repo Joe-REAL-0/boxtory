@@ -112,6 +112,16 @@ public partial class LocalizationCatalog : Node
 					TranslationServer.SetLocale(L10n.Chinese);
 					await Frame();
 					Page(1, TutorialGoal.Read, 1);
+					TranslationServer.RemoveTranslation(english);
+					try
+					{
+						TranslationServer.SetLocale(L10n.English);
+						await Frame();
+						Page(1, TutorialGoal.Read, 1); // Chinese text and its eight-page action plan must fall back together.
+					}
+					finally { TranslationServer.AddTranslation(english); }
+					TranslationServer.SetLocale(L10n.Chinese);
+					await Frame();
 					await Click(body);
 					Page(2, TutorialGoal.Read, 2); // Acknowledging the welcome must not skip the contract.
 					await Click(body);
@@ -193,8 +203,7 @@ public partial class LocalizationCatalog : Node
 				Page(count, TutorialGoal.OpenResearch, 7);
 				await Click(ui.TutorialTab(WorkspaceKind.Research));
 				Require(tutorial.IsPlayed(line), $"{locale}: opening Research did not persist the production lesson.");
-				int incomePages = inEnglish ? 3 : 2;
-				ExpectPage(income, 1, incomePages, TutorialGoal.Read, Paragraph(catalog, income, 1));
+				ExpectPage(income, 1, 3, TutorialGoal.Read, Paragraph(catalog, income, 1));
 				await Click(ui.TutorialTab(WorkspaceKind.Factory));
 				if (!inEnglish)
 				{
@@ -205,25 +214,12 @@ public partial class LocalizationCatalog : Node
 					Require(hud.GetNode<Label>("BottomRightAnchor/SessionTelemetry/Margin/Readouts/Target").Text.Contains("Empty tile"), "Cursor telemetry retained the previous locale.");
 					TranslationServer.SetLocale(L10n.Chinese);
 					await Frame();
-					TranslationServer.RemoveTranslation(english);
-					try
-					{
-						TranslationServer.SetLocale(L10n.English);
-						await Frame();
-						ExpectPage(income, 1, 2, TutorialGoal.Read, Paragraph(chinese, income, 1));
-					}
-					finally { TranslationServer.AddTranslation(english); }
-					TranslationServer.SetLocale(L10n.Chinese);
-					await Frame();
 				}
 				await Click(body);
-				ExpectPage(income, 2, incomePages, TutorialGoal.InspectMarket, Paragraph(catalog, income, 2));
+				ExpectPage(income, 2, 3, TutorialGoal.InspectMarket, Paragraph(catalog, income, 2));
 				await ClickAt(Cell(market));
-				if (inEnglish)
-				{
-					ExpectPage(income, 3, 3, TutorialGoal.Read, Paragraph(english, income, 3));
-					await Click(body);
-				}
+				ExpectPage(income, 3, 3, TutorialGoal.Read, Paragraph(catalog, income, 3));
+				await Click(body);
 				ExpectIdle();
 				using var state = JsonDocument.Parse(File.ReadAllText(tutorial.StatePath));
 				Require(state.RootElement.GetProperty("played").GetArrayLength() == 2 && tutorial.IsPlayed(income), $"{locale}: both completed tutorials were not persisted.");
@@ -249,7 +245,9 @@ public partial class LocalizationCatalog : Node
 			SoundTriggers.Pulse(SoundCue.LandPurchase);
 			await Frame();
 			Require(!tutorial.HasActiveTutorial, "A skipped tutorial replayed.");
-			GD.Print("Tutorial UI passed: original Chinese and English pages, guided input, connected production, research, locale fallback, replay, skip and persistence.");
+			await CheckEmptySlotTooltip(main);
+			await CheckBlueprintCaptions(main.GetNode<Node>("SceneContent").GetChild<Workshop>(0));
+			GD.Print("Localization catalog passed: guided tutorials, fallback, replay, skip, persistence, empty-slot tooltips and blueprint captions.");
 			GetTree().Quit();
 		}
 		catch (Exception ex) { GD.PushError(ex.ToString()); GetTree().Quit(1); }
@@ -260,6 +258,57 @@ public partial class LocalizationCatalog : Node
 			SaveManager.Instance.SaveDirectoryPath = previousDirectory;
 			directory.Delete(recursive: true);
 		}
+	}
+
+	private async Task CheckEmptySlotTooltip(MainScene main)
+	{
+		ResearchManager.Instance.ImportUnlocks([ResearchManager.BackpackTechnology]);
+		var backpack = main.GetNode<Node>("SceneContent").GetChild<Workshop>(0).GetNode<BackpackView>("UI/Backpack");
+		backpack.Toggle();
+		await Frame();
+		var cell = (ItemInfo)backpack.FindChild("BagSlot0", recursive: true, owned: false);
+		var position = cell.GetGlobalRect().GetCenter();
+		cell.GetViewport().PushInput(new InputEventMouseMotion { Position = position, GlobalPosition = position }, inLocalCoords: true);
+		var body = main.GetNode<RichTextLabel>("UI/info_canvas/HoverInfo/Body");
+		foreach (string locale in new[] { L10n.Chinese, L10n.English })
+		{
+			TranslationServer.SetLocale(locale);
+			await Frame();
+			string expected = L10n.Text("ui.inventory_click_controls") + "\n" + L10n.Text("ui.any_item");
+			Require(body.IsVisibleInTree() && body.GetParsedText() == expected, $"{locale}: empty backpack slot tooltip was '{body.GetParsedText()}'.");
+		}
+		backpack.Toggle();
+	}
+
+	private async Task CheckBlueprintCaptions(Workshop workshop)
+	{
+		ResearchManager.Instance.ImportUnlocks(["K04"], applyGrants: false);
+		workshop.ShowWorkspace(WorkspaceKind.Blueprints);
+		var bench = workshop.GetNode<BlueprintWorkbench>("BlueprintWorkbench");
+		var mosaic = bench.GetNode<BlueprintMosaicEditor>("UI/BlueprintPanel/%BlueprintMosaicEditor");
+		mosaic.Mosaic = mosaic.Mosaic.With(0, "red");
+		var quadrant = mosaic.GetNode<Button>("Quadrant0");
+		var layout = new FactoryWorld(3, 3, freeBuild: true);
+		for (int x = 0; x < 3; x++) Require(layout.TryPlace(BuildingKind.Belt, new(x, 1), 0), "Could not create the test blueprint.");
+		var manager = BlueprintManager.Instance;
+		var scan = manager.SaveFromWorld(null, "ui.root", 1, layout, out var saved, savePath: null);
+		Require(scan.Ok, scan.Message);
+		var library = bench.GetNode<BlueprintLibraryWindow>("LibraryLayer/BlueprintLibraryWindow");
+		library.Open();
+		try
+		{
+			library.FindChild("Bp_" + saved!.Id, owned: false).EmitSignal(BaseButton.SignalName.Pressed);
+			var metadata = library.GetNode<Label>("%Metadata");
+			foreach (string locale in new[] { L10n.Chinese, L10n.English })
+			{
+				TranslationServer.SetLocale(locale);
+				await Frame();
+				Require(quadrant.TooltipText == $"{L10n.Text("ui.top_left")} · {L10n.Text("ui.red_block")}", $"{locale}: mosaic tooltip was '{quadrant.TooltipText}'.");
+				Require(metadata.IsVisibleInTree() && metadata.Text.Split('\n')[0].EndsWith(L10n.Text("ui.root"), StringComparison.Ordinal),
+					$"{locale}: blueprint location was '{metadata.Text}'.");
+			}
+		}
+		finally { library.Close(); manager.Delete(saved!.Id, savePath: null); }
 	}
 
 	private static void CheckStarterLine()

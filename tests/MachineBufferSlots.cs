@@ -134,6 +134,8 @@ public partial class MachineBufferSlots : Node
     private static void ResearchEngineReservation()
     {
         var research = ResearchManager.Instance;
+        // Leave room for the 1,500-point engine after the deliberate storage pause.
+        research.ImportUnlocks([.. ResearchSystem.AllMachineTechnologies, ResearchManager.DataStorageTechnology]);
         research.ImportQueue(null, 0);
         var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 100, UploadedEnginesLv1 = 9 });
         var lab = ResearchSystem.BuildStation(world, FurnaceCell);

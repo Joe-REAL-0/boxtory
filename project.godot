@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="boxtory"
-config/description="在 5×5 地块上用 100 金钱建造工厂。按 B 选择建筑，Shift 连续放置，R 旋转，F 镜像，X 拆除。点击冶炼炉、加工机或组装机，在详情顶部选择配方；蓝图中的每台生产机器也需要选好配方才能封装。采购站可搜索并选择一种采购品。WASD 移动视角，滚轮缩放。"
+config/description="在 3×3 地块上用 200 信用点建造工厂，研究后可扩张到 5×5。按 B 选择建筑，Shift 连续放置，R 旋转，F 镜像，X 拆除。点击冶炼炉、加工机或组装机，在详情顶部选择配方；蓝图中的每台生产机器也需要选好配方才能封装。采购站可搜索并选择一种采购品。WASD 移动视角，滚轮缩放。"
 run/main_scene="res://scene/main.tscn"
 config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
 config/icon="res://icon.svg"
@@ -20,6 +20,7 @@ config/icon="res://icon.svg"
 
 SoundTriggers="*res://scripts/manager/SoundTriggers.cs"
 SoundManager="*res://scripts/manager/SoundManager.cs"
+MusicManager="*res://scripts/manager/MusicManager.cs"
 ItemManager="*res://scripts/manager/ItemManager.tscn"
 RecipeManager="*res://scripts/manager/RecipeManager.cs"
 MachineManager="*res://scripts/manager/MachineManager.tscn"

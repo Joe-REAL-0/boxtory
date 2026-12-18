@@ -1,6 +1,6 @@
 [gd_resource type="Theme" format=3 uid="uid://b5hghcjs1ha6m"]
 
-[ext_resource type="SystemFont" path="res://assets/ui/ui_font.tres" id="UiFont"]
+[ext_resource type="Font" path="res://assets/ui/ui_font.tres" id="UiFont"]
 
 [sub_resource type="DPITexture" id="On"]
 _source = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><path fill='#8fa3b8' d='M0 0h16v16H0z'/><path fill='#0a0f15' d='M2 2h12v12H2z'/><path fill='#499dff' d='M4 4h8v8H4z'/></svg>"

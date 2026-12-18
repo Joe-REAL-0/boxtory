@@ -74,7 +74,7 @@ public sealed partial class TutorialManager : Node
 			 PageWith(4, TutorialGoal.PlaceMarket), PageWith(5, TutorialGoal.PlaceIronSource), PageWith(6, TutorialGoal.EarnIncome), PageWith(7, TutorialGoal.OpenResearch)],
 			[ReadPage(1), PageWith(2, TutorialGoal.PlaceIronSource), PageWith(3, TutorialGoal.PlaceFurnace, TutorialGoal.PlaceMarket),
 			 PageWith(4, TutorialGoal.InspectFurnace, TutorialGoal.ChooseIronRecipe), PageWith(5, TutorialGoal.EarnIncome), ReadPage(6), PageWith(7, TutorialGoal.OpenResearch)]),
-		new("first_income", [ReadPage(1), PageWith(2, TutorialGoal.InspectMarket)], [ReadPage(1), PageWith(2, TutorialGoal.InspectMarket), ReadPage(3)]),
+		new("first_income", [ReadPage(1), PageWith(2, TutorialGoal.InspectMarket), ReadPage(3)]),
 		new("land_purchase", [ReadPage(1), PageWith(2, TutorialGoal.PlaceBeltOnExpansion)]),
 		new("box_deploy", [PageWith(1, TutorialGoal.InspectInstalledBox), ReadPage(2)]),
 		new(BackpackUnlocked, [ReadPage(1), PageWith(2, TutorialGoal.PickUpStock, TutorialGoal.StoreInBag), PageWith(3, TutorialGoal.SellHeld)]),
@@ -137,20 +137,13 @@ public sealed partial class TutorialManager : Node
 		}
 	}
 
-	private static readonly StringName EnglishCatalogProbe = new("tutorial.first_income.3"); // Only present in the English catalog.
-	private static bool English
-	{
-		get
-		{
-			if (!TranslationServer.GetLocale().StartsWith("en", StringComparison.OrdinalIgnoreCase)) return false;
-			using var translated = TranslationServer.Translate(EnglishCatalogProbe);
-			return translated != EnglishCatalogProbe;
-		}
-	}
+	private static bool English => TranslationServer.GetLocale().StartsWith("en", StringComparison.OrdinalIgnoreCase) &&
+		ResourceLoader.GetCachedRef("res://data/localization/en/tutorial.po") is Translation catalog && TranslationServer.HasTranslation(catalog);
 	internal void RefreshLanguage()
 	{
-		if (_active is not { } run || run.Pages == (English ? run.Definition.English : run.Definition.Chinese)) return;
-		if (!run.Seek(English)) Finish(run);
+		if (_active is not { } run) return;
+		bool english = English;
+		if (run.Pages != (english ? run.Definition.English : run.Definition.Chinese) && !run.Seek(english)) Finish(run);
 	}
 
 	public bool IsPlayed(string id) => _played.Contains(id);

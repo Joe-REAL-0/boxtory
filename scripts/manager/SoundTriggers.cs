@@ -4,10 +4,10 @@ using Godot;
 
 public enum SoundCue
 {
-	IndustrialWork, ServiceWork, ConveyorMotion, SourceFeed, WarehouseTransfer, SplitterSwitch,
+	IndustrialWork, ServiceWork,
 	MachinePlace, BeltPlace, GhostPlace, BoxDeploy, Rotate, Mirror, Variant, Rejected,
 	ItemTake, ItemPut, Income, LandPurchase, PanelOpen, Configure,
-	ResearchQueued, ResearchComplete, MilestoneComplete, SaveSuccess, SaveFailure
+	ResearchQueued, ResearchComplete, MilestoneComplete, SaveSuccess, SaveFailure, ResearchDataFlow
 }
 
 /// <summary>Published gameplay cues, independent of audio assets, volume and playback.</summary>
@@ -32,7 +32,8 @@ public sealed partial class SoundTriggers : Node
 
 	internal static void Pulse(SoundCue cue, Vector2I? cell = null) => Emit(cue, OneShot, cell ?? NoCell);
 	internal static void Loop(SoundCue cue, Vector2I cell, bool active) => Emit(cue, active ? Start : Stop, cell);
+	internal static StringName NameOf(SoundCue cue) => CueNames[(int)cue];
 
 	private static void Emit(SoundCue cue, StringName phase, Vector2I cell) =>
-		_instance?.EmitSignal(SignalName.Triggered, CueNames[(int)cue], phase, cell);
+		_instance?.EmitSignal(SignalName.Triggered, NameOf(cue), phase, cell);
 }

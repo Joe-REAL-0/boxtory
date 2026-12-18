@@ -11,10 +11,10 @@ msgid "tutorial.backpack_unlocked.1"
 msgstr "im.OS已经接入工厂的管理系统啦！现在你可以把物品拿在手上，放进im.OS提供的云端空间了。"
 
 msgid "tutorial.backpack_unlocked.2"
-msgstr "左键点击物品即可拿起一个,按住shift则可以拿起10个，按 E 打开背包，可以将物品放进去"
+msgstr "空手时左键点击工厂缓存拿起 1 件物品，Shift + 左键最多拿 10 件。按 E 打开背包，左键点击背包格，放入该格能容纳的手持物品。空手时也可以用同样的方式从背包格取物。"
 
 msgid "tutorial.backpack_unlocked.3"
-msgstr "手持物品时,右键就可以快捷地将物品卖出,不过你最多只能手持10个物品"
+msgstr "槽位已满或不能接收时，放不下的物品会留在手中。右键点击缓存、背包格或工厂地面，即可出售整叠手持物品。"
 
 msgid "tutorial.box_deploy.1"
 msgstr "蓝图装进工厂盒了。虽然从外面看还是这么小一个盒子，里面可多了一条产线。"
@@ -33,6 +33,9 @@ msgstr "你成功通过出售金属获取到第一桶金了"
 
 msgid "tutorial.first_income.2"
 msgstr "你生产线上的所有东西都是可以出售换成钱的,出售站能出售的物品远不止铜锭和铁锭"
+
+msgid "tutorial.first_income.3"
+msgstr "左上角的大数字是当前余额，下方是最近一秒的净收入。刚买完冶炼炉，净收入可能会显示负数。"
 
 msgid "tutorial.first_production_line.1"
 msgstr "管理员，欢迎回来，我是你的工厂管理助手，鉴于你应该是第一次创办工厂，我会来负责引导你入门，请你跟着我的步骤来"

@@ -35,8 +35,10 @@ public partial class ItemInfo : BaseButton
 	internal void BindStock(StockLocation location, StockInteraction? interact)
 	{
 		_stockLocation = location;
+		bool controlsChanged = (_interact == null) != (interact == null);
 		_interact = interact;
 		MouseDefaultCursorShape = interact == null ? CursorShape.Arrow : CursorShape.PointingHand;
+		if (controlsChanged) RefreshDisplay();
 	}
 
 	internal static Rect2? FindTutorialStockTarget(Control parent, FactoryWorld world)
@@ -159,7 +161,13 @@ public partial class ItemInfo : BaseButton
 		RefreshDisplay();
 	}
 
-	private string WithSlotDetails(string body) => _slotDetails.Length == 0 ? body : body.Length == 0 ? L10n.Text(_slotDetails) : $"{L10n.Text(_slotDetails)}\n{body}";
+	private string WithSlotDetails(string body)
+	{
+		if (_slotDetails.Length != 0) body = body.Length == 0 ? L10n.Text(_slotDetails) : $"{L10n.Text(_slotDetails)}\n{body}";
+		if (_interact == null) return body;
+		string controls = L10n.Text("ui.inventory_click_controls");
+		return body.Length == 0 ? controls : $"{body}\n{controls}";
+	}
 
 	private void RegisterTooltip(string title, string body) => InfoManager.Instance.Register(this, title, WithSlotDetails(body));
 
@@ -188,7 +196,8 @@ public partial class ItemInfo : BaseButton
 			}
 			RegisterTooltip("ui.accepts", text.ToString());
 		}
-		else RegisterTooltip(_slotDetails.Length == 0 ? "" : "ui.buffer_slot", _slotDetails.Length == 0 ? "" : "ui.any_item");
+		else if (_interact != null || _slotDetails.Length != 0) RegisterTooltip("ui.buffer_slot", L10n.Text("ui.any_item"));
+		else RegisterTooltip("", "");
 		_icon ??= GetNode<TextureRect>("Icon");
 		_icon.Texture = itemId == null ? null : FactoryBoard.GetItemTexture(itemId);
 		_icon.SelfModulate = ghost ? new Color(1f, 1f, 1f, 0.36f) : Colors.White;

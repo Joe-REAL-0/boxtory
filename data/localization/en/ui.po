@@ -249,6 +249,14 @@ msgstr "Box Lv.{0} · {1} processing cores"
 msgid "ui.box_size"
 msgstr "Box size"
 
+#: scene/prefab/blueprint/blueprint_panel.tscn:84
+msgid "ui.box_size_lv1"
+msgstr "Level 1 (3×3 → 1×1)"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:92
+msgid "ui.box_size_lv2"
+msgstr "Level 2 (5×5 → 2×2)"
+
 #: scripts/ui/ResearchTree.cs:417
 msgid "ui.boxed_supply"
 msgstr "Boxed supply · {0}"
@@ -1728,8 +1736,8 @@ msgid "ui.right"
 msgstr "Right →"
 
 #: scripts/ui/BackpackView.cs:111
-msgid "ui.right_click_to_take_1_shift_right_click_to_take_up_to_10_left_click_to_s"
-msgstr "Right-click to take 1\nShift + right-click to take up to 10\nLeft-click to store; if full, sell the held items."
+msgid "ui.inventory_click_controls"
+msgstr "Left-click to pick up 1 (Shift: up to 10) or put down held items.\nRight-click to sell the held stack."
 
 #: scene/prefab/blueprint/blueprint_library_window.tscn:130
 msgid "ui.root"
@@ -1911,11 +1919,15 @@ msgstr "Sell held items"
 
 #: scene/prefab/hud/backpack_view.tscn:70
 msgid "ui.sell_slot"
-msgstr "Sell slot"
+msgstr "Quick sell · Right-click"
 
 #: scripts/ui/BackpackView.cs:34
-msgid "ui.sell_the_whole_stack_at_its_current_price_unpack_cargo_first_folding_eng"
-msgstr "Sell the whole stack at its current price. Packed cargo sells for 100× per packing level."
+msgid "ui.quick_sell_stack_details"
+msgstr "Right-click to sell the held stack at its current price. Packed cargo sells for 100× per packing level."
+
+#: scripts/ui/BackpackView.cs:87
+msgid "ui.quick_sell_quote"
+msgstr "Right-click: +¥{0}"
 
 #: scripts/ui/ResearchTree.cs:329
 msgid "ui.sells_loose_items"
@@ -2054,9 +2066,12 @@ msgstr "Storage full · Paused"
 msgid "ui.storage_full_sample_output_paused"
 msgstr "Storage full · sample output paused"
 
+msgid "ui.acceleration_queue_empty"
+msgstr "Queue empty · acceleration paused"
+
 #: scripts/ui/GlobalSessionUI.cs:119
 msgid "ui.storage_full_sample_output_paused_until_the_queue_consumes_data_accelera"
-msgstr "\nStorage full; sample output paused until the queue consumes data. Acceleration is unaffected."
+msgstr "\nStorage full; sample output paused until the queue consumes data. Acceleration can run while research is queued."
 
 msgid "ui.stored_data_full_paused"
 msgstr "Stored data: {0} / {1} · Full, paused"
@@ -2139,10 +2154,6 @@ msgstr "This sample no longer yields research data. Try another."
 msgid "ui.this_workshop_will_replace_the_progress_in_this_slot"
 msgstr "This workshop will replace the progress in this slot."
 
-#: scene/prefab/inspector/production_logistics_rate.tscn:9
-msgid "ui.throughput_limit"
-msgstr "Throughput limit: "
-
 #: scripts/ui/MosaicArt.cs:33
 msgid "ui.times"
 msgstr "Times ×"
@@ -2184,7 +2195,7 @@ msgid "ui.trade_status"
 msgstr "Trade status"
 
 msgid "ui.transport_limit"
-msgstr "Transport limit: {0}"
+msgstr "Throughput limit: {0}"
 
 #: scene/prefab/menu/settings_panel.tscn:291
 msgid "ui.tutorial_tips"
@@ -2453,3 +2464,147 @@ msgstr "Decline to hide this offer for {0} minutes of simulation time."
 #: scene/prefab/menu/emergency_loan_dialog.tscn:59
 msgid "ui.accept_loan"
 msgstr "Accept loan"
+
+msgid "ui.central_plot_expansion"
+msgstr "Starting floor: 3×3 → 5×5"
+
+msgid "ui.clear_central_plot_before_relocking"
+msgstr "This would shrink the factory floor under the building at {0}. Remove it first."
+
+msgid "ui.bgm_help"
+msgstr "/bgm list shows track numbers and IDs. /bgm play <number or ID> loops a track; /bgm auto resumes the game soundtrack. /bgm stop silences music; /bgm volume <0–100> sets its volume."
+
+msgid "ui.bgm_stopped"
+msgstr "Music stopped."
+
+msgid "ui.bgm_invalid_track"
+msgstr "Choose a track number from 1 to {0} or a track ID. Use /bgm list to see both."
+
+msgid "ui.bgm_load_failed"
+msgstr "Could not load music: {0}"
+
+msgid "ui.bgm_playing"
+msgstr "Looping track {0}: {1}"
+
+msgid "ui.bgm_invalid_volume"
+msgstr "Music volume must be a whole number from 0 to 100."
+
+msgid "ui.bgm_volume_set"
+msgstr "Music volume: {0}%"
+
+msgid "ui.bgm_track_opening"
+msgstr "Five by Five"
+
+msgid "ui.bgm_track_puzzle"
+msgstr "Blueprint Glow"
+
+msgid "ui.bgm_track_factory"
+msgstr "Copper Lines"
+
+msgid "ui.bgm_track_drumless"
+msgstr "Quiet Gears"
+
+msgid "ui.bgm_track_ambient"
+msgstr "Folded Space"
+
+msgid "ui.bgm_track_chamber"
+msgstr "Box in Box"
+
+msgid "ui.bgm_track_title"
+msgstr "Before Shift"
+
+msgid "ui.bgm_automatic"
+msgstr "Automatic music resumed."
+
+msgid "ui.sfx_help"
+msgstr "/sfx list lists available sounds. /sfx play <id> [id ...] plays them together; loops continue until stopped. /sfx stop [id] stops one sound or all manual sounds without affecting the game."
+
+msgid "ui.sfx_loop"
+msgstr "loop"
+
+msgid "ui.sfx_one_shot"
+msgstr "one-shot"
+
+msgid "ui.sfx_stopped_all"
+msgstr "Stopped all manual sound effects."
+
+msgid "ui.sfx_stopped"
+msgstr "Stopped manual sound: {0}"
+
+msgid "ui.sfx_unknown"
+msgstr "Unknown sound ID: {0}. Use /sfx list to see available IDs."
+
+msgid "ui.sfx_missing"
+msgstr "Sound asset unavailable: {0}. Use /sfx list to see available sounds."
+
+msgid "ui.sfx_capacity"
+msgstr "No sounds started. Up to {0} one-shots can play at once. Let some finish or use /sfx stop."
+
+msgid "ui.sfx_playing"
+msgstr "Playing manual sounds: {0}"
+
+msgid "ui.sfx_cue_industrial_work"
+msgstr "Industrial machine running"
+
+msgid "ui.sfx_cue_service_work"
+msgstr "Service machine running"
+
+msgid "ui.sfx_cue_machine_place"
+msgstr "Place a machine"
+
+msgid "ui.sfx_cue_belt_place"
+msgstr "Place a conveyor belt"
+
+msgid "ui.sfx_cue_ghost_place"
+msgstr "Place a blueprint ghost"
+
+msgid "ui.sfx_cue_box_deploy"
+msgstr "Deploy a box"
+
+msgid "ui.sfx_cue_rotate"
+msgstr "Rotate"
+
+msgid "ui.sfx_cue_mirror"
+msgstr "Mirror"
+
+msgid "ui.sfx_cue_variant"
+msgstr "Change variant"
+
+msgid "ui.sfx_cue_rejected"
+msgstr "Action rejected"
+
+msgid "ui.sfx_cue_item_take"
+msgstr "Take an item"
+
+msgid "ui.sfx_cue_item_put"
+msgstr "Put an item away"
+
+msgid "ui.sfx_cue_income"
+msgstr "Receive income"
+
+msgid "ui.sfx_cue_land_purchase"
+msgstr "Purchase land"
+
+msgid "ui.sfx_cue_panel_open"
+msgstr "Open a panel"
+
+msgid "ui.sfx_cue_configure"
+msgstr "Change configuration"
+
+msgid "ui.sfx_cue_research_queued"
+msgstr "Queue research"
+
+msgid "ui.sfx_cue_research_complete"
+msgstr "Complete research"
+
+msgid "ui.sfx_cue_milestone_complete"
+msgstr "Reach a milestone"
+
+msgid "ui.sfx_cue_save_success"
+msgstr "Save successful"
+
+msgid "ui.sfx_cue_save_failure"
+msgstr "Save failed"
+
+msgid "ui.sfx_cue_research_data_flow"
+msgstr "Research data flowing"

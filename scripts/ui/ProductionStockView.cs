@@ -23,8 +23,10 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	internal static string StudyStoragePause => L10n.Text("ui.storage_full_sample_output_paused");
 	private PlacedBuilding _building = null!;
 	private TactileTabButton[] _tabs = [];
+	private readonly List<StageCaption> _stageCaptions = new();
 	private readonly List<SlotReadout> _slots = new();
 	private readonly List<ProcessReadout> _processes = new();
+	private readonly List<(Label Label, bool IsTradeStation)> _logisticsRates = new();
 	private readonly List<MachineProgress> _machineProgress = new();
 	private readonly List<(ProcessingStage Stage, Label Waiting, Label Blocked, Label Research)> _serviceStatus = new();
 	private readonly List<ResearchReadout> _research = new();
@@ -115,14 +117,18 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			button.Name = $"Core{i + 1}";
 			button.Pressed += () => SelectCore(index, core);
 			row.AddChild(button);
-			InfoManager.Instance.Register(button, L10n.Format("ui.processing_core", i + 1), L10n.Format("ui.core_location", _building.DeviceLocation(core.Id)));
 		}
 		RefreshTabCaptions();
 	}
 
 	private void RefreshTabCaptions()
 	{
-		for (int i = 0; i < _tabs.Length; i++) _tabs[i].Text = L10n.Format("ui.core_571eec", i + 1);
+		for (int i = 0; i < _tabs.Length; i++)
+		{
+			_tabs[i].Text = L10n.Format("ui.core_571eec", i + 1);
+			InfoManager.Instance.Register(_tabs[i], L10n.Format("ui.processing_core", i + 1),
+				L10n.Format("ui.core_location", _building.DeviceLocation(_building.ProcessingCores[i].Id)));
+		}
 	}
 
 	internal void SelectCore(string id)
@@ -142,7 +148,9 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		}
 		_selected = index;
 		Clear(_runtime);
+		_stageCaptions.Clear();
 		_slots.Clear();
+		_logisticsRates.Clear();
 		_processes.Clear();
 		_research.Clear();
 		_machineProgress.Clear();
@@ -154,11 +162,12 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			var row = StageRow.Instantiate<HBoxContainer>();
 			_runtime.AddChild(row, forceReadableName: true);
 			var device = _building.Box is { } box ? box.Devices[id] : _building;
-			string stageLabel = _building.Definition.IsBox ? $"{_building.DeviceLocation(id)} · {stage.Definition.Name}" : stage.Definition.Name;
-			BindBuffer(row.GetNode<VBoxContainer>("InputBuffer"), stageLabel, stage, device, input: true);
+			var caption = new StageCaption(_building, id, stage.Definition);
+			_stageCaptions.Add(caption);
+			BindBuffer(row.GetNode<VBoxContainer>("InputBuffer"), caption, stage, device, input: true);
 			var output = row.GetNode<VBoxContainer>("OutputBuffer");
 			output.Visible = _maxOutputs != 0;
-			if (output.Visible) BindBuffer(output, stageLabel, stage, device, input: false);
+			if (output.Visible) BindBuffer(output, caption, stage, device, input: false);
 
 			var machine = row.GetNode<VBoxContainer>("MachineProgress");
 			machine.Visible = stage.Definition.RequiresRecipeSelection && !stage.Recipes[0].IsStudy;
@@ -166,16 +175,39 @@ internal sealed partial class ProductionStockView : VBoxContainer
 				_machineProgress.Add(new(stage.Recipes[0], machine.GetNode<ProgressBar>("Progress"), machine.GetNode<Label>("Rate")));
 			var processes = row.GetNode<VBoxContainer>("ActiveProcesses");
 			processes.Visible = !machine.Visible && stage.Definition.Kind != BuildingKind.Uploader;
-			if (processes.Visible) BindServiceProcesses(processes, stageLabel, stage);
+			if (processes.Visible) BindServiceProcesses(processes, caption, stage);
 			if (!HasStudyRecipe(stage)) continue;
 			var column = ResearchPanel.Instantiate<VBoxContainer>();
 			_runtime.AddChild(column, forceReadableName: true);
-			var heading = column.GetNode<Label>("Heading");
-			if (_building.Definition.IsBox) heading.Text = $"{stageLabel} · {heading.Text}";
+			if (_building.Definition.IsBox) caption.BindHeading(column.GetNode<Label>("Heading"));
 			_research.Add(new(stage, column.GetNode<ProgressBar>("Progress"), column.GetNode<Label>("ResearchProject"), column.GetNode<Label>("Gain")));
 		}
 		Refresh();
 		if (_inputDelay != null) RefreshDelays(core);
+	}
+
+	// A stage name may contain a localized machine name and a nested box location.
+	private sealed class StageCaption(PlacedBuilding building, string id, BuildingDefinition definition)
+	{
+		private Label? _heading;
+		private string _headingKey = "";
+		internal string Text { get; private set; } = Format(building, id, definition);
+
+		private static string Format(PlacedBuilding building, string id, BuildingDefinition definition) =>
+			building.Definition.IsBox ? $"{building.DeviceLocation(id)} · {definition.Name}" : definition.Name;
+
+		internal void BindHeading(Label heading)
+		{
+			_heading = heading;
+			_headingKey = heading.Text;
+			heading.Text = $"{Text} · {L10n.Text(_headingKey)}";
+		}
+
+		internal void Refresh()
+		{
+			Text = Format(building, id, definition);
+			if (_heading != null) _heading.Text = $"{Text} · {L10n.Text(_headingKey)}";
+		}
 	}
 
 	private static void Clear(Control container)
@@ -188,7 +220,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		}
 	}
 
-	private void BindBuffer(VBoxContainer column, string stageLabel, ProcessingStage stage, PlacedBuilding device, bool input)
+	private void BindBuffer(VBoxContainer column, StageCaption caption, ProcessingStage stage, PlacedBuilding device, bool input)
 	{
 		var grid = column.GetNode<GridContainer>("Slots");
 		int columns = Math.Min(grid.Columns, input ? _maxInputs : _maxOutputs);
@@ -205,14 +237,12 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			var slot = StockSlot.Instantiate<ItemInfo>();
 			slot.BindStock(new(_building, device, input ? StockArea.Input : StockArea.Output, i), _interact);
 			grid.AddChild(slot);
-			string title = $"{L10n.Text(input ? "ui.input_slot" : "ui.output_slot")} {i + 1}";
-			if (_building.Definition.IsBox) title = $"{stageLabel} · {title}";
-			_slots.Add(new(stage, i, input, slot, title));
+			_slots.Add(new(stage, i, input, slot, _building.Definition.IsBox ? caption : null));
 		}
 		column.GetNode<Label>("Empty").Visible = labeled && count == 0;
 	}
 
-	private void BindServiceProcesses(VBoxContainer column, string stageLabel, ProcessingStage stage)
+	private void BindServiceProcesses(VBoxContainer column, StageCaption caption, ProcessingStage stage)
 	{
 		_serviceStatus.Add((stage, column.GetNode<Label>("Waiting"), column.GetNode<Label>("OutputBlocked"), column.GetNode<Label>("ResearchStatus")));
 		foreach (var option in stage.Recipes)
@@ -231,7 +261,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			target.AddChild(targetIcon);
 			var status = entry.GetNode<Label>("Top/Status");
 			var bar = entry.GetNode<ProcessTickBar>("Ticks");
-			_processes.Add(new(stage, stageLabel, option, entry, bar, status, targetIcon as ItemInfo));
+			_processes.Add(new(stage, caption, option, entry, bar, status, targetIcon as ItemInfo));
 		}
 	}
 
@@ -327,16 +357,19 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		InfoManager.Instance.Register(label, tooltip == null ? "" : L10n.Format("ui.blueprint_routes", heading), tooltip?.ToString() ?? "");
 	}
 
-	private static void AddLogisticsRates(VBoxContainer content, ProcessingStage stage)
+	private void AddLogisticsRates(VBoxContainer content, ProcessingStage stage)
 	{
 		bool input = stage.InputSlotCount != 0 && stage.Definition.InputPorts.Count != 0;
 		bool output = stage.OutputSlotCount != 0 && stage.Definition.OutputPorts.Count != 0;
 		if (!input && !output) return;
-		string rate = stage.IsTradeStation ? L10n.Text("ui.no_cooldown") : L10n.Format("ui.items_min", FormatRate(ProcessingStage.LogisticsItemsPerMinute));
 		var label = LogisticsRate.Instantiate<Label>();
-		label.Text += rate;
+		label.Text = LogisticsRateText(stage.IsTradeStation);
+		_logisticsRates.Add((label, stage.IsTradeStation));
 		content.AddChild(label, forceReadableName: true);
 	}
+
+	private static string LogisticsRateText(bool isTradeStation) => L10n.Format("ui.transport_limit",
+		isTradeStation ? L10n.Text("ui.no_cooldown") : ItemRateText(ProcessingStage.LogisticsItemsPerMinute));
 
 	internal void Refresh()
 	{
@@ -347,6 +380,9 @@ internal sealed partial class ProductionStockView : VBoxContainer
 	{
 		if (what != NotificationTranslationChanged || !IsNodeReady()) return;
 		RefreshTabCaptions();
+		foreach (var caption in _stageCaptions) caption.Refresh();
+		if (_inputDelay != null && _selected >= 0) RefreshDelays(_building.ProcessingCores[_selected]);
+		foreach (var (label, isTradeStation) in _logisticsRates) label.Text = LogisticsRateText(isTradeStation);
 		_shownFundsConsumption = _shownFundsProduction = _shownResearchRate = double.NaN;
 		_shownAcceleration = -1;
 		foreach (var slot in _slots) slot.Invalidate();
@@ -369,7 +405,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		foreach (var core in _building.ProcessingCores)
 			foreach (var (_, stage) in core.Stages)
 			{
-				if (!stage.PoweredOn) continue;
+				if (!stage.PoweredOn || stage.AccelerationPaused) continue;
 				if (stage.Definition.Kind == BuildingKind.Market)
 				{
 					fundsProduction += MarketFundsRate(stage);
@@ -498,6 +534,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		if (stage.DisplayInput() is not { } sample) return L10n.Text("ui.waiting_for_a_sample_or_fuel");
 		bool fuel = sample.Id == ResearchManager.TransceiverId;
 		if (!fuel && stage.StudyPausedForStorage) return L10n.Text("ui.storage_full_sample_output_paused");
+		if (stage.AccelerationPaused) return L10n.Text("ui.acceleration_queue_empty");
 		if (DisplayStudyRecipe(stage, sample) is not { } study)
 			return L10n.Text(!fuel && ResearchManager.Instance.GetResearchValue(sample.Id) == 0 ? "ui.research_complete_try_another_sample" : "ui.no_matching_research_recipe");
 		if (!ResearchManager.Instance.TryGetStudyDurationTicks(sample.Id, sample.PackingLevel, study.ResearchOutputMultiplier, out _))
@@ -505,11 +542,22 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		return L10n.Text(fuel ? "ui.waiting_for_acceleration" : "ui.awaiting_research");
 	}
 
-	private sealed class SlotReadout(ProcessingStage stage, int index, bool input, ItemInfo control, string title)
+	private sealed class SlotReadout(ProcessingStage stage, int index, bool input, ItemInfo control, StageCaption? caption)
 	{
 		private BufferSlot? _shown;
+		private string _title = FormatTitle(index, input, caption);
 
-		internal void Invalidate() => _shown = null;
+		private static string FormatTitle(int index, bool input, StageCaption? caption)
+		{
+			string slot = $"{L10n.Text(input ? "ui.input_slot" : "ui.output_slot")} {index + 1}";
+			return caption == null ? slot : $"{caption.Text} · {slot}";
+		}
+
+		internal void Invalidate()
+		{
+			_title = FormatTitle(index, input, caption);
+			_shown = null;
+		}
 
 		internal void Refresh()
 		{
@@ -520,7 +568,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			if (_shown == slot) return;
 			_shown = slot;
 			control.SetItem(slot.Item?.Id, slot.Count, reserved: slot.Item != null && slot.Count == 0, packingLevel: slot.Item?.PackingLevel ?? 0);
-			string text = slot.Item != null ? $"{title} ×{slot.Count}" : title;
+			string text = slot.Item != null ? $"{_title} ×{slot.Count}" : _title;
 			if (slot.Occupied > 0) text += $"\n{L10n.Text(input ? "ui.processing" : "ui.ready_to_output")} ×{slot.Occupied}";
 			if (slot.Reserved > 0) text += $"\n{L10n.Text(input ? "ui.inbound" : "ui.outbound")} ×{slot.Reserved}";
 			control.SetSlotDetails(text);
@@ -594,7 +642,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			var item = stage.DisplayInput();
 			var recipe = item == null ? null : DisplayStudyRecipe(stage, item);
 			int snapshot = stage.FirstActive is { IsStudy: true } active ? active.DurationTicks : 0;
-			bool paused = item != null && item.Id != ResearchManager.TransceiverId && stage.StudyPausedForStorage;
+			bool paused = item != null && (stage.StudyPausedForStorage || stage.AccelerationPaused);
 			bool accelerating = stage.IsAccelerating;
 			if (_head != head || _progress != research.CurrentProgress)
 			{
@@ -624,12 +672,12 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			}
 			if (!sampleChanged && _stored == research.StoredData && _capacity == research.StoredDataCapacity && _paused == paused && _poweredOn == poweredOn) return;
 			(_stored, _capacity, _paused, _poweredOn) = (research.StoredData, research.StoredDataCapacity, paused, poweredOn);
-			string note = poweredOn && paused ? $"\n{StudyStoragePause}" : stage.IsPreview ? L10n.Text("ui.blueprint_preview") : "";
+			string note = poweredOn && paused ? "\n" + (stage.AccelerationPaused ? L10n.Text("ui.acceleration_queue_empty") : StudyStoragePause) : stage.IsPreview ? L10n.Text("ui.blueprint_preview") : "";
 			gain.Text = L10n.Format("ui.unallocated_data_9889ba", (Credits)_stored, (Credits)_capacity, note, poweredOn ? _sample : L10n.Text("ui.powered_off"));
 		}
 	}
 
-	private sealed class ProcessReadout(ProcessingStage stage, string stageLabel, ProcessOption option, Control entry, ProcessTickBar bar, Label status, ItemInfo? targetIcon)
+	private sealed class ProcessReadout(ProcessingStage stage, StageCaption caption, ProcessOption option, Control entry, ProcessTickBar bar, Label status, ItemInfo? targetIcon)
 	{
 		private int _shownElapsed = -1;
 		private int _shownDuration = -1;
@@ -644,7 +692,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			int duration = option.Active ? option.DurationTicks : -1;
 			bool study = option.IsStudy;
 			bool durationChanged = duration != _shownDuration;
-			bool paused = study && stage.StudyPausedForStorage;
+			bool paused = study && (stage.StudyPausedForStorage || stage.AccelerationPaused);
 			bool pauseChanged = paused != _shownPaused;
 			_shownPaused = paused;
 			bool powerChanged = poweredOn != _shownPoweredOn;
@@ -685,12 +733,14 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			{
 				if (study)
 					status.Text = !poweredOn ? L10n.Text("ui.powered_off") : accelerating ? L10n.Text("ui.accelerating_b90d84") :
+						stage.AccelerationPaused ? L10n.Text("ui.acceleration_queue_empty") :
 						paused ? L10n.Text("ui.storage_full_paused") : finished ? L10n.Text("ui.done") :
 						L10n.Format("ui.data_s", (Credits)BuildingManager.TicksPerSecond);
 				status.ThemeTypeVariation = paused || finished ? "ProcessWarning" : "ProcessStatus";
-				string timing = L10n.Format("ui.duration", stageLabel, GameManager.FormatDuration(option.DurationTicks));
+				string timing = L10n.Format("ui.duration", caption.Text, GameManager.FormatDuration(option.DurationTicks));
 				InfoManager.Instance.Register(status, L10n.Text(study ? "ui.research_process" : "ui.processes"),
 					!poweredOn ? timing : accelerating ? L10n.Format("ui.factory_research_speed_points_s_until_the_fuel_runs_out", timing, (Credits)BuildingManager.TicksPerSecond) :
+					stage.AccelerationPaused ? timing + "\n" + L10n.Text("ui.acceleration_queue_empty") :
 					paused ? L10n.Format("ui.production_resumes_once_the_queue_consumes_stored_data", timing, StudyStoragePause) :
 					finished && !study ? L10n.Format("ui.done_waiting_for_output", timing) : timing);
 			}

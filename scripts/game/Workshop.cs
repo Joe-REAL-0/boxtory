@@ -82,6 +82,7 @@ public partial class Workshop : Node2D
 				return;
 			}
 		}
+		MusicManager.Instance.SetMenu(false);
 		_world = manager.ActiveWorld!;
 		AttachWorldHandlers();
 		_board.World = _world;
@@ -268,9 +269,9 @@ public partial class Workshop : Node2D
 	private Vector2I CellAt(Vector2 pointer)
 	{
 		var cell = _floor.LocalToMap(_floor.GetGlobalTransformWithCanvas().AffineInverse() * pointer);
-		if ((uint)cell.X >= _world.Width || (uint)cell.Y >= _world.Height) return Outside;
+		if (_world.OwnsCell(cell)) return cell;
 		int plot = _world.OuterPlotAt(cell);
-		return plot < 0 || _world.OwnsPlot(plot) || _world.CanPurchasePlot(plot) ? cell : Outside;
+		return plot >= 0 && _world.CanPurchasePlot(plot) ? cell : Outside;
 	}
 
 	private void HandleCancelAction()
@@ -380,21 +381,19 @@ public partial class Workshop : Node2D
 			UpdateHover(cell);
 			if (_world.Inventory.Hand.Item != null && button.ButtonIndex is MouseButton.Left or MouseButton.Right)
 			{
-				var target = _world.At(cell);
-				if (button.ButtonIndex == MouseButton.Left)
+				if (button.ButtonIndex == MouseButton.Right)
+					_world.Inventory.Sell(_world, cell != Outside ? cell : null);
+				else if (_world.At(cell) is { } target)
 				{
-					if (target == null) _world.Inventory.Sell(_world, cell != Outside ? cell : null);
-					else
+					if (target.PendingPurchase && (_mode == Mode.Inspect || _mode == Mode.Build && !_selected.HasValue && _board.PlacementGroup == null))
 					{
-						if (target.PendingPurchase && (_mode == Mode.Inspect || _mode == Mode.Build && !_selected.HasValue && _board.PlacementGroup == null))
-						{
-							if (_mode == Mode.Build) SetMode(Mode.Inspect);
-							Inspect(target, userInitiated: true);
-						}
-						if (_world.Inventory.Feed(_world, target)) RefreshWorld();
-						else _hud.ShowNotice(target.PendingPurchase ? "game.this_ghost_does_not_need_the_held_item" : "game.this_machine_cannot_accept_the_held_item");
+						if (_mode == Mode.Build) SetMode(Mode.Inspect);
+						Inspect(target, userInitiated: true);
 					}
+					if (_world.Inventory.Feed(_world, target)) RefreshWorld();
+					else _hud.ShowNotice(target.PendingPurchase ? "game.this_ghost_does_not_need_the_held_item" : "game.this_machine_cannot_accept_the_held_item");
 				}
+				else SoundTriggers.Pulse(SoundCue.Rejected, cell != Outside ? cell : null);
 				GetViewport().SetInputAsHandled();
 				return;
 			}
@@ -579,7 +578,7 @@ public partial class Workshop : Node2D
 	private void Inspect(PlacedBuilding? building, bool userInitiated = false)
 	{
 		_inspected = _board.Inspected = building;
-		_hud.SetInspection(building, _world.WarehouseInputMask(building), userInitiated);
+		_hud.SetInspection(building, _world.WarehouseInputMask(building));
 		if (!userInitiated || !InTutorialFactory || building is not { PendingPurchase: false }) return;
 		var tutorial = TutorialManager.Instance;
 		switch (building.Kind)
@@ -703,9 +702,7 @@ public partial class Workshop : Node2D
 
 	private bool EmptyOwnedCell(Vector2I cell)
 	{
-		if ((uint)cell.X >= _world.Width || (uint)cell.Y >= _world.Height || _world.At(cell) != null) return false;
-		int plot = _world.OuterPlotAt(cell);
-		return plot < 0 || _world.OwnsPlot(plot);
+		return _world.OwnsCell(cell) && _world.At(cell) == null;
 	}
 
 	private bool CanStartLine(BuildingPort output)
@@ -865,6 +862,7 @@ public partial class Workshop : Node2D
 			var port = ports[i].InWorld(Vector2I.Zero, definition.Size, _rotation, _board.PlacementMirrored);
 			if (port.Facing != facing.Facing) continue;
 			var cell = facing.Cell - port.Cell;
+			if (!_world.OwnsFootprint(cell, definition.RotatedSize(_rotation), ResearchManager.Instance.CentralPlotExpanded)) return null;
 			if (_world.At(cell) is { } existing && existing.Kind == kind && existing.Definition.Variant != definition.Variant)
 				return _hud.TutorialVariantTarget;
 			if (kind == BuildingKind.Furnace && downstream && definition.OutputPorts.Count > 0 &&

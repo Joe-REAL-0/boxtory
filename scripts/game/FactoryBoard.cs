@@ -10,7 +10,7 @@ public partial class FactoryBoard : Control
 	private int BoardHeight => _world?.Height ?? FactoryWorld.DefaultHeight;
 	private TileMapLayer? _floor;
 	private Node2D? _land;
-	private (FactoryWorld? World, int Owned, bool Offered) _landState;
+	private (FactoryWorld? World, int Owned, bool Expanded, bool Offered) _landState;
 	private string _plotPrice = "";
 	private static Texture2D? _plotLock;
 	private static readonly Color LockedPlotColor = new("303236");
@@ -405,23 +405,19 @@ public partial class FactoryBoard : Control
 	{
 		if (_land == null) return;
 		var world = _world is { HasLandPlots: true } ? _world : null;
-		var state = (World: world, Owned: world?.PurchasedPlotCount ?? 0, Offered: world?.AvailablePlotPurchases > 0);
+		var state = (World: world, Owned: world?.PurchasedPlotCount ?? 0, Expanded: world != null && ResearchManager.Instance.CentralPlotExpanded,
+			Offered: world?.AvailablePlotPurchases > 0);
 		if (_landState == state) return;
-		bool ownershipChanged = world != _landState.World || state.Owned != _landState.Owned;
+		bool ownershipChanged = world != _landState.World || state.Owned != _landState.Owned || state.Expanded != _landState.Expanded;
 		_landState = state;
 		if (ownershipChanged && _floor != null && world != null)
-			for (int plot = 0; plot < FactoryWorld.PlotNames.Length; plot++)
-			{
-				bool owned = world.OwnsPlot(plot);
-				var origin = FactoryWorld.PlotOrigin(plot);
-				for (int y = origin.Y; y < origin.Y + FactoryWorld.PlotSize; y++)
-					for (int x = origin.X; x < origin.X + FactoryWorld.PlotSize; x++)
-					{
-						var cell = new Vector2I(x, y);
-						if (owned) _floor.SetCell(cell, 0, new Vector2I((x + y) & 1, 0));
-						else _floor.EraseCell(cell);
-					}
-			}
+			for (int y = 0; y < world.Height; y++)
+				for (int x = 0; x < world.Width; x++)
+				{
+					var cell = new Vector2I(x, y);
+					if (world.OwnsCell(cell)) _floor.SetCell(cell, 0, new Vector2I((x + y) & 1, 0));
+					else _floor.EraseCell(cell);
+				}
 		_plotPrice = _landState.Offered ? $"¥{world!.NextPlotPrice}" : "";
 		_land.QueueRedraw();
 	}
@@ -582,8 +578,7 @@ public partial class FactoryBoard : Control
 			for (int x = 0; x < width; x++)
 			{
 				var cell = new Vector2I(x, y);
-				int plot = world?.OuterPlotAt(cell) ?? -1;
-				if (plot < 0 || world!.OwnsPlot(plot))
+				if (world == null || world.OwnsCell(cell))
 					floor.SetCell(cell, 0, new Vector2I((x + y) & 1, 0));
 			}
 		return floor;

@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using Godot;
 
@@ -25,6 +27,7 @@ public partial class ButtonLocalization : Node
 			_viewport.AddChild(main);
 			var host = main.GetNode<Node>("SceneContent");
 			var menu = host.GetChild<MainMenu>(0);
+			CheckFontCoverage(menu.GetThemeDefaultFont());
 			await CheckScreen("main", menu.GetNode<Button>("%Start"), menu.GetNode<Button>("LanguageShortcut"));
 			menu.OpenSaveSelection();
 			var savePanel = menu.GetNode<SaveSelectPanel>("SaveSelectPanel");
@@ -74,6 +77,23 @@ public partial class ButtonLocalization : Node
 			saves.SaveDirectoryPath = previousDirectory;
 			directory.Delete(recursive: true);
 		}
+	}
+
+	private static void CheckFontCoverage(Font themeFont)
+	{
+		var characters = new HashSet<Rune>();
+		foreach (string path in ProjectSettings.GetSetting("internationalization/locale/translations").AsStringArray())
+		{
+			var catalog = GD.Load<Translation>(path);
+			foreach (string key in catalog.GetMessageList())
+				foreach (var rune in catalog.GetMessage(key).ToString().EnumerateRunes())
+					if (!Rune.IsControl(rune)) characters.Add(rune);
+		}
+		var style = StyleManager.Instance;
+		foreach (var font in new[] { themeFont, style.UiFont, style.UiBoldFont, style.MonoFont, style.MonoBoldFont })
+			foreach (var rune in characters)
+				if (!font.HasChar(rune.Value))
+					throw new InvalidOperationException($"{font.ResourcePath}: missing '{rune}' (U+{rune.Value:X4}).");
 	}
 
 	private async Task CheckResearchTitles(Node host)

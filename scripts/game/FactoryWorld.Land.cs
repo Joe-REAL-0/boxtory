@@ -6,8 +6,9 @@ using Godot;
 public sealed partial class FactoryWorld
 {
 	internal const int PlotSize = 5;
+	internal const int StartingFloorSize = 3;
 	internal const int MapSize = 3 * PlotSize;
-	// The central plot is always owned. Each bit records one surrounding plot.
+	// The central floor grows within its plot. Each bit records one purchased outer plot.
 	private static readonly Vector2I[] Ring = [new(1, 0), new(2, 0), new(2, 1), new(2, 2), new(1, 2), new(0, 2), new(0, 1), new(0, 0)];
 	private static readonly int[] PlotByLocation = [7, 0, 1, 6, -1, 2, 5, 4, 3];
 	internal static readonly string[] PlotNames = ["game.north", "game.northeast", "game.east", "game.southeast", "game.south", "game.southwest", "game.west", "game.northwest"];
@@ -34,17 +35,27 @@ public sealed partial class FactoryWorld
 		return TrySpend(price);
 	}
 
-	private bool OwnsFootprint(Vector2I cell, Vector2I size)
+	internal bool OwnsCell(Vector2I cell) => OwnsCell(cell, ResearchManager.Instance.CentralPlotExpanded);
+
+	private bool OwnsCell(Vector2I cell, bool expanded)
+	{
+		if ((uint)cell.X >= Width || (uint)cell.Y >= Height) return false;
+		if (!HasLandPlots) return true;
+		int plot = OuterPlotAt(cell);
+		if (plot >= 0) return OwnsPlot(plot);
+		const int start = (MapSize - StartingFloorSize) / 2;
+		return expanded || (uint)(cell.X - start) < StartingFloorSize && (uint)(cell.Y - start) < StartingFloorSize;
+	}
+
+	private bool OwnsFootprint(Vector2I cell, Vector2I size) => OwnsFootprint(cell, size, ResearchManager.Instance.CentralPlotExpanded);
+
+	internal bool OwnsFootprint(Vector2I cell, Vector2I size, bool expanded)
 	{
 		if (cell.X < 0 || cell.Y < 0 || cell.X > Width - size.X || cell.Y > Height - size.Y) return false;
 		if (!HasLandPlots) return true;
-		int right = (cell.X + size.X - 1) / PlotSize, bottom = (cell.Y + size.Y - 1) / PlotSize;
-		for (int y = cell.Y / PlotSize; y <= bottom; y++)
-			for (int x = cell.X / PlotSize; x <= right; x++)
-			{
-				int plot = PlotByLocation[y * 3 + x];
-				if (plot >= 0 && !OwnsPlot(plot)) return false;
-			}
+		for (int y = cell.Y; y < cell.Y + size.Y; y++)
+			for (int x = cell.X; x < cell.X + size.X; x++)
+				if (!OwnsCell(new(x, y), expanded)) return false;
 		return true;
 	}
 }

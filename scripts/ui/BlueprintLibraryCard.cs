@@ -64,7 +64,11 @@ internal sealed partial class BlueprintLibraryCard : Button
 				: blueprint.Compiled.Summary;
 			InfoManager.Instance.Register(this, $"{blueprint.Name} (Lv.{blueprint.Level})", description);
 		}
-		else TooltipText = _folder!.Name;
+		else
+		{
+			TooltipAutoTranslateMode = AutoTranslateModeEnum.Disabled;
+			TooltipText = _folder!.Name;
+		}
 		MouseEntered += QueueRedraw;
 		MouseExited += QueueRedraw;
 		ButtonDown += () => MoveThumbnail(2);
