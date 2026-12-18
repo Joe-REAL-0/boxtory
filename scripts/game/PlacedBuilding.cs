@@ -37,7 +37,6 @@ public sealed class PlacedBuilding
 	private readonly record struct JunctionMotion(ItemDefinition? Item, long ReadyTick);
 	private int _sendingRoutes;
 	private int? _priorityOutputPort;
-	private int _lastSplitterPort = -1;
 	private int _disabledOutputMask;
 	private bool _logisticsInputOnly;
 	private readonly List<ItemDefinition> _output;
@@ -493,13 +492,6 @@ public sealed class PlacedBuilding
 	internal long BeltAReadyTick => _beltState!.ReadyTick;
 	internal int BeltMovingInput => _beltState!.MovingPort;
 	internal ItemDefinition? BeltMovingItem => _beltState!.MovingItem;
-	internal bool HasInternalMotion(long tick)
-	{
-		if (_beltState is { } belt) return belt.MovingItem != null && tick < belt.ReadyTick;
-		foreach (var motion in _junctionMotions)
-			if (motion.Item != null && tick < motion.ReadyTick) return true;
-		return false;
-	}
 	internal float BeltAVisualProgress(long tick, double tickFraction) => _beltState!.MovingItem == null || _beltState.ReadyTick == 0 ? 0 :
 		(float)Math.Clamp(1 - ((BeltAReadyTick - SimulationTick(tick)) - (PoweredOn ? tickFraction : 0)) / Definition.HalfTransferTicks, 0, 1);
 	internal void SetConnectedBeltInputs(int mask) => _beltState!.ConnectedInputs = mask;
@@ -796,7 +788,6 @@ public sealed class PlacedBuilding
 		Array.Clear(_warehouseOutputSources);
 		_nextOutputByItem?.Clear();
 		_sendingRoutes = NextSplitterOutputPort = 0;
-		_lastSplitterPort = -1;
 		_isProducing = false;
 		_machine?.ClearItems();
 		if (_box != null)
@@ -808,15 +799,12 @@ public sealed class PlacedBuilding
 
 	internal bool JunctionOutputFree(int port) => _junctionOutputs[port] == null && _junctionMotions[port].Item == null;
 
-	internal bool RouteSplitterItem(int port, long tick)
+	internal void RouteSplitterItem(int port, long tick)
 	{
 		var buffer = _output.Count != 0 ? _output : _input;
 		_junctionMotions[port] = new(buffer[0], checked(tick + Definition.HalfTransferTicks));
 		buffer.Clear();
 		if (port != PriorityOutputPort) NextSplitterOutputPort = (port + 1) % OutputPorts.Count;
-		bool switched = _lastSplitterPort >= 0 && _lastSplitterPort != port;
-		_lastSplitterPort = port;
-		return switched;
 	}
 
 	internal bool TryGetJunctionMotion(int port, long tick, double fraction, out ItemDefinition item, out float progress)

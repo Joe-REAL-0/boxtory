@@ -30,7 +30,7 @@ public sealed partial class FactoryWorld
 	private BlueprintPreview? _preview;
 	private readonly record struct Inlet(PlacedBuilding Receiver, int Port);
 	private readonly record struct Outlet(PlacedBuilding Sender, int Port);
-	private readonly record struct DispatchLink(Outlet Outlet, Inlet Inlet, IReadOnlyList<string>? Resources, int ProcessTicks = 0, bool FoldedBelts = false);
+	private readonly record struct DispatchLink(Outlet Outlet, Inlet Inlet, IReadOnlyList<string>? Resources, int ProcessTicks = 0);
 	// Visual only: the item still belongs to the sender until Dispatch reserves the belt input.
 	private readonly record struct DockMotion(Inlet Inlet, ItemDefinition Item, long StartTick)
 	{
@@ -124,8 +124,6 @@ public sealed partial class FactoryWorld
 				if (cargo.Owner != owner) continue;
 				var delivery = cargo.Delivery with { ArrivalTick = checked(cargo.Delivery.ArrivalTick + delay) };
 				entries[i] = (cargo with { Delivery = delivery }, (owner.PoweredOn ? delivery.ArrivalTick : long.MaxValue, delivery.Sequence));
-				if (owner.PoweredOn && _outgoing.TryGetValue(cargo.Outlet, out var link) && link.FoldedBelts)
-					_sounds?.FoldedMotion(owner, delivery.ArrivalTick);
 			}
 			_processCargo.EnqueueRange(entries);
 			break;
@@ -610,7 +608,7 @@ public sealed partial class FactoryWorld
 				}
 				foreach (string id in route.BeltIds) foldedBelts.Add(id);
 				AddLink(new(box.Devices[route.From.DeviceId], route.From.Port),
-					new(box.Devices[route.To.DeviceId], route.To.Port), route.ResourceIds, route.TravelTicks, route.BeltIds.Count != 0);
+					new(box.Devices[route.To.DeviceId], route.To.Port), route.ResourceIds, route.TravelTicks);
 			}
 		foreach (var (id, device) in box.Devices)
 		{
@@ -657,7 +655,6 @@ public sealed partial class FactoryWorld
 		var delivery = new Delivery(link.Inlet, item, arrival, link.ProcessTicks, sequence, 0);
 		var owner = _owners[link.Outlet.Sender].Owner;
 		_processCargo.Enqueue(new(owner, link.Outlet, delivery), (owner.PoweredOn ? arrival : long.MaxValue, sequence));
-		if (owner.PoweredOn && link.FoldedBelts) _sounds?.FoldedMotion(owner, arrival);
 	}
 
 	private void SettleRemovedProcessCargo(PlacedBuilding owner)
@@ -733,7 +730,6 @@ public sealed partial class FactoryWorld
 			_preview.ConnectBelts();
 		}
 		_buildingManager.Rebuild(this, _devices);
-		_sounds?.RebuildRoutes();
 		foreach (var (outlet, dock) in _docks)
 			if (!_outgoing.TryGetValue(outlet, out var link) || link.Inlet != dock.Inlet) _docks.Remove(outlet);
 		foreach (var belt in _buildingManager.TransportOrder)
@@ -768,9 +764,9 @@ public sealed partial class FactoryWorld
 		return common;
 	}
 
-	private void AddLink(Outlet outlet, Inlet inlet, IReadOnlyList<string>? resources, int processTicks = 0, bool foldedBelts = false)
+	private void AddLink(Outlet outlet, Inlet inlet, IReadOnlyList<string>? resources, int processTicks = 0)
 	{
-		var link = new DispatchLink(outlet, inlet, resources, processTicks, foldedBelts);
+		var link = new DispatchLink(outlet, inlet, resources, processTicks);
 		_outgoing.Add(outlet, link);
 		_incoming.Add(inlet, link);
 		if (!outlet.Sender.Definition.IsTransport && inlet.Receiver.Kind == BuildingKind.Belt) _machineBeltLinks.Add(link);
@@ -802,6 +798,14 @@ public sealed partial class FactoryWorld
 		RefreshTopology();
 	}
 
+	private bool SettleMarketIncome(PlacedBuilding owner, Credits income)
+	{
+		if (income == 0) return false;
+		CreditFunds(owner, income);
+		if (_sounds != null) SoundTriggers.Pulse(SoundCue.Income, owner.Cell);
+		return true;
+	}
+
 	internal bool AdvanceMachines()
 	{
 		bool changed = false;
@@ -816,8 +820,7 @@ public sealed partial class FactoryWorld
 				changed |= wasProducing != stage.IsProducing;
 				income += stage.DrainFunds();
 			}
-			CreditFunds(owner, income);
-			changed |= income != 0;
+			changed |= SettleMarketIncome(owner, income);
 		}
 		return changed;
 	}
@@ -841,8 +844,7 @@ public sealed partial class FactoryWorld
 		{
 			Credits sale = 0;
 			foreach (var (_, stage) in core.Stages) sale += stage.DrainFunds();
-			CreditFunds(owner, sale);
-			changed |= sale != 0;
+			changed |= SettleMarketIncome(owner, sale);
 		}
 		return changed;
 	}
@@ -856,7 +858,6 @@ public sealed partial class FactoryWorld
 		{
 			if (delivery.HeldTicks.HasValue) continue;
 			if (delivery.ArrivalTick <= CurrentTick) _arrivals.Add(outlet);
-			else if (_sounds != null && !_topologyDirty) _sounds.DeliveryMotion(outlet.Sender, delivery.Inlet.Receiver);
 		}
 		if (_arrivals.Count > 1) _arrivals.Sort(CompareArrivals);
 		// Release every due B before any arriving item can reuse a vacating A slot.
@@ -867,12 +868,10 @@ public sealed partial class FactoryWorld
 			var sender = outlet.Sender;
 			var (receiver, port) = delivery.Inlet;
 			receiver.AcceptDelivery(port, delivery.Item, CurrentTick);
-			if (receiver.Kind == BuildingKind.Warehouse) _sounds?.Contact(SoundCue.WarehouseTransfer, receiver);
 			if (_preview == null && sender.Definition.SourceItemId != null && sender.RemainingStock == 0 && !_owners.ContainsKey(sender))
 			{
 				FillFootprint(sender, null);
 				_buildings.Remove(sender);
-				_sounds?.Forget(sender);
 				_topologyDirty = true;
 			}
 		}
@@ -906,7 +905,6 @@ public sealed partial class FactoryWorld
 			if (!transport.PoweredOn) continue;
 			if (transport.Kind == BuildingKind.Belt) transport.BeginBeltTick();
 			changed |= transport.PrepareTransportOutput(CurrentTick);
-			if (_sounds != null && transport.HasInternalMotion(CurrentTick)) _sounds.Motion(transport);
 			_openReceivers.Enqueue(transport);
 		}
 
@@ -1020,7 +1018,7 @@ public sealed partial class FactoryWorld
 		}
 		if (!routed && stagingPort >= 0)
 		{
-			Route(stagingPort);
+			splitter.RouteSplitterItem(stagingPort, CurrentTick);
 			routed = true;
 		}
 		_routingSplitters.Remove(splitter);
@@ -1051,14 +1049,8 @@ public sealed partial class FactoryWorld
 				if (stagingPort < 0) stagingPort = port;
 				return false;
 			}
-			Route(port);
+			splitter.RouteSplitterItem(port, CurrentTick);
 			return true;
-		}
-
-		void Route(int port)
-		{
-			if (splitter.RouteSplitterItem(port, CurrentTick)) _sounds?.Contact(SoundCue.SplitterSwitch, splitter);
-			_sounds?.Motion(splitter);
 		}
 	}
 
@@ -1102,12 +1094,6 @@ public sealed partial class FactoryWorld
 		long arrival = checked(CurrentTick + travel);
 		receiver.ReserveInput(input, item, arrivalTick: arrival);
 		_inFlight.Add(outlet, new Delivery(link.Inlet, item, arrival, travel, ++_deliverySequence, dockDistance));
-		if (_sounds is { } sounds)
-		{
-			sounds.DeliveryMotion(outlet.Sender, receiver);
-			if (outlet.Sender.Definition.SourceItemId != null) sounds.Contact(SoundCue.SourceFeed, outlet.Sender);
-			else if (outlet.Sender.Kind == BuildingKind.Warehouse) sounds.Contact(SoundCue.WarehouseTransfer, outlet.Sender);
-		}
 		if (outlet.Sender.Definition.IsTransport)
 		{
 			// B leaving lets A move immediately, concurrently with this shipment.

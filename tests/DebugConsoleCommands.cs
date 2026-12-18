@@ -91,13 +91,20 @@ public partial class DebugConsoleCommands : Node
 			research.AdvanceTick(1);
 			Check(Unlocked("K00") && research.Queue.Count == 0 && balance == game.Funds, "Zero-cost project failed to complete");
 
+			await BgmMixRegression.CheckConsole(this, Run, Press, Frame);
+
 			GD.Print("Godot replay marker");
 			Run("clear"); Run("/logs");
 			string replay = output.GetParsedText();
-			Check(replay.Contains("Godot replay marker") && !replay.Contains("/research"), "Clear erased engine history or /logs replayed console commands");
+			Check(replay.Contains("Godot replay marker") && !replay.Contains("[>] /research"), "Clear erased engine history or /logs replayed console commands");
 			Press(Key.Escape);
 			Check(!console.Visible && !GetTree().Paused, "Console did not restore pause state");
-			GD.Print("Debug console: command completion, exact resources, slot insertion, column jumps, saved queues and Godot log replay passed.");
+			// Gameplay cues from the research commands may still be paused behind F2.
+			// Let the final one-shot finish before shutting down the audio engine.
+			foreach (Node voice in GetNode<SoundManager>("/root/SoundManager").GetChildren())
+				if (voice is AudioStreamPlayer { Playing: true } shot)
+					await ToSignal(shot, AudioStreamPlayer.SignalName.Finished);
+			GD.Print("Debug console: command completion, exact resources, slot insertion, column jumps, saved queues, paused audio mix and Godot log replay passed.");
 			GetTree().Quit();
 		}
 		catch (Exception error) { GD.PushError(error.ToString()); GetTree().Quit(1); }

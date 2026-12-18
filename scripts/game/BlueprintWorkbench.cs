@@ -607,7 +607,7 @@ public partial class BlueprintWorkbench : Node2D
 			}
 			if (button.ButtonIndex != MouseButton.Left) return;
 			if (_mode == Mode.Inspect)
-				Inspect(_world.At(cell), userInitiated: true);
+				Inspect(_world.At(cell));
 			else if (_mode == Mode.Power)
 				_editor.TogglePowerAt(cell);
 			else if (cell != Outside && _mode == Mode.Demolish)
@@ -729,13 +729,13 @@ public partial class BlueprintWorkbench : Node2D
 		});
 	}
 
-	private void Inspect(PlacedBuilding? building, bool userInitiated = false)
+	private void Inspect(PlacedBuilding? building)
 	{
 		_inspectedInlet = null;
 		_previewItemButton = null;
 		_inspectorPlayback = null;
 		_inspected = _board.Inspected = building;
-		_hud.SetInspection(building, _world.WarehouseInputMask(building), userInitiated);
+		_hud.SetInspection(building, _world.WarehouseInputMask(building));
 	}
 
 	private bool Place(BuildingKind kind, Vector2I cell)

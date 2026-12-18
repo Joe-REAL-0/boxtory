@@ -2480,3 +2480,141 @@ msgstr "初始厂区：3×3 → 5×5"
 
 msgid "ui.clear_central_plot_before_relocking"
 msgstr "回退科技会收回 {0} 处建筑占用的地面，请先移除该建筑。"
+
+msgid "ui.bgm_help"
+msgstr "/bgm list 列出曲目编号和 ID；/bgm play <编号或 ID> 循环播放指定曲目；/bgm auto 恢复游戏自动配乐；/bgm stop 停止背景音乐；/bgm volume <0–100> 设置音乐音量。"
+
+msgid "ui.bgm_stopped"
+msgstr "已停止背景音乐。"
+
+msgid "ui.bgm_invalid_track"
+msgstr "请输入 1 到 {0} 之间的曲目编号或曲目 ID。使用 /bgm list 查看编号和 ID。"
+
+msgid "ui.bgm_load_failed"
+msgstr "无法加载音乐：{0}"
+
+msgid "ui.bgm_playing"
+msgstr "正在循环播放第 {0} 首：{1}"
+
+msgid "ui.bgm_invalid_volume"
+msgstr "音乐音量必须是 0 到 100 之间的整数。"
+
+msgid "ui.bgm_volume_set"
+msgstr "背景音乐音量：{0}%"
+
+msgid "ui.bgm_track_opening"
+msgstr "五乘五"
+
+msgid "ui.bgm_track_puzzle"
+msgstr "蓝图微光"
+
+msgid "ui.bgm_track_factory"
+msgstr "铜线成列"
+
+msgid "ui.bgm_track_drumless"
+msgstr "静默齿轮"
+
+msgid "ui.bgm_track_ambient"
+msgstr "折叠空间"
+
+msgid "ui.bgm_track_chamber"
+msgstr "盒中有盒"
+
+msgid "ui.bgm_track_title"
+msgstr "开工之前"
+
+msgid "ui.bgm_automatic"
+msgstr "已恢复自动播放背景音乐。"
+
+msgid "ui.sfx_help"
+msgstr "/sfx list 列出可用音效；/sfx play <id> [id ...] 同时试听所选音效，循环音会持续播放；/sfx stop [id] 停止指定音效，省略 id 则停止全部手动试听，不影响游戏音效。"
+
+msgid "ui.sfx_loop"
+msgstr "循环"
+
+msgid "ui.sfx_one_shot"
+msgstr "单次"
+
+msgid "ui.sfx_stopped_all"
+msgstr "已停止所有手动播放的音效。"
+
+msgid "ui.sfx_stopped"
+msgstr "已停止手动音效：{0}"
+
+msgid "ui.sfx_unknown"
+msgstr "未知音效 ID：{0}。使用 /sfx list 查看可用 ID。"
+
+msgid "ui.sfx_missing"
+msgstr "音效资源不可用：{0}。使用 /sfx list 查看可用音效。"
+
+msgid "ui.sfx_capacity"
+msgstr "此次未播放任何新音效。最多可同时试听 {0} 个单次音效，请等待部分音效结束，或使用 /sfx stop。"
+
+msgid "ui.sfx_playing"
+msgstr "正在手动播放音效：{0}"
+
+msgid "ui.sfx_cue_industrial_work"
+msgstr "工业机器运转"
+
+msgid "ui.sfx_cue_service_work"
+msgstr "服务机器运转"
+
+msgid "ui.sfx_cue_machine_place"
+msgstr "放置机器"
+
+msgid "ui.sfx_cue_belt_place"
+msgstr "铺设传送带"
+
+msgid "ui.sfx_cue_ghost_place"
+msgstr "放置蓝图虚影"
+
+msgid "ui.sfx_cue_box_deploy"
+msgstr "部署盒子"
+
+msgid "ui.sfx_cue_rotate"
+msgstr "旋转"
+
+msgid "ui.sfx_cue_mirror"
+msgstr "镜像翻转"
+
+msgid "ui.sfx_cue_variant"
+msgstr "切换变体"
+
+msgid "ui.sfx_cue_rejected"
+msgstr "操作被拒绝"
+
+msgid "ui.sfx_cue_item_take"
+msgstr "取出物品"
+
+msgid "ui.sfx_cue_item_put"
+msgstr "放入物品"
+
+msgid "ui.sfx_cue_income"
+msgstr "获得收益"
+
+msgid "ui.sfx_cue_land_purchase"
+msgstr "购买土地"
+
+msgid "ui.sfx_cue_panel_open"
+msgstr "打开面板"
+
+msgid "ui.sfx_cue_configure"
+msgstr "更改配置"
+
+msgid "ui.sfx_cue_research_queued"
+msgstr "研究加入队列"
+
+msgid "ui.sfx_cue_research_complete"
+msgstr "研究完成"
+
+msgid "ui.sfx_cue_milestone_complete"
+msgstr "达成里程碑"
+
+msgid "ui.sfx_cue_save_success"
+msgstr "存档成功"
+
+msgid "ui.sfx_cue_save_failure"
+msgstr "存档失败"
+
+msgid "ui.sfx_cue_research_data_flow"
+msgstr "研究数据传输"

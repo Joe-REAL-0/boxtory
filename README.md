@@ -6,7 +6,9 @@ Boxtory 是一款 2D 工厂建造游戏。开局拥有 **3×3 的厂区**和 **2
 
 公开 Demo 开放[奇点工坊策划案](docs/Singularity_Workshop_Design.md)的第一阶段。界面沿用[触感蓝图](docs/UI_Visual_Style.md)，物品按[冷铆工业](docs/Art_Direction.md)绘制为原生 16×16 像素 PNG，世界和物品栏共用同一贴图。
 
-音效素材放在 `data/sfx/`，游戏启动时按[音效清单](docs/Sound_Effect_Manifest.md#素材接入与触发检测)加载。用 `godot --path . -- --trace-sound` 可在素材缺失时检查触发事件。
+`data/sfx/` 内置[音效清单](docs/Sound_Effect_Manifest.md)中的 22 个音效。物品自动运输静音。生产机器开工时播放电机声，研究站分析样品时播放数据流声，采购、出售和上传站共用送料声。手动出售与出售站自动成交共用入账音，每次结算响一次。用 `godot --path . -- --trace-sound` 可查看每次触发和循环启停。
+
+进入主菜单或车间后先随机静默 **8–18 秒**。主菜单播放《开工之前》，车间从《五乘五》起按顺序播放六首曲目。每首自然结束后重新抽取 **10–15 秒**的静默间隔；音乐开头用 **2 秒**渐入，末尾用 **3 秒**渐出。切换世界、蓝图和科研页不会重新计时或换曲；静默和渐变只影响 BGM，不影响机器与操作音效。七首 WAV 位于 `assets/music/`。
 
 ## 数据定义与通配符配方
 
@@ -348,8 +350,16 @@ dotnet build boxtory.sln
 | `/research lock L02` | 按科研图上显示的列跳转：之前的列全部完成，目标列及右侧全部重新锁定，可按正常前置条件重新入队。 |
 | `/research unlock 全局仓储` | 完成目标列及其左侧所有列，右侧重新锁定。两种跳转都会清空队列和未完成进度；若会使现有背包物品或盒子蓝图无法使用，命令拒绝执行并说明原因。 |
 | `/logs` | 在控制台重新输出本次调试会话最近捕获的 Godot 消息（最多 500 条），不包含命令回显。`/clear` 清空显示，但不清除这段引擎日志。 |
+| `/bgm list`、`/bgm play copper_lines` | 列出曲号、文件名和曲名。按文件名（不带 `.wav`）或曲号 1–7 手动循环选曲，跳过随机等待；若已有曲目在播，先短暂淡出再播放。 |
+| `/bgm volume 20`、`/bgm stop`、`/bgm auto` | 调整 BGM 目标音量（0–100%，默认 20%）、淡出并停止音乐，或恢复当前场景的随机等待与自动播放。不会更改音效、主音量或存档。 |
+| `/sfx list`、`/sfx play industrial_work service_work income` | 列出音效 ID、名称与播放类型；可一次指定多个音效，与当前音乐一起播放。重复点播已在响的循环不会叠加；短音播完即停。 |
+| `/sfx stop industrial_work`、`/sfx stop` | 停止指定或全部手动点播的音效；不停止 BGM，也不影响生产线自己发出的声音。 |
 
 物品和科研节点均接受内部 ID、资源中的 `DisplayName` 或当前界面语言的显示名。输入任一前缀都会列出匹配的 ID 和显示名；按 `Tab` 填入唯一 ID。含空格的名称也可用双引号，例如英文界面中的 `/item 2 "Copper Ore" 3`。同名时需使用 ID。
+
+**直接在车间对比混音**：按 `F2`，依次输入 `/bgm play copper_lines`、`/sfx play industrial_work service_work`、`/sfx play income`。控制台暂停模拟，但手选音乐和音效可以立即听见；按 `Esc` 回到生产线，它们继续与实际机器声混播。用 `/sfx stop` 单听音乐与自然发生的游戏音效，用 `/bgm auto` 恢复正常配乐。
+
+控制台混播回归已包含在 `godot --headless --path . tests/debug_console_commands.tscn -- --debug-mode`，不需要独立试听场景。
 
 游戏模块可在 `_Ready()` 中注册命令。命令名不区分大小写，新命令自动出现在 `/help` 和补全列表中。处理函数收到按空白分隔的参数，双引号内的空白保留。
 

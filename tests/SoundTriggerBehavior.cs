@@ -15,9 +15,10 @@ public partial class SoundTriggerBehavior : Node
 			ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
 			TradeAndWorkspace();
 			TransportAndProduction();
-			PowerStopsMotionAndProduction();
-			PowerStopsFoldedMotion();
+			PowerStopsProduction();
+			FoldedTransfersStaySilent();
 			SameKindOrientation();
+			ResearchDataFlow();
 			ResearchQueue();
 			await Playback();
 			GD.Print($"Sound: {bus.Name}.{SoundTriggers.SignalName.Triggered} — gameplay cues, preview silence and stream playback passed.");
@@ -49,33 +50,50 @@ public partial class SoundTriggerBehavior : Node
 		workshop.Place((int)BuildingKind.Market, Vector2I.Right);
 		Require(Count(SoundCue.MachinePlace, "pulse") == 2, "Single placements did not produce distinct confirmations");
 		var buyer = world.At(Vector2I.Zero)!;
+		var market = world.At(Vector2I.Right)!;
+		var factoryBoard = workshop.GetNode<FactoryBoard>("World/FactoryBoard");
+		var floor = factoryBoard.GetNode<TileMapLayer>("Floor");
+		_heard.Clear();
+		foreach (var target in new[] { buyer, market })
+		{
+			var point = floor.GetGlobalTransformWithCanvas() * floor.MapToLocal(target.Cell);
+			workshop._UnhandledInput(new InputEventMouseButton { Position = point, ButtonIndex = MouseButton.Left, Pressed = true });
+			Require(factoryBoard.Inspected == target && _heard.Count == 0, "Clicking a building must inspect it silently");
+		}
+		int receipts = 0;
+		world.FundsGained += (building, amount) => { if (building == market && amount > 0) receipts++; };
 		buyer.SetInputSlotFilter(0, ItemManager.CopperOreId);
 		_heard.Clear();
 		world.AdvanceTicks(50);
-		Require(world.Earned > 0 && Count(SoundCue.ServiceWork, "start") == 2 && Count(SoundCue.ServiceWork, "stop") == 0 &&
+		Require(Count(SoundCue.ServiceWork, "start") == 2 && Count(SoundCue.ServiceWork, "stop") == 0 &&
 			_heard.Contains((nameof(SoundCue.ServiceWork), "start", Vector2I.Zero)) &&
-			_heard.Contains((nameof(SoundCue.ServiceWork), "start", Vector2I.Right)) && Count(SoundCue.Income, "pulse") == 0,
-			"Repeated automatic purchases and sales must keep two loops running without cash-register pulses");
+			_heard.Contains((nameof(SoundCue.ServiceWork), "start", market.Cell)),
+			"Repeated trades must keep both station loops running");
+		Require(receipts > 1 && Count(SoundCue.Income, "pulse") == receipts &&
+			_heard.TrueForAll(e => e.Cue != nameof(SoundCue.Income) || e.Cell == market.Cell),
+			"Each automatic settlement must play the manual sale cue once at the market, not at the buyer");
 		_heard.Clear();
 		workshop.SetTimePaused(true);
 		Require(_heard.Count == 2 && Count(SoundCue.ServiceWork, "stop") == 2, "Pause left voices running or made a one-shot");
 		_heard.Clear();
+		receipts = 0;
 		workshop.SetTimePaused(false);
 		world.AdvanceTicks(4);
-		Require(_heard.Count == 2 && Count(SoundCue.ServiceWork, "start") == 2, "Resume replayed clicks or missed active work");
+		Require(_heard.Count == 2 + receipts && Count(SoundCue.ServiceWork, "start") == 2 && Count(SoundCue.Income, "pulse") == receipts,
+			"Resume must restart working loops and confirm only fresh sales");
 		workshop.ShowWorkspace(WorkspaceKind.Blueprints);
 		Require(Count(SoundCue.ServiceWork, "stop") == 2, "Hidden factory loops were not released");
 		_heard.Clear();
+		receipts = 0;
 		world.AdvanceTicks(30); // Factory still trades in the background.
 		var board = workshop.GetNode<FactoryBoard>("BlueprintWorkbench/World/FactoryBoard");
 		Require(board.World.TryPlace(BuildingKind.Market, new(0, 1), 0) && board.Preview!.TrySetInput(0, ItemManager.IronOreId), "Preview fixture has no working input");
 		board.Preview!.AdvanceTicks(80);
 		board.Preview.Stop();
-		Require(_heard.Count == 0, "Background trade or workbench preview leaked audio triggers");
+		Require(receipts > 0 && _heard.Count == 0, "Background trade or workbench preview leaked audio triggers");
 		workshop.ShowWorkspace(WorkspaceKind.Factory);
 		world.Inventory.Restore(new() { Hand = new() { ItemId = ItemManager.IronOreId, Count = 3 } });
 		Require(world.Inventory.Sell(world) && Count(SoundCue.Income, "pulse") == 1, "Manual sale did not confirm once for the whole stack");
-		var factoryBoard = workshop.GetNode<FactoryBoard>("World/FactoryBoard");
 		workshop.SetMode((int)HudMode.Demolish);
 		factoryBoard.GroupSelection = [buyer, world.At(Vector2I.Right)!];
 		_heard.Clear();
@@ -92,7 +110,6 @@ public partial class SoundTriggerBehavior : Node
 	private void TransportAndProduction()
 	{
 		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 1000 });
-		// A market can accept every departure; a furnace's input cooldown deliberately stops the belts.
 		var smelter = new Vector2I(2, 2);
 		Require(world.TryPlace(BuildingKind.CopperSource, Vector2I.Zero, 0) &&
 			world.TryPlace(BuildingKind.Belt, Vector2I.Right, 0) && world.TryPlace(BuildingKind.Belt, new(2, 0), 0) &&
@@ -103,18 +120,16 @@ public partial class SoundTriggerBehavior : Node
 		world.SetSoundMonitoring(true);
 		_heard.Clear();
 		world.AdvanceTicks(600);
-		Require(Count(SoundCue.ConveyorMotion, "start") == 1 && Count(SoundCue.ConveyorMotion, "stop") == 1,
-			"Two connected, continuously fed belts must share one loop and stop after traffic drains");
+		Require(world.Earned > 0 && _heard.TrueForAll(e => e.Cue is nameof(SoundCue.IndustrialWork) or nameof(SoundCue.ServiceWork) or nameof(SoundCue.Income)),
+			"Ore must reach the market without a sound for dispensing, moving or arriving");
 		Require(Count(SoundCue.ServiceWork, "start") == 1 && Count(SoundCue.ServiceWork, "stop") == 1,
 			"A regularly supplied market must not restart its noise for each item arriving on a level-one belt");
 		Require(_heard.Contains((nameof(SoundCue.IndustrialWork), "start", smelter)) && _heard.Contains((nameof(SoundCue.IndustrialWork), "stop", smelter)),
 			"Working smelter did not stop after its output blocked");
-		int contacts = Count(SoundCue.SourceFeed, "pulse");
-		Require(contacts > 0 && contacts < 10, "Supply crate handling must not be silent or click for every ore");
 		world.SetSoundMonitoring(false);
 	}
 
-	private void PowerStopsMotionAndProduction()
+	private void PowerStopsProduction()
 	{
 		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 1000 });
 		Require(world.TryPlace(BuildingKind.Belt, Vector2I.Zero, 0) &&
@@ -128,26 +143,24 @@ public partial class SoundTriggerBehavior : Node
 		world.SetSoundMonitoring(true);
 		_heard.Clear();
 		world.AdvanceTicks(belt.Definition.HalfTransferTicks + 1);
-		Require(world.Serialize().InFlightDeliveries.Count == 1 && Count(SoundCue.ConveyorMotion, "start") == 1 &&
-			Count(SoundCue.IndustrialWork, "start") == 1, "Live work did not start both loops");
+		Require(world.Serialize().InFlightDeliveries.Count == 1 && _heard.Count == 1 && Count(SoundCue.IndustrialWork, "start") == 1,
+			"Only the furnace should start a loop while cargo is in flight");
 		world.SetBuildingPower(belt, false);
 		world.SetBuildingPower(furnace, false);
-		Require(Count(SoundCue.ConveyorMotion, "stop") == 1 && Count(SoundCue.IndustrialWork, "stop") == 1,
-			"Power-off did not release active voices");
+		Require(_heard.Count == 2 && Count(SoundCue.IndustrialWork, "stop") == 1, "Power-off should stop only the furnace loop");
 		_heard.Clear();
 		world.AdvanceTicks(100);
 		world.SetSoundMonitoring(false);
 		world.SetSoundMonitoring(true);
-		Require(_heard.Count == 0, "Held cargo restarted transport audio during ticks or route rebuild");
+		Require(_heard.Count == 0, "Returning to the stopped line must be silent");
 		world.SetBuildingPower(belt, true);
 		world.SetBuildingPower(furnace, true);
 		world.AdvanceTicks(1);
-		Require(Count(SoundCue.ConveyorMotion, "start") == 1 && Count(SoundCue.IndustrialWork, "start") == 1,
-			"Restoring power missed resumed transport or production");
+		Require(_heard.Count == 1 && Count(SoundCue.IndustrialWork, "start") == 1, "Restoring power should make only the furnace audible");
 		world.SetSoundMonitoring(false);
 	}
 
-	private void PowerStopsFoldedMotion()
+	private void FoldedTransfersStaySilent()
 	{
 		var layout = new FactoryWorld(3, 3, freeBuild: true);
 		Require(layout.TryPlace(BuildingKind.Unpacker, new(0, 1), 0) &&
@@ -166,17 +179,16 @@ public partial class SoundTriggerBehavior : Node
 		_heard.Clear();
 		for (int i = 0; i < 400 && world.Serialize().InFlightDeliveries.Count == 0; i++) world.AdvanceTicks(1);
 		var cargo = world.Serialize().InFlightDeliveries;
-		Require(cargo.Count > 0 && cargo[0].ProcessTransfer && Count(SoundCue.ConveyorMotion, "start") == 1,
-			"Folded route did not dispatch with transport audio");
+		Require(cargo.Count > 0 && cargo[0].ProcessTransfer && _heard.TrueForAll(e => e.Cue == nameof(SoundCue.IndustrialWork)),
+			"Processing inside a box may be audible, but dispatching its folded shipment must not be");
 		world.SetBuildingPower(box, false);
-		Require(Count(SoundCue.ConveyorMotion, "stop") == 1, "Stopped box retained its folded motion voice");
 		_heard.Clear();
 		world.AdvanceTicks(100);
 		world.SetSoundMonitoring(false);
 		world.SetSoundMonitoring(true);
-		Require(_heard.Count == 0, "Rebuilding stopped folded routes restarted audio");
+		Require(_heard.Count == 0, "Returning to a stopped box must be silent");
 		world.SetBuildingPower(box, true);
-		Require(Count(SoundCue.ConveyorMotion, "start") == 1, "Resuming a folded shipment missed its remaining transport audio");
+		Require(_heard.Count == 0, "Resuming a folded shipment must be silent");
 		world.SetSoundMonitoring(false);
 	}
 
@@ -190,6 +202,36 @@ public partial class SoundTriggerBehavior : Node
 			"A same-kind placement must reach the orientation branch instead of being rejected as occupied");
 		Require(Count(SoundCue.Rotate, "pulse") == 1 && Count(SoundCue.Rejected, "pulse") == 0,
 			"Rotating an existing building must confirm rather than reject");
+	}
+
+	private void ResearchDataFlow()
+	{
+		var research = ResearchManager.Instance;
+		research.Reset();
+		research.ImportUnlocks(ResearchSystem.StationTechnologies);
+		var world = new FactoryWorld();
+		GameManager.Instance.AttachSession(1, "data flow cue test", 0, world);
+		try
+		{
+			var lab = ResearchSystem.BuildStation(world, Vector2I.Right);
+			world.SetSoundMonitoring(true);
+			_heard.Clear();
+			world.AdvanceTicks(20);
+			Require(_heard.Count == 0, "An empty lab must be silent");
+			research.ApplyData(research.StoredDataCapacity - 8);
+			Require(world.FeedMachine(lab, ItemManager.Instance.Create(ItemManager.CopperOreId), 1) == 1, "Cannot feed research sample");
+			world.AdvanceTicks(40);
+			var start = (nameof(SoundCue.ResearchDataFlow), "start", lab.Cell);
+			var stop = (nameof(SoundCue.ResearchDataFlow), "stop", lab.Cell);
+			Require(lab.Machine!.StudyPausedForStorage && _heard.Count == 2 && _heard[0] == start && _heard[1] == stop,
+				"Sample analysis must run one data loop, not a motor, and fall silent at full storage");
+			_heard.Clear();
+			research.ImportQueue(null, 0);
+			world.AdvanceTicks(100);
+			Require(lab.InputCount == 0 && _heard.Count == 2 && _heard[0] == start && _heard[1] == stop,
+				"Resumed analysis must restart the data loop once and stop when the sample is consumed");
+		}
+		finally { world.SetSoundMonitoring(false); GameManager.Instance.EndSession(); }
 	}
 
 	private void ResearchQueue()

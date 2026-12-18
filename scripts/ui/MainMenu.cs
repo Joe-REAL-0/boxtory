@@ -11,6 +11,7 @@ public sealed partial class MainMenu : Control
 
 	public override void _Ready()
 	{
+		MusicManager.Instance.SetMenu(true);
 		_heroAnchor = GetNode<Control>("%Hero");
 		_summaryBannerLabel = GetNode<Label>("%Summary");
 		_saveSelectPanel = GetNode<SaveSelectPanel>("SaveSelectPanel");
