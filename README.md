@@ -345,7 +345,10 @@ dotnet build boxtory.sln
 | `/item 2 铜矿石 3` | 向从 1 开始编号的第 2 个背包格添加 3 件散装铜矿石。格子必须已解锁，且能容纳整批；失败不会覆盖物品或分配到其他格。 |
 | `/research lock L02` | 按科研图上显示的列跳转：之前的列全部完成，目标列及右侧全部重新锁定，可按正常前置条件重新入队。 |
 | `/research unlock 全局仓储` | 完成目标列及其左侧所有列，右侧重新锁定。两种跳转都会清空队列和未完成进度；若会使现有背包物品或盒子蓝图无法使用，命令拒绝执行并说明原因。 |
+| `/tutorial first_production_line` | 从第一页立即播放指定教程，即使已经看过；控制台自动关闭。若有其他教程正在播放，会保留其步骤和目标，待指定教程结束后继续。输入 `/tutorial ` 后按 `Tab` 可补全 ID。 |
 | `/logs` | 在控制台重新输出本次调试会话最近捕获的 Godot 消息（最多 500 条），不包含命令回显。`/clear` 清空显示，但不清除这段引擎日志。 |
+
+教程 ID：`first_production_line`（第一条产线）、`first_income`（收入）、`land_purchase`（扩建）、`research_unlocked`（研究站）、`backpack_unlocked`（背包）、`box_unlocked`（工厂盒）、`box_deploy`（已部署的盒子）。回放不会代替玩家购买土地、解锁科技或建造设备。
 
 物品和科研节点均接受内部 ID、资源中的 `DisplayName` 或当前界面语言的显示名。输入任一前缀都会列出匹配的 ID 和显示名；按 `Tab` 填入唯一 ID。含空格的名称也可用双引号，例如英文界面中的 `/item 2 "Copper Ore" 3`。同名时需使用 ID。
 

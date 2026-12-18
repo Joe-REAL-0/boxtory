@@ -2221,6 +2221,12 @@ msgstr "建设中"
 msgid "ui.unit_price"
 msgstr "单价 ¥{0}"
 
+msgid "ui.debug_tutorial_help"
+msgstr "/tutorial <教程ID> · 从第一页立即播放；按 Tab 补全 ID。"
+
+msgid "ui.debug_tutorial_unavailable"
+msgstr "无法播放 {0}。请在车间使用以下教程 ID：{1}。"
+
 #: scripts/debug/DebugManager.cs:74
 msgid "ui.unknown_command"
 msgstr "未知命令: {0}"

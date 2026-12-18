@@ -12,10 +12,14 @@ public partial class DebugConsoleCommands : Node
 		var game = GameManager.Instance;
 		var directory = Directory.CreateTempSubdirectory("boxtory-console-");
 		string original = saves.SaveDirectoryPath;
+		var tutorial = TutorialManager.Instance;
+		string originalTutorial = tutorial.StatePath;
 		try
 		{
 			ProcessMode = ProcessModeEnum.Always;
 			saves.SaveDirectoryPath = directory.FullName;
+			tutorial.StatePath = Path.Combine(directory.FullName, "tutorial.json");
+			tutorial.ResetAll();
 			TranslationServer.SetLocale(L10n.English);
 			var manager = DebugManager.Instance ?? throw new InvalidOperationException("Run with -- --debug-mode");
 			var console = manager.GetChild<DebugConsole>(0);
@@ -58,8 +62,8 @@ public partial class DebugConsoleCommands : Node
 			Check(choices.IsVisibleInTree() && choices.ItemCount == 1 && choices.GetItemText(0).Contains("Copper Ore"), "Localized display-name completion did not appear");
 			if (DisplayServer.GetName() != "headless")
 			{
-				await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-				Check(GetViewport().GetTexture().GetImage().SavePng(Path.Combine(ProjectSettings.GlobalizePath("res://.godot"), "debug-console.png")) == Error.Ok, "Could not capture console");
+				using var image = GetWindow().GetTexture().GetImage();
+				Check(image != null && !image.IsEmpty() && image.SavePng(Path.Combine(ProjectSettings.GlobalizePath("res://.godot"), "debug-console.png")) == Error.Ok, "Could not capture the window showing console completion");
 			}
 			Press(Key.Tab);
 			Check(input.Text == "/item 2 copper_ore 3", "Completion lost the quantity after the caret");
@@ -97,11 +101,68 @@ public partial class DebugConsoleCommands : Node
 			Check(replay.Contains("Godot replay marker") && !replay.Contains("/research"), "Clear erased engine history or /logs replayed console commands");
 			Press(Key.Escape);
 			Check(!console.Visible && !GetTree().Paused, "Console did not restore pause state");
-			GD.Print("Debug console: command completion, exact resources, slot insertion, column jumps, saved queues and Godot log replay passed.");
+			var main = GD.Load<PackedScene>("res://scene/main.tscn").Instantiate<MainScene>();
+			main.ProcessMode = ProcessModeEnum.Pausable; // The test driver runs Always; the workshop normally pauses behind F2.
+			AddChild(main);
+			Check(saves.TryStartNewSavedSession(3, "tutorial replay"), "Could not start the tutorial replay session");
+			game.LaunchSessionInWorkshop();
+			await Frame();
+			var workshop = main.GetNode<Node>("SceneContent").GetChild<Workshop>(0);
+			workshop.SetTimePaused(true);
+			var dialog = (TutorialDialog)main.FindChild("TutorialDialog", owned: false);
+			var body = dialog.GetNode<Control>("Margin/Rows/Body");
+			var board = workshop.GetNode<FactoryBoard>("World/FactoryBoard");
+			Vector2 Cell(Vector2I cell) => board.GetGlobalTransformWithCanvas() * (((Vector2)cell + Vector2.One * .5f) * FactoryBoard.CellSize);
+			async Task Click(Vector2 pos)
+			{
+				GetViewport().PushInput(new InputEventMouseMotion { Position = pos, GlobalPosition = pos }, true);
+				GetViewport().PushInput(new InputEventMouseButton { Position = pos, GlobalPosition = pos, ButtonIndex = MouseButton.Left, Pressed = true }, true);
+				GetViewport().PushInput(new InputEventMouseButton { Position = pos, GlobalPosition = pos, ButtonIndex = MouseButton.Left }, true);
+				await Frame();
+			}
+			void Expect(string id, int page, int count, TutorialGoal goal) => Check(tutorial.ActiveId == id && tutorial.SegmentIndex == page - 1 && tutorial.SegmentCount == count && tutorial.CurrentGoal == goal,
+				$"Expected {id} {page}/{count} ({goal}); got {tutorial.ActiveId} {tutorial.SegmentIndex + 1}/{tutorial.SegmentCount} ({tutorial.CurrentGoal}).");
+			const string line = TutorialManager.FirstProductionLine;
+			Expect(line, 1, 7, TutorialGoal.Read);
+			await Click(body.GetGlobalRect().GetCenter());
+			Expect(line, 2, 7, TutorialGoal.PlaceIronSource);
+			var furnace = new Vector2I(7, 7);
+			var market = furnace + Vector2I.Right;
+			workshop.Select((int)BuildingKind.IronSource);
+			await Click(Cell(furnace + Vector2I.Left));
+			Expect(line, 3, 7, TutorialGoal.PlaceFurnace);
+			workshop.Select((int)BuildingKind.Furnace);
+			await Click(Cell(furnace));
+			Expect(line, 3, 7, TutorialGoal.PlaceMarket);
+			Press(Key.F2);
+			Run("/tutorial invalid_id");
+			Check(console.Visible && output.GetParsedText().Contains("invalid_id"), "Invalid tutorial did not leave the console open with an error");
+			Expect(line, 3, 7, TutorialGoal.PlaceMarket);
+			Type("/tutorial first_inc");
+			await Frame();
+			Press(Key.Tab);
+			Check(input.Text.TrimEnd() == "/tutorial first_income", $"Tutorial completion failed: text='{input.Text}', choices={choices.ItemCount}, focus={input.HasFocus()}");
+			Press(Key.Enter);
+			Check(!console.Visible && !GetTree().Paused, "/tutorial did not restore gameplay input");
+			Expect("first_income", 1, 3, TutorialGoal.Read);
+			await Frame();
+			await Click(body.GetGlobalRect().GetCenter());
+			Expect("first_income", 2, 3, TutorialGoal.InspectMarket);
+			workshop.Select((int)BuildingKind.Market);
+			await Click(Cell(market));
+			Expect("first_income", 2, 3, TutorialGoal.InspectMarket);
+			await Click(Cell(market));
+			Expect("first_income", 3, 3, TutorialGoal.Read);
+			await Click(body.GetGlobalRect().GetCenter());
+			Expect(line, 3, 7, TutorialGoal.PlaceMarket);
+			Check(tutorial.FocusCell == furnace && tutorial.IsPlayed("first_income"), "Resuming the compound placement page lost its furnace or failed to persist first_income");
+			Press(Key.F2); Run("/tutorial first_income");
+			Expect("first_income", 1, 3, TutorialGoal.Read);
+			GD.Print("Debug console passed: completion, resources, items, research, logs, immediate tutorial replay and resuming interrupted guidance.");
 			GetTree().Quit();
 		}
 		catch (Exception error) { GD.PushError(error.ToString()); GetTree().Quit(1); }
-		finally { game.EndSession(); saves.SaveDirectoryPath = original; directory.Delete(true); }
+		finally { game.EndSession(); tutorial.StatePath = originalTutorial; saves.SaveDirectoryPath = original; directory.Delete(true); }
 	}
 
 	private async Task Frame()

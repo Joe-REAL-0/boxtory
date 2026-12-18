@@ -7,7 +7,7 @@ public sealed partial class DebugManager : Node
 {
 	public static DebugManager? Instance { get; private set; }
 
-	private enum Argument { Command, Resource, Slot, Item, ResearchAction, ResearchNode }
+	private enum Argument { Command, Resource, Slot, Item, ResearchAction, ResearchNode, Tutorial }
 	private readonly record struct Command(string Description, Action<IReadOnlyList<string>> Run, Argument[] Suggestions);
 	private readonly SortedDictionary<string, Command> _commands = new(StringComparer.OrdinalIgnoreCase);
 	private readonly GodotLogCapture _log = new();
@@ -27,6 +27,7 @@ public sealed partial class DebugManager : Node
 		RegisterCommand("resource", "ui.resource_credit_data_amount_set_the_current_credit_balance_or_stored_res", SetResource, Argument.Resource);
 		RegisterCommand("item", "ui.item_bag_slot_item_id_amount_add_items_to_a_specific_backpack_slot", AddItem, Argument.Slot, Argument.Item);
 		RegisterCommand("research", "ui.research_lock_unlock_node_id_jump_to_just_before_or_after_the_target_res", SetResearch, Argument.ResearchAction, Argument.ResearchNode);
+		RegisterCommand("tutorial", "ui.debug_tutorial_help", PlayTutorial, Argument.Tutorial);
 		RegisterCommand("logs", "ui.logs_replay_recently_captured_godot_log_messages", ShowLogs);
 	}
 
@@ -99,6 +100,19 @@ public sealed partial class DebugManager : Node
 		if (ResearchManager.Instance.TrySetDebugResearchColumn(id, unlock, out string error))
 			Print(L10n.Format(unlock ? "ui.unlocked_through_the_column_containing_inclusive" : "ui.relocked_the_column_containing_and_all_later_columns", id));
 		else Print(error);
+	}
+
+	private void PlayTutorial(IReadOnlyList<string> args)
+	{
+		if (args.Count != 1) { Print(L10n.Text("ui.debug_tutorial_help")); return; }
+		if (!TryGetWorld(out _)) return;
+		var tutorials = TutorialManager.Instance;
+		if (!tutorials.PlayNow(args[0]))
+		{
+			Print(L10n.Format("ui.debug_tutorial_unavailable", args[0], string.Join(", ", tutorials.Ids)));
+			return;
+		}
+		_console.Close(); // Restore gameplay input so the highlighted target is immediately actionable.
 	}
 
 	private void ShowLogs(IReadOnlyList<string> args)

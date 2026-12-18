@@ -2221,6 +2221,12 @@ msgstr "Under construction"
 msgid "ui.unit_price"
 msgstr "Unit price ¥{0}"
 
+msgid "ui.debug_tutorial_help"
+msgstr "/tutorial <id> · Play immediately from page one; use Tab to complete the ID."
+
+msgid "ui.debug_tutorial_unavailable"
+msgstr "Cannot play {0}. In the workshop, use one of these tutorial IDs: {1}."
+
 #: scripts/debug/DebugManager.cs:74
 msgid "ui.unknown_command"
 msgstr "Unknown command: {0}"

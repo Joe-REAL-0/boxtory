@@ -113,6 +113,9 @@ public sealed partial class DebugManager
 				break;
 			case Argument.Resource: Suggest("credit"); Suggest("data"); break;
 			case Argument.ResearchAction: Suggest("lock"); Suggest("unlock"); break;
+			case Argument.Tutorial:
+				foreach (string id in TutorialManager.Instance.Ids) Suggest(id);
+				break;
 			case Argument.Slot:
 				int slots = GameManager.Instance.ActiveWorld?.Inventory.SlotCount ?? 0;
 				for (int i = 1; i <= slots; i++) Suggest(i.ToString(CultureInfo.InvariantCulture));
