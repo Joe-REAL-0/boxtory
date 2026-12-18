@@ -350,8 +350,16 @@ dotnet build boxtory.sln
 | `/research lock L02` | 按科研图上显示的列跳转：之前的列全部完成，目标列及右侧全部重新锁定，可按正常前置条件重新入队。 |
 | `/research unlock 全局仓储` | 完成目标列及其左侧所有列，右侧重新锁定。两种跳转都会清空队列和未完成进度；若会使现有背包物品或盒子蓝图无法使用，命令拒绝执行并说明原因。 |
 | `/logs` | 在控制台重新输出本次调试会话最近捕获的 Godot 消息（最多 500 条），不包含命令回显。`/clear` 清空显示，但不清除这段引擎日志。 |
+| `/bgm list`、`/bgm play copper_lines` | 列出曲号、文件名和曲名。按文件名（不带 `.wav`）或曲号 1–7 手动循环选曲，跳过随机等待；若已有曲目在播，先短暂淡出再播放。 |
+| `/bgm volume 20`、`/bgm stop`、`/bgm auto` | 调整 BGM 目标音量（0–100%，默认 20%）、淡出并停止音乐，或恢复当前场景的随机等待与自动播放。不会更改音效、主音量或存档。 |
+| `/sfx list`、`/sfx play industrial_work service_work income` | 列出音效 ID、名称与播放类型；可一次指定多个音效，与当前音乐一起播放。重复点播已在响的循环不会叠加；短音播完即停。 |
+| `/sfx stop industrial_work`、`/sfx stop` | 停止指定或全部手动点播的音效；不停止 BGM，也不影响生产线自己发出的声音。 |
 
 物品和科研节点均接受内部 ID、资源中的 `DisplayName` 或当前界面语言的显示名。输入任一前缀都会列出匹配的 ID 和显示名；按 `Tab` 填入唯一 ID。含空格的名称也可用双引号，例如英文界面中的 `/item 2 "Copper Ore" 3`。同名时需使用 ID。
+
+**直接在车间对比混音**：按 `F2`，依次输入 `/bgm play copper_lines`、`/sfx play industrial_work service_work`、`/sfx play income`。控制台暂停模拟，但手选音乐和音效可以立即听见；按 `Esc` 回到生产线，它们继续与实际机器声混播。用 `/sfx stop` 单听音乐与自然发生的游戏音效，用 `/bgm auto` 恢复正常配乐。
+
+控制台混播回归已包含在 `godot --headless --path . tests/debug_console_commands.tscn -- --debug-mode`，不需要独立试听场景。
 
 游戏模块可在 `_Ready()` 中注册命令。命令名不区分大小写，新命令自动出现在 `/help` 和补全列表中。处理函数收到按空白分隔的参数，双引号内的空白保留。
 

@@ -7,7 +7,7 @@ public sealed partial class DebugManager : Node
 {
 	public static DebugManager? Instance { get; private set; }
 
-	private enum Argument { Command, Resource, Slot, Item, ResearchAction, ResearchNode }
+	private enum Argument { Command, Resource, Slot, Item, ResearchAction, ResearchNode, BgmAction, BgmTrack, SfxAction, SfxCue }
 	private readonly record struct Command(string Description, Action<IReadOnlyList<string>> Run, Argument[] Suggestions);
 	private readonly SortedDictionary<string, Command> _commands = new(StringComparer.OrdinalIgnoreCase);
 	private readonly GodotLogCapture _log = new();
@@ -28,6 +28,8 @@ public sealed partial class DebugManager : Node
 		RegisterCommand("item", "ui.item_bag_slot_item_id_amount_add_items_to_a_specific_backpack_slot", AddItem, Argument.Slot, Argument.Item);
 		RegisterCommand("research", "ui.research_lock_unlock_node_id_jump_to_just_before_or_after_the_target_res", SetResearch, Argument.ResearchAction, Argument.ResearchNode);
 		RegisterCommand("logs", "ui.logs_replay_recently_captured_godot_log_messages", ShowLogs);
+		RegisterCommand("bgm", "ui.bgm_help", PreviewMusic, Argument.BgmAction, Argument.BgmTrack);
+		RegisterCommand("sfx", "ui.sfx_help", PreviewSfx, Argument.SfxAction, Argument.SfxCue);
 	}
 
 	public override void _Ready()
@@ -37,6 +39,9 @@ public sealed partial class DebugManager : Node
 		_console.Submit = ExecuteCommand;
 		_console.Complete = GetCompletions;
 		AddChild(_console);
+		_sounds = GetNode<SoundManager>("/root/SoundManager");
+		_sfxPreview = new Node { Name = "SfxPreview" };
+		AddChild(_sfxPreview);
 	}
 
 	public override void _ExitTree()

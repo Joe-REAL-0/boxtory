@@ -9,7 +9,7 @@ public sealed partial class SoundManager : Node
 	private const string Directory = "res://data/sfx/";
 	private const int MaxOneShots = 12;
 	private const float FadeSeconds = 0.12f;
-	private const float LoopGain = 0.32f;
+	internal const float LoopGain = 0.32f;
 	private static readonly StringName Start = new("start"), Stop = new("stop"), Pulse = new("pulse");
 	private static readonly string[] Extensions = ["ogg", "wav", "mp3"];
 
@@ -58,6 +58,20 @@ public sealed partial class SoundManager : Node
 	}
 
 	public override void _ExitTree() => _triggers.Triggered -= OnTrigger;
+
+	// Preview the already loaded, loop-configured asset without emitting a gameplay event.
+	internal bool TryGetCue(SoundCue cue, out AudioStream stream, out bool loops)
+	{
+		if (_clips.TryGetValue(SoundTriggers.NameOf(cue), out var clip))
+		{
+			stream = clip.Stream;
+			loops = clip.Loops;
+			return true;
+		}
+		stream = null!;
+		loops = false;
+		return false;
+	}
 
 	private static void SetLoopMode(AudioStream stream, bool loops)
 	{
