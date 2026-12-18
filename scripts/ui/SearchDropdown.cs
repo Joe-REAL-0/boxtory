@@ -212,7 +212,6 @@ public partial class SearchDropdown : CanvasLayer
 	{
 		if (e is not InputEventKey { Pressed: true, Keycode: Key.Escape }) return;
 		GetViewport().SetInputAsHandled();
-		if (GameManager.Instance.IsEmergencyLoanPending) return;
 		Close(restoreFocus: true);
 	}
 

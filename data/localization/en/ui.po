@@ -43,10 +43,6 @@ msgstr "Accept items as needed"
 msgid "ui.accept_only_these_items"
 msgstr "Accept only these items"
 
-#: scene/prefab/menu/emergency_loan_dialog.tscn:62
-msgid "ui.accept_these_terms"
-msgstr "Accept these terms?"
-
 #: scripts/ui/ItemInfo.cs:161 scripts/ui/ItemInfo.cs:173
 msgid "ui.accepts"
 msgstr "Accepts"
@@ -61,10 +57,6 @@ msgstr "Active slot"
 #: scripts/debug/DebugManager.GameCommands.cs:78
 msgid "ui.added_to_backpack_slot"
 msgstr "Added {1} × {2} to backpack slot {0}."
-
-#: scene/prefab/menu/emergency_loan_dialog.tscn:73
-msgid "ui.agree"
-msgstr "Agree"
 
 #: scene/prefab/blueprint/blueprint_library_window.tscn:150
 msgid "ui.all_blueprints"
@@ -124,7 +116,7 @@ msgstr "Awaiting sample"
 msgid "ui.awaiting_settlement"
 msgstr "Awaiting settlement"
 
-#: scene/prefab/menu/emergency_loan_dialog.tscn:138 scene/prefab/menu/settings_panel.tscn:151 scene/prefab/menu/save_select_panel.tscn:69 scene/prefab/hud/workshop_hud.tscn:502
+#: scene/prefab/menu/settings_panel.tscn:151 scene/prefab/menu/save_select_panel.tscn:69 scene/prefab/hud/workshop_hud.tscn:502
 msgid "ui.back"
 msgstr "Back"
 
@@ -455,7 +447,7 @@ msgstr "Completes instantly."
 msgid "ui.confirm"
 msgstr "Confirm"
 
-#: scene/prefab/menu/emergency_loan_dialog.tscn:144 scene/prefab/blueprint/blueprint_library_window.tscn:492
+#: scene/prefab/blueprint/blueprint_library_window.tscn:492
 msgid "ui.confirm_deletion"
 msgstr "Confirm deletion"
 
@@ -513,10 +505,6 @@ msgstr "Corrupt"
 #: scripts/manager/SaveManager.cs:568 scripts/manager/SaveManager.cs:582
 msgid "ui.corrupt_save"
 msgstr "Corrupt save"
-
-#: scene/prefab/menu/emergency_loan_dialog.tscn:127
-msgid "ui.could_not_delete_slot_check_file_permissions_and_retry_or_return_to_the"
-msgstr "Could not delete slot {0}. Check file permissions and retry, or return to the loan page."
 
 #: scripts/ui/SaveSelectPanel.cs:274
 msgid "ui.could_not_save_to_slot_the_existing_save_is_unchanged"
@@ -591,13 +579,9 @@ msgstr "Data storage is full. Queue a project to resume factory research."
 msgid "ui.debug_console_select_tab_complete_enter_run_f2_esc_close"
 msgstr "DEBUG // Console · ↑ ↓ select · Tab complete · Enter run · F2 / Esc close"
 
-#: scene/prefab/menu/emergency_loan_dialog.tscn:80
+#: scene/prefab/menu/emergency_loan_dialog.tscn:67
 msgid "ui.decline"
 msgstr "Decline"
-
-#: scene/prefab/menu/emergency_loan_dialog.tscn:120
-msgid "ui.declining_the_loan_permanently_deletes_this_save_slot_and_returns_to_the"
-msgstr "Declining the loan permanently deletes this save (slot {0}) and returns to the main menu. This cannot be undone."
 
 #: scripts/ui/SettingsPanel.cs:75
 msgid "ui.defaults_restored_apply_to_save_them"
@@ -617,10 +601,6 @@ msgstr "Delete permanently"
 
 #: scripts/ui/SaveSelectPanel.cs:303
 msgid "ui.delete_save"
-msgstr "Delete save"
-
-#: scene/prefab/menu/emergency_loan_dialog.tscn:84 scene/prefab/menu/emergency_loan_dialog.tscn:112
-msgid "ui.delete_save_f74905"
 msgstr "Delete save"
 
 #: scene/prefab/blueprint/blueprint_library_window.tscn:194
@@ -2155,10 +2135,6 @@ msgstr "The backpack is not unlocked yet."
 msgid "ui.the_credit_balance_must_be_a_whole_number"
 msgstr "The credit balance must be a whole number."
 
-#: scene/prefab/menu/emergency_loan_dialog.tscn:51
-msgid "ui.the_good_news_is_that_a_loan_can_save_your_workshop_say_yes_and_credits"
-msgstr "The good news is that a loan can save your workshop. Say yes and {0} credits land in your account immediately."
-
 #: scripts/ui/GlobalSessionUI.cs:117
 msgid "ui.the_queue_advances_at_up_to_points_per_second_each_point_costs_1_researc"
 msgstr "The queue advances at up to {0} points per second. Each point costs 1 research data or 1 credit. Credit projects wait for income when the balance reaches zero. Base speed is {1} points/s; each station fueled by a transceiver adds {2} points/s."
@@ -2362,10 +2338,6 @@ msgstr "Unpacked items only. Duration: {0}. Combined limit: {1} engines across b
 msgid "ui.unreadable_save"
 msgstr "Unreadable save"
 
-#: scene/prefab/menu/emergency_loan_dialog.tscn:57
-msgid "ui.until_you_earn_credits_and_repay_the_loan_no_research_can_be_conducted"
-msgstr "Until you earn {0} credits and repay the loan, no research can be conducted."
-
 #: scripts/ui/WorkshopHud.cs:55
 msgid "ui.up"
 msgstr "Up ↑"
@@ -2491,37 +2463,21 @@ msgstr "World (H)"
 msgid "ui.yellow_block"
 msgstr "Yellow block"
 
-#: scene/prefab/menu/emergency_loan_dialog.tscn
-msgid "ui.bankruptcy_protection"
-msgstr "Bankruptcy protection"
-
-#: scene/prefab/menu/emergency_loan_dialog.tscn
-msgid "ui.bankruptcy_liquidation_reason"
-msgstr "Your workshop has received no income in the past second. Even selling all its assets would leave you with less than {0} credits."
-
-#: scene/prefab/menu/emergency_loan_dialog.tscn
-msgid "ui.bankruptcy_outstanding_loan"
-msgstr "Your emergency loan is still outstanding, so you cannot borrow again. You can keep the production line running, save and return to the main menu, or start over in this slot."
-
-#: scene/prefab/menu/emergency_loan_dialog.tscn
-msgid "ui.bankruptcy_keep_running"
-msgstr "Keep running"
-
-#: scene/prefab/menu/emergency_loan_dialog.tscn
-msgid "ui.bankruptcy_save_and_exit"
-msgstr "Save and exit to menu"
-
-#: scene/prefab/menu/emergency_loan_dialog.tscn
-msgid "ui.bankruptcy_restart_slot"
-msgstr "Restart this slot"
+#: scene/prefab/menu/emergency_loan_dialog.tscn:34
+msgid "ui.emergency_loan_offer"
+msgstr "Emergency loan"
 
 #: scripts/ui/EmergencyLoanDialog.cs
-msgid "ui.bankruptcy_restart_warning"
-msgstr "Replace slot {0} with a new workshop? All progress in this slot will be lost. Other slots will not change. This cannot be undone."
+msgid "ui.emergency_loan_terms"
+msgstr "Borrow {0} credits. Research pauses until a sale brings your balance to {1} or more. You then repay {2} credits automatically and research resumes."
 
-#: scene/prefab/menu/emergency_loan_dialog.tscn
-msgid "ui.bankruptcy_confirm_restart"
-msgstr "Confirm restart"
+#: scripts/ui/EmergencyLoanDialog.cs
+msgid "ui.emergency_loan_cooldown"
+msgstr "Decline to hide this offer for {0} minutes of simulation time."
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:59
+msgid "ui.accept_loan"
+msgstr "Accept loan"
 
 msgid "ui.central_plot_expansion"
 msgstr "Starting floor: 3×3 → 5×5"
