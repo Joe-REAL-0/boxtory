@@ -249,9 +249,9 @@ public partial class Workshop : Node2D
 	private Vector2I CellAt(Vector2 pointer)
 	{
 		var cell = _floor.LocalToMap(_floor.GetGlobalTransformWithCanvas().AffineInverse() * pointer);
-		if ((uint)cell.X >= _world.Width || (uint)cell.Y >= _world.Height) return Outside;
+		if (_world.OwnsCell(cell)) return cell;
 		int plot = _world.OuterPlotAt(cell);
-		return plot < 0 || _world.OwnsPlot(plot) || _world.CanPurchasePlot(plot) ? cell : Outside;
+		return plot >= 0 && _world.CanPurchasePlot(plot) ? cell : Outside;
 	}
 
 	private void HandleCancelAction()
@@ -361,21 +361,19 @@ public partial class Workshop : Node2D
 			UpdateHover(cell);
 			if (_world.Inventory.Hand.Item != null && button.ButtonIndex is MouseButton.Left or MouseButton.Right)
 			{
-				var target = _world.At(cell);
-				if (button.ButtonIndex == MouseButton.Left)
+				if (button.ButtonIndex == MouseButton.Right)
+					_world.Inventory.Sell(_world, cell != Outside ? cell : null);
+				else if (_world.At(cell) is { } target)
 				{
-					if (target == null) _world.Inventory.Sell(_world, cell != Outside ? cell : null);
-					else
+					if (target.PendingPurchase && (_mode == Mode.Inspect || _mode == Mode.Build && !_selected.HasValue && _board.PlacementGroup == null))
 					{
-						if (target.PendingPurchase && (_mode == Mode.Inspect || _mode == Mode.Build && !_selected.HasValue && _board.PlacementGroup == null))
-						{
-							if (_mode == Mode.Build) SetMode(Mode.Inspect);
-							Inspect(target, userInitiated: true);
-						}
-						if (_world.Inventory.Feed(_world, target)) RefreshWorld();
-						else _hud.ShowNotice(target.PendingPurchase ? "game.this_ghost_does_not_need_the_held_item" : "game.this_machine_cannot_accept_the_held_item");
+						if (_mode == Mode.Build) SetMode(Mode.Inspect);
+						Inspect(target, userInitiated: true);
 					}
+					if (_world.Inventory.Feed(_world, target)) RefreshWorld();
+					else _hud.ShowNotice(target.PendingPurchase ? "game.this_ghost_does_not_need_the_held_item" : "game.this_machine_cannot_accept_the_held_item");
 				}
+				else SoundTriggers.Pulse(SoundCue.Rejected, cell != Outside ? cell : null);
 				GetViewport().SetInputAsHandled();
 				return;
 			}

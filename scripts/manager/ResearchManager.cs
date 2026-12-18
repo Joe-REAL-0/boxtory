@@ -62,6 +62,8 @@ public partial class ResearchManager : Node
 	private static int BackpackStackFor(ReadOnlySpan<int> grants) => grants[(int)ResearchFeature.BackpackStack] == 0 ? InitialBackpackStack : ExpandedBackpackStack;
 	internal int BackpackSlotCount => BackpackSlotsFor(_featureGrants);
 	internal int BackpackStackCapacity => BackpackStackFor(_featureGrants);
+	internal const string CentralPlotTechnology = "T00";
+	internal bool CentralPlotExpanded => HasFeature(ResearchFeature.CentralPlotExpansion);
 	private static readonly string[] LandExpansionIds = ["T01", "T02", "T03", "T04"];
 	internal static ReadOnlySpan<string> LandExpansionTechnologies => LandExpansionIds;
 	public int UnlockedLandPairs => _featureGrants[(int)ResearchFeature.PlotPurchases];

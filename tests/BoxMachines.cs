@@ -401,7 +401,9 @@ public partial class BoxMachines : Node
         Require(parent.AssignBoxBlueprint(Place(parent, BuildingKind.BoxLv1, 0, 1), child), "Could not install warning-only child");
         var nested = BlueprintCompiler.Compile(parent, 2, null);
         Require(nested.Ok && nested.Diagnostics.Count == 2 && nested.Diagnostics.All(d => d.Cells.SequenceEqual(new[] { new Vector2I(0, 1) })) &&
-            nested.Diagnostics.Any(d => d.Message.StartsWith("(-2, 1)/(-1, 1)")) && nested.Diagnostics.Any(d => d.Message.StartsWith("(-2, 1)/(1, -1)")),
+            nested.Diagnostics.Select(d => d.Message).ToHashSet().SetEquals(new[] {
+                L10n.Format("game.buyer_at_has_no_purchase_item_selected", "(-2, 1)/(-1, 1)"),
+                L10n.Format("game.buyer_at_has_no_purchase_item_selected", "(-2, 1)/(1, -1)") }),
             "Nested diagnostics did not identify every instance-relative buyer location");
         var rule = new RejectBuyers();
         Require(BlueprintDiagnostics.Register(rule) && !BlueprintDiagnostics.Register(rule), "Registered the same rule twice");
@@ -1198,7 +1200,18 @@ public partial class BoxMachines : Node
             CheckRouteGeometry(graph, "cyclic assembly graph");
             var displayedNodes = graph.GetChildren().OfType<BoxGraphNode>().ToArray();
             var reference = displayedNodes.Single(node => node.Name.ToString().StartsWith("GraphCoreRef", StringComparison.Ordinal));
-            var realCore = displayedNodes.Single(node => node.Category == "核心" && node.Caption == reference.Caption);
+            Require(int.TryParse(reference.Caption, out int coreNumber) && coreNumber >= 1 && coreNumber <= data.Cores.Count,
+                "The reference must display a valid core number");
+            var realCore = graph.GetNode<BoxGraphNode>(CoreNode(data.Cores[coreNumber - 1].Id));
+            Require(realCore.Caption == reference.Caption && realCore.GetNode<Label>("Caption").IsVisibleInTree() &&
+                reference.GetNode<Label>("Caption").IsVisibleInTree(), "The reference and its real core must display the same number");
+            bool ShowsCategory(BoxGraphNode node, string key)
+            {
+                var category = node.GetNode<Label>("Category");
+                return category.IsVisibleInTree() && category.Atr(category.Text) == L10n.Text(key);
+            }
+            Require(ShowsCategory(realCore, "ui.core") && ShowsCategory(reference, "ui.back_to_core"),
+                "The graph must visibly distinguish a real core from its cycle reference");
             string LogicalTarget(Control node) => node == reference ? realCore.Name.ToString() : node.Name.ToString();
             var cyclicArrows = graph.GetChildren().OfType<BoxRouteEdge>().ToArray();
             Require(cyclicArrows.Length == arrows.Length + 1 &&
@@ -1208,9 +1221,9 @@ public partial class BoxMachines : Node
                 "The cycle must preserve both link directions and all boundary routes, using the reference only as a target");
             Require(reference.IsVisibleInTree() && !reference.Disabled, "The core reference must be a visible, enabled button");
             reference.EmitSignal(BaseButton.SignalName.Pressed);
-            int coreNumber = data.Cores.FindIndex(core => realCore.Name == CoreNode(core.Id)) + 1;
-            Require(main.FindChild("SelectedCoreHeading", owned: false) is Label heading && heading.IsVisibleInTree() &&
-                heading.Text == $"核心 {coreNumber} · 生产状态",
+            Require(realCore.Active && reference.Active && main.FindChild("ProductionStock", owned: false) is Control production &&
+                production.IsVisibleInTree() && main.FindChild("SelectedCoreHeading", owned: false) is Label heading &&
+                heading.IsVisibleInTree() && heading.Text == L10n.Format("ui.core_production", coreNumber),
                 "Clicking the core reference must select the referenced core in the main inspector");
             hud.SetInspection(Place(world, BuildingKind.Belt, 0, 0), 0);
             Require(main.IsVisibleInTree() && !side.IsVisibleInTree(), "Switching buildings must hide the old box graph");
@@ -1423,7 +1436,8 @@ public partial class BoxMachines : Node
         var furnace = layout.At(cell)!;
         var unset = BlueprintCompiler.Compile(layout, 1, null);
         Require(!unset.Ok && unset.Diagnostics.Any(d => d.Severity == BlueprintDiagnosticSeverity.Error &&
-            d.Cells.Contains(cell) && d.Message.Contains("选择配方")), "Unconfigured furnace did not block compilation at its cell");
+            d.Cells.Contains(cell) && d.Message == L10n.Format("game.choose_a_recipe_for_the_at", layout.MapCoordinate(cell), furnace.Definition.Name)),
+            "Unconfigured furnace did not block compilation at its cell");
         Require(!furnace.TrySelectRecipe("iron_plate") && furnace.SelectedRecipeId == null,
             "Furnace accepted another machine's recipe");
         Require(furnace.TrySelectRecipe(RecipeManager.CopperSmeltingId), "Could not select copper");
@@ -1483,21 +1497,25 @@ public partial class BoxMachines : Node
         var research = ResearchManager.Instance;
         research.Reset();
         const string itemId = ItemManager.CopperOreId;
-        research.ImportUnlocks([.. ResearchSystem.StationTechnologies, "L02", "M08", "M09", "M15", "M16", "M17", "M18", "P04", "K04"]);
+        research.ImportUnlocks(ResearchSystem.AllMachineTechnologies.Where(id => id != "L04").ToArray());
         var layout = new FactoryWorld(3, 3, freeBuild: true);
         Place(layout, BuildingKind.ResearchLab, 0, 1);
-        var blueprint = Compile(layout, "boxed-lab");
+        var child = Compile(layout, "boxed-lab");
+        var outer = new FactoryWorld(5, 5, freeBuild: true);
+        Require(outer.AssignBoxBlueprint(Place(outer, BuildingKind.BoxLv1, 0, 1), child), "Could not nest the station blueprint");
+        var blueprint = Compile(outer, "nested-boxed-lab", level: 2);
+        const string stationPath = "0,1/0,1";
         Require(blueprint.Compiled.EntryRoutes.Where(r => r.PortIndex == 0).Select(r => r.ResourceId).ToHashSet().SetEquals(ItemManager.Instance.ItemIds) &&
             blueprint.Compiled.ActiveOutputPorts.Count == 0 && blueprint.Compiled.ExitRoutes.Count == 0,
             "Compiled study must expose its item inlet and retain research data internally");
-        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 500, UploadedEnginesLv1 = 1,
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 500, UploadedEnginesLv1 = 1, UploadedEnginesLv2 = 1,
             Inventory = new() { Slots = [new() { ItemId = ResearchManager.TransceiverId, Count = 1 }] } });
         GameManager.Instance.AttachSession(1, "boxed study", 0, world);
         try
         {
-            var box = Place(world, BuildingKind.BoxLv1, 1, 1);
+            var box = Place(world, BuildingKind.BoxLv2, 1, 1);
             Require(world.AssignBoxBlueprint(box, blueprint), "Could not install boxed research fixture");
-            var lab = box.Box!.Devices["0,1"];
+            var lab = box.Box!.Devices[stationPath];
             var packedOre = ItemManager.Instance.Create(itemId, 1);
             Require(world.FeedMachine(box, packedOre, 1) == 1 && research.TryEnqueue("M29"), "Could not stage packed research and expansion");
             world.AdvanceTicks(1);
@@ -1507,7 +1525,7 @@ public partial class BoxMachines : Node
             world = FactoryWorld.Deserialize(world.Serialize(), blueprintResolver: id => id == blueprint.Id ? blueprint : null);
             GameManager.Instance.AttachSession(1, "restored boxed study", 0, world);
             box = world.At(box.Cell)!;
-            lab = box.Box!.Devices["0,1"];
+            lab = box.Box!.Devices[stationPath];
             Require(world.LoadWarnings.Count == 0 && lab.ProcessingElapsedTicks == 7 && lab.ProcessingDurationTicks == 5000 &&
                 lab.GetInputSlot(0) is { Count: 1, Occupied: 1, Item.PackingLevel: 1 }, "Reload lost boxed stream progress or its claim");
             world.AdvanceTicks(4992);
@@ -1524,16 +1542,23 @@ public partial class BoxMachines : Node
             Require(research.IsUnlocked(ResearchManager.GetNode("M29")) && research.StoredDataCapacity == 3000 && research.StoredData == 3000 &&
                 lab.InputCount == 0 && lab.OutputCount == 0 && research.GetResearchValue(itemId) == 40, "Boxed stream did not complete its exact data budget");
             Require(world.FeedMachine(box, ItemManager.Instance.Create(ResearchManager.TransceiverId), 1) == 1, "Boxed station refused acceleration fuel");
+            world.AdvanceTicks(401);
+            Require(lab.GetInputSlot(0) is { Count: 1, Occupied: 0 } && !lab.IsProducing && research.SpeedPerTick == 1,
+                "A boxed accelerator must preserve unclaimed fuel with no project");
+            Require(research.TryEnqueue("L04") && research.TryEnqueue("L09"), "Could not queue work for the boxed accelerator");
             world.AdvanceTicks(1);
             Require(lab.Machine!.IsAccelerating && research.SpeedPerTick == 2, "A boxed accelerator must contribute to global speed");
             world.AdvanceTicks(17);
+            Require(research.TryWithdraw("L09") && research.TryWithdraw("L04"), "Could not pause the boxed accelerator");
             world = FactoryWorld.Deserialize(world.Serialize(), blueprintResolver: id => id == blueprint.Id ? blueprint : null);
             GameManager.Instance.AttachSession(1, "restored boxed accelerator", 0, world);
-            lab = world.At(box.Cell)!.Box!.Devices["0,1"];
-            Require(lab.ProcessingElapsedTicks == 17 && research.SpeedPerTick == 2 && research.StoredData == 3000,
-                "Reload lost accelerator progress or generated fuel data");
+            lab = world.At(box.Cell)!.Box!.Devices[stationPath];
+            world.AdvanceTicks(401);
+            Require(lab.ProcessingElapsedTicks == 17 && lab.GetInputSlot(0) is { Count: 1, Occupied: 1 } && research.SpeedPerTick == 1 && research.StoredData == 2965,
+                "Reload lost the paused accelerator's claim or burned fuel while idle");
+            Require(research.TryEnqueue("L04") && research.TryEnqueue("L09") && research.SpeedPerTick == 2, "Boxed acceleration did not resume");
             world.AdvanceTicks(383);
-            Require(lab.InputCount == 0 && research.SpeedPerTick == 1 && research.StoredData == 3000,
+            Require(lab.InputCount == 0 && research.SpeedPerTick == 1 && research.StoredData == 2199,
                 "Restored boxed acceleration must expire after its remaining fuel ticks");
         }
         finally { GameManager.Instance.EndSession(); research.Reset(); }

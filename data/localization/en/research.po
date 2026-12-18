@@ -351,6 +351,14 @@ msgstr "Connect an etched singularity circuit to an opposed crystal core to cont
 msgid "research.p07.name"
 msgstr "Integrated Folding Engine"
 
+#: data/research/t00.tres:9
+msgid "research.t00.description"
+msgstr "Extend the starting factory floor by one tile on every side. Existing equipment stays in place; no plot purchase is required."
+
+#: data/research/t00.tres:8
+msgid "research.t00.name"
+msgstr "Workshop Extension"
+
 #: data/research/t01.tres:9
 msgid "research.t01.description"
 msgstr "Gain two plot purchases. Choose any unpurchased plots around the starting factory area."

@@ -253,6 +253,14 @@ msgstr "盒子 Lv.{0} · {1} 个加工核心"
 msgid "ui.box_size"
 msgstr "盒体规格"
 
+#: scene/prefab/blueprint/blueprint_panel.tscn:84
+msgid "ui.box_size_lv1"
+msgstr "1 级（3×3 → 1×1）"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:92
+msgid "ui.box_size_lv2"
+msgstr "2 级（5×5 → 2×2）"
+
 #: scripts/ui/ResearchTree.cs:417
 msgid "ui.boxed_supply"
 msgstr "箱装供货 · {0}"
@@ -1732,8 +1740,8 @@ msgid "ui.right"
 msgstr "朝右 →"
 
 #: scripts/ui/BackpackView.cs:111
-msgid "ui.right_click_to_take_1_shift_right_click_to_take_up_to_10_left_click_to_s"
-msgstr "右键拿 1 件\nShift + 右键最多拿 10 件\n左键放入，放不下时出售手持物品"
+msgid "ui.inventory_click_controls"
+msgstr "空手时左键拿 1 件（Shift + 左键最多拿 10 件）；手持时左键放入。\n右键出售整叠手持物品。"
 
 #: scene/prefab/blueprint/blueprint_library_window.tscn:130
 msgid "ui.root"
@@ -1919,11 +1927,15 @@ msgstr "出售手持物品"
 
 #: scene/prefab/hud/backpack_view.tscn:70
 msgid "ui.sell_slot"
-msgstr "出售槽"
+msgstr "快捷出售 · 右键"
 
 #: scripts/ui/BackpackView.cs:34
-msgid "ui.sell_the_whole_stack_at_its_current_price_unpack_cargo_first_folding_eng"
-msgstr "按当前售价结算整叠货物；打包货按打包等级每级 100 倍计价。"
+msgid "ui.quick_sell_stack_details"
+msgstr "右键按当前售价出售整叠手持物品；打包货按打包等级每级 100 倍计价。"
+
+#: scripts/ui/BackpackView.cs:87
+msgid "ui.quick_sell_quote"
+msgstr "右键出售：+¥{0}"
 
 #: scene/prefab/hud/hud_machine_recipe.tscn:22
 msgid "ui.selling"
@@ -2070,9 +2082,12 @@ msgstr "满库暂停"
 msgid "ui.storage_full_sample_output_paused"
 msgstr "库存已满 · 样品产出暂停"
 
+msgid "ui.acceleration_queue_empty"
+msgstr "研究队列为空 · 加速暂停"
+
 #: scripts/ui/GlobalSessionUI.cs:119
 msgid "ui.storage_full_sample_output_paused_until_the_queue_consumes_data_accelera"
-msgstr "\n库存已满，样品暂停产出。队列消耗数据后继续；加速不受影响。"
+msgstr "\n库存已满，样品暂停产出。队列消耗数据后继续；队列中有研究项目时仍可加速。"
 
 msgid "ui.stored_data_full_paused"
 msgstr "未分配数据：{0} / {1} · 满库暂停"
@@ -2463,3 +2478,9 @@ msgstr "拒绝后，工坊再运行 {0} 分钟才会再次提示。"
 #: scene/prefab/menu/emergency_loan_dialog.tscn:59
 msgid "ui.accept_loan"
 msgstr "接受贷款"
+
+msgid "ui.central_plot_expansion"
+msgstr "初始厂区：3×3 → 5×5"
+
+msgid "ui.clear_central_plot_before_relocking"
+msgstr "回退科技会收回 {0} 处建筑占用的地面，请先移除该建筑。"

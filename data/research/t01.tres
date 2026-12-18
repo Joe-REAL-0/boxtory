@@ -10,5 +10,5 @@ Description = "research.t01.description"
 Category = 3
 Column = 13
 RequiredData = 750
-Prerequisites = PackedStringArray("K03")
+Prerequisites = PackedStringArray("K03", "T00")
 Features = Array[int]([1])

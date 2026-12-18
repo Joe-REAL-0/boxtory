@@ -121,6 +121,7 @@ public partial class WorkshopHud : Control
 	private Label? _missingFunds, _missingPartsHeading, _constructionNotice;
 	private (Credits Funds, InstallationParts Parts, bool Locked)? _shownShortfall;
 	private int _inspectionData = -1, _inspectionCapacity = -1;
+	private bool _inspectionHasProject;
 	private BoxPortInspector? _boxPortInspector;
 	private WarehouseView? _warehouseView;
 	private SplitterView? _splitterView;
@@ -711,9 +712,12 @@ public partial class WorkshopHud : Control
 	private void InteractWithStock(StockLocation location, InputEventMouseButton click, string? displayedId, int packingLevel)
 	{
 		if (_freeBuildMode || StockWorld is not { FreeBuild: false } world || _inspected != location.Owner || IsPickerOpen) return;
+		var inventory = world.Inventory;
 		bool changed = click.ButtonIndex == MouseButton.Right
-			? world.Inventory.TakeStock(world, location, displayedId, packingLevel, bulk: click.ShiftPressed)
-			: world.Inventory.ReturnOrSell(world, location);
+			? inventory.Hand.Item != null && inventory.Sell(world, location.Owner.Cell)
+			: inventory.Hand.Item == null
+				? inventory.TakeStock(world, location, displayedId, packingLevel, bulk: click.ShiftPressed)
+				: inventory.PutStock(world, location);
 		if (changed) StockChanged?.Invoke();
 	}
 
@@ -834,8 +838,9 @@ public partial class WorkshopHud : Control
 		if (_inspected == null || _productionView == null) return;
 		var research = ResearchManager.Instance;
 		int stored = research.StoredData, capacity = research.StoredDataCapacity;
-		if (_inspectionData == stored && _inspectionCapacity == capacity) return;
-		(_inspectionData, _inspectionCapacity) = (stored, capacity);
+		bool hasProject = research.Queue.Count > 0;
+		if (_inspectionData == stored && _inspectionCapacity == capacity && _inspectionHasProject == hasProject) return;
+		(_inspectionData, _inspectionCapacity, _inspectionHasProject) = (stored, capacity, hasProject);
 		RefreshProductionLight();
 		_productionView.RefreshProgress();
 	}
@@ -890,6 +895,7 @@ public partial class WorkshopHud : Control
 			foreach (var (_, stage) in core.Stages)
 			{
 				if (stage.StudyPausedForStorage) return ProductionStockView.StudyStoragePause;
+				if (stage.AccelerationPaused) return L10n.Text("ui.acceleration_queue_empty");
 				blocked |= stage.IsOutputBlocked;
 			}
 		return blocked ? L10n.Text("ui.output_blocked") : L10n.Text("ui.waiting_for_inputs");

@@ -379,6 +379,7 @@ public sealed partial class ResearchTree : Control
 
 	private static string FeatureText(ResearchFeature feature) => feature switch
 	{
+		ResearchFeature.CentralPlotExpansion => L10n.Text("ui.central_plot_expansion"),
 		ResearchFeature.PlotPurchases => L10n.Format("ui.buy_more_plots_allowances_stack_land_costs_extra", ResearchManager.PlotPurchasesPerGrant),
 		ResearchFeature.Backpack => L10n.Format("ui.unlock_backpack_slots_items_per_slot", ResearchManager.InitialBackpackSlots, ResearchManager.InitialBackpackStack),
 		ResearchFeature.BackpackSlots => L10n.Format("ui.backpack_slots", ResearchManager.InitialBackpackSlots, ResearchManager.ExpandedBackpackSlots),

@@ -30,13 +30,13 @@ internal sealed partial class BackpackView : Control
 		_capacity = GetNode<Label>("BackpackPanel/Inset/Column/Header/Capacity");
 		_held = GetNode<ItemInfo>("HandItem");
 		_quote = GetNode<Label>("HandQuote");
-		var sell = GetNode<ItemInfo>("BackpackPanel/Inset/Column/Sale/SaleSlot");
-		InfoManager.Instance.Register(sell, "ui.sell_held_items", "ui.sell_the_whole_stack_at_its_current_price_unpack_cargo_first_folding_eng");
+		var sell = GetNode<Control>("BackpackPanel/Inset/Column/Sale");
+		InfoManager.Instance.Register(sell, "ui.sell_held_items", "ui.quick_sell_stack_details");
 		sell.GuiInput += e =>
 		{
-			if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) return;
+			if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right }) return;
 			sell.AcceptEvent();
-			Inventory.Sell(world);
+			if (Inventory.Hand.Item != null) Inventory.Sell(world);
 		};
 
 		VisibilityChanged += UpdateCursorVisibility;
@@ -84,7 +84,7 @@ internal sealed partial class BackpackView : Control
 		SetProcess(hand.Item != null);
 		if (hand.Item == null) return;
 		_held.SetItem(hand.Item.Id, hand.Count, packingLevel: hand.Item.PackingLevel);
-		_quote.Text = $"+¥{Inventory.SaleValue ?? 0}";
+		_quote.Text = L10n.Format("ui.quick_sell_quote", Inventory.SaleValue);
 		_quote.ResetSize();
 		PositionHand();
 	}
@@ -108,13 +108,17 @@ internal sealed partial class BackpackView : Control
 	{
 		var cell = ItemInfo.Create();
 		cell.Name = $"BagSlot{index}";
-		cell.SetSlotDetails("ui.right_click_to_take_1_shift_right_click_to_take_up_to_10_left_click_to_s");
+		cell.SetSlotDetails("ui.inventory_click_controls");
 		cell.GuiInput += e =>
 		{
 			if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } click) return;
 			cell.AcceptEvent();
-			if (click.ButtonIndex == MouseButton.Right) Inventory.TakeFromBag(index, bulk: click.ShiftPressed);
-			else Inventory.StoreOrSell(world, index);
+			if (click.ButtonIndex == MouseButton.Right)
+			{
+				if (Inventory.Hand.Item != null) Inventory.Sell(world);
+			}
+			else if (Inventory.Hand.Item == null) Inventory.TakeFromBag(index, bulk: click.ShiftPressed);
+			else Inventory.StoreInBag(world, index);
 		};
 		_cells.Add(cell);
 		_grid.AddChild(cell);

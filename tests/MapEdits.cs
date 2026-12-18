@@ -24,6 +24,12 @@ public partial class MapEdits : Node
 			void Button(int x, int y, bool down, bool shift = false) => Push(new InputEventMouseButton
 				{ Position = Point(x, y), ButtonIndex = MouseButton.Left, Pressed = down, ShiftPressed = shift });
 			void Click(int x, int y, bool shift = false) { Button(x, y, true, shift); Button(x, y, false, shift); }
+			void PointerClick(Vector2 point, MouseButton button, bool shift = false)
+			{
+				Push(new InputEventMouseMotion { Position = point });
+				Push(new InputEventMouseButton { Position = point, ButtonIndex = button, Pressed = true, ShiftPressed = shift });
+				Push(new InputEventMouseButton { Position = point, ButtonIndex = button, ShiftPressed = shift });
+			}
 			void InspectUpperCorner(PlacedBuilding building)
 			{
 				var corner = new Vector2(building.Cell.X + building.Size.X, building.Cell.Y) * FactoryBoard.CellSize;
@@ -184,7 +190,7 @@ public partial class MapEdits : Node
 			KeyPress(Key.G);
 			research.ImportUnlocks(["K04"], applyGrants: false);
 			var lv2 = panel.GetNode<Button>("%TierLv2");
-			Check(!lockScreen.IsVisibleInTree() && panel.IsVisibleInTree() && bench.CanProcess() && lv2.Disabled && board.World.Width == 3,
+			Check(!lockScreen.IsVisibleInTree() && panel.IsVisibleInTree() && bench.CanProcess() && !lv2.IsVisibleInTree() && board.World.Width == 3,
 				"Basic compression did not immediately unlock only 3×3 drafts");
 			lv2.EmitSignal(BaseButton.SignalName.Pressed);
 			Check(board.World.Width == 3, "Locked tier action created a 5×5 draft");
@@ -198,7 +204,7 @@ public partial class MapEdits : Node
 			string cardName = "Bp_" + large!.Id;
 			Check(library.FindChild(cardName, true, false) == null, "Library offered a locked large blueprint");
 			research.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
-			Check(!lv2.Disabled && library.FindChild(cardName, true, false) != null, "Unlock did not refresh the open library and tier selector");
+			Check(lv2.IsVisibleInTree() && library.FindChild(cardName, true, false) != null, "Unlock did not refresh the open library and tier selector");
 			library.Close();
 			lv2.EmitSignal(BaseButton.SignalName.Pressed);
 			Check(board.World.Width == 5, "Advanced compression did not permit a 5×5 draft");
@@ -260,7 +266,19 @@ public partial class MapEdits : Node
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Check(!engine.IsVisibleInTree() && site.GetNode<Label>("Funds").IsVisibleInTree(), "A part available in the bag was still listed as missing");
-			Check(world.Inventory.TakeFromBag(0), "Could not pick up the construction part");
+			KeyPress(Key.E);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			var bagSlot = (ItemInfo)workshop.GetNode("UI/Backpack").FindChild("BagSlot0", true, false);
+			PointerClick(bagSlot.GetGlobalRect().GetCenter(), MouseButton.Right);
+			Check(world.Inventory.Hand.Item == null && world.Inventory.Slot(0).Count == 1, "Empty-hand right-click consumed backpack stock");
+			PointerClick(bagSlot.GetGlobalRect().GetCenter(), MouseButton.Left);
+			Check(world.Inventory.Hand.Count == 1 && world.Inventory.Slot(0).Count == 0, "Left-click did not pick up the construction part");
+			PointerClick(bagSlot.GetGlobalRect().GetCenter(), MouseButton.Left);
+			Check(world.Inventory.Hand.Item == null && world.Inventory.Slot(0).Count == 1, "Left-click did not put the part back");
+			PointerClick(bagSlot.GetGlobalRect().GetCenter(), MouseButton.Left);
+			KeyPress(Key.E);
+			Click(2, 0);
+			Check(world.Inventory.Hand.Count == 1 && world.Money == 17, "Empty ground sold or dropped the construction part");
 			Click(0, 0);
 			var packer = world.At(Vector2I.Zero)!;
 			Check(packer.DeliveredParts.SmallEngines == 1 && !engine.IsVisibleInTree(), "Clicking the site with a held part did not deliver it");
@@ -269,6 +287,48 @@ public partial class MapEdits : Node
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Check(!packer.PendingPurchase && board.Inspected == packer && factoryHud.FindChild("ConstructionSite", true, false) == null &&
 				factoryHud.GetNode<Control>("BuildingInspectorAnchor").IsVisibleInTree(), "Completing the selected site did not replace its shortfall with building details");
+			world.CreditPlayerSale(20);
+			Check(world.TryPlace(BuildingKind.IronSource, new(2, 0), 0), "Could not place a stocked ore box");
+			var oreBox = world.At(new(2, 0))!;
+			Click(2, 0);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			var stock = (InspectorStockView)factoryHud.FindChild("InspectorStockView", true, false);
+			var input = stock.GetNode<GridContainer>("Grid").GetChild(0).GetNode<ItemInfo>("Slot");
+			var inputPoint = input.GetGlobalRect().GetCenter();
+			PointerClick(inputPoint, MouseButton.Left);
+			Check(world.Inventory.Hand.Count == 1 && oreBox.RemainingStock == 9, "Left-click did not take one from live stock");
+			PointerClick(inputPoint, MouseButton.Left);
+			Check(world.Inventory.Hand.Item == null && oreBox.RemainingStock == 10, "Left-click did not return the held ore");
+			PointerClick(inputPoint, MouseButton.Left);
+			Credits beforeSale = world.Money, unitPrice = world.Inventory.SaleValue!.Value;
+			PointerClick(inputPoint, MouseButton.Right);
+			Check(world.Inventory.Hand.Item == null && world.Money == beforeSale + unitPrice && oreBox.RemainingStock == 9,
+				"Inspector quick sell did not settle just the held stack");
+			PointerClick(inputPoint, MouseButton.Left, shift: true);
+			Check(world.Inventory.Hand.Count == 9 && world.At(new(2, 0)) == null, "Shift-click did not take the available stock up to the hand limit");
+			KeyPress(Key.E);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			var bagPoint = bagSlot.GetGlobalRect().GetCenter();
+			PointerClick(bagPoint, MouseButton.Left);
+			PointerClick(bagPoint, MouseButton.Left);
+			PointerClick(bagPoint, MouseButton.Right);
+			Check(world.Inventory.Hand.Item == null && world.Inventory.Slot(0).Count == 8 && world.Money == beforeSale + unitPrice * 2,
+				"Backpack quick sell consumed the targeted slot instead of just the held item");
+			PointerClick(bagPoint, MouseButton.Left);
+			var salePoint = workshop.GetNode<Control>("UI/Backpack/BackpackPanel/Inset/Column/Sale/SaleSlot").GetGlobalRect().GetCenter();
+			PointerClick(salePoint, MouseButton.Left);
+			Check(world.Inventory.Hand.Count == 1, "Sale slot sold an item on left-click");
+			PointerClick(salePoint, MouseButton.Right);
+			Check(world.Inventory.Hand.Item == null && world.Money == beforeSale + unitPrice * 3, "Sale slot did not quick-sell on right-click");
+			PointerClick(bagPoint, MouseButton.Left, shift: true);
+			Check(world.Inventory.Hand.Count == 7 && world.Inventory.Slot(0).Count == 0, "Shift-click did not pick up the remaining backpack stack");
+			KeyPress(Key.E);
+			workshop.Select((int)BuildingKind.Processor);
+			PointerClick(Point(2, 0), MouseButton.Right);
+			Check(world.Inventory.Hand.Item == null && board.Selected == BuildingKind.Processor && world.Money == beforeSale + unitPrice * 10,
+				"World quick sell did not sell the stack or cancelled placement instead");
+			PointerClick(Point(2, 0), MouseButton.Right);
+			Check(board.Selected == null, "Empty-hand right-click stopped cancelling placement");
 			var journal = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 15 });
 			Check(journal.EditPlace(new BlueprintBuildingData { Kind = BuildingKind.Market }, Vector2I.Right), "Cannot place sale station");
 			Check(journal.EditPlace(new BlueprintBuildingData { Kind = BuildingKind.CopperSource }, Vector2I.Zero), "Cannot plan wood source");

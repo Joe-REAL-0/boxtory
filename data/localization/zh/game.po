@@ -275,10 +275,6 @@ msgstr "上"
 msgid "game.unknown_location"
 msgstr "未知位置"
 
-#: scripts/game/BlueprintWorkbench.cs:140
-msgid "game.unlock_advanced_space_compression_to_create_5_5_blueprints"
-msgstr "解锁「进阶空间压缩技术」后可创建 5×5 蓝图。"
-
 #: scripts/game/FactoryWorld.Land.cs:13
 msgid "game.west"
 msgstr "西"
