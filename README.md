@@ -323,9 +323,9 @@ dotnet build boxtory.sln
 
 要验证援助条件、还款、速率读数、左下角提示和拒绝后的存档冷却，可运行 `godot --path . res://tests/emergency_finance.tscn`。场景使用独立的临时存档目录。
 
-界面翻译回归场景：`godot --path . res://tests/button_localization.tscn`。它对比中文、英文和切回中文后的按钮渲染，并检查科研节点标题；截图在 `.godot/button-localization/`。
+界面翻译回归场景：`godot --path . res://tests/button_localization.tscn`。它逐字检查随包字体能否显示所有翻译文案，对比中英文按钮渲染，并检查科研节点标题；截图在 `.godot/button-localization/`。发布游戏时请附上 `assets/fonts/` 下的字体许可证。
 
-本地化目录与教程回归场景 `godot --path . res://tests/localization_catalog.tscn` 检查旧档内置名称、自定义名称、教程编号、切换语言、中文回退、鼠标点击推进、播放去重、持久化与设置页重置。
+本地化回归场景 `godot --path . res://tests/localization_catalog.tscn` 检查旧档和自定义名称、教程编号与中文回退、教程交互和持久化，也验证切换语言后的空背包槽提示、蓝图图标象限提示和蓝图根目录详情。`res://tests/inspector_layout.tscn` 覆盖物流上限和盒内研究站的组合标题。
 
 科研队列支持撤下后重新入队，保留进度。以下科技解锁时会直接弹出教程：解锁研究站（`K03`）介绍科研流程与引力波收发器加速（每件 20 秒、全厂 +20 点/秒，多站叠加）；解锁背包（`L02`）介绍取物与放入背包；解锁工厂盒子（`K04`）介绍蓝图工作台（`G` 进入、设计并保存蓝图后安装到盒子）。
 

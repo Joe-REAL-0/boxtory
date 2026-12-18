@@ -6,4 +6,3 @@
 theme = ExtResource("Theme")
 theme_type_variation = &"StockCaption"
 autowrap_mode = 3
-text = "ui.throughput_limit"

@@ -119,6 +119,12 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		_deleteDialog.VisibilityChanged += UpdateModalFocus;
 	}
 
+	public override void _Notification(int what)
+	{
+		if (what == NotificationTranslationChanged && IsNodeReady() && IsVisibleInTree() && SelectedBlueprint() is { } bp)
+			RefreshMetadata(bp);
+	}
+
 	internal void Open(PlacedBuilding? shell = null)
 	{
 		_shell = shell;
@@ -252,7 +258,8 @@ internal sealed partial class BlueprintLibraryWindow : Control
 			: L10n.Format(_count.GetMeta("directory").AsString(), folders, blueprints);
 		_heading.Text = _selectionBrowser ? L10n.Text(_heading.GetMeta("select").AsString()) : _showAll ? L10n.Text(_heading.GetMeta("preview").AsString()) : _libraryTitle;
 		_preview.Text = _showAll ? _preview.GetMeta("back").AsString() : _previewCaption;
-		_location.Text = _showAll ? L10n.Text(_location.GetMeta("all").AsString()) : FolderPath(_folderId, _root.Text);
+		_location.AutoTranslateMode = !_showAll && _folderId != null ? AutoTranslateModeEnum.Disabled : AutoTranslateModeEnum.Inherit;
+		_location.Text = _showAll ? _location.GetMeta("all").AsString() : _folderId == null ? _root.Text : FolderPath(_folderId);
 		_root.Visible = _up.Visible = !_showAll;
 		_fileTools.Visible = _detailsActions.Visible = _nameInput.Editable = CanManage;
 		_location.TooltipText = _location.Text;
@@ -382,19 +389,26 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		var bp = SelectedBlueprint();
 		var folder = BlueprintManager.Instance.GetFolder(_selectedFolderId);
 		_detailsHint.Visible = bp == null;
+		_detailsHint.AutoTranslateMode = folder == null || _selected.Count > 1 ? AutoTranslateModeEnum.Inherit : AutoTranslateModeEnum.Disabled;
 		_detailsHint.Text = _selected.Count > 1 ? L10n.Format(_detailsHint.GetMeta("multiple").AsString(), _selected.Count)
-			: folder == null ? _emptyHint : FolderPath(folder.Id, _root.Text);
+			: folder == null ? _emptyHint : FolderPath(folder.Id);
 		_blueprintDetails.Visible = bp != null;
 		if (bp != null)
 		{
 			_nameInput.Text = bp.Name;
-			string price = IsInstalled(bp) ? L10n.Text(_metadata.GetMeta("installed").AsString())
-				: L10n.Format(_metadata.GetMeta("cost").AsString(), WorkshopHud.PlacementCostText(bp.Compiled.InstallationCost, InstallParts(bp)));
-			_metadata.Text = L10n.Format(_metadata.GetMeta("details").AsString(), bp.Level, FolderPath(bp.FolderId, _root.Text),
-				bp.Buildings.Count, bp.Compiled.Cores.Count, bp.Compiled.ActiveInputPorts.Count, bp.Compiled.ActiveOutputPorts.Count, price);
+			RefreshMetadata(bp);
 			_mosaicPreview.QueueRedraw();
 		}
 		UpdateActions();
+	}
+
+	private void RefreshMetadata(BoxBlueprint bp)
+	{
+		string price = IsInstalled(bp) ? L10n.Text(_metadata.GetMeta("installed").AsString())
+			: L10n.Format(_metadata.GetMeta("cost").AsString(), WorkshopHud.PlacementCostText(bp.Compiled.InstallationCost, InstallParts(bp)));
+		string location = bp.FolderId == null ? _root.Atr(_root.Text) : FolderPath(bp.FolderId);
+		_metadata.Text = L10n.Format(_metadata.GetMeta("details").AsString(), bp.Level, location,
+			bp.Buildings.Count, bp.Compiled.Cores.Count, bp.Compiled.ActiveInputPorts.Count, bp.Compiled.ActiveOutputPorts.Count, price);
 	}
 
 	private void UpdateActions()
@@ -488,9 +502,8 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		Select(null, folder.Id);
 	}
 
-	private static string FolderPath(string? id, string rootName)
+	private static string FolderPath(string? id)
 	{
-		if (id == null) return rootName;
 		var path = new System.Collections.Generic.Stack<string>();
 		var seen = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
 		var manager = BlueprintManager.Instance;

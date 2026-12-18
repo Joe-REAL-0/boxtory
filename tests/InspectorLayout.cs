@@ -30,10 +30,57 @@ public partial class InspectorLayout : Node
 			await SettleLayout();
 			await CheckScrollable(panel, scroll, footer);
 			await CheckWorkspaceTabs();
+			await CheckThroughputLimits(hud);
+			await CheckBoxedResearchHeading(hud);
 			GD.Print("Inspector layout passed: short viewport, expanded viewport and taller telemetry.");
 			GetTree().Quit();
 		}
 		catch (Exception e) { GD.PushError(e.ToString()); GetTree().Quit(1); }
+	}
+
+	private async Task CheckBoxedResearchHeading(WorkshopHud hud)
+	{
+		ResearchManager.Instance.ImportUnlocks(ResearchSystem.StationTechnologies);
+		var layout = new FactoryWorld(3, 3, freeBuild: true);
+		if (!layout.TryPlace(BuildingKind.ResearchLab, new(0, 1), 0)) throw new InvalidOperationException("Could not place research station.");
+		var scan = BlueprintCompiler.Compile(layout, 1, _ => null);
+		if (!scan.Ok) throw new InvalidOperationException(scan.Message);
+		var blueprint = new BoxBlueprint { Id = "localization-lab", Level = 1, Buildings = BlueprintManager.ExportWorldBuildings(layout), Compiled = scan.Compiled };
+		var world = new FactoryWorld(3, 3, freeBuild: true);
+		if (!world.TryPlace(BuildingKind.BoxLv1, Vector2I.One, 0) || !world.AssignBoxBlueprint(world.At(Vector2I.One)!, blueprint))
+			throw new InvalidOperationException("Could not install the research blueprint.");
+		hud.SetInspection(world.At(Vector2I.One), 0);
+		hud.FindChild("BoxPort0", owned: false).EmitSignal(BaseButton.SignalName.Pressed);
+		hud.FindChild("GraphCore0", owned: false).EmitSignal(BaseButton.SignalName.Pressed);
+		var heading = hud.FindChild("ResearchReadout", owned: false).GetNode<Label>("Heading");
+		foreach (string locale in new[] { L10n.Chinese, L10n.English })
+		{
+			TranslationServer.SetLocale(locale);
+			await SettleLayout();
+			string suffix = MachineManager.Instance.GetInfo(BuildingKind.ResearchLab).Name + " · " + L10n.Text("ui.current_project_88615a");
+			if (!heading.IsVisibleInTree() || !heading.Text.EndsWith(suffix, StringComparison.Ordinal))
+				throw new InvalidOperationException($"{locale}: boxed research heading was '{heading.Text}'.");
+		}
+	}
+
+	private async Task CheckThroughputLimits(WorkshopHud hud)
+	{
+		foreach (var kind in new[] { BuildingKind.Furnace, BuildingKind.Market })
+		{
+			var building = new PlacedBuilding(MachineManager.Instance.Create(kind), Vector2I.Zero, 0, false);
+			if (kind == BuildingKind.Furnace && !building.TrySelectRecipe(RecipeManager.IronSmeltingId))
+				throw new InvalidOperationException("Could not select the furnace recipe.");
+			hud.SetInspection(building, 0);
+			foreach (string locale in new[] { L10n.Chinese, L10n.English, L10n.Chinese })
+			{
+				TranslationServer.SetLocale(locale);
+				await SettleLayout();
+				var label = (Label)hud.FindChild("SlotLogisticsRates", recursive: true, owned: false);
+				string rate = kind == BuildingKind.Market ? L10n.Text("ui.no_cooldown") : L10n.Format("ui.items_min", ProcessingStage.LogisticsItemsPerMinute);
+				if (!label.IsVisibleInTree() || label.Text.Contains("ui.") || label.Text != L10n.Format("ui.transport_limit", rate))
+					throw new InvalidOperationException($"{kind}/{locale}: unexpected throughput readout '{label.Text}'.");
+			}
+		}
 	}
 
 	private async Task CheckWorkspaceTabs()

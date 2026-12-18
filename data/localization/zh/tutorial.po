@@ -34,6 +34,9 @@ msgstr "你成功通过出售金属获取到第一桶金了"
 msgid "tutorial.first_income.2"
 msgstr "你生产线上的所有东西都是可以出售换成钱的,出售站能出售的物品远不止铜锭和铁锭"
 
+msgid "tutorial.first_income.3"
+msgstr "左上角的大数字是当前余额，下方是最近一秒的净收入。刚买完冶炼炉，净收入可能会显示负数。"
+
 msgid "tutorial.first_production_line.1"
 msgstr "管理员，欢迎回来，我是你的工厂管理助手，鉴于你应该是第一次创办工厂，我会来负责引导你入门，请你跟着我的步骤来"
 

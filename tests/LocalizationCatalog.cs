@@ -115,6 +115,8 @@ public partial class LocalizationCatalog : Node
 			SoundTriggers.Pulse(SoundCue.LandPurchase);
 			await Frame();
 			Require(!tutorial.HasActiveTutorial, "A skipped tutorial replayed.");
+			await CheckEmptySlotTooltip(main);
+			await CheckBlueprintCaptions(main.GetNode<Node>("SceneContent").GetChild<Workshop>(0));
 			GD.Print("Localization catalog passed: legacy/custom names, numbered segments, locale switch, Chinese fallback, click progression, auto-advance, skip, queue, persistence and settings reset.");
 			GetTree().Quit();
 		}
@@ -125,6 +127,57 @@ public partial class LocalizationCatalog : Node
 			SaveManager.Instance.SaveDirectoryPath = previousDirectory;
 			directory.Delete(recursive: true);
 		}
+	}
+
+	private async Task CheckEmptySlotTooltip(MainScene main)
+	{
+		ResearchManager.Instance.ImportUnlocks([ResearchManager.BackpackTechnology]);
+		var backpack = main.GetNode<Node>("SceneContent").GetChild<Workshop>(0).GetNode<BackpackView>("UI/Backpack");
+		backpack.Toggle();
+		await Frame();
+		var cell = (ItemInfo)backpack.FindChild("BagSlot0", recursive: true, owned: false);
+		var position = cell.GetGlobalRect().GetCenter();
+		cell.GetViewport().PushInput(new InputEventMouseMotion { Position = position, GlobalPosition = position }, inLocalCoords: true);
+		var body = main.GetNode<RichTextLabel>("UI/info_canvas/HoverInfo/Body");
+		foreach (string locale in new[] { L10n.Chinese, L10n.English })
+		{
+			TranslationServer.SetLocale(locale);
+			await Frame();
+			string expected = L10n.Text("ui.inventory_click_controls") + "\n" + L10n.Text("ui.any_item");
+			Require(body.IsVisibleInTree() && body.GetParsedText() == expected, $"{locale}: empty backpack slot tooltip was '{body.GetParsedText()}'.");
+		}
+		backpack.Toggle();
+	}
+
+	private async Task CheckBlueprintCaptions(Workshop workshop)
+	{
+		ResearchManager.Instance.ImportUnlocks(["K04"], applyGrants: false);
+		workshop.ShowWorkspace(WorkspaceKind.Blueprints);
+		var bench = workshop.GetNode<BlueprintWorkbench>("BlueprintWorkbench");
+		var mosaic = bench.GetNode<BlueprintMosaicEditor>("UI/BlueprintPanel/%BlueprintMosaicEditor");
+		mosaic.Mosaic = mosaic.Mosaic.With(0, "red");
+		var quadrant = mosaic.GetNode<Button>("Quadrant0");
+		var layout = new FactoryWorld(3, 3, freeBuild: true);
+		for (int x = 0; x < 3; x++) Require(layout.TryPlace(BuildingKind.Belt, new(x, 1), 0), "Could not create the test blueprint.");
+		var manager = BlueprintManager.Instance;
+		var scan = manager.SaveFromWorld(null, "ui.root", 1, layout, out var saved, savePath: null);
+		Require(scan.Ok, scan.Message);
+		var library = bench.GetNode<BlueprintLibraryWindow>("LibraryLayer/BlueprintLibraryWindow");
+		library.Open();
+		try
+		{
+			library.FindChild("Bp_" + saved!.Id, owned: false).EmitSignal(BaseButton.SignalName.Pressed);
+			var metadata = library.GetNode<Label>("%Metadata");
+			foreach (string locale in new[] { L10n.Chinese, L10n.English })
+			{
+				TranslationServer.SetLocale(locale);
+				await Frame();
+				Require(quadrant.TooltipText == $"{L10n.Text("ui.top_left")} · {L10n.Text("ui.red_block")}", $"{locale}: mosaic tooltip was '{quadrant.TooltipText}'.");
+				Require(metadata.IsVisibleInTree() && metadata.Text.Split('\n')[0].EndsWith(L10n.Text("ui.root"), StringComparison.Ordinal),
+					$"{locale}: blueprint location was '{metadata.Text}'.");
+			}
+		}
+		finally { library.Close(); manager.Delete(saved!.Id, savePath: null); }
 	}
 
 	private static void CheckStarterLine()

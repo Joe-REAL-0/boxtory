@@ -2170,10 +2170,6 @@ msgstr "This sample no longer yields research data. Try another."
 msgid "ui.this_workshop_will_replace_the_progress_in_this_slot"
 msgstr "This workshop will replace the progress in this slot."
 
-#: scene/prefab/inspector/production_logistics_rate.tscn:9
-msgid "ui.throughput_limit"
-msgstr "Throughput limit: "
-
 #: scripts/ui/MosaicArt.cs:33
 msgid "ui.times"
 msgstr "Times ×"
@@ -2215,7 +2211,7 @@ msgid "ui.trade_status"
 msgstr "Trade status"
 
 msgid "ui.transport_limit"
-msgstr "Transport limit: {0}"
+msgstr "Throughput limit: {0}"
 
 #: scene/prefab/menu/settings_panel.tscn:291
 msgid "ui.tutorial_tips"
