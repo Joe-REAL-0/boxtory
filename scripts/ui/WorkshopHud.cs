@@ -125,6 +125,7 @@ public partial class WorkshopHud : Control
 	private BoxPortInspector? _boxPortInspector;
 	private WarehouseView? _warehouseView;
 	private SplitterView? _splitterView;
+	private CrossingView? _crossingView;
 	private UploaderTargetPicker? _uploaderTargetPicker;
 	private int _warehouseInputMask;
 	private const float InspectorTop = GlobalSessionUI.HeaderHeight + 8f;
@@ -593,6 +594,7 @@ public partial class WorkshopHud : Control
 		_boxPortInspector = null;
 		_warehouseView = null;
 		_splitterView = null;
+		_crossingView = null;
 		_uploaderTargetPicker = null;
 	}
 
@@ -684,6 +686,13 @@ public partial class WorkshopHud : Control
 		else if (building.Kind == BuildingKind.Splitter)
 			stock = _splitterView = SplitterView.Create(building, TrackPicker, interact,
 				() => ConfigurationChanged?.Invoke());
+		else if (building.Kind == BuildingKind.Crossing)
+			stock = _crossingView = CrossingView.Create(building, interact, () =>
+			{
+				if (_inspected != building || StockWorld?.TryCycleCrossingRoute(building) != true) return;
+				UpdateInspectionReadouts(building);
+				ConfigurationChanged?.Invoke();
+			});
 		else
 			stock = _stockView = InspectorStockView.Create(building, interact);
 		_inspectorBody.AddChild(stock);
@@ -802,6 +811,7 @@ public partial class WorkshopHud : Control
 		_stockView?.Refresh(building);
 		_warehouseView?.Refresh(building, _warehouseInputMask);
 		_splitterView?.Refresh();
+		_crossingView?.Refresh();
 		_uploaderTargetPicker?.RefreshTarget();
 	}
 

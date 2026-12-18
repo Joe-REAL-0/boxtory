@@ -311,6 +311,24 @@ public sealed partial class FactoryWorld
 	public PlacedBuilding? At(Vector2I cell) =>
 		cell.X >= 0 && cell.X < Width && cell.Y >= 0 && cell.Y < Height ? _cells[cell.X, cell.Y] : null;
 
+	public bool TryCycleCrossingRoute(PlacedBuilding building)
+	{
+		if (building.Kind != BuildingKind.Crossing || building.PendingPurchase || At(building.Cell) != building) return false;
+		var oldInputs = building.InputPorts;
+		var oldOutputs = building.OutputPorts;
+		building.CycleCrossingRoute();
+		foreach (var (outlet, delivery) in _inFlight)
+		{
+			var inlet = delivery.Inlet;
+			if ((outlet.Sender == building && oldOutputs[outlet.Port] != building.OutputPorts[outlet.Port]) ||
+				(inlet.Receiver == building && oldInputs[inlet.Port] != building.InputPorts[inlet.Port]))
+				CancelDelivery(outlet, delivery);
+		}
+		_topologyDirty = true;
+		_preview?.RefreshConnections(preserveCargo: true);
+		return true;
+	}
+
 	internal int WarehouseInputMask(PlacedBuilding? building)
 	{
 		if (building?.Kind != BuildingKind.Warehouse) return 0;
@@ -583,12 +601,15 @@ public sealed partial class FactoryWorld
 		foreach (var (outlet, delivery) in _inFlight)
 			if (BelongsTo(outlet.Sender, building) || BelongsTo(delivery.Inlet.Receiver, building)) _arrivals.Add(outlet);
 		foreach (var outlet in _arrivals)
-		{
-			_inFlight.Remove(outlet, out var delivery);
-			outlet.Sender.CancelDelivery(outlet.Port, delivery.Item);
-			delivery.Inlet.Receiver.CancelInput(delivery.Inlet.Port);
-		}
+			CancelDelivery(outlet, _inFlight[outlet]);
 		_arrivals.Clear();
+	}
+
+	private void CancelDelivery(Outlet outlet, Delivery delivery)
+	{
+		_inFlight.Remove(outlet);
+		outlet.Sender.CancelDelivery(outlet.Port, delivery.Item);
+		delivery.Inlet.Receiver.CancelInput(delivery.Inlet.Port);
 	}
 
 	private bool BelongsTo(PlacedBuilding device, PlacedBuilding building) => device == building ||

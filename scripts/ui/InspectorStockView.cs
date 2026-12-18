@@ -29,28 +29,11 @@ internal sealed partial class InspectorStockView : VBoxContainer
 		_interact = interact;
 		_grid = GetNode<GridContainer>("Grid");
 		_empty = GetNode<Label>("Empty");
-		if (building.Kind == BuildingKind.Crossing)
-		{
-			_grid.Columns = 3;
-			for (int lane = 0; lane < building.InputPorts.Count; lane++)
-			{
-				char name = (char)('A' + lane);
-				var badge = InstantiateLabel();
-				badge.Text = name.ToString();
-				if (lane != 0) badge.AddThemeColorOverride("font_color", StyleManager.Instance.SignalAmber);
-				_grid.AddChild(badge);
-				CreateCell();
-				CreateCell();
-			}
-		}
-		else if (building.Kind is BuildingKind.Market or BuildingKind.Buyer)
+		if (building.Kind is BuildingKind.Market or BuildingKind.Buyer)
 			_grid.Columns = 1;
 		Refresh(building);
 	}
 
-	private static PackedScene? _badgePrefab;
-	private static Label InstantiateLabel() =>
-		(_badgePrefab ??= GD.Load<PackedScene>("res://scene/prefab/inspector/stock_lane_badge.tscn")).Instantiate<Label>();
 	private static PackedScene? _cellPrefab;
 	private static VBoxContainer InstantiateVBoxContainer() =>
 		(_cellPrefab ??= GD.Load<PackedScene>("res://scene/prefab/inspector/stock_cell.tscn")).Instantiate<VBoxContainer>();
@@ -112,18 +95,6 @@ internal sealed partial class InspectorStockView : VBoxContainer
 			var output = building.GetOutputSlot(0);
 			ShowItem(output.Item?.Id, output.Count, L10n.Text("ui.output_ded698"), StockArea.Output, packingLevel: output.Item?.PackingLevel ?? 0);
 		}
-		else if (building.Kind == BuildingKind.Crossing)
-		{
-			for (int lane = 0; lane < building.CrossingInputSlots.Count; lane++)
-			{
-				string input = L10n.Format("ui.input", WorkshopHud.PortSide(building.InputPorts[lane].Facing));
-				string output = L10n.Format("ui.output_84895d", WorkshopHud.PortSide(building.OutputPorts[lane].Facing));
-				ShowItem(building.CrossingInputSlots[lane]?.Id, 1, input, StockArea.Input, lane, building.CrossingInputSlots[lane]?.PackingLevel ?? 0);
-				ShowItem(building.CrossingOutputSlots[lane]?.Id, 1, output, StockArea.Output, lane, building.CrossingOutputSlots[lane]?.PackingLevel ?? 0);
-			}
-		}
-
-
 		for (int i = _used; i < previouslyUsed; i++) _cells[i].Cell.Visible = false;
 		_grid.Visible = _used != 0;
 		_empty.Visible = _used == 0;

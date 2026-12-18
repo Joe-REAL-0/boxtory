@@ -32,6 +32,8 @@ public partial class LogisticsJunctions : Node
             DockRequiresLocalStock();
             for (int variant = 0; variant < 9; variant++)
                 for (int rotation = 0; rotation < 4; rotation++) Crossing(variant, rotation);
+            CycleLoadedCrossing();
+            CycleBlueprintCrossing();
             ReverseChain();
             BlockedCrossing();
             RoundRobin();
@@ -1088,6 +1090,88 @@ public partial class LogisticsJunctions : Node
         world.AdvanceTicks(half);
         Require(cutter.GetInputSlot(0).Item?.Id == ItemManager.CopperOreId && furnace.GetInputSlot(0).Item?.Id == ItemManager.IronOreId,
             "Crossing swapped machine inputs");
+    }
+
+    private static void CycleLoadedCrossing()
+    {
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 1000 });
+        Require(world.TryPlace(BuildingKind.Crossing, Center, 1, 3, mirrored: true), "Could not place tier-two crossing");
+        var cross = world.At(Center)!;
+        var oldExit = Place(world, BuildingKind.Warehouse, cross.OutputPorts[0].Opposite.Cell, 0);
+        var newExit = Place(world, BuildingKind.Warehouse, cross.OutputPorts[1].Opposite.Cell, 0);
+        var copper = ItemManager.Instance.Create(ItemManager.CopperOreId, 1);
+        var iron = ItemManager.Instance.Create(ItemManager.IronOreId);
+        Require(world.PutStock(new(cross, cross, StockArea.Input, 1), iron, 1) == 1, "Could not prime crossing motion");
+        int half = cross.Definition.HalfTransferTicks;
+        world.AdvanceTicks(half);
+        Require(world.PutStock(new(cross, cross, StockArea.Output, 0), copper, 1) == 1 &&
+            world.PutStock(new(cross, cross, StockArea.Input, 1), iron, 1) == 1, "Could not stage crossing cargo");
+        var inlet = cross.InputPorts[0].Opposite;
+        var sender = Place(world, BuildingKind.Belt, inlet.Cell, Array.IndexOf(Directions, inlet.Facing), 1);
+        Require(world.PutStock(new(sender, sender, StockArea.Output, 0), iron, 1) == 1, "Could not stage incoming shipment");
+        world.AdvanceTicks(1);
+        Require(world.TryGetDelivery(cross, 0, out _, out _) && world.TryGetDelivery(sender, 0, out _, out _) &&
+            cross.TryGetJunctionMotion(1, world.CurrentTick, 0, out _, out _), "Missing crossing shipment or lane motion");
+        world.SetBuildingPower(cross, false);
+        cross.TryGetJunctionMotion(1, world.CurrentTick, 0, out _, out float progress);
+        Require(world.TryCycleCrossingRoute(cross) && world.At(Center) == cross && cross.Definition.Variant == 4 &&
+            cross.OutputPorts[0].Opposite.Cell == newExit.Cell && !world.TryGetDelivery(cross, 0, out _, out _) &&
+            world.TryGetDelivery(sender, 0, out _, out _) && oldExit.InputSlots.All(slot => slot.Reserved == 0),
+            "Route switch kept a stale shipment/reservation or cancelled an unchanged inlet");
+        world = FactoryWorld.Deserialize(world.Serialize());
+        cross = world.At(Center)!;
+        Require(cross.Definition.Variant == 4 && cross.Mirrored && cross.Rotation == 1 && !cross.PoweredOn &&
+            cross.CrossingOutputSlots[0]?.PackingLevel == 1 && cross.CrossingInputSlots[1]?.Id == iron.Id &&
+            cross.TryGetJunctionMotion(1, world.CurrentTick, 0, out var moving, out float restored) && moving.Id == iron.Id && restored == progress &&
+            world.TryGetDelivery(world.At(sender.Cell)!, 0, out _, out _), "Reload lost crossing configuration, motion or cargo");
+        world.SetBuildingPower(cross, true);
+        world.AdvanceTicks(half - 1);
+        Require(!world.TryGetDelivery(cross, 0, out _, out _), "Route switch reset the outlet cooldown");
+        world.AdvanceTicks(half * 6);
+        oldExit = world.At(oldExit.Cell)!;
+        newExit = world.At(newExit.Cell)!;
+        Require(oldExit.InputCount == 2 && oldExit.InputSlots.Any(slot => slot.Item?.Id == iron.Id && slot.Count == 2) &&
+            newExit.InputCount == 2 && newExit.InputSlots.Any(slot => slot.Item?.Id == copper.Id && slot.Item.PackingLevel == 1 && slot.Count == 1),
+            "Changed exits lost, duplicated or misrouted cargo");
+        Require(world.TryCycleCrossingRoute(cross) && cross.Definition.Variant == 5 &&
+            world.TryCycleCrossingRoute(cross) && cross.Definition.Variant == 3, "Route wrap changed the tier");
+    }
+
+    private static void CycleBlueprintCrossing()
+    {
+        var world = new FactoryWorld(3, 3, freeBuild: true);
+        var cross = Place(world, BuildingKind.Crossing, new(1, 1), 0);
+        foreach (var port in cross.InputPorts)
+            Place(world, BuildingKind.Belt, port.Opposite.Cell, Array.IndexOf(Directions, -port.Facing));
+        foreach (var port in cross.OutputPorts)
+            Place(world, BuildingKind.Belt, port.Opposite.Cell, Array.IndexOf(Directions, port.Facing));
+        var preview = new BlueprintPreview(world, 1);
+        Require(preview.TrySetInput(0, ItemManager.CopperOreId) && world.TryCycleCrossingRoute(cross), "Could not cycle preview crossing");
+        var compiled = BlueprintCompiler.Compile(world, 1, _ => null);
+        Require(compiled.Ok, compiled.Message);
+        var device = new BoxRuntime(compiled.Compiled).Devices["1,1"];
+        Require(device.Definition.Variant == 1 && device.OutputPorts.SequenceEqual(cross.OutputPorts), "Compile lost the rerouted crossing");
+        var exit = world.At(cross.OutputPorts[0].Opposite.Cell)!;
+        bool dispatched = false;
+        for (int tick = 0; tick < 10 * cross.Definition.TransferTicks && !dispatched; tick++)
+        {
+            preview.AdvanceTicks(1);
+            dispatched = world.TryGetDelivery(exit, 0, out var item, out _) && item.Id == ItemManager.CopperOreId;
+        }
+        Require(dispatched, "Workbench preview did not dispatch through the changed exit");
+
+        var edgeWorld = new FactoryWorld(3, 3, freeBuild: true);
+        var edge = Place(edgeWorld, BuildingKind.Crossing, new(2, 1), 0, 2);
+        var edgePreview = new BlueprintPreview(edgeWorld, 1);
+        var iron = ItemManager.Instance.Create(ItemManager.IronOreId);
+        Require(edge.PutStock(StockArea.Input, 0, iron, 1, edgeWorld.CurrentTick) == 1 &&
+            edgePreview.TrySetInput(2, ItemManager.CopperOreId), "Could not prime boundary crossing");
+        edgePreview.AdvanceTicks(1);
+        var feeder = edgePreview.FeederBelts[2]!;
+        Require(edgeWorld.TryGetDelivery(feeder, 0, out _, out _) && edgeWorld.TryCycleCrossingRoute(edge) &&
+            !edgeWorld.TryGetDelivery(feeder, 0, out _, out _) && feeder.DisplayOutput()?.Id == ItemManager.CopperOreId &&
+            !edgePreview.Playing && edge.CrossingInputSlots[0]?.Id == iron.Id,
+            "Closing the last preview inlet lost crossing stock or left its external shipment active");
     }
 
     private static void BlockedCrossing()

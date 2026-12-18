@@ -26,7 +26,7 @@ internal sealed partial class PortDiagram : GridContainer
 		Name = building.Kind + "Ports";
 		_sprite = GetNode<MachineThumbControl>("Sprite");
 		_sprite.Name = building.Kind + "Sprite";
-		_sprite.Configure(building.Kind, building.Rotation, building.Definition.Variant, building.Mirrored);
+		UpdateSprite(building);
 		SortChildren += QueueRedraw;
 		for (int i = 0; i < Arms.Length; i++)
 		{
@@ -37,6 +37,9 @@ internal sealed partial class PortDiagram : GridContainer
 			arm.AddChild(createPort(facing, port < building.OutputPorts.Count ? port : -1));
 		}
 	}
+
+	internal void UpdateSprite(PlacedBuilding building) =>
+		_sprite.Configure(building.Kind, building.Rotation, building.Definition.Variant, building.Mirrored);
 
 	public override void _Draw()
 	{

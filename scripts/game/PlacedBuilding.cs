@@ -55,7 +55,7 @@ public sealed class PlacedBuilding
 	private readonly MachinePort?[] _machineInputs;
 	private readonly MachinePort?[] _machineOutputs;
 
-	public BuildingDefinition Definition { get; }
+	public BuildingDefinition Definition { get; private set; }
 	// While the power is off all device deadlines remain relative to this frozen world tick.
 	internal long? PowerOffTick { get; private set; }
 	public bool PoweredOn => !PowerOffTick.HasValue;
@@ -745,6 +745,14 @@ public sealed class PlacedBuilding
 		InputBuffer = _input.AsReadOnly();
 		OutputBuffer = _output.AsReadOnly();
 		BeltInputSlots = _beltState == null ? Array.Empty<ItemDefinition?>() : Array.AsReadOnly(_beltState.Inputs);
+	}
+
+	internal void CycleCrossingRoute()
+	{
+		int variant = Definition.Variant, route = variant % 3;
+		Definition = MachineManager.Instance.Create(BuildingKind.Crossing, variant - route + (route + 1) % 3);
+		// The two lanes keep their indices (and all cargo/deadlines); only their world ports move.
+		SetOrientation(Rotation, Mirrored);
 	}
 
 	internal void SetOrientation(int rotation, bool mirrored)

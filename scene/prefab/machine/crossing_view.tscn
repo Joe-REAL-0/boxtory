@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/CrossingView.cs" id="CrossingView"]
+[ext_resource type="PackedScene" path="res://scene/prefab/machine/port_diagram.tscn" id="PortDiagram"]
+
+[node name="CrossingView" type="VBoxContainer"]
+script = ExtResource("CrossingView")
+
+[node name="Ports" parent="." instance=ExtResource("PortDiagram")]
+
+[node name="SwitchRoute" type="Button" parent="Ports/Sprite"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+flat = true
+mouse_default_cursor_shape = 2
+tooltip_text = "ui.switch_route"
+accessibility_name = "ui.switch_route"
+
+[editable path="Ports"]
