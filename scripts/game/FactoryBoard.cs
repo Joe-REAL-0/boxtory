@@ -754,7 +754,6 @@ public partial class FactoryBoard : Control
 					DrawBoxBlueprint(canvas, rect, groupBlueprint);
 				var color = groupValid ? StyleManager.Instance.SignalCyan : StyleManager.Instance.SignalCoral;
 				canvas.DrawRect(rect, new Color(color, 0.35f));
-				StyleManager.Instance.DrawCornerBrackets(canvas, rect.Grow(-2), color, 10f, 2f);
 			}
 			for (int i = 0; i < group.Count; i++)
 			{
@@ -812,7 +811,6 @@ public partial class FactoryBoard : Control
 		var preview = Footprint(_hover, definition.RotatedSize(_rotation));
 		var blueprint = PlacementBlueprint;
 		bool valid = (PlacementBlueprintId == null || blueprint != null) && _world?.CanEditPlace(definition, _hover, _rotation, blueprint) == true;
-		Color accent = valid ? StyleManager.Instance.SignalCyan : StyleManager.Instance.SignalCoral;
 
 		if (valid)
 		{
@@ -827,9 +825,6 @@ public partial class FactoryBoard : Control
 			canvas.DrawRect(preview.Grow(-1), new Color(StyleManager.Instance.SignalCoralBacking, 0.58f));
 			StyleManager.Instance.DrawHazardHatching(canvas, preview.Grow(-2), new Color(StyleManager.Instance.SignalCoral, 0.36f), 8f, 2f);
 		}
-
-		StyleManager.Instance.DrawCornerBrackets(canvas, preview.Grow(-2), StyleManager.Instance.OutlineHard, 12f, 4f);
-		StyleManager.Instance.DrawCornerBrackets(canvas, preview.Grow(-2), accent, 10f, 2f);
 
 		DrawPreviewPorts(canvas, definition, _hover, _rotation, _mirrored, blueprint);
 	}
