@@ -12,19 +12,19 @@ theme_override_constants/separation = 8
 theme_type_variation = &"StockCaption"
 autowrap_mode = 3
 visible = false
-text = "无加工核心"
+text = "ui.no_processing_cores"
 
 [node name="Locked" type="Label" parent="."]
 theme_type_variation = &"StockCaption"
 autowrap_mode = 3
 visible = false
-text = "蓝图包含未解锁科技的建筑，解锁后自动运行"
+text = "ui.blueprint_contains_locked_buildings_production_starts_once_unlocked"
 
 [node name="MissingBlueprint" type="Label" parent="."]
 theme_type_variation = &"StockCaption"
 autowrap_mode = 3
 visible = false
-text = "未绑定有效蓝图"
+text = "ui.no_valid_blueprint_assigned"
 
 [node name="CoreTabBar" type="ScrollContainer" parent="."]
 visible = false
@@ -66,7 +66,7 @@ color = Color(0.168627, 0.231373, 0.305882, 1)
 
 [node name="Heading" type="Label" parent="BoxResourceRates"]
 theme_type_variation = &"StockHeading"
-text = "理论速率"
+text = "ui.theoretical_rates"
 
 [node name="FundsConsumption" type="Label" parent="BoxResourceRates"]
 theme_type_variation = &"StockNumber"

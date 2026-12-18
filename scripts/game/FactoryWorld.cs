@@ -8,7 +8,7 @@ public sealed partial class FactoryWorld
 {
 	public const int DefaultWidth = 5;
 	public const int DefaultHeight = 5;
-	public const int StartingMoney = 100;
+	public const int StartingMoney = 200;
 
 	public int Width { get; }
 	public int Height { get; }
@@ -329,12 +329,12 @@ public sealed partial class FactoryWorld
 	{
 		if (replaced == null || replaced.PendingPurchase) return definition.PlacementPrice;
 		// A crossing exchanges the belt body at full price; its cargo is still sold.
-		int exchangeCredit = definition.Kind == BuildingKind.Crossing ? replaced.Definition.Price : replaced.Definition.Price / 2;
+		int exchangeCredit = definition.Kind == BuildingKind.Crossing ? replaced.Definition.Price : replaced.BodyRefund;
 		return definition.PlacementPrice - exchangeCredit - InventorySaleValue(replaced);
 	}
 
 	internal Credits RemovalRefund(PlacedBuilding building) => FreeBuild || building.PendingPurchase ? 0 :
-		building.Definition.Price / 2 + InventorySaleValue(building, includeBeltIntakes: true);
+		building.BodyRefund + InventorySaleValue(building, includeBeltIntakes: true);
 
 	private Credits InventorySaleValue(PlacedBuilding building, bool includeBeltIntakes = false)
 	{
@@ -443,7 +443,7 @@ public sealed partial class FactoryWorld
 		Credits sale = FreeBuild || building.PendingPurchase ? 0 : InventorySaleValue(building);
 		Remove(building);
 		if (!building.DeliveredParts.IsEmpty) Inventory.BagChanged();
-		CreditFunds(building, sale, FreeBuild || building.PendingPurchase ? 0 : building.Definition.Price / 2);
+		CreditFunds(building, sale, FreeBuild ? 0 : building.BodyRefund);
 		return true;
 	}
 
@@ -1200,7 +1200,7 @@ public sealed partial class FactoryWorld
 		world.RestoreUploadedEngines(data);
 		world.Inventory.Restore(data.Inventory);
 		if (world.Inventory.HasDeferredEngines)
-			world._loadWarnings.Add("旧存档中的折叠引擎暂未全部放入背包。解锁背包或腾出格子后，剩余引擎会自动放入。");
+			world._loadWarnings.Add("game.some_folding_engines_from_this_save_could_not_fit_in_the_backpack_unlock");
 		world._buildingManager.CurrentTick = Math.Max(0L, data.WorldTick ?? checked((long)Math.Floor(data.WorldTime * BuildingManager.TicksPerSecond)));
 		world.RestoreCashFlow(data);
 
@@ -1260,10 +1260,10 @@ public sealed partial class FactoryWorld
 							building.SetBlueprint(building.Blueprint, building.BlueprintLocked, null);
 						resetBoxes.Add(building);
 						world._loadWarnings.Add(building.BlueprintLocked
-							? L10n.Format("盒子 {0} 的蓝图包含未解锁科技的建筑，解锁后自动运行。", world.MapCoordinate(building.Cell))
+							? L10n.Format("game.box_its_blueprint_contains_locked_buildings_production_starts_once_their", world.MapCoordinate(building.Cell))
 							: building.Box == null && building.CompiledBox?.RequiresInstallationParts == true
-								? L10n.Format("盒子 {0} 的蓝图已更新，需重新选择蓝图并支付安装费用。", world.MapCoordinate(building.Cell))
-								: L10n.Format("盒子 {0} 未能恢复原有生产进度。请检查盒内设备和供料。", world.MapCoordinate(building.Cell)));
+								? L10n.Format("game.box_its_blueprint_has_changed_select_the_blueprint_again_and_pay_the_ins", world.MapCoordinate(building.Cell))
+								: L10n.Format("game.box_production_progress_could_not_be_restored_check_the_machines_and_the", world.MapCoordinate(building.Cell)));
 					}
 				}
 			}

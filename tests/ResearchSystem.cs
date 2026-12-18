@@ -18,6 +18,7 @@ public partial class ResearchSystem : Node
 			TestFoldingEngineProduction();
 			TestSingularityRefining();
 			TestFootprintPortsAndSingleSlotBuffer();
+			TestSalePricing();
 			TestSharedLabSettlement();
 			TestStudyExhaustion();
 			TestAccelerators();
@@ -180,7 +181,7 @@ public partial class ResearchSystem : Node
 			packing.Length == 2 && packing.Any(recipe => recipe.Id == RecipeManager.PackId && recipe.PackingLevelDelta == 1) &&
 			packing.Any(recipe => recipe.Id == RecipeManager.UnpackId && recipe.PackingLevelDelta == -1),
 			"Expected 31 recipes for 30 products, including two ways to assemble the same level-one engine");
-		Require(definitions.Count(recipe => recipe.Id.StartsWith("sale:", StringComparison.Ordinal)) == 29 &&
+		Require(definitions.Count(recipe => recipe.Id.StartsWith("sale:", StringComparison.Ordinal)) == 31 &&
 			recipes.PurchaseRecipes.Count == 6, "Wrong sale or purchase recipe count");
 		foreach (var (id, value) in new (string, int)[] {
 			(ItemManager.IronOreId, 2), (ItemManager.CopperOreId, 2), ("carbon_ore", 2), ("silicon_ore", 2),
@@ -227,8 +228,8 @@ public partial class ResearchSystem : Node
 		var nodes = ResearchManager.Nodes;
 		string[] initial = ["K00", "M01", "P01", "L01", "L03"];
 		(string Id, int Price, string[] Parents)[] paid = [
-			("K01", 110, ["K00"]), ("P02", 110, ["P01"]), ("P03", 150, ["P01"]), ("M12", 280, ["P03"]),
-			("M25", 500, ["M12", "K01"]), ("K03", 500, ["K01", "M25"]), ("L02", 150, ["L01"])];
+			("K01", 240, ["K00"]), ("P02", 220, ["P01"]), ("P03", 220, ["P01"]), ("M12", 420, ["P03"]),
+			("M25", 600, ["M12", "K01"]), ("K03", 1200, ["K01", "M25"]), ("L02", 220, ["L01"])];
 		(string Id, int Price, string[] Parents)[] data = [
 			("M08", 600, ["K03"]), ("M09", 400, ["K03", "M01"]), ("M15", 450, ["M08"]), ("M16", 650, ["M08", "M09"]),
 			("M17", 750, ["M16"]), ("M18", 400, ["M15"]), ("P04", 1000, ["M17", "M18"]), ("K04", 1000, ["K03", "P04"]),
@@ -244,6 +245,7 @@ public partial class ResearchSystem : Node
 			nodes.Where(node => research.IsUnlocked(node)).Select(node => node.Id).ToHashSet().SetEquals(initial) &&
 			initial.All(id => ResearchManager.GetNode(id) is { IsStartingTechnology: true, Prerequisites.Count: 0 }),
 			"Wrong demo catalog or starting technologies");
+		Require(nodes.All(node => node.RequiredFunds == 0 || node.RequiredFunds >= 220), "A credit technology costs less than 220 credits");
 		foreach (var (id, price, parents) in paid.Concat(data))
 		{
 			var node = ResearchManager.GetNode(id);
@@ -251,12 +253,12 @@ public partial class ResearchSystem : Node
 			Require(node.RequiredFunds == (cash ? price : 0) && node.RequiredData == (cash ? 0 : price) &&
 				node.Prerequisites.Count == parents.Length && parents.All(node.Prerequisites.Contains), $"Wrong price or direct prerequisites for {id}");
 		}
-		Require(StationTechnologies.Sum(FundsCost) == 1650 && EngineTechnologies.Sum(DataCost) + DataCost("K04") == 5250 &&
+		Require(StationTechnologies.Sum(FundsCost) == 2900 && EngineTechnologies.Sum(DataCost) + DataCost("K04") == 5250 &&
 			DataCost("M30") + DataCost("P07") + DataCost("K05") == 7_000 &&
 			AdvancedEngineTechnologies.Sum(DataCost) + DataCost("K06") == 98_500 && DataCost("K07") == 40_000 &&
 			DataCost("M19") + DataCost("P06") == 1250, "Wrong main or optional route budget");
 		var storage = ResearchManager.GetNode("M29");
-		Require(storage.Name == "科研数据扩容 I" && storage.Category == ResearchCategory.Resource && storage.RequiredData == 1000 &&
+		Require(storage.Category == ResearchCategory.Resource && storage.RequiredData == 1000 &&
 			storage.Prerequisites.SequenceEqual(["K03"]) && !research.HasPrerequisites(storage) && research.StoredDataCapacity == 1000,
 			"Research storage must start at 1000 with a 1000-data expansion available after K03");
 		foreach (var node in nodes)
@@ -284,8 +286,8 @@ public partial class ResearchSystem : Node
 		{
 			var furnace = Place(world, BuildingKind.Furnace, new(7, 7), 2);
 			Require(furnace.TrySelectRecipe(RecipeManager.IronSmeltingId) &&
-				world.EditPlace(new BlueprintBuildingData { Kind = BuildingKind.Market, Rotation = 2 }, new(6, 7)) && world.Money == 55,
-				"Could not start the iron ingot line from 100 credits");
+				world.EditPlace(new BlueprintBuildingData { Kind = BuildingKind.Market, Rotation = 2 }, new(6, 7)) && world.Money == 155,
+				"Could not start the iron ingot line from 200 credits");
 			void SellIronCrates(int count)
 			{
 				for (int i = 0; i < count; i++)
@@ -296,12 +298,12 @@ public partial class ResearchSystem : Node
 				}
 			}
 			SellIronCrates(14);
-			Require(world.Money == 195 && ResearchSystem.CompleteCredit("P02"), "Fourteen iron crates did not fund metal forming");
+			Require(world.Money == 295 && ResearchSystem.CompleteCredit("P02"), "Fourteen iron crates did not fund metal forming");
 			// Move the empty market one cell down the line by undoing its placement at full price.
 			Require(world.UndoEdit(), "Could not move the empty market");
 			Place(world, BuildingKind.Market, new(5, 7), 2);
 			var press = Place(world, BuildingKind.Processor, new(6, 7), 2);
-			Require(press.TrySelectRecipe("iron_plate") && world.Money == 55, "Could not afford the plate line");
+			Require(press.TrySelectRecipe("iron_plate") && world.Money == 45, "Could not afford the plate line");
 			int researchBudget = StationTechnologies.Where(id => id != "P02").Sum(FundsCost);
 			BuildingKind[] newEquipment = [BuildingKind.IronSource, BuildingKind.CopperSource, BuildingKind.SingularityOreSource,
 				BuildingKind.Furnace, BuildingKind.Furnace, BuildingKind.Processor, BuildingKind.Assembler, BuildingKind.Assembler, BuildingKind.Assembler];
@@ -637,8 +639,9 @@ public partial class ResearchSystem : Node
 		Stock(tuner, "etched_singularity_circuit", 1);
 		Stock(mk2, first, 2);
 		Stock(mk2, "basic_control_board", 2);
-		Require(world.RemovalRefund(mk2) == mk2.Definition.Price / 2 + 2 * ItemManager.Instance.GetInfo("basic_control_board").Value,
-			"Demolishing a stocked assembler must refund its boards but not its unsellable folding engines");
+		Require(world.RemovalRefund(mk2) == mk2.Definition.Price / 2 + 2 * ItemManager.Instance.GetInfo("basic_control_board").Value +
+			2 * ItemManager.Instance.GetInfo(first).LiquidationValue,
+			"Demolishing a stocked assembler must refund its boards and stocked folding engines");
 		world.AdvanceTicks(140);
 		Require(!tuner.IsProducing && tuner.InputCount == 2 && !mk2.IsProducing, "Tuner started with only one circuit");
 		Stock(tuner, "etched_singularity_circuit", 1);
@@ -646,8 +649,9 @@ public partial class ResearchSystem : Node
 		Require(tuner.IsProducing && tuner.ProcessingDurationTicks == 400, "Tuner did not use the new batch duration");
 		var engineSlot = new StockLocation(mk2, mk2, StockArea.Input, 0);
 		var inventory = world.Inventory;
-		Require(inventory.TakeStock(world, engineSlot, first, 0) && world.EngineUsage == 10 && !inventory.Sell(world),
-			"Taking an engine freed capacity or allowed a hand sale");
+		Require(inventory.TakeStock(world, engineSlot, first, 0) && world.EngineUsage == 10 &&
+			inventory.SaleValue == ItemManager.Instance.GetInfo(first).LiquidationValue,
+			"Taking an engine freed capacity or misquoted its sale value");
 		Require(inventory.StoreOrSell(world, 2) && inventory.Slot(2).Count == 1 && world.EngineUsage == 10 &&
 			inventory.TakeFromBag(2) && inventory.ReturnOrSell(world, engineSlot) && world.EngineUsage == 10,
 			"Storing or returning an engine changed the shared cap");
@@ -764,6 +768,46 @@ public partial class ResearchSystem : Node
 		receiver.ReserveInput(0, item);
 		receiver.AcceptDelivery(0, item, GameManager.Instance.ActiveWorld!.CurrentTick);
 	}
+	private static void TestSalePricing()
+	{
+		var research = ResearchManager.Instance;
+		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04", .. AdvancedEngineTechnologies, "L02"]);
+		try
+		{
+			var items = ItemManager.Instance;
+			int copperValue = items.GetInfo(ItemManager.CopperIngotId).Value;
+			Require(items.Create(ItemManager.CopperIngotId, 1).SaleValue == (Credits)copperValue * 100 &&
+				items.Create(ItemManager.CopperIngotId, 2).SaleValue == (Credits)copperValue * 10_000,
+				"Packed sale value did not scale by 100 per packing level");
+			Require(items.Create(FoldingEngines.Level1Id).SaleValue == 41 && items.Create(FoldingEngines.Level2Id).SaleValue == 152,
+				"Folding engine sale value did not match its unit cost");
+
+			var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 100 });
+			var market = Place(world, BuildingKind.Market, new Vector2I(1, 1));
+			Require(market.Machine!.Accept(items.Create(ItemManager.CopperIngotId, 1)), "Market rejected packed cargo");
+			world.AdvanceTicks(1);
+			Require(world.Earned == 300, $"Packed cargo sale credited {world.Earned} instead of 300");
+			Require(market.Machine.Accept(items.Create(FoldingEngines.Level2Id)), "Market rejected a folding engine");
+			world.AdvanceTicks(1);
+			Require(world.Earned == 452, $"Folding engine sale credited {world.Earned} instead of 152 more");
+			Require(market.Machine.Accept(items.Create(ItemManager.CopperIngotId, 2)), "Market rejected level-two packed cargo");
+			world.AdvanceTicks(1);
+			Require(world.Earned == 30_452, "Level-two packed cargo did not sell for 100× per packing level");
+
+			world = FactoryWorld.Deserialize(new FactoryWorldSaveData {
+				Money = 0,
+				Inventory = new() {
+					Slots = [new() { ItemId = ItemManager.CopperIngotId, PackingLevel = 2, Count = 1 },
+						new() { ItemId = FoldingEngines.Level1Id, Count = 1 }],
+				},
+			});
+			Require(world.Inventory.TakeFromBag(0) && world.Inventory.Sell(world) && world.Money == 30_000,
+				"Backpack sale did not pay 100× per packing level");
+			Require(world.Inventory.TakeFromBag(1) && world.Inventory.Sell(world) && world.Money == 30_041,
+				"Backpack sale refused a folding engine or credited the wrong price");
+		}
+		finally { research.Reset(); }
+	}
 
 	private static void TestFootprintPortsAndSingleSlotBuffer()
 	{
@@ -795,7 +839,8 @@ public partial class ResearchSystem : Node
 			var market = Place(world, BuildingKind.Market, Vector2I.Down);
 			var copper = ItemManager.Instance.Create(ItemManager.CopperOreId);
 			Require(lab.CanAcceptAt(0, copper) && lab.CanAcceptAt(0, Sample(1)) && lab.CanAcceptAt(0, ItemManager.Instance.Create(FoldingEngines.Level1Id)) &&
-				!market.CanAcceptAt(0, Sample(1)) && market.CanAcceptAt(0, Sample()), "Study must accept ores, packed items and engines without changing sale eligibility");
+				market.CanAcceptAt(0, Sample(1)) && market.CanAcceptAt(0, Sample()) && market.CanAcceptAt(0, ItemManager.Instance.Create(FoldingEngines.Level1Id)),
+				"Study and market must both accept loose, packed and engine cargo");
 			Require(lab.InputSlotCount == 1 && lab.OutputSlotCount == 0,
 				"Research station did not expose exactly one input and no data output");
 			Feed(belt, copper);
@@ -932,10 +977,12 @@ public partial class ResearchSystem : Node
 				"The 20-tick rate did not attribute the crossing tick to both resources");
 			world.AdvanceTicks(49);
 			Require(research.CurrentProgress == 148 && !research.TryEnqueue("L09") && !Unlocked("L02") && world.Money == balance - 148 && research.StoredData == 52, "Boosted credit work unlocked early or charged the data bank");
+			world.AdvanceTicks(23);
+			Require(research.CurrentProgress == 217 && !Unlocked("L02") && world.Money == balance - 217, "Boosted credit work completed before the final payment");
 			world.AdvanceTicks(1);
-			Require(Unlocked("L02") && research.Queue.Count == 0 && world.Money == balance - 150 && research.StoredData == 52, "Boosted credit completion overcharged its final tick");
-			Require(world.ResearchDataPerSecond == 0 && world.ResearchCreditsPerSecond == 59 && world.NetCreditsPerSecond == -59,
-				"The final two-credit payment was reported at the nominal three-credit speed");
+			Require(Unlocked("L02") && research.Queue.Count == 0 && world.Money == balance - 220 && research.StoredData == 52, "Boosted credit completion charged the wrong amount");
+			Require(world.ResearchDataPerSecond == 0 && world.ResearchCreditsPerSecond == 60 && world.NetCreditsPerSecond == -60,
+				"The final credit payment was not included in the rolling rate");
 			Require(research.TryEnqueue("L09"), "Completing the credit project did not release its dependent");
 			int elapsed = first.ProcessingElapsedTicks;
 			world.SetBuildingPower(first, false);
@@ -1075,7 +1122,7 @@ public partial class ResearchSystem : Node
 			research.Reset();
 			research.ImportUnlocks(["L02"]);
 			MachineManager.Instance.SetUnlocked(BuildingKind.BoxLv1, true);
-			string required = ResearchManager.GetNode("P02").Name;
+			string required = L10n.Text(ResearchManager.GetNode("P02").Name);
 			Require(ResearchManager.Instance.MissingBlueprintResearch(wire) == required, "Processor blueprint did not report its paid prerequisite");
 			Require(nested.Ok && research.MissingBlueprintResearch(new BoxBlueprint { Compiled = nested.Compiled }) == required,
 				"A nested locked building was not reported: " + nested.Message);
@@ -1093,7 +1140,7 @@ public partial class ResearchSystem : Node
 			world.AdvanceTicks(100);
 			Require(box.Box == null && !world.HasMovingItems && world.Earned == 0, "A locked blueprint processed items");
 			Credits cash = world.Money;
-			Require(ResearchSystem.CompleteCredit("P02") && world.Money == cash - 110 - wire.Compiled.InstallationCost,
+			Require(ResearchSystem.CompleteCredit("P02") && world.Money == cash - FundsCost("P02") - wire.Compiled.InstallationCost,
 				"Buying processor technology did not charge the node and pending blueprint installation");
 			Require(box.Box != null && !box.BlueprintLocked,
 				"Completing the blueprint's technology did not start the waiting box");
@@ -1291,7 +1338,7 @@ public partial class ResearchSystem : Node
 			}
 			var ingot = ItemManager.Instance.Create(ItemManager.IronIngotId);
 			var ore = ItemManager.Instance.Create(ItemManager.CopperOreId);
-			Click(viewport, await FindSale(ingot.Name, ingot.Id));
+			Click(viewport, await FindSale(L10n.Text(ingot.Name), ingot.Id));
 			Require(market.CanAcceptAt(0, ingot) && !market.CanAcceptAt(0, ore), "Selecting a sale did not restrict incoming goods");
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Click(viewport, await FindSale("no matches", "Clear"));
@@ -1516,7 +1563,7 @@ public partial class ResearchSystem : Node
 			RequireFeatures("启用背包：4 格，每格 10 件");
 			var backpackTech = ResearchManager.GetNode("L02");
 			Require(backpackTech.Category == ResearchCategory.Logistics && backpackTech.Prerequisites.SequenceEqual(["L01"]) &&
-				backpackTech.RequiredFunds == 150 && !enqueue.Disabled, "Backpack was not offered after basic logistics for 150 credits");
+				backpackTech.RequiredFunds == 220 && !enqueue.Disabled, "Backpack was not offered after basic logistics for 220 credits");
 			await Pick("P02");
 			RequireFeatures();
 			Require(!enqueue.Disabled && world.Money == 8000 && !Unlocked("P02"), "Selecting a fundable technology purchased it");
@@ -1828,38 +1875,38 @@ public partial class ResearchSystem : Node
 			saveManager.SaveDirectoryPath = directory;
 			Require(saveManager.TryStartNewSavedSession(1, "research round trip"), "Could not start a new saved session");
 			var world = manager.ActiveWorld!;
-			Require(world.Width == 15 && world.Height == 15 && world.PurchasedPlotCount == 0 && world.Money == 100 && world.Buildings.Count == 0,
-				"Fresh session did not start on an empty 5×5 floor with 100 credits");
-			Require(Unlocked("K00") && !research.TryEnqueue("K00") && !research.TryEnqueue("K03") && world.Money == 100,
+			Require(world.Width == 15 && world.Height == 15 && world.PurchasedPlotCount == 0 && world.Money == 200 && world.Buildings.Count == 0,
+				"Fresh session did not start on an empty 5×5 floor with 200 credits");
+			Require(Unlocked("K00") && !research.TryEnqueue("K00") && !research.TryEnqueue("K03") && world.Money == 200,
 				"A starting or out-of-order technology changed the queue or balance");
-			Require(world.Money < FundsCost("P03") && research.TryEnqueue("P03") && world.Money == 100,
+			Require(world.Money < FundsCost("P03") && research.TryEnqueue("P03") && world.Money == 200,
 				"A fresh factory must be able to start a credit project below its full price");
 			research.Reset();
 			var supply = Place(world, BuildingKind.CopperSource, new(5, 5));
 			Place(world, BuildingKind.Furnace, new(6, 5));
 			Place(world, BuildingKind.Market, new Vector2I(7, 5));
-			Require(supply.RemainingStock == 10 && world.Money == 35 && manager.Funds == 35,
+			Require(supply.RemainingStock == 10 && world.Money == 135 && manager.Funds == 135,
 				"The first production line did not consume 65 credits and start with ten ore");
 			world.AdvanceTicks(1200);
-			Require(world.At(supply.Cell) == null && world.Earned == 30 && world.Money == 65 && manager.Funds == 65,
+			Require(world.At(supply.Cell) == null && world.Earned == 30 && world.Money == 165 && manager.Funds == 165,
 				"The first shipment did not exhaust its crate and credit 30");
 			for (int batch = 0; batch < 9; batch++)
 			{
 				Place(world, BuildingKind.CopperSource, new(5, 5));
 				world.AdvanceTicks(1200);
 			}
-			Require(research.SpeedPerTick == 1 && world.Money == 155 && research.TryEnqueue("P02") && world.Money == 155, "Credit research must start without upfront payment before station commissioning");
+			Require(research.SpeedPerTick == 1 && world.Money == 255 && research.TryEnqueue("P02") && world.Money == 255, "Credit research must start without upfront payment before station commissioning");
 			world.AdvanceTicks(1);
-			Require(research.CurrentProgress == 1 && world.Money == 154 && saveManager.SaveCurrentGame() && saveManager.TryLoadGame(1, out var resumed) && resumed != null,
+			Require(research.CurrentProgress == 1 && world.Money == 254 && saveManager.SaveCurrentGame() && saveManager.TryLoadGame(1, out var resumed) && resumed != null,
 				"Partial credit project could not be saved");
 			world = manager.ActiveWorld!;
-			Require(research.CurrentProject?.Id == "P02" && research.CurrentProgress == 1 && world.Money == 154 && world.ResearchCreditsPerSecond == 1 && world.NetCreditsPerSecond == -1,
+			Require(research.CurrentProject?.Id == "P02" && research.CurrentProgress == 1 && world.Money == 254 && world.ResearchCreditsPerSecond == 1 && world.NetCreditsPerSecond == -1,
 				"Reload lost progress, rolling credit consumption or charged credits again");
-			world.AdvanceTicks(100);
-			Require(research.CurrentProgress == 101 && world.Money == 54 && !Unlocked("P02"), "Research did not continue below the price of a starter line");
+			world.AdvanceTicks(190);
+			Require(research.CurrentProgress == 191 && world.Money == 64 && !Unlocked("P02"), "Research did not continue below the price of a starter line");
 			Place(world, BuildingKind.CopperSource, new(5, 5));
 			world.AdvanceTicks(1200);
-			Require(Unlocked("P02") && world.Money == 55 && !research.TryEnqueue("P02") && research.Queue.Count == 0,
+			Require(Unlocked("P02") && world.Money == 45 && !research.TryEnqueue("P02") && research.Queue.Count == 0,
 				"Finishing the credit project or selling the final crate settled the wrong balance");
 
 			Require(MachineManager.Instance.IsUnlocked(BuildingKind.Processor) && ItemManager.Instance.IsUnlocked("copper_wire") &&

@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "electric_motor"
-DisplayName = "电机"
+DisplayName = "item.electric_motor.name"
 Value = 15
 ProcessingDifficulty = 1
 PackingLevel = 0

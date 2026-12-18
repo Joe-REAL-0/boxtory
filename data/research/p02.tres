@@ -5,11 +5,11 @@
 [resource]
 script = ExtResource("1")
 Id = "P02"
-DisplayName = "金属成形"
-Description = "过去搭建工厂生产线，大家还需要用到几十台机器，如今一台就够了"
+DisplayName = "research.p02.name"
+Description = "research.p02.description"
 Category = 4
 Column = 1
-RequiredFunds = 110
+RequiredFunds = 220
 Buildings = Array[int]([2])
 Prerequisites = PackedStringArray("P01")
 Items = PackedStringArray("iron_plate", "copper_wire")

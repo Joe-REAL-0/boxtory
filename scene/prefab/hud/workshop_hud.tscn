@@ -121,7 +121,7 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
 theme_override_fonts/font = ExtResource("ui_bold_font")
 theme_override_font_sizes/font_size = 12
-text = "设备目录"
+text = "ui.machine_catalog"
 vertical_alignment = 1
 
 [node name="CardScroll" type="ScrollContainer" parent="FloatingBuildDockAnchor/BuildCardStrip/Margin/Carousel" unique_id=2097604974]
@@ -159,7 +159,7 @@ custom_minimum_size = Vector2(58, 30)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-text = "资源"
+text = "ui.resources"
 flat = true
 script = ExtResource("TactileTabButton")
 
@@ -168,7 +168,7 @@ custom_minimum_size = Vector2(58, 30)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-text = "生产"
+text = "ui.production"
 flat = true
 script = ExtResource("TactileTabButton")
 
@@ -177,7 +177,7 @@ custom_minimum_size = Vector2(58, 30)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-text = "物流"
+text = "ui.logistics"
 flat = true
 script = ExtResource("TactileTabButton")
 
@@ -186,7 +186,7 @@ custom_minimum_size = Vector2(58, 30)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-text = "科研"
+text = "ui.research_980628"
 flat = true
 script = ExtResource("TactileTabButton")
 
@@ -195,7 +195,7 @@ custom_minimum_size = Vector2(58, 30)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-text = "蓝图"
+text = "ui.blueprints_6c7266"
 flat = true
 script = ExtResource("TactileTabButton")
 
@@ -211,7 +211,7 @@ mouse_default_cursor_shape = 2
 script = ExtResource("KeycapActionChip")
 KeyText = "RMB"
 Clickable = true
-ActionText = "退出"
+ActionText = "ui.exit"
 
 [node name="PlacementStripAnchor" type="HBoxContainer" parent="." unique_id=302312762]
 visible = false
@@ -253,21 +253,21 @@ layout_mode = 2
 mouse_filter = 2
 script = ExtResource("KeycapActionChip")
 KeyText = "LMB"
-ActionText = "放置"
+ActionText = "ui.place"
 
 [node name="Rotate" type="Control" parent="PlacementStripAnchor/PlacementStrip/Margin/Hints" unique_id=181914659]
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("KeycapActionChip")
 KeyText = "R"
-ActionText = "旋转"
+ActionText = "ui.rotate"
 
 [node name="Mirror" type="Control" parent="PlacementStripAnchor/PlacementStrip/Margin/Hints" unique_id=1855460695]
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("KeycapActionChip")
 KeyText = "F"
-ActionText = "镜像"
+ActionText = "ui.mirror"
 
 [node name="Variant" type="Control" parent="PlacementStripAnchor/PlacementStrip/Margin/Hints" unique_id=1358512903]
 visible = false
@@ -275,7 +275,7 @@ layout_mode = 2
 mouse_filter = 2
 script = ExtResource("KeycapActionChip")
 KeyText = "Tab"
-ActionText = "换线"
+ActionText = "ui.switch_route"
 
 [node name="Reselect" type="Control" parent="PlacementStripAnchor/PlacementStrip/Margin/Hints" unique_id=1361418849]
 layout_mode = 2
@@ -283,7 +283,7 @@ mouse_default_cursor_shape = 2
 script = ExtResource("KeycapActionChip")
 KeyText = "RMB"
 Clickable = true
-ActionText = "重选"
+ActionText = "ui.reselect"
 
 [node name="BuildingInspectorAnchor" type="HBoxContainer" parent="." unique_id=426945888]
 visible = false
@@ -334,7 +334,7 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
 theme_override_fonts/font = ExtResource("ui_font")
 theme_override_font_sizes/font_size = 11
-text = "设备检查"
+text = "ui.inspection"
 vertical_alignment = 1
 
 [node name="Header" type="HBoxContainer" parent="BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent" unique_id=379552947]
@@ -347,7 +347,7 @@ size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
 theme_override_fonts/font = ExtResource("ui_bold_font")
 theme_override_font_sizes/font_size = 15
-text = "设备检查器"
+text = "ui.machine_inspector"
 vertical_alignment = 1
 
 [node name="Status" type="Label" parent="BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent/Header" unique_id=1107254506]
@@ -371,7 +371,7 @@ size_flags_vertical = 4
 mouse_default_cursor_shape = 2
 toggle_mode = true
 script = ExtResource("building_power_button")
-tooltip_text = "建筑电源：关闭后暂停进出货与加工，保留当前进度。"
+tooltip_text = "ui.building_power_switch_off_to_pause_transfers_and_processing_without_losi"
 
 [node name="Divider" type="ColorRect" parent="BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent" unique_id=476707077]
 custom_minimum_size = Vector2(0, 1)
@@ -437,7 +437,7 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
 theme_override_fonts/font = ExtResource("ui_font")
 theme_override_font_sizes/font_size = 12
-text = "设备 0"
+text = "ui.machines_0"
 vertical_alignment = 1
 
 [node name="Divider" type="ColorRect" parent="BottomRightAnchor/SessionTelemetry/Margin/Readouts" unique_id=556336417]
@@ -460,7 +460,7 @@ mouse_default_cursor_shape = 2
 script = ExtResource("KeycapActionChip")
 KeyText = "SPACE"
 Clickable = true
-ActionText = "暂停"
+ActionText = "ui.pause"
 
 [node name="KeybindLegend" type="HBoxContainer" parent="BottomRightAnchor" unique_id=306228958]
 layout_mode = 2
@@ -474,7 +474,7 @@ mouse_default_cursor_shape = 2
 script = ExtResource("KeycapActionChip")
 KeyText = "B"
 Clickable = true
-ActionText = "建造"
+ActionText = "ui.build"
 
 [node name="Demolish" type="Control" parent="BottomRightAnchor/KeybindLegend" unique_id=938022686]
 layout_mode = 2
@@ -482,7 +482,7 @@ mouse_default_cursor_shape = 2
 script = ExtResource("KeycapActionChip")
 KeyText = "X"
 Clickable = true
-ActionText = "拆除"
+ActionText = "ui.demolish"
 
 [node name="Power" type="Control" parent="BottomRightAnchor/KeybindLegend"]
 layout_mode = 2
@@ -490,7 +490,7 @@ mouse_default_cursor_shape = 2
 script = ExtResource("KeycapActionChip")
 KeyText = "P"
 Clickable = true
-ActionText = "电源"
+ActionText = "ui.power"
 
 [node name="Return" type="Control" parent="BottomRightAnchor/KeybindLegend" unique_id=505567013]
 visible = false
@@ -499,7 +499,7 @@ mouse_default_cursor_shape = 2
 script = ExtResource("KeycapActionChip")
 KeyText = "RMB"
 Clickable = true
-ActionText = "返回"
+ActionText = "ui.back"
 
 [node name="Menu" type="Control" parent="BottomRightAnchor/KeybindLegend" unique_id=372320503]
 layout_mode = 2
@@ -507,7 +507,7 @@ mouse_default_cursor_shape = 2
 script = ExtResource("KeycapActionChip")
 KeyText = "ESC"
 Clickable = true
-ActionText = "菜单"
+ActionText = "ui.menu"
 
 [node name="PlacementCost" type="PanelContainer" parent="." unique_id=417881180]
 visible = false

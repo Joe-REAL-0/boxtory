@@ -55,7 +55,7 @@ public sealed class BuildingDefinition
     internal int HalfTransferTicks => HalfTransferTicksFor(Kind, Variant);
     internal int TravelTicksTo(BuildingDefinition receiver) => TravelTicksBetween(Kind, Variant, receiver.Kind, receiver.Variant);
     internal int ItemsPerMinute => BuildingManager.TicksPerSecond * 60 / HalfTransferTicks;
-    internal string TransportRate => L10n.Format("{0} 件/min · 每格 {1}", ItemsPerMinute, GameManager.FormatDuration(TransferTicks));
+    internal string TransportRate => L10n.Format("game.items_min_per_tile", ItemsPerMinute, GameManager.FormatDuration(TransferTicks));
     internal bool IsBox => Kind is BuildingKind.BoxLv1 or BuildingKind.BoxLv2;
     public int BoxLevel => Kind switch { BuildingKind.BoxLv1 => 1, BuildingKind.BoxLv2 => 2, _ => 0 };
     internal string BaseName { get; }
@@ -168,7 +168,6 @@ public sealed class BuildingDefinition
 
     public bool Accepts(ItemDefinition item)
     {
-        if (Kind == BuildingKind.Market && (item.PackingLevel != 0 || FoldingEngines.LevelOf(item.Id) != 0)) return false;
         if (Kind is BuildingKind.Uploader or BuildingKind.ResearchLab)
             return true; // These sinks accept existing cargo regardless of grade or processing difficulty.
         if (Kind == BuildingKind.Packer) return item.PackingLevel < item.MaxPackingLevel && AcceptsSlot(item.Id);

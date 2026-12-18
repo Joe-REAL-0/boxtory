@@ -4,4 +4,4 @@
 
 [node name="Clear" instance=ExtResource("blueprint_mosaic_tile")]
 text = "×"
-tooltip_text = "清除图像"
+tooltip_text = "ui.clear_image"

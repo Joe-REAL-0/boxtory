@@ -1,0 +1,71 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: boxtory\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "tutorial.backpack_unlocked.1"
+msgstr "im.OS已经接入工厂的管理系统啦！现在你可以把物品拿在手上，放进im.OS提供的云端空间了。"
+
+msgid "tutorial.backpack_unlocked.2"
+msgstr "左键点击物品即可拿起一个,按住shift则可以拿起10个，按 E 打开背包，再左键点击空格把物品放进去"
+
+msgid "tutorial.backpack_unlocked.3"
+msgstr "手持物品时,右键就可以快捷地将物品卖出,不过你最多只能手持10个物品"
+
+msgid "tutorial.box_deploy.1"
+msgstr "蓝图装进工厂盒了。虽然从外面看还是这么小一个盒子，里面可多了一条产线。"
+
+msgid "tutorial.box_deploy.2"
+msgstr "盒里的设备会照蓝图上的配方和线路工作"
+
+msgid "tutorial.box_unlocked.1"
+msgstr "允许我向你隆重介绍工厂盒子!这个科技可以极大程度帮你节省空间,使用工厂盒子,你能将一条产线装进一个建筑里"
+
+msgid "tutorial.box_unlocked.2"
+msgstr "按 G 进入蓝图工作台,设计盒内布局，扫描并保存为蓝图，之后摆放工厂盒子并安装这张蓝图即可"
+
+msgid "tutorial.first_income.1"
+msgstr "你成功通过出售金属获取到第一桶金了"
+
+msgid "tutorial.first_income.2"
+msgstr "你生产线上的所有东西都是可以出售换成钱的,出售站能出售的物品远不止铜锭和铁锭"
+
+msgid "tutorial.first_production_line.1"
+msgstr "管理员，欢迎回来，我是你的工厂管理助手，鉴于你应该是第一次创办工厂，我会来负责引导你入门，请你跟着我的步骤来"
+
+msgid "tutorial.first_production_line.2"
+msgstr "先来试着搭建一条炼铁的产线吧，我们与远辰矿业签订了合同,你可以随时认购他们精选过的工业级矿物原料"
+
+msgid "tutorial.first_production_line.3"
+msgstr "先按B打开建筑模式,找到冶炼炉,把它摆下来,之后点击这个冶炼炉,在其中选择冶炼铁锭的配方"
+
+msgid "tutorial.first_production_line.4"
+msgstr "在冶炼炉的出口处摆上一个出售站,别忘了出售站的入口要与冶炼炉出口对齐"
+
+msgid "tutorial.first_production_line.5"
+msgstr "现在采购矿石,在冶炼炉的入口处摆放一个铁矿石资源箱,将出口对准冶炼炉的进料口"
+
+msgid "tutorial.first_production_line.6"
+msgstr "按默认价，一箱铁矿石炼出的 10 块铁锭可以出售得到 30 信用点,借助这个产线,你每购买一箱铁矿石可以赚到10信用点"
+
+msgid "tutorial.first_production_line.7"
+msgstr "你可以多搭建几条产线,赚到信用点后别忘了去看看我们的科技树系统,你可以花费信用点在里面解锁一些新东西"
+
+msgid "tutorial.land_purchase.1"
+msgstr "买下这个新的地块之后，总算不用让所有设备挤在一起了"
+
+msgid "tutorial.land_purchase.2"
+msgstr "把缺地方的那段产线往新地块上接吧。这回给传送带留个拐弯的位置，也没那么心疼了"
+
+msgid "tutorial.research_unlocked.1"
+msgstr "研究站已解锁。把有研究价值的物品送进研究站，它就会持续产出科研数据，之后科技树里的科研节点就要依靠研究数据来推进了"
+
+msgid "tutorial.research_unlocked.2"
+msgstr "物品被研究后,同类物品下次产出的科研数据会变少,物品在被研究一定次数后将变得毫无研究价值,也就不会再产出数据"
+
+msgid "tutorial.research_unlocked.3"
+msgstr "嫌研究速度太慢？把引力波收发器送进研究站：每个引力波发生器可以在 20 秒内提供 20 点/秒的科研速度"

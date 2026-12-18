@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "M23"
-DisplayName = "硅料提纯"
-Description = "纯度不够的硅矿石加工出来的硅料是不能用的，不过好在你买的是牌子货，已经有人帮你挑过了。"
+DisplayName = "research.m23.name"
+Description = "research.m23.description"
 Category = 1
 Column = 3
 RequiredData = 600

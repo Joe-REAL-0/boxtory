@@ -143,7 +143,7 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 			_ports[i].SetDisabledState(mode == 0);
 			_ports[i].GetNode<Node2D>("Arrows").QueueRedraw();
 			_ports[i].AccessibilityName = _ports[i].TooltipText = L10n.Format("{0} · {1}", PortName(i),
-				L10n.Text(mode == 0 ? "未连接" : input && output ? "入口 / 出口" : input ? "入口" : "出口"));
+				L10n.Text(mode == 0 ? "ui.disconnected" : input && output ? "ui.in_out_c52fa5" : input ? "ui.inlet" : "ui.outlet_dd877e"));
 		}
 		if (_selectedPort >= 0 && _ports[_selectedPort].Disabled)
 		{
@@ -177,9 +177,9 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 			_graphScroll.ScrollHorizontal = 0;
 		}
 		else _sidePanel.ShowPage(_graphScroll, false);
-		_hint.Text = ids.Count == 0 ? L10n.Format("{0}：物品直通或暂存，不直接连接加工核心", PortName(port)) :
-			L10n.Format("{0} · {1} · 直接连接 {2} 个核心", PortName(port), L10n.Text(input && output ? "双向端口" : input ? "入口" : "出口"), ids.Count) +
-			(networkCount > ids.Count ? L10n.Format(" · 整条产线共 {0} 个核心", networkCount) : "");
+		_hint.Text = ids.Count == 0 ? L10n.Format("ui.cargo_passes_through_or_is_stored_no_direct_core_connection", PortName(port)) :
+			L10n.Format("ui.direct_cores", PortName(port), L10n.Text(input && output ? "ui.two_way_port" : input ? "ui.inlet" : "ui.outlet_dd877e"), ids.Count) +
+			(networkCount > ids.Count ? L10n.Format("ui.total_line_cores", networkCount) : "");
 		Production.Hide();
 		_linkDetails.Hide();
 		_coreHeading.Hide();
@@ -191,7 +191,7 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 		_linkDetails.Hide();
 		Production.SelectCore(id);
 		Production.Show();
-		_coreHeading.Text = L10n.Format("核心 {0} · 生产状态", index + 1);
+		_coreHeading.Text = L10n.Format("ui.core_production", index + 1);
 		_coreHeading.Show();
 	}
 

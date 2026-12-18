@@ -23,8 +23,8 @@ public partial class ResearchManager
 		{
 			var stack = bag.Slot(i);
 			if (stack.Count == 0 || i < slots && stack.Count <= capacity) continue;
-			error = i >= slots ? L10n.Format("科技跳转将锁定背包第 {0} 格，请先清空该格。", i + 1) :
-				L10n.Format("科技跳转将降低堆叠上限，请先将背包第 {0} 格减至 {1} 件或更少。", i + 1, capacity);
+			error = i >= slots ? L10n.Format("ui.this_research_jump_would_lock_backpack_slot_empty_that_slot_first", i + 1) :
+				L10n.Format("ui.this_research_jump_would_lower_the_stack_limit_reduce_backpack_slot_to_i", i + 1, capacity);
 			return false;
 		}
 
@@ -46,7 +46,7 @@ public partial class ResearchManager
 			if (building.BlueprintLocked || building.Blueprint is not { } blueprint) continue;
 			var installed = building.Box?.Definition;
 			if (!WouldLock(blueprint.Compiled) && (installed == null || installed == blueprint.Compiled || !WouldLock(installed))) continue;
-			error = L10n.Format("科技跳转将锁定盒子 {0} 的蓝图，请先移除蓝图或拆除盒子。", world.MapCoordinate(building.Cell));
+			error = L10n.Format("ui.this_research_jump_would_lock_the_blueprint_in_box_remove_the_blueprint", world.MapCoordinate(building.Cell));
 			return false;
 		}
 

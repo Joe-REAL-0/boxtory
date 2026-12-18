@@ -4,5 +4,5 @@
 
 [node name="Clear" type="Button"]
 script = ExtResource("BlueprintActionButton")
-text = "自动出售全部散件"
+text = "ui.auto_sell_all_loose_items"
 custom_minimum_size = Vector2(180,40)

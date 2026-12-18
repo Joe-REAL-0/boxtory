@@ -34,7 +34,7 @@ public sealed record ResearchNode(string Id, string Name, string Description, Re
 public partial class ResearchManager : Node
 {
 	internal const int BaseSpeedPerTick = 1;
-	internal const int MinimumTechPrice = 100;
+	internal const int MinimumTechPrice = 220;
 	internal const string DataStorageTechnology = "M29";
 	internal const int BaseStoredDataCapacity = 1000;
 	internal const int Tier1StoredDataCapacity = 3_000, Tier2StoredDataCapacity = 6_000, Tier3StoredDataCapacity = 10_000;
@@ -46,6 +46,7 @@ public partial class ResearchManager : Node
 	internal const int InitialResearchValuePerStep = 50;
 	internal const int ResearchValueStep = 10;
 	internal const string ResearchStationTechnology = "K03";
+	internal const string BoxTechnology = "K04";
 	internal const string TransceiverId = "gravity_wave_transceiver";
 	internal const int AccelerationDurationTicks = 400;
 	internal int SpeedPerTick => GameManager.Instance.ActiveWorld?.ResearchSpeedPerTick ?? BaseSpeedPerTick;
@@ -148,8 +149,8 @@ public partial class ResearchManager : Node
 	internal Dictionary<string, int> ExportProgress() => new(_progress, StringComparer.Ordinal);
 	internal int StoredData { get; private set; }
 	internal string? QueueWaitReason => CurrentProject is not { } head ? null :
-		GameManager.Instance.ActiveWorld is { HasEmergencyLoan: true } ? L10n.Text("等待还款") :
-		head.RequiredFunds > 0 && GameManager.Instance.Funds <= 0 ? L10n.Text("等待信用点") : null;
+		GameManager.Instance.ActiveWorld is { HasEmergencyLoan: true } ? L10n.Text("ui.waiting_for_loan_repayment") :
+		head.RequiredFunds > 0 && GameManager.Instance.Funds <= 0 ? L10n.Text("ui.waiting_for_credits") : null;
 	public int UnlockCount => _unlocked.Count;
 
 	public ResearchManager()
@@ -211,11 +212,19 @@ public partial class ResearchManager : Node
 	}
 	public void ImportPrototypeSnapshot(IReadOnlyList<ResearchPrototypeSnapshot> snapshot)
 	{
+		var baseline = CatalogLoader.Load().Research.ToDictionary(node => node.Id, StringComparer.Ordinal);
+		var text = new LegacyPrototypeText("research");
 		_nodes.Clear(); NodesById.Clear(); NodeByBuilding.Clear(); ClearUnlocked();
 		_queue.Clear(); _progress.Clear(); _currentProject = null; StoredData = 0;
 		foreach (var saved in snapshot)
 		{
-			var node = new ResearchNode(saved.Id, saved.Name, saved.Description, saved.Category, saved.Column, saved.RequiredData, saved.RequiredFunds,
+			string name = saved.Name, description = saved.Description;
+			if (baseline.TryGetValue(saved.Id, out var resource))
+			{
+				name = text.Normalize(name, resource.DisplayName);
+				description = text.Normalize(description, resource.Description);
+			}
+			var node = new ResearchNode(saved.Id, name, description, saved.Category, saved.Column, saved.RequiredData, saved.RequiredFunds,
 				saved.Buildings.AsReadOnly(), saved.Prerequisites.AsReadOnly(), saved.Items.AsReadOnly(), saved.Recipes.AsReadOnly(), saved.Features.AsReadOnly()).Copy();
 			_nodes.Add(node); NodesById.Add(node.Id, node);
 			foreach (var building in node.Buildings) NodeByBuilding.Add(building, node);
@@ -247,11 +256,11 @@ public partial class ResearchManager : Node
 			{
 				if (!NodeByBuilding.TryGetValue(MachineManager.Instance.GetInfo(device.Layout.Kind, device.Layout.Variant).Kind, out var required) ||
 					required.Id != node.Id) continue;
-				names.Add(node.Name);
+				names.Add(L10n.Text(node.Name));
 				break;
 			}
 		}
-		return string.Join("、", names);
+		return string.Join(L10n.Text("game.text_611e05"), names);
 	}
 
 	public bool HasPrerequisites(ResearchNode node)
@@ -365,6 +374,9 @@ public partial class ResearchManager : Node
 			Unlock(project);
 			SetGrants(project, true);
 			NotifyResearchComplete(project);
+			if (project.Id == ResearchStationTechnology) TutorialManager.Instance.Trigger(TutorialManager.ResearchStationUnlocked);
+			if (project.Id == BackpackTechnology) TutorialManager.Instance.Trigger(TutorialManager.BackpackUnlocked);
+			if (project.Id == BoxTechnology) TutorialManager.Instance.Trigger(TutorialManager.BoxUnlocked);
 			unlocked = true;
 		}
 		if (unlocked) world.RefreshLockedBoxes();

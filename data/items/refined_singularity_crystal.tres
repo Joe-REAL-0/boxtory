@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "refined_singularity_crystal"
-DisplayName = "奇点晶体"
+DisplayName = "item.refined_singularity_crystal.name"
 Value = 11
 ProcessingDifficulty = 1
 PackingLevel = 0

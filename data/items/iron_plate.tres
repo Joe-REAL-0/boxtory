@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "iron_plate"
-DisplayName = "铁板"
+DisplayName = "item.iron_plate.name"
 Value = 5
 ProcessingDifficulty = 1
 PackingLevel = 0

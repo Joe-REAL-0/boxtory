@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "L05"
-DisplayName = "自动采购"
-Description = "虽然按照周期订购矿石的套餐远辰集团原则上是不提供的，不过你可以写个脚本自动下单嘛"
+DisplayName = "research.l05.name"
+Description = "research.l05.description"
 Category = 3
 Column = 12
 RequiredData = 800

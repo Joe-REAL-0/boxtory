@@ -75,7 +75,7 @@ theme_override_constants/margin_bottom = 3
 
 [node name="BadgeLabel" type="Label" parent="Padding/Body/Header/Badge/Padding"]
 unique_name_in_owner = true
-text = "空槽位"
+text = "ui.empty_slot"
 theme_override_fonts/font = ExtResource("ui_bold_font")
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
@@ -83,7 +83,7 @@ theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
 [node name="SaveName" type="LineEdit" parent="Padding/Body"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 34)
-placeholder_text = "存档名称"
+placeholder_text = "ui.save_name"
 max_length = 24
 theme_override_fonts/font = ExtResource("ui_bold_font")
 theme_override_font_sizes/font_size = 13
@@ -96,7 +96,7 @@ theme_override_styles/focus = SubResource("Focus")
 
 [node name="SavedTime" type="Label" parent="Padding/Body"]
 unique_name_in_owner = true
-text = "尚未保存"
+text = "ui.not_saved_yet"
 theme_override_fonts/font = ExtResource("mono_font")
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
@@ -118,7 +118,7 @@ theme_override_constants/v_separation = 6
 theme_override_constants/h_separation = 12
 
 [node name="FundsCaption" type="Label" parent="Padding/Body/MetricsWell/Padding/Metrics"]
-text = "持有资金"
+text = "ui.funds"
 theme_override_fonts/font = ExtResource("ui_font")
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
@@ -133,7 +133,7 @@ size_flags_horizontal = 3
 horizontal_alignment = 2
 
 [node name="EarnedCaption" type="Label" parent="Padding/Body/MetricsWell/Padding/Metrics"]
-text = "累计收入"
+text = "ui.total_earnings"
 theme_override_fonts/font = ExtResource("ui_font")
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
@@ -148,7 +148,7 @@ size_flags_horizontal = 3
 horizontal_alignment = 2
 
 [node name="PlayTimeCaption" type="Label" parent="Padding/Body/MetricsWell/Padding/Metrics"]
-text = "游玩时长"
+text = "ui.play_time"
 theme_override_fonts/font = ExtResource("ui_font")
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
@@ -163,14 +163,14 @@ size_flags_horizontal = 3
 horizontal_alignment = 2
 
 [node name="BuildingsCaption" type="Label" parent="Padding/Body/MetricsWell/Padding/Metrics"]
-text = "建筑数量"
+text = "ui.buildings"
 theme_override_fonts/font = ExtResource("ui_font")
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
 
 [node name="Buildings" type="Label" parent="Padding/Body/MetricsWell/Padding/Metrics"]
 unique_name_in_owner = true
-text = "0 座"
+text = "ui.0"
 theme_override_fonts/font = ExtResource("mono_bold_font")
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
@@ -181,7 +181,7 @@ horizontal_alignment = 2
 unique_name_in_owner = true
 script = ExtResource("BlueprintActionButton")
 custom_minimum_size = Vector2(0, 36)
-text = "新建游戏"
+text = "ui.new_game"
 Accent = 1
 ShortcutTag = ""
 
@@ -193,7 +193,7 @@ theme_override_constants/separation = 6
 unique_name_in_owner = true
 script = ExtResource("BlueprintActionButton")
 custom_minimum_size = Vector2(0, 30)
-text = "覆盖新开"
+text = "ui.start_over"
 Accent = 0
 ShortcutTag = ""
 size_flags_horizontal = 3
@@ -202,7 +202,7 @@ size_flags_horizontal = 3
 unique_name_in_owner = true
 script = ExtResource("BlueprintActionButton")
 custom_minimum_size = Vector2(80, 30)
-text = "删除"
+text = "ui.delete"
 Accent = 0
 ShortcutTag = ""
 size_flags_horizontal = 3

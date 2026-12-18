@@ -55,7 +55,7 @@ theme_override_constants/margin_bottom = 16
 theme_override_constants/separation = 12
 
 [node name="Title" type="Label" parent="Pause/Center/Card/Padding/Body"]
-text = "车间已暂停"
+text = "ui.workshop_paused"
 theme_override_fonts/font = ExtResource("ui_bold_font")
 theme_override_font_sizes/font_size = 22
 theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
@@ -75,7 +75,7 @@ theme_override_constants/separation = 8
 
 [node name="Slot" type="Label" parent="Pause/Center/Card/Padding/Body/SummaryWell/Padding/Summary"]
 unique_name_in_owner = true
-text = "槽位"
+text = "ui.slot_966dee"
 theme_override_fonts/font = ExtResource("ui_bold_font")
 theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
@@ -91,7 +91,7 @@ columns = 2
 theme_override_constants/v_separation = 5
 
 [node name="FundsCaption" type="Label" parent="Pause/Center/Card/Padding/Body/SummaryWell/Padding/Summary/Metrics"]
-text = "持有资金"
+text = "ui.funds"
 theme_override_fonts/font = ExtResource("ui_font")
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
@@ -106,7 +106,7 @@ size_flags_horizontal = 3
 horizontal_alignment = 2
 
 [node name="EarnedCaption" type="Label" parent="Pause/Center/Card/Padding/Body/SummaryWell/Padding/Summary/Metrics"]
-text = "累计收入"
+text = "ui.total_earnings"
 theme_override_fonts/font = ExtResource("ui_font")
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
@@ -121,7 +121,7 @@ size_flags_horizontal = 3
 horizontal_alignment = 2
 
 [node name="PlayTimeCaption" type="Label" parent="Pause/Center/Card/Padding/Body/SummaryWell/Padding/Summary/Metrics"]
-text = "游玩时长"
+text = "ui.play_time"
 theme_override_fonts/font = ExtResource("ui_font")
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
@@ -139,7 +139,7 @@ horizontal_alignment = 2
 unique_name_in_owner = true
 script = ExtResource("BlueprintActionButton")
 custom_minimum_size = Vector2(0, 42)
-text = "继续游戏"
+text = "ui.resume"
 Accent = 1
 ShortcutTag = "ESC"
 
@@ -152,7 +152,7 @@ theme_override_constants/h_separation = 8
 unique_name_in_owner = true
 script = ExtResource("BlueprintActionButton")
 custom_minimum_size = Vector2(0, 36)
-text = "快速保存"
+text = "ui.quick_save"
 Accent = 0
 ShortcutTag = ""
 size_flags_horizontal = 3
@@ -161,7 +161,7 @@ size_flags_horizontal = 3
 unique_name_in_owner = true
 script = ExtResource("BlueprintActionButton")
 custom_minimum_size = Vector2(0, 36)
-text = "另存为"
+text = "ui.save_as"
 Accent = 0
 ShortcutTag = ""
 size_flags_horizontal = 3
@@ -170,7 +170,7 @@ size_flags_horizontal = 3
 unique_name_in_owner = true
 script = ExtResource("BlueprintActionButton")
 custom_minimum_size = Vector2(0, 36)
-text = "系统设置"
+text = "ui.settings"
 Accent = 0
 ShortcutTag = ""
 size_flags_horizontal = 3
@@ -179,7 +179,7 @@ size_flags_horizontal = 3
 unique_name_in_owner = true
 script = ExtResource("BlueprintActionButton")
 custom_minimum_size = Vector2(0, 36)
-text = "返回主菜单"
+text = "ui.main_menu"
 Accent = 0
 ShortcutTag = ""
 size_flags_horizontal = 3

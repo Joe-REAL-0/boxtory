@@ -77,7 +77,7 @@ public partial class Workshop : Node2D
 			if (!opened)
 			{
 				ProcessMode = ProcessModeEnum.Disabled;
-				GD.PushWarning(L10n.Format("无法打开槽位 {0:00}，请在主菜单选择存档。", slot));
+				GD.PushWarning(L10n.Format("game.could_not_open_slot_pick_a_save_from_the_main_menu", slot));
 				Callable.From(() => manager.OpenMainMenu()).CallDeferred();
 				return;
 			}
@@ -114,6 +114,7 @@ public partial class Workshop : Node2D
 		_blueprints.Hud.PauseToggleRequested += ToggleTimePause;
 
 		_sessionUi = SceneManager.Instance.GetSessionUI(this);
+		TutorialManager.Instance.Trigger(TutorialManager.FirstProductionLine);
 		_escapeMenu = _sessionUi.Menu;
 		_sessionUi.WorkspaceRequested += ShowWorkspace;
 		_hud.SessionUI = _blueprints.Hud.SessionUI = _sessionUi;
@@ -175,9 +176,9 @@ public partial class Workshop : Node2D
 			// Choosing in the blueprint library stays silent unless installation commits.
 			if (blueprint == null) SoundTriggers.Pulse(SoundCue.Rejected, box.Cell);
 			var parts = FactoryWorld.BlueprintRebindParts(box.Box?.Definition, blueprint?.Compiled);
-			if (_world.HasPackedCargo(box)) _hud.ShowNotice("先运走或解包盒内打包货");
+			if (_world.HasPackedCargo(box)) _hud.ShowNotice("game.move_or_unpack_the_cargo_inside_the_box_first");
 			else if (!_world.HasParts(parts))
-				_hud.ShowNotice(L10n.Format("安装需要{0}", WorkshopHud.PartsCostText(parts)));
+				_hud.ShowNotice(L10n.Format("game.installation_requires", WorkshopHud.PartsCostText(parts)));
 			else _sessionUi.PulseInsufficientFunds();
 		}
 		RefreshWorld();
@@ -282,7 +283,7 @@ public partial class Workshop : Node2D
 			(bagKey.Keycode == Key.E || bagKey.Keycode == Key.Escape && _backpack.IsOpen) &&
 			GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit))
 		{
-			if (_world.Inventory.SlotCount == 0) _hud.ShowNotice("背包未解锁：请先完成物流科技 L02");
+			if (_world.Inventory.SlotCount == 0) _hud.ShowNotice("game.backpack_locked_complete_logistics_tech_l02_first");
 			else _backpack.Toggle();
 			GetViewport().SetInputAsHandled();
 			return;
@@ -378,7 +379,7 @@ public partial class Workshop : Node2D
 							Inspect(target, userInitiated: true);
 						}
 						if (_world.Inventory.Feed(_world, target)) RefreshWorld();
-						else _hud.ShowNotice(target.PendingPurchase ? "此虚影不需要手中的物品" : "当前机器无法接收手持物品");
+						else _hud.ShowNotice(target.PendingPurchase ? "game.this_ghost_does_not_need_the_held_item" : "game.this_machine_cannot_accept_the_held_item");
 					}
 				}
 				GetViewport().SetInputAsHandled();
@@ -407,8 +408,8 @@ public partial class Workshop : Node2D
 					else
 					{
 						SoundTriggers.Pulse(SoundCue.Rejected, target.Cell);
-						if (_world.HasPackedCargo(target)) _hud.ShowNotice("先运走或解包打包货");
-						else if (target.PendingPurchase && !target.DeliveredParts.IsEmpty) _hud.ShowNotice("背包空间不足，无法退回已交付的材料");
+						if (_world.HasPackedCargo(target)) _hud.ShowNotice("game.move_or_unpack_the_cargo_first");
+						else if (target.PendingPurchase && !target.DeliveredParts.IsEmpty) _hud.ShowNotice("game.not_enough_backpack_space_to_return_the_delivered_materials");
 					}
 				}
 				else SoundTriggers.Pulse(SoundCue.Rejected, cell);
@@ -529,7 +530,7 @@ public partial class Workshop : Node2D
 		if (!_world.CanPurchasePlot(plot))
 		{
 			SoundTriggers.Pulse(SoundCue.Rejected, FactoryWorld.PlotOrigin(plot));
-			_hud.ShowNotice("购买名额已用完，请研究下一项厂区扩建科技");
+			_hud.ShowNotice("game.no_purchases_left_research_the_next_factory_expansion");
 			return;
 		}
 		var price = _world.NextPlotPrice;
@@ -538,12 +539,12 @@ public partial class Workshop : Node2D
 			_board.FlashPlot(plot);
 			SoundTriggers.Pulse(SoundCue.Rejected, FactoryWorld.PlotOrigin(plot));
 			_sessionUi.PulseInsufficientFunds();
-			_hud.ShowNotice(L10n.Format("地价 ¥{0}，还差 ¥{1}", price, price - _world.Money));
+			_hud.ShowNotice(L10n.Format("game.plot_price_short_by", price, price - _world.Money));
 			return;
 		}
 		SoundTriggers.Pulse(SoundCue.LandPurchase, FactoryWorld.PlotOrigin(plot));
 		_board.RevealPlot(plot, price);
-		_hud.ShowNotice(L10n.Format("已购入{0}侧地块 · 可用地块 {1}/9", L10n.Text(FactoryWorld.PlotNames[plot]), _world.PurchasedPlotCount + 1));
+		_hud.ShowNotice(L10n.Format("game.bought_the_plot_plots_owned_9", L10n.Text(FactoryWorld.PlotNames[plot]), _world.PurchasedPlotCount + 1));
 		RefreshWorld();
 	}
 
@@ -561,7 +562,7 @@ public partial class Workshop : Node2D
 		if (!_world.EditPlace(layout, cell))
 		{
 			if (kind is BuildingKind.Crossing or BuildingKind.Splitter && _world.At(cell) is { Kind: BuildingKind.Belt } belt && _world.HasPackedCargo(belt))
-				_hud.ShowNotice("先运走或解包传送带上的打包货");
+				_hud.ShowNotice("game.move_or_unpack_the_cargo_on_the_belt_first");
 			return false;
 		}
 		RefreshWorld();
@@ -588,7 +589,7 @@ public partial class Workshop : Node2D
 		if (!_phaseOneComplete && ResearchManager.Instance.PhaseOneComplete)
 		{
 			_phaseOneComplete = true;
-			_hud.ShowNotice("第一阶段完成 · 可继续经营");
+			_hud.ShowNotice("game.phase_one_complete_you_can_keep_playing");
 		}
 		RefreshReadout();
 		if (_inspected != null)

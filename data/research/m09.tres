@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "M09"
-DisplayName = "碳矿加工"
-Description = "坚硬的碳矿入炉以后，留下的是柔软的石墨。早年的实验记录有些就是拿这东西写的，现在轮到它进电池了。"
+DisplayName = "research.m09.name"
+Description = "research.m09.description"
 Category = 1
 Column = 2
 RequiredData = 400

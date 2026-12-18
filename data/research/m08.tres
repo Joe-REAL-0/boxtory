@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "M08"
-DisplayName = "奇点薄片"
-Description = "奇点晶体因为其反常的物理性质，曾经一度被以为内涵巨大的能量，一经加工就会爆炸，直到有一个勇士抱着必死的决心切开了一块奇点晶体，既创造了历史，也创造了我们的星际文明"
+DisplayName = "research.m08.name"
+Description = "research.m08.description"
 Category = 4
 Column = 4
 RequiredData = 600

@@ -39,7 +39,7 @@ layout_mode = 2
 
 [node name="Heading" type="Label" parent="Backdrop/Panel/Column"]
 layout_mode = 2
-text = "DEBUG // 调试控制台　·　↑ ↓ 选择　·　Tab 补全　·　Enter 执行　·　F2 / Esc 关闭"
+text = "ui.debug_console_select_tab_complete_enter_run_f2_esc_close"
 autowrap_mode = 3
 theme_override_fonts/font = ExtResource("bold")
 theme_override_font_sizes/font_size = 13
@@ -65,7 +65,7 @@ theme_override_font_sizes/font_size = 12
 
 [node name="Command" type="LineEdit" parent="Backdrop/Panel/Column"]
 layout_mode = 2
-placeholder_text = "输入 help 查看命令，Enter 执行"
+placeholder_text = "ui.type_help_for_commands_press_enter_to_run"
 max_length = 512
 keep_editing_on_text_submit = true
 theme_override_fonts/font = ExtResource("mono")

@@ -105,7 +105,7 @@ public sealed partial class SaveSelectPanel : Control
 	}
 
 	private void RefreshConfirmationTitle() =>
-		_confirmationTitle.Text = L10n.Format("{0} · 槽位 {1:00}", L10n.Text(_confirmActionButton.Text), _confirmationSlot);
+		_confirmationTitle.Text = L10n.Format("ui.slot", L10n.Text(_confirmActionButton.Text), _confirmationSlot);
 
 	private void CancelConfirmation()
 	{
@@ -150,7 +150,7 @@ public sealed partial class SaveSelectPanel : Control
 		var sm = StyleManager.Instance;
 		var gm = GameManager.Instance;
 
-		_headerTitleLabel.Text = L10n.Text(_mode == PanelMode.StartOrLoad ? "车间存档" : "保存车间进度");
+		_headerTitleLabel.Text = L10n.Text(_mode == PanelMode.StartOrLoad ? "ui.workshop_saves" : "ui.save_workshop_progress");
 
 		var summaries = SaveManager.Instance.GetAllSlotSummaries();
 		for (int i = 0; i < SaveManager.MaxSlots; i++)
@@ -165,28 +165,28 @@ public sealed partial class SaveSelectPanel : Control
 			Color statusColor = unavailable ? sm.SignalCoral : isActiveSlot ? sm.SignalCyan : summary.Exists ? sm.InkPrimary : sm.InkSecondary;
 			card.Card.SpineColor = unavailable || isActiveSlot ? statusColor : sm.BorderStruct;
 			card.Card.QueueRedraw();
-			card.StatusBadgeLabel.Text = L10n.Text(summary.IsIncompatible ? "旧版存档" : summary.IsCorrupted ? "已损坏" : isActiveSlot ? "当前槽位" : summary.Exists ? "已存档" : "空槽位");
+			card.StatusBadgeLabel.Text = L10n.Text(summary.IsIncompatible ? "ui.incompatible" : summary.IsCorrupted ? "ui.corrupt" : isActiveSlot ? "ui.active_slot" : summary.Exists ? "ui.saved" : "ui.empty_slot");
 			card.StatusBadgeLabel.AddThemeColorOverride("font_color", statusColor);
 
 			if (!preserveNames)
 				card.NameEdit.Text = _mode == PanelMode.SaveCurrent && isActiveSlot && !summary.Exists
 					? gm.CurrentSaveName : summary.SaveName;
 
-			card.SavedTimeLabel.Text = summary.Exists ? summary.SavedAtDisplay : L10n.Text(summary.IsCorrupted ? "无法读取存档" : "尚未保存");
+			card.SavedTimeLabel.Text = summary.Exists ? summary.SavedAtDisplay : L10n.Text(summary.IsCorrupted ? "ui.unreadable_save" : "ui.not_saved_yet");
 
 			if (summary.Exists)
 			{
 				card.FundsValueLabel.Text = $"¥{summary.Funds}";
 				card.EarnedValueLabel.Text = $"+¥{summary.TotalEarned}";
 				card.PlayTimeValueLabel.Text = GameManager.FormatPlayTime(summary.PlayTimeTicks);
-				card.BuildingsValueLabel.Text = L10n.Format("{0} 座", summary.BuildingCount);
+				card.BuildingsValueLabel.Text = L10n.Format("ui.text", summary.BuildingCount);
 			}
 			else
 			{
 				card.FundsValueLabel.Text = summary.IsCorrupted ? "—" : $"¥{(Credits)gm.StartingFunds}";
 				card.EarnedValueLabel.Text = "—";
 				card.PlayTimeValueLabel.Text = summary.IsCorrupted ? "—" : GameManager.FormatPlayTime(0);
-				card.BuildingsValueLabel.Text = summary.IsCorrupted ? "—" : L10n.Format("{0} 座", 0);
+				card.BuildingsValueLabel.Text = summary.IsCorrupted ? "—" : L10n.Format("ui.text", 0);
 			}
 		}
 		RefreshActions();
@@ -203,19 +203,19 @@ public sealed partial class SaveSelectPanel : Control
 			if (_mode == PanelMode.StartOrLoad)
 			{
 				bool canLoad = summary.Exists && !summary.IsIncompatible;
-				card.PrimaryBtn.Text = canLoad ? "读取存档" : occupied ? "覆盖新开" : "新建游戏";
+				card.PrimaryBtn.Text = canLoad ? "ui.load_game" : occupied ? "ui.start_over" : "ui.new_game";
 				card.PrimaryBtn.Accent = occupied && !canLoad ? BlueprintActionButton.AccentKind.Neutral : BlueprintActionButton.AccentKind.Primary;
 				card.SecondaryBtn.Visible = canLoad;
 				card.DeleteBtn.Visible = occupied;
-				card.DeleteBtn.Text = summary.IsCorrupted ? "清理" : "删除";
+				card.DeleteBtn.Text = summary.IsCorrupted ? "ui.clear" : "ui.delete";
 			}
 			else
 			{
-				card.PrimaryBtn.Text = summary.Exists && active ? "保存当前进度" : occupied ? "覆盖保存" : "保存到此槽位";
+				card.PrimaryBtn.Text = summary.Exists && active ? "ui.save_progress" : occupied ? "ui.overwrite" : "ui.save_to_slot";
 				card.PrimaryBtn.Accent = active || !occupied ? BlueprintActionButton.AccentKind.Primary : BlueprintActionButton.AccentKind.Neutral;
 				card.SecondaryBtn.Visible = false;
 				card.DeleteBtn.Visible = summary.Exists && !active;
-				card.DeleteBtn.Text = "删除";
+				card.DeleteBtn.Text = "ui.delete";
 			}
 		}
 	}
@@ -231,7 +231,7 @@ public sealed partial class SaveSelectPanel : Control
 			{
 				if (!SaveManager.Instance.TryLoadGame(slotIndex, out _))
 				{
-					SessionMenuLayout.SetStatus(_feedbackLabel, L10n.Format("读取槽位 {0:00} 失败：存档损坏或格式不兼容。", slotIndex), error: true);
+					SessionMenuLayout.SetStatus(_feedbackLabel, L10n.Format("ui.cannot_load_slot_the_save_is_corrupt_or_incompatible", slotIndex), error: true);
 					RefreshSlots();
 					return;
 				}
@@ -241,7 +241,7 @@ public sealed partial class SaveSelectPanel : Control
 			}
 			else if (summary.IsCorrupted || summary.IsIncompatible)
 			{
-				Confirm(card.PrimaryBtn, slotIndex, "覆盖新开", "ReplaceUnreadable", () => StartSavedSession(slotIndex, name));
+				Confirm(card.PrimaryBtn, slotIndex, "ui.start_over", "ReplaceUnreadable", () => StartSavedSession(slotIndex, name));
 			}
 			else
 			{
@@ -253,7 +253,7 @@ public sealed partial class SaveSelectPanel : Control
 		bool otherSlot = GameManager.Instance.CurrentSaveSlot != slotIndex;
 		if (otherSlot && (summary.Exists || summary.IsCorrupted))
 		{
-			Confirm(card.PrimaryBtn, slotIndex, "覆盖保存", "Overwrite", () => SaveToSlot(slotIndex, name));
+			Confirm(card.PrimaryBtn, slotIndex, "ui.overwrite", "Overwrite", () => SaveToSlot(slotIndex, name));
 			return;
 		}
 		SaveToSlot(slotIndex, name);
@@ -271,10 +271,10 @@ public sealed partial class SaveSelectPanel : Control
 		SoundTriggers.Pulse(saved ? SoundCue.SaveSuccess : SoundCue.SaveFailure);
 		if (!saved)
 		{
-			SessionMenuLayout.SetStatus(_feedbackLabel, L10n.Format("保存到槽位 {0:00} 失败，当前存档未更改。", slotIndex), error: true);
+			SessionMenuLayout.SetStatus(_feedbackLabel, L10n.Format("ui.could_not_save_to_slot_the_existing_save_is_unchanged", slotIndex), error: true);
 			return;
 		}
-		SessionMenuLayout.SetStatus(_feedbackLabel, L10n.Format("已保存至槽位 {0:00} · {1}", slotIndex, name));
+		SessionMenuLayout.SetStatus(_feedbackLabel, L10n.Format("ui.saved_to_slot_c0a4f9", slotIndex, name));
 		RefreshSlots();
 		SessionSaved?.Invoke(slotIndex);
 	}
@@ -283,14 +283,14 @@ public sealed partial class SaveSelectPanel : Control
 	{
 		if (_mode != PanelMode.StartOrLoad) return;
 		string name = SlotName(slotIndex);
-		Confirm(_cards[slotIndex - 1].SecondaryBtn, slotIndex, "覆盖新开", "Replace", () => StartSavedSession(slotIndex, name));
+		Confirm(_cards[slotIndex - 1].SecondaryBtn, slotIndex, "ui.start_over", "Replace", () => StartSavedSession(slotIndex, name));
 	}
 
 	private void StartSavedSession(int slotIndex, string chosenName)
 	{
 		if (!SaveManager.Instance.TryStartNewSavedSession(slotIndex, chosenName))
 		{
-			SessionMenuLayout.SetStatus(_feedbackLabel, L10n.Format("无法在槽位 {0:00} 创建存档，请检查磁盘空间和写入权限。", slotIndex), error: true);
+			SessionMenuLayout.SetStatus(_feedbackLabel, L10n.Format("ui.cannot_create_a_save_in_slot_check_disk_space_and_write_permissions", slotIndex), error: true);
 			return;
 		}
 		SessionLaunched?.Invoke(slotIndex);
@@ -300,16 +300,16 @@ public sealed partial class SaveSelectPanel : Control
 	private void OnDeleteSlotAction(int slotIndex)
 	{
 		var card = _cards[slotIndex - 1];
-		Confirm(card.DeleteBtn, slotIndex, "删除存档", "DeleteSlot", () =>
+		Confirm(card.DeleteBtn, slotIndex, "ui.delete_save", "DeleteSlot", () =>
 		{
 			if (!SaveManager.Instance.DeleteSave(slotIndex))
 			{
-				SessionMenuLayout.SetStatus(_feedbackLabel, L10n.Format("槽位 {0:00} 已无存档。", slotIndex), error: true);
+				SessionMenuLayout.SetStatus(_feedbackLabel, L10n.Format("ui.slot_is_already_empty", slotIndex), error: true);
 				RefreshSlots();
 				card.NameEdit.GrabFocus();
 				return;
 			}
-			SessionMenuLayout.SetStatus(_feedbackLabel, L10n.Format("已删除槽位 {0:00} 的存档。", slotIndex));
+			SessionMenuLayout.SetStatus(_feedbackLabel, L10n.Format("ui.deleted_the_save_in_slot", slotIndex));
 			RefreshSlots();
 			card.NameEdit.GrabFocus();
 		});

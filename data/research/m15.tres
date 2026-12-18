@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "M15"
-DisplayName = "奇点板"
-Description = "将奇点晶体嵌入金属中，可以改变金属的原子排列，形成超高硬度的新材料"
+DisplayName = "research.m15.name"
+Description = "research.m15.description"
 Category = 4
 Column = 6
 RequiredData = 450

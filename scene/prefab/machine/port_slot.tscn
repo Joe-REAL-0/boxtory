@@ -29,7 +29,7 @@ mouse_filter = 2
 custom_minimum_size = Vector2(42, 42)
 
 [node name="Incoming" type="Label" parent="Item"]
-text = "输入"
+text = "ui.input_e88504"
 theme_override_fonts/font = ExtResource("ui")
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.960784, 0.72549, 0.258824, 1)

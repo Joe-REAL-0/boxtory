@@ -16,7 +16,7 @@ flat = true
 mouse_default_cursor_shape = 2
 custom_minimum_size = Vector2(0, 20)
 toggle_mode = true
-text = "设为优先"
+text = "ui.prioritize"
 
 [node name="Slot" parent="." instance=ExtResource("port_slot")]
 
@@ -26,7 +26,7 @@ SquareStyle = true
 flat = true
 mouse_default_cursor_shape = 2
 custom_minimum_size = Vector2(42, 20)
-text = "筛选"
-tooltip_text = "设置此出口允许通过的物品"
+text = "ui.filter"
+tooltip_text = "ui.set_items_allowed_through_this_outlet"
 
 [node name="SearchDropdown" parent="Filter" instance=ExtResource("search_dropdown")]

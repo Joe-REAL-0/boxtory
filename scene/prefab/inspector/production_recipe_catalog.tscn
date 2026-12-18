@@ -13,7 +13,7 @@ color = Color(0.168627, 0.231373, 0.305882, 1)
 
 [node name="Heading" type="Label" parent="."]
 theme_type_variation = &"StockHeading"
-text = "可执行配方"
+text = "ui.available_recipes"
 
 [node name="Grid" type="GridContainer" parent="."]
 size_flags_horizontal = 3

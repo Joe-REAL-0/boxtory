@@ -12,7 +12,7 @@ theme_override_constants/separation = 8
 [node name="Header" type="HBoxContainer" parent="."]
 
 [node name="Title" type="Label" parent="Header"]
-text = "出货端口"
+text = "ui.shipping_ports"
 theme_override_fonts/font = ExtResource("ui_bold")
 theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
@@ -24,8 +24,8 @@ custom_minimum_size = Vector2(58, 30)
 flat = true
 focus_mode = 0
 mouse_default_cursor_shape = 2
-text = "自动"
+text = "ui.auto"
 toggle_mode = true
-tooltip_text = "自动选择发货出口"
+tooltip_text = "ui.choose_shipping_outlet_automatically"
 
 [node name="Ports" parent="." instance=ExtResource("port_diagram")]

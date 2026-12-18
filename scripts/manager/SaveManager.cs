@@ -559,19 +559,19 @@ public partial class SaveManager : Node
 		string defaultName = GameManager.DefaultSaveName(slotIndex);
 		string path = GetSlotFilePath(slotIndex);
 		if (!File.Exists(path))
-			return new SaveSlotSummary(slotIndex, false, defaultName, L10n.Text("空槽位"), 0, 0, 0, 0);
+			return new SaveSlotSummary(slotIndex, false, defaultName, L10n.Text("ui.empty_slot"), 0, 0, 0, 0);
 
 		try
 		{
 			var doc = ReadSaveDocument(slotIndex);
 			if (doc?.World == null)
-				return new SaveSlotSummary(slotIndex, false, defaultName, L10n.Text("存档损坏"), 0, 0, 0, 0, IsCorrupted: true);
+				return new SaveSlotSummary(slotIndex, false, defaultName, L10n.Text("ui.corrupt_save"), 0, 0, 0, 0, IsCorrupted: true);
 
 			return new SaveSlotSummary(
 				slotIndex,
 				true,
 				string.IsNullOrWhiteSpace(doc.SaveName) ? defaultName : doc.SaveName,
-				string.IsNullOrWhiteSpace(doc.SavedAtIso) ? L10n.Text("未知时间") : doc.SavedAtIso,
+				string.IsNullOrWhiteSpace(doc.SavedAtIso) ? L10n.Text("ui.unknown_time") : doc.SavedAtIso,
 				doc.World.Money,
 				doc.World.Earned,
 				doc.PlayTimeTicks,
@@ -579,7 +579,7 @@ public partial class SaveManager : Node
 		}
 		catch
 		{
-			return new SaveSlotSummary(slotIndex, false, defaultName, L10n.Text("存档损坏"), 0, 0, 0, 0, IsCorrupted: true);
+			return new SaveSlotSummary(slotIndex, false, defaultName, L10n.Text("ui.corrupt_save"), 0, 0, 0, 0, IsCorrupted: true);
 		}
 	}
 

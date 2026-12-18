@@ -76,7 +76,7 @@ internal sealed partial class UploaderTargetPicker : VBoxContainer
 		(_slotPrefab ??= GD.Load<PackedScene>("res://scene/prefab/machine/upload_target_slot.tscn")).Instantiate<ItemInfo>();
 
 	private static string SlotHint(int index) =>
-		L10n.Format("背包格 {0}\n点击设为上传目的地。\n格满或物品不匹配时等待，不转存。", index + 1);
+		L10n.Format("ui.slot_click_to_make_this_the_upload_target_if_full_or_incompatible_the_up", index + 1);
 
 	private void AddSlot(int index)
 	{
@@ -105,8 +105,8 @@ internal sealed partial class UploaderTargetPicker : VBoxContainer
 		if (_displayed == (target, count)) return;
 		_displayed = (target, count);
 		for (int i = 0; i < _slots.Count; i++) _slots[i].SetPressedNoSignal(target == i && i < count);
-		string prompt = L10n.Text(count == 0 ? "背包未解锁 · 科技 L02" : "请选择目标格，上传器将把来料送到这里");
-		_status.Text = target is not int slot ? prompt : (uint)slot < count ? L10n.Format("目标：背包格 {0}", slot + 1)
-			: L10n.Format("目标：背包格 {0}（不可用）\n{1}", slot + 1, prompt);
+		string prompt = L10n.Text(count == 0 ? "ui.backpack_locked_tech_l02" : "ui.choose_the_backpack_slot_for_incoming_items");
+		_status.Text = target is not int slot ? prompt : (uint)slot < count ? L10n.Format("ui.target_slot", slot + 1)
+			: L10n.Format("ui.target_slot_unavailable", slot + 1, prompt);
 	}
 }

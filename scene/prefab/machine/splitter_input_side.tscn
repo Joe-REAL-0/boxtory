@@ -9,7 +9,7 @@ size_flags_vertical = 4
 theme_override_constants/separation = 3
 
 [node name="Caption" type="Label" parent="."]
-text = "输入"
+text = "ui.input_e88504"
 theme_override_fonts/font = ExtResource("ui")
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)

@@ -22,8 +22,8 @@ Facing = Vector2i(1, 0)
 [resource]
 script = ExtResource("Machine")
 Kind = 8
-DisplayName = "冶炼炉"
-Description = "按所选配方冶炼或焙烧矿石。"
+DisplayName = "machine.furnace.name"
+Description = "machine.furnace.description"
 Price = 30
 InputPorts = Array[ExtResource("Port")]([SubResource("InputPort_0")])
 OutputPorts = Array[ExtResource("Port")]([SubResource("OutputPort_0")])

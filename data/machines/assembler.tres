@@ -36,8 +36,8 @@ Facing = Vector2i(1, 0)
 [resource]
 script = ExtResource("Machine")
 Kind = 17
-DisplayName = "组装机"
-Description = "按所选配方把零部件组装成成品。"
+DisplayName = "machine.assembler.name"
+Description = "machine.assembler.description"
 Price = 35
 InputPorts = Array[ExtResource("Port")]([SubResource("InputPort_0"), SubResource("InputPort_1"), SubResource("InputPort_2")])
 OutputPorts = Array[ExtResource("Port")]([SubResource("OutputPort_0")])

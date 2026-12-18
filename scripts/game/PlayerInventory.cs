@@ -13,6 +13,7 @@ public sealed class PlayerInventorySaveData
 
 internal readonly record struct PlayerStack(ItemDefinition? Item, int Count)
 {
+	internal Credits? SaleValue => Item is { } item ? item.SaleValue * Count : null;
 	internal PlayerStack Remove(int count) => count == Count ? default : new(Item, Count - count);
 	internal BufferSlotSaveData? Serialize() => Item == null ? null : new() { ItemId = Item.Id, PackingLevel = Item.PackingLevel, Count = Count };
 
@@ -36,8 +37,17 @@ internal sealed class PlayerInventory
 	internal PlayerStack Hand { get; private set; }
 	internal event Action? Changed;
 	internal PlayerStack Slot(int index) => (uint)index < _slots.Length ? _slots[index] : default;
-	internal Credits? SaleValue => Hand.Item is { PackingLevel: 0 } item && FoldingEngines.LevelOf(item.Id) == 0
-		? (Credits)ItemManager.Instance.GetInfo(item.Id).Value * Hand.Count : null;
+	internal Credits? SaleValue => Hand.SaleValue;
+	internal Credits LiquidationValue
+	{
+		get
+		{
+			Credits value = SaleValue ?? 0;
+			for (int i = 0, count = Math.Min(_slots.Length, SlotCount); i < count; i++)
+				value += _slots[i].SaleValue ?? 0;
+			return value;
+		}
+	}
 
 	internal EngineStock BagEngines
 	{

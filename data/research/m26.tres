@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "M26"
-DisplayName = "工业金刚石"
-Description = "石墨压成金刚石后可以做频率基准，给两台折叠引擎提供同一个节拍。"
+DisplayName = "research.m26.name"
+Description = "research.m26.description"
 Category = 4
 Column = 20
 RequiredData = 8000

@@ -43,7 +43,7 @@ mouse_filter = 2
 horizontal_alignment = 1
 vertical_alignment = 1
 autowrap_mode = 3
-text = "请先解锁「初级空间压缩技术」以使用蓝图工作台。"
+text = "ui.unlock_basic_space_compression_to_use_the_blueprint_workbench"
 
 [node name="LibraryLayer" type="CanvasLayer" parent="."]
 layer = 20

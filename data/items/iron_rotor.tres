@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "iron_rotor"
-DisplayName = "铁芯转子"
+DisplayName = "item.iron_rotor.name"
 Value = 5
 ProcessingDifficulty = 1
 PackingLevel = 0

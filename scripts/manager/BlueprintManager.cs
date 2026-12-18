@@ -75,7 +75,7 @@ public partial class BlueprintManager : Node
 		string? folderId = null)
 	{
 		savedBlueprint = null;
-		string trimmed = string.IsNullOrWhiteSpace(name) ? L10n.Format("Lv.{0} 蓝图 {1}", boxLevel, _order.Count + 1) : name.Trim();
+		string trimmed = string.IsNullOrWhiteSpace(name) ? L10n.Format("ui.lv_blueprint", boxLevel, _order.Count + 1) : name.Trim();
 		string id = string.IsNullOrEmpty(existingId) ? Guid.NewGuid().ToString("N")[..12] : existingId;
 		var previous = Get(existingId);
 
@@ -161,7 +161,7 @@ public partial class BlueprintManager : Node
 			var copy = new BoxBlueprint
 			{
 				Id = Guid.NewGuid().ToString("N")[..12],
-				Name = L10n.Format("{0} 副本", source.Name),
+				Name = L10n.Format("ui.copy", source.Name),
 				FolderId = folderId,
 				Level = source.Level,
 				Mosaic = source.Mosaic,

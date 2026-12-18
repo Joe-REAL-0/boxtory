@@ -36,12 +36,13 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 	internal GlobalResearchQueue ResearchQueue { get; private set; } = null!;
 	internal EscapeMenu Menu { get; private set; } = null!;
 	internal float ResearchContentTop => (GameManager.Instance.IsPaused ? _pausedLabel.OffsetBottom : _workspaceTabs.OffsetBottom) + 8f;
+	private Control _tutorialDialog = null!;
 
 	/// <summary>Raised when the player picks a workspace tab.</summary>
 	internal event Action<WorkspaceKind>? WorkspaceRequested;
 
 	internal bool BlocksWorld(Vector2 pointer) => _overlay.Visible &&
-		(Hit(_workspaceTabs, pointer) || Hit(_resources, pointer) || Hit(ResearchQueue, pointer));
+		(Hit(_workspaceTabs, pointer) || Hit(_resources, pointer) || Hit(ResearchQueue, pointer) || Hit(_tutorialDialog, pointer));
 
 	private static bool Hit(Control control, Vector2 pointer) => control.IsVisibleInTree() &&
 		new Rect2(Vector2.Zero, control.Size).HasPoint(control.GetGlobalTransformWithCanvas().AffineInverse() * pointer);
@@ -52,6 +53,7 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 		_pauseFrame = _overlay.GetNode<Control>("PauseFrame");
 		_pausedLabel = _overlay.GetNode<Label>("PausedLabel");
 		ResearchQueue = _overlay.GetNode<GlobalResearchQueue>("ResearchQueue");
+		_tutorialDialog = _overlay.GetNode<Control>("TutorialDialog");
 		Menu = _overlay.GetNode<EscapeMenu>("EscapeMenu");
 		if (_workspaceTabs == null)
 		{
@@ -112,10 +114,10 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 		Color balanceColor = research.IsDataStorageFull ? style.SignalAmber : style.SignalCyan;
 		ResearchReadout.AddThemeColorOverride("font_color", balanceColor);
 		ResearchCapacityReadout.AddThemeColorOverride("font_color", balanceColor);
-		string hint = L10n.Format("库存上限：{0}", (Credits)capacity) + "\n" + L10n.Format("研究队列每秒最多推进 {0} 点；每点消耗 1 数据或 1 信用点。信用点余额为零时等待收入。基础速度为每秒 {1} 点，每座正在使用引力波收发器的研究站额外增加每秒 {2} 点。",
+		string hint = L10n.Format("ui.storage_capacity", (Credits)capacity) + "\n" + L10n.Format("ui.the_queue_advances_at_up_to_points_per_second_each_point_costs_1_researc",
 			(Credits)perSecond, (Credits)(ResearchManager.BaseSpeedPerTick * BuildingManager.TicksPerSecond), (Credits)BuildingManager.TicksPerSecond);
-		if (research.IsDataStorageFull) hint += L10n.Text("\n库存已满，样品暂停产出。队列消耗数据后继续；加速不受影响。");
-		InfoManager.Instance.Register(ResearchBalanceRow, "研究数据（库存 / 容量）· 科研速度", hint);
+		if (research.IsDataStorageFull) hint += L10n.Text("ui.storage_full_sample_output_paused_until_the_queue_consumes_data_accelera");
+		InfoManager.Instance.Register(ResearchBalanceRow, "ui.research_data_stored_capacity_research_speed", hint);
 	}
 
 	internal void SetSessionVisible(bool visible)
@@ -125,6 +127,7 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 		SetProcess(visible);
 		if (visible)
 		{
+			TutorialManager.Instance.RefreshVisibility();
 			UpdateFunds(GameManager.Instance.Funds, GameManager.Instance.TotalEarned);
 			UpdateResearchBalance();
 			UpdateNetRate();

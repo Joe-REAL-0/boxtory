@@ -1,0 +1,156 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: boxtory\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: data/items/array_tuner.tres:9
+msgid "item.array_tuner.name"
+msgstr "阵列调频器"
+
+#: data/items/basic_control_board.tres:9
+msgid "item.basic_control_board.name"
+msgstr "基础控制板"
+
+#: data/items/box_core.tres:9
+msgid "item.box_core.name"
+msgstr "盒芯"
+
+#: data/items/box_housing.tres:9
+msgid "item.box_housing.name"
+msgstr "盒壳"
+
+#: data/items/carbon_ore.tres:9
+msgid "item.carbon_ore.name"
+msgstr "碳矿石"
+
+#: data/items/copper_coil.tres:9
+msgid "item.copper_coil.name"
+msgstr "铜线圈"
+
+#: data/items/copper_foil.tres:9
+msgid "item.copper_foil.name"
+msgstr "铜箔"
+
+#: data/items/copper_heat_sink.tres:9
+msgid "item.copper_heat_sink.name"
+msgstr "铜散热片"
+
+#: data/items/copper_ingot.tres:9
+msgid "item.copper_ingot.name"
+msgstr "铜锭"
+
+#: data/items/copper_ore.tres:9
+msgid "item.copper_ore.name"
+msgstr "铜矿石"
+
+#: data/items/copper_wire.tres:9
+msgid "item.copper_wire.name"
+msgstr "铜线"
+
+#: data/items/electric_motor.tres:9
+msgid "item.electric_motor.name"
+msgstr "电机"
+
+#: data/items/etched_singularity_circuit.tres:9
+msgid "item.etched_singularity_circuit.name"
+msgstr "蚀刻奇点电路"
+
+#: data/items/folding_engine.tres:9
+msgid "item.folding_engine.name"
+msgstr "折叠引擎 Lv.I"
+
+#: data/items/folding_engine_mk2.tres:9
+msgid "item.folding_engine_mk2.name"
+msgstr "折叠引擎 Lv.II"
+
+#: data/items/folding_iris.tres:9
+msgid "item.folding_iris.name"
+msgstr "折叠光圈"
+
+#: data/items/gold_contacts.tres:9
+msgid "item.gold_contacts.name"
+msgstr "金触点"
+
+#: data/items/gold_ingot.tres:9
+msgid "item.gold_ingot.name"
+msgstr "金锭"
+
+#: data/items/gold_ore.tres:9
+msgid "item.gold_ore.name"
+msgstr "金矿石"
+
+#: data/items/graphite.tres:9
+msgid "item.graphite.name"
+msgstr "石墨"
+
+#: data/items/gravity_wave_transceiver.tres:9
+msgid "item.gravity_wave_transceiver.name"
+msgstr "引力波收发器"
+
+#: data/items/industrial_diamond.tres:9
+msgid "item.industrial_diamond.name"
+msgstr "工业金刚石"
+
+#: data/items/iron_ingot.tres:9
+msgid "item.iron_ingot.name"
+msgstr "铁锭"
+
+#: data/items/iron_ore.tres:9
+msgid "item.iron_ore.name"
+msgstr "铁矿石"
+
+#: data/items/iron_plate.tres:9
+msgid "item.iron_plate.name"
+msgstr "铁板"
+
+#: data/items/iron_rotor.tres:9
+msgid "item.iron_rotor.name"
+msgstr "铁芯转子"
+
+#: data/items/opposed_crystal_core.tres:9
+msgid "item.opposed_crystal_core.name"
+msgstr "对向晶核"
+
+#: data/items/refined_singularity_crystal.tres:9
+msgid "item.refined_singularity_crystal.name"
+msgstr "奇点晶体"
+
+#: data/items/silicon_ore.tres:9
+msgid "item.silicon_ore.name"
+msgstr "硅矿石"
+
+#: data/items/silicon_stock.tres:9
+msgid "item.silicon_stock.name"
+msgstr "硅料"
+
+#: data/items/silicon_wafer.tres:9
+msgid "item.silicon_wafer.name"
+msgstr "硅片"
+
+#: data/items/singularity_battery.tres:9
+msgid "item.singularity_battery.name"
+msgstr "奇点电池"
+
+#: data/items/singularity_crystal.tres:9
+msgid "item.singularity_crystal.name"
+msgstr "奇点晶体原矿"
+
+#: data/items/singularity_plate.tres:9
+msgid "item.singularity_plate.name"
+msgstr "奇点板"
+
+#: data/items/singularity_wafer.tres:9
+msgid "item.singularity_wafer.name"
+msgstr "奇点薄片"
+
+#: data/items/small_folding_engine.tres:9
+msgid "item.small_folding_engine.name"
+msgstr "小型折叠引擎"
+
+#: data/items/transcendence_crystal_ore.tres:9
+msgid "item.transcendence_crystal_ore.name"
+msgstr "超越晶体原矿"

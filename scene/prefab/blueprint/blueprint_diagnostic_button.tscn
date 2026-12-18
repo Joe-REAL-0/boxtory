@@ -8,5 +8,5 @@ theme_type_variation = "WarningButton"
 autowrap_mode = 3
 alignment = 0
 mouse_default_cursor_shape = 2
-metadata/warning = "警告 · {0}"
-metadata/error = "错误 · {0}"
+metadata/warning = "ui.warning_06762f"
+metadata/error = "ui.error_92a704"

@@ -5,11 +5,11 @@
 [resource]
 script = ExtResource("1")
 Id = "P05"
-DisplayName = "折叠阵列调频"
-Description = "两台引擎各有自己的节拍。用工业金刚石做频率基准，再由蚀刻奇点电路纠正偏差，才能让它们折出同一条边界。"
+DisplayName = "research.p05.name"
+Description = "research.p05.description"
 Category = 4
 Column = 19
 RequiredData = 20000
 Prerequisites = PackedStringArray("M26", "M28")
 Items = PackedStringArray("array_tuner", "folding_engine_mk2")
-Recipes = PackedStringArray("array_tuner", "folding_engine_mk2")
+Recipes = PackedStringArray("array_tuner", "folding_engine_mk2", "sale:folding_engine_mk2")

@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "M12"
-DisplayName = "电机"
-Description = "纵使拥有了操纵空间的科技，依然还是离不开电能呢，如果有将空间里的零点能直接转化为机械能的科技就好了。"
+DisplayName = "research.m12.name"
+Description = "research.m12.description"
 Category = 4
 Column = 5
 RequiredFunds = 420

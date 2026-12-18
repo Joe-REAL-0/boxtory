@@ -84,21 +84,21 @@ internal sealed partial class InspectorStockView : VBoxContainer
 		{
 			var input = building.GetInputSlot(0);
 			var output = building.GetOutputSlot(0);
-			ShowItem(input.Item?.Id, input.Count, L10n.Text("输入缓存"), StockArea.Input, packingLevel: input.Item?.PackingLevel ?? 0);
-			ShowItem(output.Item?.Id, output.Count, L10n.Text("输出缓存"), StockArea.Output, packingLevel: output.Item?.PackingLevel ?? 0);
+			ShowItem(input.Item?.Id, input.Count, L10n.Text("ui.input_buffer"), StockArea.Input, packingLevel: input.Item?.PackingLevel ?? 0);
+			ShowItem(output.Item?.Id, output.Count, L10n.Text("ui.output_buffer"), StockArea.Output, packingLevel: output.Item?.PackingLevel ?? 0);
 		}
 		else if (building.Kind == BuildingKind.Market)
 		{
 			var stock = building.GetInputSlot(0);
-			ShowItem(stock.Item?.Id, stock.Count, L10n.Text(stock.Count > 0 ? "结算中" : "等待货物输入"), StockArea.Input, packingLevel: stock.Item?.PackingLevel ?? 0);
+			ShowItem(stock.Item?.Id, stock.Count, L10n.Text(stock.Count > 0 ? "ui.settling" : "ui.awaiting_cargo"), StockArea.Input, packingLevel: stock.Item?.PackingLevel ?? 0);
 		}
 		else if (building.Kind == BuildingKind.Buyer)
 		{
 			var output = building.OutputBuffer;
-			if (output.Count != 0) ShowItem(output[0].Id, output.Count, L10n.Text("出口待发"), StockArea.Output, packingLevel: output[0].PackingLevel);
+			if (output.Count != 0) ShowItem(output[0].Id, output.Count, L10n.Text("ui.ready_to_ship"), StockArea.Output, packingLevel: output[0].PackingLevel);
 			else if (building.GetInputSlotFilter(0) is { } id)
-				ShowItem(id, 0, L10n.Format("单价 ¥{0}", (Credits)ItemManager.Instance.GetInfo(id).Value), StockArea.Output);
-			else ShowItem(null, 0, L10n.Text("未选择采购品"), StockArea.Output);
+				ShowItem(id, 0, L10n.Format("ui.unit_price", (Credits)ItemManager.Instance.GetInfo(id).Value), StockArea.Output);
+			else ShowItem(null, 0, L10n.Text("ui.no_purchase_selected"), StockArea.Output);
 		}
 		else if (building.Kind == BuildingKind.Belt)
 		{
@@ -108,16 +108,16 @@ internal sealed partial class InspectorStockView : VBoxContainer
 			for (int i = 0; i < inputs.Count; i++)
 				if (inputs[i] != null) { inputIndex = i; break; }
 			var input = inputs[inputIndex];
-			ShowItem(input?.Id, input == null ? 0 : 1, L10n.Text("输入"), StockArea.Input, inputIndex, input?.PackingLevel ?? 0);
+			ShowItem(input?.Id, input == null ? 0 : 1, L10n.Text("ui.input_e88504"), StockArea.Input, inputIndex, input?.PackingLevel ?? 0);
 			var output = building.GetOutputSlot(0);
-			ShowItem(output.Item?.Id, output.Count, L10n.Text("输出"), StockArea.Output, packingLevel: output.Item?.PackingLevel ?? 0);
+			ShowItem(output.Item?.Id, output.Count, L10n.Text("ui.output_ded698"), StockArea.Output, packingLevel: output.Item?.PackingLevel ?? 0);
 		}
 		else if (building.Kind == BuildingKind.Crossing)
 		{
 			for (int lane = 0; lane < building.CrossingInputSlots.Count; lane++)
 			{
-				string input = L10n.Format("{0}侧输入", WorkshopHud.PortSide(building.InputPorts[lane].Facing));
-				string output = L10n.Format("{0}侧输出", WorkshopHud.PortSide(building.OutputPorts[lane].Facing));
+				string input = L10n.Format("ui.input", WorkshopHud.PortSide(building.InputPorts[lane].Facing));
+				string output = L10n.Format("ui.output_84895d", WorkshopHud.PortSide(building.OutputPorts[lane].Facing));
 				ShowItem(building.CrossingInputSlots[lane]?.Id, 1, input, StockArea.Input, lane, building.CrossingInputSlots[lane]?.PackingLevel ?? 0);
 				ShowItem(building.CrossingOutputSlots[lane]?.Id, 1, output, StockArea.Output, lane, building.CrossingOutputSlots[lane]?.PackingLevel ?? 0);
 			}

@@ -1,0 +1,2509 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: boxtory\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: scene/prefab/menu/save_slot_card.tscn:173
+msgid "ui.0"
+msgstr "0"
+
+#: scene/prefab/menu/save_select_panel.tscn:160
+msgid "ui.a_new_game_will_replace_the_progress_in_this_slot"
+msgstr "A new game will replace the progress in this slot."
+
+#: scripts/ui/RecipeInfo.cs:84
+msgid "ui.a_sample_produces_research_data_per_second_its_research_value_at_the_sta"
+msgstr "A sample produces {0} research data per second. Its research value at the start determines the total yield. Each loose transceiver fuels {1} of acceleration and produces no data."
+
+#: scripts/ui/ProductionStockView.cs:621
+msgid "ui.accelerating"
+msgstr "Accelerating"
+
+#: scripts/ui/ProductionStockView.cs:687
+msgid "ui.accelerating_b90d84"
+msgstr "Accelerating"
+
+#: scripts/ui/ProductionStockView.cs:621
+msgid "ui.acceleration_fuel"
+msgstr "Acceleration fuel"
+
+#: scripts/ui/WorkshopHud.cs:696
+msgid "ui.accept_deliveries_only_from_belts_crossings_and_splitters"
+msgstr "Accept deliveries only from belts, crossings and splitters."
+
+#: scene/prefab/blueprint/blueprint_inlet_settings.tscn:57
+msgid "ui.accept_items_as_needed"
+msgstr "Accept items as needed"
+
+#: scene/prefab/blueprint/blueprint_inlet_settings.tscn:59
+msgid "ui.accept_only_these_items"
+msgstr "Accept only these items"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:62
+msgid "ui.accept_these_terms"
+msgstr "Accept these terms?"
+
+#: scripts/ui/ItemInfo.cs:161 scripts/ui/ItemInfo.cs:173
+msgid "ui.accepts"
+msgstr "Accepts"
+
+msgid "ui.accepts_samples_and_produces_research_data"
+msgstr "Accepts samples and produces research data."
+
+#: scripts/ui/SaveSelectPanel.cs:168
+msgid "ui.active_slot"
+msgstr "Active slot"
+
+#: scripts/debug/DebugManager.GameCommands.cs:78
+msgid "ui.added_to_backpack_slot"
+msgstr "Added {1} × {2} to backpack slot {0}."
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:73
+msgid "ui.agree"
+msgstr "Agree"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:150
+msgid "ui.all_blueprints"
+msgstr "All blueprints"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:101
+msgid "ui.all_blueprints_preview"
+msgstr "All blueprints · Preview"
+
+#: scripts/debug/DebugManager.Completion.cs:49
+msgid "ui.ambiguous_name_use_the_internal_id"
+msgstr "Ambiguous name: {0}. Use the internal ID."
+
+#: scripts/ui/ItemInfo.cs:175 scripts/ui/RecipeInfo.cs:26 scripts/ui/RecipeInfo.cs:205
+msgid "ui.any_item"
+msgstr "Any item"
+
+#: scripts/ui/FilterSlot.cs:47
+msgid "ui.any_item_clear_filter"
+msgstr "Any item (clear filter)"
+
+#: scene/prefab/machine/splitter_view.tscn:27
+msgid "ui.auto"
+msgstr "Auto"
+
+#: scene/prefab/hud/hud_clear_sale.tscn:7
+msgid "ui.auto_sell_all_loose_items"
+msgstr "Auto-sell all items"
+
+#: scene/prefab/menu/settings_panel.tscn:271
+msgid "ui.autosave_on_exit"
+msgstr "Autosave on exit"
+
+#: scene/prefab/inspector/production_recipe_catalog.tscn:16
+msgid "ui.available_recipes"
+msgstr "Available recipes"
+
+#: scripts/ui/InspectorStockView.cs:93
+msgid "ui.awaiting_cargo"
+msgstr "Awaiting cargo"
+
+msgid "ui.awaiting_data_settlement"
+msgstr "Awaiting data settlement"
+
+#: scene/prefab/inspector/production_stage_row.tscn:49
+msgid "ui.awaiting_output_space"
+msgstr "Awaiting output space"
+
+#: scripts/ui/ProductionStockView.cs:505
+msgid "ui.awaiting_research"
+msgstr "Awaiting research"
+
+msgid "ui.awaiting_sample"
+msgstr "Awaiting sample"
+
+#: scripts/ui/WorkshopHud.cs:778
+msgid "ui.awaiting_settlement"
+msgstr "Awaiting settlement"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:138 scene/prefab/menu/settings_panel.tscn:151 scene/prefab/menu/save_select_panel.tscn:69 scene/prefab/hud/workshop_hud.tscn:502
+msgid "ui.back"
+msgstr "Back"
+
+#: scene/prefab/box/box_graph_reference.tscn:8
+msgid "ui.back_to_core"
+msgstr "Back to core"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:109
+msgid "ui.back_to_folders"
+msgstr "Back to folders"
+
+#: scene/prefab/hud/backpack_view.tscn:48
+msgid "ui.backpack"
+msgstr "Backpack"
+
+msgid "ui.backpack_locked_research_logistics_l02_first"
+msgstr "Backpack locked: research Logistics L02 first."
+
+#: scripts/ui/UploaderTargetPicker.cs:108
+msgid "ui.backpack_locked_tech_l02"
+msgstr "Backpack locked · Tech L02"
+
+#: scripts/debug/DebugManager.GameCommands.cs:69
+msgid "ui.backpack_slot_cannot_hold_this_stack_no_items_were_added"
+msgstr "Backpack slot {0} cannot hold this stack. No items were added."
+
+#: scripts/ui/ResearchTree.cs:384
+msgid "ui.backpack_slots"
+msgstr "Backpack slots: {0} → {1}"
+
+#: scripts/debug/DebugManager.GameCommands.cs:57
+msgid "ui.backpack_slots_are_numbered_from_1_to"
+msgstr "Backpack slots are numbered from 1 to {0}."
+
+msgid "ui.balance_after_purchase_reserve_required"
+msgstr "Balance: {0}\nAfter purchase: {1}\nReserve required: {2}"
+
+#: scripts/ui/RecipeInfo.cs:90
+msgid "ui.base_duration"
+msgstr "Base duration: {0}."
+
+#: scripts/ui/WorkshopHud.cs:1164
+msgid "ui.base_time"
+msgstr "{0} · Base time: {1}"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:186
+msgid "ui.blank_blueprint_lv"
+msgstr "Blank blueprint (Lv.{0})"
+
+#: scripts/ui/MosaicArt.cs:36
+msgid "ui.blue_block"
+msgstr "Blue block"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:203
+msgid "ui.blueprint_check_errors_warnings"
+msgstr "Blueprint check\nErrors: {0} / Warnings: {1}"
+
+#: scene/prefab/inspector/production_stock_view.tscn:21
+msgid "ui.blueprint_contains_locked_buildings_production_starts_once_unlocked"
+msgstr "Blueprint contains locked buildings. Production starts once unlocked."
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:185
+msgid "ui.blueprint_deleted"
+msgstr "Blueprint deleted"
+
+msgid "ui.blueprint_failed_its_scan"
+msgstr "Blueprint failed its scan"
+
+#: scripts/ui/WorkshopHud.cs:975
+msgid "ui.blueprint_failed_validation"
+msgstr "\nBlueprint failed validation"
+
+#: scene/prefab/blueprint/blueprint_inlet_settings.tscn:11
+msgid "ui.blueprint_inlet"
+msgstr "Blueprint inlet"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:339 scene/prefab/blueprint/blueprint_library_card.tscn:34
+msgid "ui.blueprint_installed"
+msgstr "Blueprint installed"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:97
+msgid "ui.blueprint_library"
+msgstr "Blueprint library"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:290 scene/prefab/blueprint/blueprint_library_window.tscn:296 scene/prefab/blueprint/blueprint_panel.tscn:111
+msgid "ui.blueprint_name"
+msgstr "Blueprint name"
+
+#: scene/prefab/box/box_port_inspector.tscn:18
+msgid "ui.blueprint_ports"
+msgstr "Blueprint ports"
+
+#: scripts/ui/ProductionStockView.cs:627
+msgid "ui.blueprint_preview"
+msgstr " (blueprint preview)"
+
+#: scripts/ui/ProductionStockView.cs:327
+msgid "ui.blueprint_routes"
+msgstr "{0} · Blueprint routes"
+
+#: scene/prefab/blueprint/blueprint_drag_preview.tscn:23 scene/prefab/blueprint/blueprint_library_window.tscn:349
+msgid "ui.blueprints"
+msgstr "Blueprints: {0}"
+
+#: scene/global_ui.tscn:129 scene/prefab/hud/workshop_hud.tscn:198
+msgid "ui.blueprints_6c7266"
+msgstr "Blueprints"
+
+#: scene/global_ui.tscn:132
+msgid "ui.blueprints_g"
+msgstr "Blueprints (G)"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:272
+msgid "ui.blueprints_selected"
+msgstr "Blueprints selected: {0}"
+
+#: scene/prefab/blueprint/blueprint_mosaic_editor.tscn:83
+msgid "ui.bottom_left"
+msgstr "Bottom left"
+
+#: scene/prefab/blueprint/blueprint_mosaic_editor.tscn:95
+msgid "ui.bottom_right"
+msgstr "Bottom right"
+
+#: scripts/ui/WorkshopHud.cs:806
+msgid "ui.box_lv"
+msgstr "Box Lv.{0}"
+
+#: scripts/ui/WorkshopHud.cs:805
+msgid "ui.box_lv_processing_cores"
+msgstr "Box Lv.{0} · {1} processing cores"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:75
+msgid "ui.box_size"
+msgstr "Box size"
+
+#: scripts/ui/ResearchTree.cs:417
+msgid "ui.boxed_supply"
+msgstr "Boxed supply · {0}"
+
+msgid "ui.boxes_using_these_blueprints_may_lose_their_configuration"
+msgstr "Boxes using these blueprints may lose their configuration."
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:512
+msgid "ui.boxes_using_these_blueprints_may_lose_their_current_configuration"
+msgstr "\nBoxes using these blueprints may lose their current configuration."
+
+#: scene/prefab/inspector/inspector_stock_view.tscn:15
+msgid "ui.buffer_idle"
+msgstr "Buffer idle"
+
+#: scripts/ui/ItemInfo.cs:175
+msgid "ui.buffer_slot"
+msgstr "Buffer slot"
+
+#: scene/prefab/hud/workshop_hud.tscn:477
+msgid "ui.build"
+msgstr "Build"
+
+#: scene/global_ui.tscn:57
+msgid "ui.build_mode"
+msgstr "Build mode"
+
+#: scripts/ui/WorkshopHud.cs:347
+msgid "ui.building_group_r_rotate"
+msgstr "Building group · {0}°  [R] Rotate"
+
+#: scene/prefab/hud/workshop_hud.tscn:374
+msgid "ui.building_power_switch_off_to_pause_transfers_and_processing_without_losi"
+msgstr "Building power: switch off to pause transfers and processing without losing progress."
+
+#: scene/prefab/menu/save_slot_card.tscn:166
+msgid "ui.buildings"
+msgstr "Buildings"
+
+msgid "ui.buildings_cores"
+msgstr "Buildings: {0}  ·  Cores: {1}\n"
+
+#: scripts/ui/ResearchTree.cs:418
+msgid "ui.buy_individually"
+msgstr "Buy individually · {0}"
+
+#: scripts/ui/ResearchTree.cs:382
+msgid "ui.buy_more_plots_allowances_stack_land_costs_extra"
+msgstr "Buy {0} more plots (allowances stack; land costs extra)"
+
+msgid "ui.buy_tech"
+msgstr "Buy Tech"
+
+#: scene/prefab/inspector/production_process.tscn:26
+msgid "ui.buying"
+msgstr "Buying:"
+
+#: scripts/ui/ResearchTree.cs:330
+msgid "ui.buys_unlocked_materials_individually"
+msgstr "Buys unlocked materials individually"
+
+#: scene/prefab/menu/save_select_panel.tscn:185 scene/prefab/blueprint/blueprint_library_window.tscn:428 scene/prefab/blueprint/blueprint_library_window.tscn:520
+msgid "ui.cancel"
+msgstr "Cancel"
+
+msgid "ui.cannot_change_recipe"
+msgstr "Cannot change recipe"
+
+#: scene/prefab/hud/hud_recipe_blocked.tscn:6
+msgid "ui.cannot_change_recipe_1a3af0"
+msgstr "Cannot change recipe"
+
+#: scripts/ui/SaveSelectPanel.cs:293
+msgid "ui.cannot_create_a_save_in_slot_check_disk_space_and_write_permissions"
+msgstr "Cannot create a save in slot {0:00}. Check disk space and write permissions."
+
+#: scripts/ui/SaveSelectPanel.cs:234
+msgid "ui.cannot_load_slot_the_save_is_corrupt_or_incompatible"
+msgstr "Cannot load slot {0:00}: the save is corrupt or incompatible."
+
+#: scripts/ui/BuildCard.cs:96
+msgid "ui.cannot_place"
+msgstr "Cannot place"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:187
+msgid "ui.cannot_save_fix_the_errors_below"
+msgstr "Cannot save\nFix the errors below"
+
+#: scripts/ui/WorkshopHud.cs:822
+msgid "ui.capacity_items_min"
+msgstr "Capacity: {0} items/min"
+
+#: scripts/ui/WorkshopHud.cs:823
+msgid "ui.cargo"
+msgstr "Cargo"
+
+#: scripts/ui/BoxPortInspector.cs:180
+msgid "ui.cargo_passes_through_or_is_stored_no_direct_core_connection"
+msgstr "{0}: cargo passes through or is stored; no direct core connection"
+
+#: scripts/ui/WorkshopHud.cs:316
+msgid "ui.change_bend"
+msgstr "Change bend"
+
+#: scripts/ui/WorkshopHud.cs:316
+msgid "ui.change_type"
+msgstr "Change type"
+
+#: scene/prefab/blueprint/blueprint_inlet_settings.tscn:69
+msgid "ui.choose_accepted_items"
+msgstr "Choose accepted items"
+
+#: scene/prefab/blueprint/blueprint_mosaic_picker.tscn:8
+msgid "ui.choose_mosaic_image"
+msgstr "Choose mosaic image"
+
+#: scene/prefab/blueprint/blueprint_inlet_settings.tscn:25
+msgid "ui.choose_preview_item"
+msgstr "Choose preview item"
+
+#: scene/prefab/machine/splitter_view.tscn:29
+msgid "ui.choose_shipping_outlet_automatically"
+msgstr "Choose shipping outlet automatically"
+
+#: scripts/ui/UploaderTargetPicker.cs:108
+msgid "ui.choose_the_backpack_slot_for_incoming_items"
+msgstr "Choose the backpack slot for incoming items."
+
+#: scripts/ui/SaveSelectPanel.cs:210
+msgid "ui.clear"
+msgstr "Clear"
+
+#: scene/prefab/hud/hud_box_configuration.tscn:23
+msgid "ui.clear_blueprint"
+msgstr "Clear blueprint"
+
+#: scene/prefab/blueprint/blueprint_mosaic_clear.tscn:7
+msgid "ui.clear_image"
+msgstr "Clear image"
+
+#: scene/prefab/blueprint/blueprint_inlet_settings.tscn:28
+msgid "ui.clear_preview_item"
+msgstr "Clear preview item"
+
+#: scene/prefab/hud/hud_clear_recipe.tscn:7
+msgid "ui.clear_recipe"
+msgstr "Clear recipe"
+
+#: scene/research_tree.tscn:420
+msgid "ui.clear_selection"
+msgstr "Clear selection"
+
+#: scripts/debug/DebugManager.cs:22
+msgid "ui.clear_the_console_log"
+msgstr "Clear the console log."
+
+#: scripts/ui/FilterSlot.cs:47
+msgid "ui.clear_this_output_filter"
+msgstr "Clear this output filter"
+
+msgid "ui.click_for_details"
+msgstr "Click for details"
+
+#: scripts/ui/ResearchTree.cs:478
+msgid "ui.click_for_details_double_click_to_queue"
+msgstr "Click for details · Double-click to queue"
+
+#: scripts/ui/TutorialDialog.cs:61
+msgid "ui.click_to_continue"
+msgstr "{0} / {1} · Click to continue"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:115
+msgid "ui.close"
+msgstr "Close"
+
+msgid "ui.complete_awaiting_output"
+msgstr "Complete; awaiting output"
+
+#: scripts/ui/RecipeInfo.cs:88
+msgid "ui.completes_instantly"
+msgstr "Completes instantly."
+
+#: scene/prefab/menu/save_select_panel.tscn:136 scene/prefab/menu/save_select_panel.tscn:193
+msgid "ui.confirm"
+msgstr "Confirm"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:144 scene/prefab/blueprint/blueprint_library_window.tscn:492
+msgid "ui.confirm_deletion"
+msgstr "Confirm deletion"
+
+msgid "ui.contains_locked_buildings"
+msgstr "Contains locked buildings"
+
+#: scripts/ui/WorkshopHud.cs:975
+msgid "ui.contains_locked_buildings_0a9c03"
+msgstr "\nContains locked buildings"
+
+#: scripts/manager/BlueprintManager.cs:164
+msgid "ui.copy"
+msgstr "{0} Copy"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:175
+msgid "ui.copy_4edd1d"
+msgstr "Copy"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:177
+msgid "ui.copy_ctrl_c"
+msgstr "Copy (Ctrl/⌘+C)"
+
+#: scene/prefab/box/box_graph_node.tscn:25
+msgid "ui.core"
+msgstr "Core"
+
+#: scripts/ui/BoxRouteGraph.cs:131 scripts/ui/ProductionStockView.cs:125
+msgid "ui.core_571eec"
+msgstr "Core {0}"
+
+#: scripts/ui/BoxRouteGraph.cs:141
+msgid "ui.core_core_supply"
+msgstr "Core {0} → Core {1} · Supply"
+
+#: scripts/ui/ProductionStockView.cs:118
+msgid "ui.core_location"
+msgstr "Core location: {0}"
+
+#: scripts/ui/BoxRouteGraph.cs:200
+msgid "ui.core_outlet"
+msgstr "Core {0} → {1} outlet"
+
+#: scripts/ui/BoxPortInspector.cs:194
+msgid "ui.core_production"
+msgstr "Core {0} · Production"
+
+#: scripts/ui/BoxRouteGraph.cs:151
+msgid "ui.core_supply_loop"
+msgstr "Core {0} · Supply loop"
+
+#: scripts/ui/SaveSelectPanel.cs:168
+msgid "ui.corrupt"
+msgstr "Corrupt"
+
+#: scripts/manager/SaveManager.cs:568 scripts/manager/SaveManager.cs:582
+msgid "ui.corrupt_save"
+msgstr "Corrupt save"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:127
+msgid "ui.could_not_delete_slot_check_file_permissions_and_retry_or_return_to_the"
+msgstr "Could not delete slot {0}. Check file permissions and retry, or return to the loan page."
+
+#: scripts/ui/SaveSelectPanel.cs:274
+msgid "ui.could_not_save_to_slot_the_existing_save_is_unchanged"
+msgstr "Could not save to slot {0:00}. The existing save is unchanged."
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:436
+msgid "ui.create"
+msgstr "Create"
+
+#: scripts/debug/DebugManager.GameCommands.cs:28
+msgid "ui.credit_balance_set_to"
+msgstr "Credit balance set to {0}."
+
+#: scene/global_ui.tscn:186
+msgid "ui.credits"
+msgstr "Credits"
+
+#: scripts/ui/WorkshopHud.cs:774
+msgid "ui.credits_short"
+msgstr "Credits short: ¥{0}"
+
+msgid "ui.current_project"
+msgstr "{0} · Current project"
+
+#: scene/prefab/inspector/production_research_readout.tscn:15
+msgid "ui.current_project_88615a"
+msgstr "Current project"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:167
+msgid "ui.cut"
+msgstr "Cut"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:169
+msgid "ui.cut_ctrl_x"
+msgstr "Cut (Ctrl/⌘+X)"
+
+#: scripts/ui/MosaicArt.cs:36
+msgid "ui.cyan_block"
+msgstr "Cyan block"
+
+#: scripts/ui/RecipeInfo.cs:158
+msgid "ui.data"
+msgstr "{0} data"
+
+#: scripts/ui/ResearchTree.cs:392
+msgid "ui.data_capacity"
+msgstr "Data capacity: {0} → {1}"
+
+#: scene/research_tree.tscn:485
+msgid "ui.data_required"
+msgstr "Data required"
+
+#: scripts/ui/ProductionStockView.cs:689
+msgid "ui.data_s"
+msgstr "Data +{0}/s"
+
+#: scripts/ui/RecipeInfo.cs:111
+msgid "ui.data_s_or_research_acceleration"
+msgstr "Data +{0}/s or research acceleration"
+
+#: scripts/ui/RecipeInfo.cs:123
+msgid "ui.data_s_total"
+msgstr "Data +{0}/s · {1} total"
+
+msgid "ui.data_storage_is_full_factory_research_is_paused_queue_a_research_project"
+msgstr "\nData storage is full; factory research is paused. Queue a research project."
+
+msgid "ui.data_storage_is_full_queue_a_project_to_resume_factory_research"
+msgstr "Data storage is full. Queue a project to resume factory research."
+
+#: scene/prefab/menu/debug_console.tscn:42
+msgid "ui.debug_console_select_tab_complete_enter_run_f2_esc_close"
+msgstr "DEBUG // Console · ↑ ↓ select · Tab complete · Enter run · F2 / Esc close"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:80
+msgid "ui.decline"
+msgstr "Decline"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:120
+msgid "ui.declining_the_loan_permanently_deletes_this_save_slot_and_returns_to_the"
+msgstr "Declining the loan permanently deletes this save (slot {0}) and returns to the main menu. This cannot be undone."
+
+#: scripts/ui/SettingsPanel.cs:75
+msgid "ui.defaults_restored_apply_to_save_them"
+msgstr "Defaults restored. Apply to save them."
+
+#: scripts/ui/SaveSelectPanel.cs:210 scripts/ui/SaveSelectPanel.cs:218 scene/prefab/menu/save_slot_card.tscn:205 scene/prefab/blueprint/blueprint_library_window.tscn:191
+msgid "ui.delete"
+msgstr "Delete"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:146
+msgid "ui.delete_blueprint"
+msgstr "Delete blueprint"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:528
+msgid "ui.delete_permanently"
+msgstr "Delete permanently"
+
+#: scripts/ui/SaveSelectPanel.cs:303
+msgid "ui.delete_save"
+msgstr "Delete save"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:84 scene/prefab/menu/emergency_loan_dialog.tscn:112
+msgid "ui.delete_save_f74905"
+msgstr "Delete save"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:194
+msgid "ui.delete_selection_delete"
+msgstr "Delete selection (Delete / ⌘+⌫)"
+
+#: scripts/ui/SaveSelectPanel.cs:312
+msgid "ui.deleted_the_save_in_slot"
+msgstr "Deleted the save in slot {0:00}."
+
+#: scene/prefab/hud/workshop_hud.tscn:485
+msgid "ui.demolish"
+msgstr "Demolish"
+
+#: scene/global_ui.tscn:58
+msgid "ui.demolish_mode"
+msgstr "Demolish mode"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:256
+msgid "ui.details"
+msgstr "Details"
+
+#: scripts/ui/MosaicArt.cs:31
+msgid "ui.digit_0"
+msgstr "Digit 0"
+
+#: scripts/ui/MosaicArt.cs:31
+msgid "ui.digit_1"
+msgstr "Digit 1"
+
+#: scripts/ui/MosaicArt.cs:31
+msgid "ui.digit_2"
+msgstr "Digit 2"
+
+#: scripts/ui/MosaicArt.cs:31
+msgid "ui.digit_3"
+msgstr "Digit 3"
+
+#: scripts/ui/MosaicArt.cs:31
+msgid "ui.digit_4"
+msgstr "Digit 4"
+
+#: scripts/ui/MosaicArt.cs:32
+msgid "ui.digit_5"
+msgstr "Digit 5"
+
+#: scripts/ui/MosaicArt.cs:32
+msgid "ui.digit_6"
+msgstr "Digit 6"
+
+#: scripts/ui/MosaicArt.cs:32
+msgid "ui.digit_7"
+msgstr "Digit 7"
+
+#: scripts/ui/MosaicArt.cs:32
+msgid "ui.digit_8"
+msgstr "Digit 8"
+
+#: scripts/ui/MosaicArt.cs:32
+msgid "ui.digit_9"
+msgstr "Digit 9"
+
+#: scripts/ui/BoxPortInspector.cs:181
+msgid "ui.direct_cores"
+msgstr "{0} · {1} · Direct cores: {2}"
+
+msgid "ui.discard"
+msgstr "{0} {1} · Discard"
+
+#: scripts/ui/BoxRouteGraph.cs:204
+msgid "ui.discharge_port"
+msgstr "Discharge port"
+
+#: scripts/ui/BoxPortInspector.cs:146
+msgid "ui.disconnected"
+msgstr "Disconnected"
+
+#: scripts/ui/MosaicArt.cs:33
+msgid "ui.divide"
+msgstr "Divide ÷"
+
+#: scripts/ui/ProductionStockView.cs:688
+msgid "ui.done"
+msgstr "Done"
+
+#: scripts/ui/ProductionStockView.cs:695
+msgid "ui.done_waiting_for_output"
+msgstr "{0}\nDone, waiting for output"
+
+#: scripts/ui/WorkshopHud.cs:55
+msgid "ui.down"
+msgstr "Down ↓"
+
+#: scripts/ui/ProductionStockView.cs:691
+msgid "ui.duration"
+msgstr "{0} · Duration {1}"
+
+msgid "ui.duration_too_long"
+msgstr "Duration too long"
+
+#: scripts/ui/SaveSelectPanel.cs:168 scripts/manager/SaveManager.cs:562 scene/prefab/menu/save_slot_card.tscn:78
+msgid "ui.empty_slot"
+msgstr "Empty slot"
+
+#: scripts/ui/WorkshopHud.cs:429
+msgid "ui.empty_tile"
+msgstr "Empty tile"
+
+#: scripts/ui/WorkshopHud.cs:367
+msgid "ui.engine_i"
+msgstr "Engine I ×{0}"
+
+#: scripts/ui/WorkshopHud.cs:368
+msgid "ui.engine_i_ii"
+msgstr "Engine I ×{0} / II ×{1}"
+
+#: scripts/ui/WorkshopHud.cs:366
+msgid "ui.engine_ii"
+msgstr "Engine II ×{0}"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:116
+msgid "ui.enter_blueprint_name"
+msgstr "Enter blueprint name..."
+
+#: scene/main_menu.tscn:96
+msgid "ui.enter_workshop"
+msgstr "Enter workshop"
+
+msgid "ui.error"
+msgstr "Error"
+
+#: scene/prefab/blueprint/blueprint_diagnostic_label.tscn:12 scene/prefab/blueprint/blueprint_diagnostic_button.tscn:12
+msgid "ui.error_92a704"
+msgstr "Error · {0}"
+
+#: scene/prefab/hud/workshop_hud.tscn:214
+msgid "ui.exit"
+msgstr "Exit"
+
+msgid "ui.expected_data"
+msgstr "Expected +{0} data"
+
+msgid "ui.expected_data_f65d3e"
+msgstr "Expected {0} data"
+
+msgid "ui.expected_per_research_data"
+msgstr "Expected per {0}: {1} research data · {2}"
+
+#: scripts/ui/ProductionStockView.cs:693
+msgid "ui.factory_research_speed_points_s_until_the_fuel_runs_out"
+msgstr "{0}\nFactory research speed +{1} points/s until the fuel runs out."
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:323
+msgid "ui.favorite_blueprint"
+msgstr "Favorite blueprint"
+
+#: scripts/ui/WorkshopHud.cs:813
+msgid "ui.feed"
+msgstr "Feed ({0}/{1})"
+
+#: scripts/ui/BoxRouteGraph.cs:204
+msgid "ui.feed_port"
+msgstr "Feed port"
+
+#: scripts/ui/ProductionStockView.cs:297
+msgid "ui.feeds_downstream_core"
+msgstr "Feeds downstream core"
+
+#: scene/prefab/machine/splitter_output_side.tscn:29
+msgid "ui.filter"
+msgstr "Filter"
+
+#: scripts/ui/ResearchTree.cs:327
+msgid "ui.fits_lower_level_factory_boxes"
+msgstr "Fits lower-level factory boxes"
+
+#: scene/prefab/blueprint/blueprint_library_card.tscn:105
+msgid "ui.folder"
+msgstr "Folder"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:160
+msgid "ui.folder_f02a32"
+msgstr "＋ Folder"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:414
+msgid "ui.folder_name"
+msgstr "Folder name"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:350
+msgid "ui.folders_blueprints"
+msgstr "Folders: {0}  ·  Blueprints: {1}"
+
+msgid "ui.folding_engines"
+msgstr "Folding engines {0}/{1}"
+
+msgid "ui.for_sale"
+msgstr "For sale"
+
+#: scene/prefab/menu/settings_panel.tscn:239
+msgid "ui.fullscreen"
+msgstr "Fullscreen"
+
+msgid "ui.fully_researched"
+msgstr "Fully researched"
+
+#: scene/prefab/menu/save_slot_card.tscn:121 scene/prefab/menu/escape_menu.tscn:94
+msgid "ui.funds"
+msgstr "Funds"
+
+#: scripts/ui/MosaicArt.cs:53 scripts/ui/ProductionStockView.cs:251
+msgid "ui.funds_bf5249"
+msgstr "Funds"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:140
+msgid "ui.go_up_one_level_drop_here_to_move_up"
+msgstr "Go up one level · Drop here to move up"
+
+#: scene/prefab/hud/hud_load_warnings.tscn:7
+msgid "ui.got_it"
+msgstr "Got it"
+
+#: scripts/ui/WorkshopHud.cs:375
+msgid "ui.gravitational_wave_transceiver"
+msgstr "Gravitational wave transceiver ×{0}"
+
+#: scripts/ui/ItemInfo.cs:237
+msgid "ui.gravitational_wave_transceivers_can_accelerate_research_send_spare_trans"
+msgstr "Gravitational wave transceivers can accelerate research. Send spare transceivers to a research station to use as fuel. Each station burning a transceiver adds {0} points/s to the factory’s research speed."
+
+#: scripts/ui/MosaicArt.cs:35
+msgid "ui.green_block"
+msgstr "Green block"
+
+#: scripts/ui/WorkshopHud.cs:322
+msgid "ui.in_out"
+msgstr "In: {0} · Out: {1} · {2}"
+
+#: scripts/ui/BoxPortInspector.cs:146
+msgid "ui.in_out_c52fa5"
+msgstr "In / Out"
+
+#: scripts/ui/ProductionStockView.cs:525
+msgid "ui.inbound"
+msgstr "Inbound"
+
+#: scripts/ui/ProductionStockView.cs:405
+msgid "ui.income_s"
+msgstr "Income ¥{0}/s"
+
+#: scripts/ui/SaveSelectPanel.cs:168
+msgid "ui.incompatible"
+msgstr "Incompatible"
+
+#: scene/research_tree.tscn:100
+msgid "ui.industry"
+msgstr "Industry"
+
+#: scripts/ui/RecipeInfo.cs:175
+msgid "ui.ingredient_requirement"
+msgstr "Ingredient requirement: {0}"
+
+#: scripts/ui/RecipeInfo.cs:89
+msgid "ui.ingredients_must_share_a_packing_level_unpacked_duration"
+msgstr "Ingredients must share a packing level. Unpacked duration: {0}."
+
+#: scripts/ui/BoxPortInspector.cs:146 scripts/ui/BoxPortInspector.cs:181 scene/prefab/box/box_graph_input.tscn:8
+msgid "ui.inlet"
+msgstr "Inlet"
+
+#: scene/prefab/blueprint/blueprint_inlet.tscn:13
+msgid "ui.inlet_click_to_preview_or_choose_accepted_items"
+msgstr "{0} inlet\nClick to preview or choose accepted items"
+
+#: scripts/ui/BoxRouteGraph.cs:199
+msgid "ui.inlet_core"
+msgstr "{0} inlet → Core {1}"
+
+msgid "ui.inlets_outlets"
+msgstr "Inlets: {0}  ·  Outlets: {1}\n"
+
+#: scripts/ui/InspectorStockView.cs:119
+msgid "ui.input"
+msgstr "{0} input"
+
+#: scripts/ui/BoxRouteGraph.cs:221
+msgid "ui.input_4e4cde"
+msgstr "Input: "
+
+#: scripts/ui/InspectorStockView.cs:87 scene/prefab/inspector/production_buffer.tscn:12
+msgid "ui.input_buffer"
+msgstr "Input buffer"
+
+#: scripts/ui/ProductionStockView.cs:302
+msgid "ui.input_delay"
+msgstr "Input delay"
+
+#: scripts/ui/InspectorStockView.cs:111 scene/prefab/machine/splitter_input_side.tscn:12 scene/prefab/machine/port_slot.tscn:32
+msgid "ui.input_e88504"
+msgstr "Input"
+
+#: scripts/ui/FilterSlot.cs:88
+msgid "ui.input_port"
+msgstr "Input port"
+
+#: scripts/ui/SplitterView.cs:42
+msgid "ui.input_port_not_configurable"
+msgstr "Input port\nNot configurable"
+
+#: scene/prefab/blueprint/blueprint_inlet_settings.tscn:19
+msgid "ui.input_preview"
+msgstr "Input preview"
+
+#: scripts/ui/ProductionStockView.cs:208 scripts/ui/ProductionStockView.cs:319
+msgid "ui.input_slot"
+msgstr "Input slot"
+
+#: scene/global_ui.tscn:107
+msgid "ui.inspect_mode"
+msgstr "Inspect mode"
+
+#: scene/prefab/hud/workshop_hud.tscn:337
+msgid "ui.inspection"
+msgstr "Inspection"
+
+#: scene/prefab/blueprint/blueprint_library_card.tscn:35
+msgid "ui.install"
+msgstr "Install: {0}"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:340
+msgid "ui.installation_cost"
+msgstr "Installation cost: {0}"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:194
+msgid "ui.installation_requirements"
+msgstr "Installation requirements: {0}"
+
+#: scene/prefab/blueprint/blueprint_library_card.tscn:106
+msgid "ui.installed"
+msgstr "Installed"
+
+msgid "ui.insufficient_credits"
+msgstr "Insufficient credits"
+
+#: scene/prefab/blueprint/blueprint_inlet_settings.tscn:48
+msgid "ui.intake_filter"
+msgstr "Intake filter"
+
+#: scripts/ui/ProductionStockView.cs:293
+msgid "ui.internal_supply"
+msgstr "Internal supply"
+
+#: scripts/ui/BoxRouteGraph.cs:223
+msgid "ui.internal_supply_1c7a69"
+msgstr " (internal supply)"
+
+#: scripts/ui/BoxRouteGraph.cs:201
+msgid "ui.internal_transit_excludes_processing_and_queues"
+msgstr "Internal transit: {0} (excludes processing and queues)\n"
+
+#: scene/prefab/machine/warehouse_view.tscn:12
+msgid "ui.inventory"
+msgstr "Inventory"
+
+#: scripts/ui/RecipeInfo.cs:40
+msgid "ui.iris_assembly"
+msgstr "{0} (iris assembly)"
+
+msgid "ui.item"
+msgstr "item"
+
+#: scripts/debug/DebugManager.cs:28
+msgid "ui.item_bag_slot_item_id_amount_add_items_to_a_specific_backpack_slot"
+msgstr "/item <bag-slot> <item-id> <amount>: add items to a specific backpack slot."
+
+#: scripts/debug/DebugManager.GameCommands.cs:62
+msgid "ui.item_quantity_must_be_a_positive_whole_number"
+msgstr "Item quantity must be a positive whole number."
+
+#: scripts/ui/WorkshopHud.cs:327
+msgid "ui.items"
+msgstr "({0} items) · {1}"
+
+#: scripts/ui/ProductionStockView.cs:335 scripts/ui/ProductionStockView.cs:545
+msgid "ui.items_min"
+msgstr "{0} items/min"
+
+#: scripts/ui/ProductionStockView.cs:545
+msgid "ui.items_min_fff062"
+msgstr "∞ items/min"
+
+#: scripts/ui/ResearchTree.cs:385
+msgid "ui.items_per_slot"
+msgstr "Items per slot: {0} → {1}"
+
+#: scene/prefab/menu/settings_panel.tscn:168
+msgid "ui.language"
+msgstr "Language"
+
+#: scripts/ui/WorkshopHud.cs:55
+msgid "ui.left"
+msgstr "Left ←"
+
+#: scripts/ui/RecipeInfo.cs:196
+msgid "ui.level_1_package"
+msgstr "Level 1 package"
+
+#: scripts/debug/DebugManager.cs:21
+msgid "ui.list_commands_or_show_help_for_a_command"
+msgstr "List commands or show help for a command."
+
+#: scripts/ui/SaveSelectPanel.cs:206
+msgid "ui.load_game"
+msgstr "Load game"
+
+msgid "ui.locked"
+msgstr "{0} · Locked"
+
+#: scripts/ui/ResearchTree.cs:529 scene/research_tree.tscn:353
+msgid "ui.locked_7bf7f8"
+msgstr "Locked"
+
+#: scripts/ui/ResearchTree.cs:514
+msgid "ui.locked_b25a50"
+msgstr "Locked"
+
+#: scene/research_tree.tscn:128 scene/prefab/hud/workshop_hud.tscn:180
+msgid "ui.logistics"
+msgstr "Logistics"
+
+#: scripts/ui/WorkshopHud.cs:695 scene/prefab/hud/hud_belt_configuration.tscn:7
+msgid "ui.logistics_inputs_only"
+msgstr "Logistics inputs only"
+
+#: scripts/ui/WorkshopHud.cs:670
+msgid "ui.logistics_limit_items_min"
+msgstr "Logistics limit: {0:G4} items/min"
+
+#: scripts/debug/DebugManager.cs:30
+msgid "ui.logs_replay_recently_captured_godot_log_messages"
+msgstr "/logs: replay recently captured Godot log messages."
+
+#: scripts/manager/BlueprintManager.cs:78
+msgid "ui.lv_blueprint"
+msgstr "Lv.{0} Blueprint {1}"
+
+#: scripts/ui/ResearchTree.cs:326
+msgid "ui.lv_blueprint_d86f82"
+msgstr "Lv.{0} blueprint · {1}×{1}"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:338
+msgid "ui.lv_buildings_cores_inlets_outlets"
+msgstr "Lv.{0}  ·  {1}\n\nBuildings {2}  ·  Cores {3}\nInlets {4}  ·  Outlets {5}\n{6}"
+
+#: scene/prefab/hud/workshop_hud.tscn:124
+msgid "ui.machine_catalog"
+msgstr "Machine catalog"
+
+#: scene/prefab/hud/workshop_hud.tscn:350
+msgid "ui.machine_inspector"
+msgstr "Machine inspector"
+
+#: scripts/ui/WorkshopHud.cs:437
+msgid "ui.machines"
+msgstr "Machines: {0}"
+
+#: scene/prefab/hud/workshop_hud.tscn:440
+msgid "ui.machines_0"
+msgstr "Machines: 0"
+
+#: scene/research_tree.tscn:86
+msgid "ui.main"
+msgstr "Main"
+
+#: scene/prefab/menu/escape_menu.tscn:182
+msgid "ui.main_menu"
+msgstr "Main menu"
+
+#: scripts/ui/ResearchTree.cs:424
+msgid "ui.make"
+msgstr "Make · {0}"
+
+#: scene/prefab/menu/settings_panel.tscn:195
+msgid "ui.master_volume"
+msgstr "Master volume"
+
+#: scene/prefab/hud/workshop_hud.tscn:510
+msgid "ui.menu"
+msgstr "Menu"
+
+#: scripts/ui/MosaicArt.cs:33
+msgid "ui.minus"
+msgstr "Minus −"
+
+#: scripts/ui/WorkshopHud.cs:323 scene/prefab/hud/workshop_hud.tscn:270
+msgid "ui.mirror"
+msgstr "Mirror"
+
+#: scripts/ui/WorkshopHud.cs:56
+msgid "ui.mirrored"
+msgstr "{0} · Mirrored"
+
+#: scene/prefab/inspector/construction_site.tscn:13
+msgid "ui.missing_materials"
+msgstr "Missing materials"
+
+msgid "ui.need_more_credits_to_buy"
+msgstr "Need {0} more credits to buy"
+
+#: scene/global_ui.tscn:213
+msgid "ui.net_income"
+msgstr "Net income"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:139
+msgid "ui.new_blank"
+msgstr "New blank"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:403
+msgid "ui.new_blueprint_folder"
+msgstr "New blueprint folder"
+
+#: scene/research_tree.tscn:576
+msgid "ui.new_buildings"
+msgstr "New Buildings"
+
+#: scene/research_tree.tscn:552
+msgid "ui.new_features"
+msgstr "New Features"
+
+#: scripts/ui/SaveSelectPanel.cs:206 scene/prefab/menu/save_slot_card.tscn:184
+msgid "ui.new_game"
+msgstr "New game"
+
+#: scene/research_tree.tscn:607
+msgid "ui.new_items"
+msgstr "New Items"
+
+#: scene/research_tree.tscn:631
+msgid "ui.new_recipes"
+msgstr "New Recipes"
+
+msgid "ui.no_applicable_research_recipe"
+msgstr "No applicable research recipe"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:270
+msgid "ui.no_blueprint_selected"
+msgstr "No blueprint selected"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:220
+msgid "ui.no_blueprints_or_folders_here"
+msgstr "No blueprints or folders here"
+
+#: scripts/ui/ProductionStockView.cs:335
+msgid "ui.no_cooldown"
+msgstr "No cooldown"
+
+#: scripts/ui/ProductionStockView.cs:293 scripts/ui/ProductionStockView.cs:297
+msgid "ui.no_external_route"
+msgstr "No external route"
+
+#: scripts/ui/ResearchTree.cs:466
+msgid "ui.no_factory_loaded"
+msgstr "No factory loaded"
+
+#: scripts/debug/DebugManager.cs:107
+msgid "ui.no_godot_log_messages_captured_yet"
+msgstr "No Godot log messages captured yet."
+
+#: scene/prefab/blueprint/blueprint_mosaic_editor.tscn:60 scene/prefab/blueprint/blueprint_mosaic_editor.tscn:72 scene/prefab/blueprint/blueprint_mosaic_editor.tscn:84 scene/prefab/blueprint/blueprint_mosaic_editor.tscn:96
+msgid "ui.no_image_selected"
+msgstr "No image selected"
+
+#: scene/prefab/common/search_dropdown.tscn:105
+msgid "ui.no_matches"
+msgstr "No matches"
+
+#: scripts/ui/ProductionStockView.cs:502 scripts/ui/ProductionStockView.cs:617
+msgid "ui.no_matching_research_recipe"
+msgstr "No matching research recipe"
+
+#: scene/prefab/inspector/production_stock_view.tscn:15
+msgid "ui.no_processing_cores"
+msgstr "No processing cores"
+
+msgid "ui.no_project_selected"
+msgstr "No project selected"
+
+#: scripts/ui/InspectorStockView.cs:101
+msgid "ui.no_purchase_selected"
+msgstr "No purchase selected"
+
+#: scripts/ui/ProductionStockView.cs:605
+msgid "ui.no_research_project"
+msgstr "No research project"
+
+#: scene/prefab/inspector/production_stock_view.tscn:27
+msgid "ui.no_valid_blueprint_assigned"
+msgstr "No valid blueprint assigned"
+
+#: scripts/ui/BoxRouteGraph.cs:255 scripts/ui/ResearchTree.cs:517 scene/research_tree.tscn:534
+msgid "ui.none"
+msgstr "None"
+
+msgid "ui.not_enough_data_storage_for_this_batch"
+msgstr "Not enough data storage for this batch"
+
+msgid "ui.not_enough_room_for_this_batch_queue_a_research_project_or_try_another_s"
+msgstr "\nNot enough room for this batch. Queue a research project or try another sample."
+
+msgid "ui.not_enough_space_for_batch"
+msgstr " · Not enough space for batch"
+
+#: scripts/ui/BackpackView.cs:87
+msgid "ui.not_for_sale"
+msgstr "Not for sale"
+
+msgid "ui.not_for_sale_yet"
+msgstr "Not for sale yet"
+
+#: scripts/ui/WorkshopHud.cs:56
+msgid "ui.not_mirrored"
+msgstr "{0} · Not mirrored"
+
+#: scripts/ui/WorkshopHud.cs:323
+msgid "ui.not_mirrored_44fe19"
+msgstr "Not mirrored"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:183
+msgid "ui.not_saved_fix_the_errors_below"
+msgstr "Not saved\nFix the errors below"
+
+#: scripts/ui/SaveSelectPanel.cs:175 scene/prefab/menu/save_slot_card.tscn:99
+msgid "ui.not_saved_yet"
+msgstr "Not saved yet"
+
+msgid "ui.one_of_each_credits"
+msgstr "One of each: {0} credits"
+
+msgid "ui.one_of_each_with_starter_supplies_credits"
+msgstr "One of each, with starter supplies: {0} credits"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:223
+msgid "ui.open_blueprint_library"
+msgstr "Open blueprint library"
+
+#: scene/prefab/hud/hud_box_configuration.tscn:28
+msgid "ui.open_blueprint_workbench_g"
+msgstr "Open blueprint workbench [G]"
+
+#: scripts/ui/ResearchTree.cs:478
+msgid "ui.open_the_details_to_add_this_project_to_the_queue"
+msgstr "Open the details to add this project to the queue."
+
+#: scripts/ui/MosaicArt.cs:35
+msgid "ui.orange_block"
+msgstr "Orange block"
+
+#: scripts/ui/ProductionStockView.cs:525
+msgid "ui.outbound"
+msgstr "Outbound"
+
+#: scripts/ui/SplitterView.cs:53
+msgid "ui.outlet"
+msgstr "{0} outlet"
+
+#: scripts/ui/BoxPortInspector.cs:146 scripts/ui/BoxPortInspector.cs:181 scene/prefab/box/box_graph_output.tscn:8
+msgid "ui.outlet_dd877e"
+msgstr "Outlet"
+
+msgid "ui.output"
+msgstr "\nOutput: "
+
+#: scripts/ui/InspectorStockView.cs:120
+msgid "ui.output_84895d"
+msgstr "{0} output"
+
+#: scripts/ui/WorkshopHud.cs:892
+msgid "ui.output_blocked"
+msgstr "Output blocked"
+
+#: scripts/ui/InspectorStockView.cs:88 scene/prefab/inspector/production_buffer.tscn:22
+msgid "ui.output_buffer"
+msgstr "Output buffer"
+
+#: scripts/ui/InspectorStockView.cs:113
+msgid "ui.output_ded698"
+msgstr "Output"
+
+#: scripts/ui/ProductionStockView.cs:302
+msgid "ui.output_delay"
+msgstr "Output delay"
+
+#: scripts/ui/FilterSlot.cs:88
+msgid "ui.output_items_cannot_be_configured_here"
+msgstr "Output items cannot be configured here."
+
+#: scripts/ui/ProductionStockView.cs:208 scripts/ui/ProductionStockView.cs:319
+msgid "ui.output_slot"
+msgstr "Output slot"
+
+#: scripts/ui/FilterSlot.cs:66
+msgid "ui.output_switch"
+msgstr "{0} output switch"
+
+#: scripts/ui/SaveSelectPanel.cs:214 scripts/ui/SaveSelectPanel.cs:256
+msgid "ui.overwrite"
+msgstr "Overwrite"
+
+#: scripts/ui/RecipeInfo.cs:28
+msgid "ui.pack_cargo"
+msgstr "Pack cargo"
+
+#: scripts/ui/ResearchTree.cs:408
+msgid "ui.pack_goods"
+msgstr "Pack goods"
+
+#: scripts/ui/RecipeInfo.cs:198
+msgid "ui.packable_items"
+msgstr "Packable items"
+
+msgid "ui.package"
+msgstr "package"
+
+#: scripts/ui/RecipeInfo.cs:166
+msgid "ui.package_contents"
+msgstr "Package contents"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:62
+msgid "ui.packaging_terminal"
+msgstr "Packaging terminal"
+
+#: scripts/ui/RecipeInfo.cs:165
+msgid "ui.packed_cargo"
+msgstr "Packed cargo"
+
+#: scripts/ui/RecipeInfo.cs:199
+msgid "ui.packed_items"
+msgstr "Packed items"
+
+msgid "ui.packing_level"
+msgstr "{0} (packing level {1}): {2} · {3}"
+
+#: scripts/ui/ProductionStockView.cs:623
+msgid "ui.packing_level_produces_research_data_per_second_duration"
+msgstr "{0} (packing level {1})\nProduces {2} research data per second\nDuration: {3}"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:183
+msgid "ui.paste"
+msgstr "Paste"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:185
+msgid "ui.paste_into_this_folder_ctrl_v"
+msgstr "Paste into this folder (Ctrl/⌘+V)"
+
+#: scripts/ui/WorkshopHud.cs:455 scene/prefab/hud/workshop_hud.tscn:463
+msgid "ui.pause"
+msgstr "Pause"
+
+#: scripts/ui/WorkshopHud.cs:247
+msgid "ui.pause_or_resume_game_time"
+msgstr "Pause or resume game time"
+
+#: scripts/ui/WorkshopHud.cs:455 scene/global_ui.tscn:392
+msgid "ui.paused"
+msgstr "Paused"
+
+#: scripts/ui/RecipeInfo.cs:79 scripts/ui/RecipeInfo.cs:110
+msgid "ui.per_sample"
+msgstr "Per sample"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:510
+msgid "ui.permanently_delete"
+msgstr "Permanently delete “{0}”?"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:509
+msgid "ui.permanently_delete_and_its_contents_blueprints_subfolders"
+msgstr "Permanently delete “{0}” and its contents?\nBlueprints: {1} · Subfolders: {2}."
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:511
+msgid "ui.permanently_delete_selected_blueprints"
+msgstr "Permanently delete {0} selected blueprints?"
+
+msgid "ui.permanently_discard_one_available_construction_engine_no_materials_or_cr"
+msgstr "Permanently discard one available construction engine. No materials or credits are refunded."
+
+#: scene/prefab/hud/workshop_hud.tscn:256
+msgid "ui.place"
+msgstr "Place"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:180
+msgid "ui.place_buildings_and_connect_them_to_boundary_ports"
+msgstr "Place buildings and connect them to boundary ports"
+
+#: scene/prefab/blueprint/blueprint_inlet.tscn:44
+msgid "ui.play_inlet_preview"
+msgstr "Play inlet preview"
+
+#: scene/prefab/menu/save_slot_card.tscn:151 scene/prefab/menu/escape_menu.tscn:124
+msgid "ui.play_time"
+msgstr "Play time"
+
+#: scripts/ui/MosaicArt.cs:33
+msgid "ui.plus"
+msgstr "Plus +"
+
+#: scene/prefab/box/box_port_inspector.tscn:13
+msgid "ui.port_connections"
+msgstr "Port connections"
+
+#: scene/prefab/box/box_port_inspector.tscn:47
+msgid "ui.ports_unavailable_until_blueprint_technology_is_unlocked"
+msgstr "Ports unavailable until blueprint technology is unlocked"
+
+#: scene/prefab/hud/workshop_hud.tscn:493
+msgid "ui.power"
+msgstr "Power"
+
+#: scene/global_ui.tscn:59
+msgid "ui.power_control_mode"
+msgstr "Power control mode"
+
+#: scripts/ui/WorkshopHud.cs:869 scripts/ui/ProductionStockView.cs:628 scripts/ui/ProductionStockView.cs:687
+msgid "ui.powered_off"
+msgstr "Powered off"
+
+#: scripts/ui/SplitterView.cs:51
+msgid "ui.prefer_outlet"
+msgstr "Prefer {0} outlet"
+
+#: scene/research_tree.tscn:527
+msgid "ui.prerequisites"
+msgstr "Prerequisites"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:107
+msgid "ui.preview_all"
+msgstr "Preview all"
+
+#: scene/prefab/machine/splitter_output_side.tscn:19
+msgid "ui.prioritize"
+msgstr "Prioritize"
+
+#: scripts/ui/RecipeInfo.cs:32
+msgid "ui.process"
+msgstr "Process {0}"
+
+#: scripts/ui/RecipeInfo.cs:36
+msgid "ui.process_cargo"
+msgstr "Process cargo"
+
+#: scripts/ui/RecipeInfo.cs:32
+msgid "ui.process_cargo_6aee5a"
+msgstr "Process cargo"
+
+#: scripts/ui/ProductionStockView.cs:692 scene/prefab/inspector/production_stage_row.tscn:40
+msgid "ui.processes"
+msgstr "Processes"
+
+#: scripts/ui/ProductionStockView.cs:524
+msgid "ui.processing"
+msgstr "Processing"
+
+#: scripts/ui/ProductionStockView.cs:118
+msgid "ui.processing_core"
+msgstr "Processing core {0}"
+
+#: scripts/ui/WorkshopHud.cs:815
+msgid "ui.processing_lv_in_out"
+msgstr "Processing Lv.{0} · In {1}/{2} · Out {3}/{4}"
+
+#: scene/prefab/inspector/production_process.tscn:21
+msgid "ui.producing"
+msgstr "Producing:"
+
+#: scripts/ui/ProductionStockView.cs:244
+msgid "ui.product"
+msgstr "Product"
+
+#: scene/prefab/hud/workshop_hud.tscn:171
+msgid "ui.production"
+msgstr "Production"
+
+#: scripts/ui/BoxRouteGraph.cs:224
+msgid "ui.production_839e8b"
+msgstr "Production: "
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:161
+msgid "ui.production_overview"
+msgstr "Production overview"
+
+#: scripts/ui/ProductionStockView.cs:694
+msgid "ui.production_resumes_once_the_queue_consumes_stored_data"
+msgstr "{0}\n{1}. Production resumes once the queue consumes stored data."
+
+#: scene/research_tree.tscn:508
+msgid "ui.progress"
+msgstr "Progress: {0} / {1}"
+
+#: scene/research_tree.tscn:444
+msgid "ui.project_description"
+msgstr "Project description"
+
+#: scene/research_tree.tscn:399
+msgid "ui.project_details"
+msgstr "Project Details"
+
+#: scene/prefab/box/box_port_inspector.tscn:54
+msgid "ui.purchase_the_building_to_inspect_its_ports"
+msgstr "Purchase the building to inspect its ports"
+
+#: scripts/ui/MosaicArt.cs:36
+msgid "ui.purple_block"
+msgstr "Purple block"
+
+#: scripts/ui/ResearchTree.cs:527
+msgid "ui.queue"
+msgstr "Queue #{0}"
+
+msgid "ui.queue_a_project_to_use_stored_data"
+msgstr "Queue a project to use stored data."
+
+#: scene/research_tree.tscn:644
+msgid "ui.queue_research"
+msgstr "Queue Research"
+
+#: scene/research_tree.tscn:306
+msgid "ui.queued"
+msgstr "Queued"
+
+#: scene/prefab/menu/escape_menu.tscn:155
+msgid "ui.quick_save"
+msgstr "Quick save"
+
+#: scene/main_menu.tscn:116
+msgid "ui.quit_game"
+msgstr "Quit game"
+
+#: scripts/ui/ResearchTree.cs:528 scene/research_tree.tscn:277 scene/research_tree.tscn:453 scene/prefab/research/research_card.tscn:68
+msgid "ui.ready"
+msgstr "Ready"
+
+#: scripts/ui/ProductionStockView.cs:524
+msgid "ui.ready_to_output"
+msgstr "Ready to output"
+
+#: scripts/ui/InspectorStockView.cs:98
+msgid "ui.ready_to_ship"
+msgstr "Ready to ship"
+
+#: scene/prefab/hud/hud_machine_recipe.tscn:40
+msgid "ui.recipe_output"
+msgstr "Recipe output:"
+
+#: scripts/ui/MosaicArt.cs:35
+msgid "ui.red_block"
+msgstr "Red block"
+
+#: scene/prefab/blueprint/blueprint_inlet_settings.tscn:58
+msgid "ui.reject_all_items"
+msgstr "Reject all items"
+
+#: scripts/debug/DebugManager.cs:100
+msgid "ui.relocked_the_column_containing_and_all_later_columns"
+msgstr "Relocked the column containing {0} and all later columns."
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:322
+msgid "ui.remove_favorite"
+msgstr "Remove favorite"
+
+#: scene/research_tree.tscn:653
+msgid "ui.remove_from_the_queue_invested_progress_is_kept_and_resumes_if_re_added"
+msgstr "Remove from the queue; invested progress is kept and resumes if re-added."
+
+#: scripts/ui/RecipeInfo.cs:83
+msgid "ui.removes_one_layer_of_packaging_duration"
+msgstr "Removes one layer of packaging. Duration: {0}."
+
+#: scripts/ui/RecipeInfo.cs:82
+msgid "ui.requires_identical_cargo_at_the_same_packing_level_duration"
+msgstr "Requires identical cargo at the same packing level. Duration: {0}."
+
+#: scripts/ui/RecipeInfo.cs:24
+msgid "ui.research"
+msgstr "Research {0}"
+
+#: scene/global_ui.tscn:151 scene/prefab/hud/workshop_hud.tscn:189
+msgid "ui.research_980628"
+msgstr "Research"
+
+#: scripts/ui/RecipeInfo.cs:26
+msgid "ui.research_any_item"
+msgstr "Research any item"
+
+#: scripts/ui/ProductionStockView.cs:502 scripts/ui/ProductionStockView.cs:617 scripts/ui/RecipeInfo.cs:128
+msgid "ui.research_complete_try_another_sample"
+msgstr "Research complete; try another sample"
+
+#: scripts/ui/WorkshopHud.cs:1168 scripts/ui/ProductionStockView.cs:251 scripts/ui/RecipeInfo.cs:157
+msgid "ui.research_data"
+msgstr "Research data"
+
+#: scripts/ui/MosaicArt.cs:54
+msgid "ui.research_data_e70800"
+msgstr "Research data"
+
+msgid "ui.research_data_instant"
+msgstr "Research data · Instant"
+
+#: scripts/debug/DebugManager.GameCommands.cs:34
+msgid "ui.research_data_must_be_a_whole_number_from_0_to"
+msgstr "Research data must be a whole number from 0 to {0}."
+
+#: scripts/ui/ProductionStockView.cs:407
+msgid "ui.research_data_s"
+msgstr "Research data +{0}/s"
+
+#: scripts/debug/DebugManager.GameCommands.cs:37
+msgid "ui.research_data_set_to"
+msgstr "Research data set to {0}."
+
+#: scene/global_ui.tscn:247
+msgid "ui.research_data_stored_capacity"
+msgstr "Research data (stored / capacity)"
+
+#: scripts/ui/GlobalSessionUI.cs:120
+msgid "ui.research_data_stored_capacity_research_speed"
+msgstr "Research data (stored / capacity) · research speed"
+
+#: scripts/debug/DebugManager.cs:29
+msgid "ui.research_lock_unlock_node_id_jump_to_just_before_or_after_the_target_res"
+msgstr "/research <lock|unlock> <node-id>: jump to just before or after the target research column."
+
+#: scripts/ui/ProductionStockView.cs:692
+msgid "ui.research_process"
+msgstr "Research process"
+
+#: scene/research_tree.tscn:411 scene/prefab/research/research_card.tscn:41
+msgid "ui.research_project"
+msgstr "Research project"
+
+#: scripts/ui/WorkshopHud.cs:1118
+msgid "ui.research_recipe"
+msgstr "Research recipe: {0}"
+
+#: scene/global_ui.tscn:291
+msgid "ui.research_speed"
+msgstr "Research speed"
+
+#: scripts/ui/ProductionStockView.cs:409
+msgid "ui.research_speed_points_s"
+msgstr "Research speed +{0} points/s"
+
+#: scripts/ui/RecipeInfo.cs:122
+msgid "ui.research_speed_points_s_0_data"
+msgstr "Research speed +{0} points/s · 0 data"
+
+#: scripts/ui/ProductionStockView.cs:621
+msgid "ui.research_speed_points_s_duration_produces_0_research_data"
+msgstr "{0}: {1}\nResearch speed +{2} points/s\nDuration: {3}\nProduces 0 research data"
+
+#: scripts/ui/ResearchTree.cs:516
+msgid "ui.research_station_built"
+msgstr "Research station · Built"
+
+#: scripts/ui/ResearchTree.cs:466
+msgid "ui.research_station_needed"
+msgstr "Research station needed"
+
+#: scripts/ui/ResearchTree.cs:516
+msgid "ui.research_station_not_built"
+msgstr "Research station · Not built"
+
+#: scripts/ui/ItemInfo.cs:243
+msgid "ui.research_value"
+msgstr "Research value {0}"
+
+#: scripts/ui/ItemInfo.cs:243
+msgid "ui.research_value_too_high_unpack_first"
+msgstr "Research value too high; unpack first."
+
+#: scene/global_ui.tscn:154
+msgid "ui.research_y"
+msgstr "Research (Y)"
+
+#: scripts/ui/RecipeInfo.cs:197
+msgid "ui.researchable_items"
+msgstr "Researchable items"
+
+#: scripts/ui/ResearchTree.cs:526 scene/research_tree.tscn:335
+msgid "ui.researching"
+msgstr "Researching"
+
+#: scene/prefab/inspector/production_process.tscn:32
+msgid "ui.researching_42ffbd"
+msgstr "Researching:"
+
+#: scene/prefab/hud/workshop_hud.tscn:286
+msgid "ui.reselect"
+msgstr "Reselect"
+
+#: scripts/ui/WorkshopHud.cs:810
+msgid "ui.reserves_difficulty"
+msgstr "{0} reserves ({1}/{2}) · Difficulty {3}"
+
+#: scene/prefab/menu/settings_panel.tscn:332
+msgid "ui.reset_defaults"
+msgstr "Reset defaults"
+
+#: scene/prefab/blueprint/blueprint_inlet_settings.tscn:73
+msgid "ui.reset_to_demand_based_intake"
+msgstr "Reset to demand-based intake"
+
+#: scene/prefab/menu/settings_panel.tscn:301
+msgid "ui.reset_tutorial_tips"
+msgstr "Reset tutorial tips"
+
+#: scripts/debug/DebugManager.cs:27
+msgid "ui.resource_credit_data_amount_set_the_current_credit_balance_or_stored_res"
+msgstr "/resource <credit|data> <amount>: set the current credit balance or stored research data."
+
+#: scene/research_tree.tscn:114 scene/prefab/hud/workshop_hud.tscn:162
+msgid "ui.resources"
+msgstr "Resources"
+
+#: scripts/ui/SearchDropdown.cs:180
+msgid "ui.results"
+msgstr "Results: {0:D2}"
+
+#: scene/prefab/menu/escape_menu.tscn:142
+msgid "ui.resume"
+msgstr "Resume"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:132
+msgid "ui.return_to_root_drop_here_to_move_to_root"
+msgstr "Return to root · Drop here to move to root"
+
+#: scripts/ui/WorkshopHud.cs:55
+msgid "ui.right"
+msgstr "Right →"
+
+#: scripts/ui/BackpackView.cs:111
+msgid "ui.right_click_to_take_1_shift_right_click_to_take_up_to_10_left_click_to_s"
+msgstr "Right-click to take 1\nShift + right-click to take up to 10\nLeft-click to store; if full, sell the held items."
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:130
+msgid "ui.root"
+msgstr "Root"
+
+#: scene/prefab/hud/workshop_hud.tscn:263
+msgid "ui.rotate"
+msgstr "Rotate"
+
+#: scripts/ui/WorkshopHud.cs:821
+msgid "ui.route_3"
+msgstr "Route {0}/3 · {1}"
+
+#: scripts/ui/WorkshopHud.cs:879
+msgid "ui.running"
+msgstr "Running"
+
+#: scripts/manager/GameManager.cs:117
+msgid "ui.s"
+msgstr "{0:0.##} s"
+
+#: scripts/manager/GameManager.cs:116
+msgid "ui.s_1fd448"
+msgstr "{0:0.##}–{1:0.##} s"
+
+#: scripts/ui/RecipeInfo.cs:167 scripts/ui/RecipeInfo.cs:189
+msgid "ui.same_item"
+msgstr "Same item"
+
+#: scene/prefab/inspector/production_buffer.tscn:17
+msgid "ui.sample"
+msgstr "Sample"
+
+#: scripts/ui/RecipeInfo.cs:128
+msgid "ui.sample_package_too_large_unpack_first"
+msgstr "Sample package too large; unpack first"
+
+msgid "ui.sample_package_too_large_unpack_it_first"
+msgstr "Sample package too large. Unpack it first."
+
+#: scripts/ui/RecipeInfo.cs:26
+msgid "ui.sample_research"
+msgstr "Sample research ({0})"
+
+#: scripts/manager/GameManager.cs:119
+msgid "ui.save"
+msgstr "Save {0:00}"
+
+#: scene/prefab/menu/settings_panel.tscn:340
+msgid "ui.save_apply"
+msgstr "Save & apply"
+
+#: scene/prefab/menu/escape_menu.tscn:164
+msgid "ui.save_as"
+msgstr "Save as"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:130
+msgid "ui.save_blueprint"
+msgstr "Save blueprint"
+
+#: scripts/ui/EscapeMenu.cs:128
+msgid "ui.save_failed_check_disk_space_and_write_permissions"
+msgstr "Save failed. Check disk space and write permissions."
+
+#: scripts/ui/EscapeMenu.cs:127
+msgid "ui.save_failed_no_active_world"
+msgstr "Save failed: no active world."
+
+#: scripts/ui/EscapeMenu.cs:147
+msgid "ui.save_failed_the_workshop_is_still_open"
+msgstr "Save failed. The workshop is still open."
+
+#: scene/prefab/hud/hud_load_warnings.tscn:6
+msgid "ui.save_migration_notes"
+msgstr "Save migration notes"
+
+#: scene/prefab/menu/save_slot_card.tscn:86
+msgid "ui.save_name"
+msgstr "Save name"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:310
+msgid "ui.save_name_056421"
+msgstr "Save name"
+
+#: scripts/ui/SaveSelectPanel.cs:214
+msgid "ui.save_progress"
+msgstr "Save progress"
+
+#: scene/main_menu.tscn:74
+msgid "ui.save_slots"
+msgstr "Save slots"
+
+#: scripts/ui/SaveSelectPanel.cs:214
+msgid "ui.save_to_slot"
+msgstr "Save to slot"
+
+#: scripts/ui/SaveSelectPanel.cs:153
+msgid "ui.save_workshop_progress"
+msgstr "Save workshop progress"
+
+#: scripts/ui/SaveSelectPanel.cs:168
+msgid "ui.saved"
+msgstr "Saved"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:184
+msgid "ui.saved_9eb852"
+msgstr "Saved “{0}”\n{1}"
+
+#: scripts/ui/EscapeMenu.cs:120
+msgid "ui.saved_to_slot"
+msgstr "Saved to slot {0:00} · {1:HH:mm:ss}"
+
+#: scripts/ui/EscapeMenu.cs:52
+msgid "ui.saved_to_slot_4093f1"
+msgstr "Saved to slot {0:00}."
+
+#: scripts/ui/SaveSelectPanel.cs:277
+msgid "ui.saved_to_slot_c0a4f9"
+msgstr "Saved to slot {0:00} · {1}"
+
+#: scene/prefab/common/search_dropdown.tscn:90
+msgid "ui.search_by_item_name_or_id"
+msgstr "Search by item name or ID"
+
+#: scene/prefab/blueprint/blueprint_mosaic_picker.tscn:11
+msgid "ui.search_images"
+msgstr "Search images"
+
+#: scripts/ui/WorkshopHud.cs:1174
+msgid "ui.search_products"
+msgstr "Search products"
+
+#: scripts/ui/WorkshopHud.cs:1225
+msgid "ui.search_purchase_items"
+msgstr "Search purchase items"
+
+#: scripts/ui/WorkshopHud.cs:1174
+msgid "ui.search_sellable_items"
+msgstr "Search sellable items"
+
+msgid "ui.select_a_research_project"
+msgstr "{0}\n{1}. Select a research project."
+
+#: scripts/ui/WorkshopHud.cs:876
+msgid "ui.select_a_target_slot"
+msgstr "Select a target slot"
+
+#: scene/prefab/box/box_port_inspector.tscn:41
+msgid "ui.select_an_active_port_to_see_connected_cores"
+msgstr "Select an active port to see connected cores"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:100 scene/prefab/hud/hud_box_configuration.tscn:17
+msgid "ui.select_blueprint"
+msgstr "Select blueprint"
+
+#: scripts/ui/SearchDropdown.cs:28 scene/prefab/common/search_dropdown.tscn:76
+msgid "ui.select_item"
+msgstr "Select item"
+
+#: scripts/ui/WorkshopHud.cs:1182 scene/prefab/hud/hud_purchase_selector.tscn:7
+msgid "ui.select_purchase_recipe"
+msgstr "Select purchase recipe"
+
+#: scripts/ui/WorkshopHud.cs:1174 scene/prefab/hud/hud_machine_recipe.tscn:50
+msgid "ui.select_recipe"
+msgstr "Select recipe"
+
+#: scripts/ui/ResearchTree.cs:419
+msgid "ui.sell"
+msgstr "Sell · {0}"
+
+#: scripts/ui/RecipeInfo.cs:35
+msgid "ui.sell_97ce86"
+msgstr "Sell {0}"
+
+#: scripts/ui/RecipeInfo.cs:35
+msgid "ui.sell_cargo"
+msgstr "Sell cargo"
+
+#: scripts/ui/BackpackView.cs:34
+msgid "ui.sell_held_items"
+msgstr "Sell held items"
+
+#: scene/prefab/hud/backpack_view.tscn:70
+msgid "ui.sell_slot"
+msgstr "Sell slot"
+
+#: scripts/ui/BackpackView.cs:34
+msgid "ui.sell_the_whole_stack_at_its_current_price_unpack_cargo_first_folding_eng"
+msgstr "Sell the whole stack at its current price. Packed cargo sells for 100× per packing level."
+
+#: scene/prefab/hud/hud_machine_recipe.tscn:22
+msgid "ui.selling"
+msgstr "Selling:"
+
+#: scene/prefab/hud/hud_machine_recipe.tscn:13
+msgid "ui.selling_all_sellable_loose_items"
+msgstr "Selling: all sellable goods"
+
+#: scripts/ui/ResearchTree.cs:329
+msgid "ui.sells_loose_items"
+msgstr "Sells all goods"
+
+#: scene/prefab/machine/splitter_output_side.tscn:30
+msgid "ui.set_items_allowed_through_this_outlet"
+msgstr "Set items allowed through this outlet"
+
+#: scene/main_menu.tscn:107 scene/prefab/menu/settings_panel.tscn:141 scene/prefab/menu/escape_menu.tscn:173
+msgid "ui.settings"
+msgstr "Settings"
+
+#: scripts/ui/SettingsPanel.cs:89
+msgid "ui.settings_applied"
+msgstr "Settings applied."
+
+#: scripts/ui/InspectorStockView.cs:93
+msgid "ui.settling"
+msgstr "Settling"
+
+#: scripts/ui/RecipeInfo.cs:39
+msgid "ui.shell_assembly"
+msgstr "{0} (shell assembly)"
+
+#: scene/prefab/machine/splitter_view.tscn:15 scene/prefab/machine/warehouse_view.tscn:29
+msgid "ui.shipping_ports"
+msgstr "Shipping ports"
+
+#: scene/prefab/menu/settings_panel.tscn:255
+msgid "ui.show_production_lights"
+msgstr "Show production lights"
+
+#: scene/global_ui.tscn:248
+msgid "ui.shows_how_many_research_points_the_factory_advances_per_second"
+msgstr "Shows how many research points the factory advances per second."
+
+#: scene/global_ui.tscn:187
+msgid "ui.shows_net_income_over_the_last_second_expenses_count_as_negative"
+msgstr "Shows net income over the last second. Expenses count as negative."
+
+#: scene/main_menu.tscn:122
+msgid "ui.singularity_containment_rig"
+msgstr "Singularity containment rig"
+
+#: scene/main_menu.tscn:49
+msgid "ui.singularity_workshop"
+msgstr "Singularity Workshop"
+
+#: scripts/ui/SaveSelectPanel.cs:108
+msgid "ui.slot"
+msgstr "{0} · Slot {1:00}"
+
+#: scripts/ui/EscapeMenu.cs:106
+msgid "ui.slot_89e8f8"
+msgstr "Slot {0:00} · {1}"
+
+#: scene/prefab/menu/escape_menu.tscn:78
+msgid "ui.slot_966dee"
+msgstr "Slot"
+
+#: scripts/ui/UploaderTargetPicker.cs:79
+msgid "ui.slot_click_to_make_this_the_upload_target_if_full_or_incompatible_the_up"
+msgstr "Slot {0}\nClick to make this the upload target.\nIf full or incompatible, the uploader waits instead of using another slot."
+
+#: scripts/ui/SaveSelectPanel.cs:307
+msgid "ui.slot_is_already_empty"
+msgstr "Slot {0:00} is already empty."
+
+#: scripts/ui/BackpackView.cs:95
+msgid "ui.slots_per_slot"
+msgstr "{0} slots · {1} per slot"
+
+#: scene/global_ui.tscn:381
+msgid "ui.skip_tutorial"
+msgstr "Skip"
+
+#: scripts/ui/WorkshopHud.cs:374
+msgid "ui.small_folding_engine"
+msgstr "Small Folding Engine ×{0}"
+
+#: scripts/ui/WorkshopHud.cs:247
+msgid "ui.space"
+msgstr "Space"
+
+#: scripts/ui/RecipeInfo.cs:201
+msgid "ui.specified_item"
+msgstr "Specified item"
+
+#: scripts/ui/ProductionStockView.cs:403
+msgid "ui.spending_s"
+msgstr "Spending ¥{0}/s"
+
+#: scripts/debug/DebugManager.cs:86
+msgid "ui.start_a_workshop_session_first"
+msgstr "Start a workshop session first."
+
+#: scripts/ui/SaveSelectPanel.cs:206 scripts/ui/SaveSelectPanel.cs:244 scripts/ui/SaveSelectPanel.cs:286 scene/prefab/menu/save_slot_card.tscn:196
+msgid "ui.start_over"
+msgstr "Start over"
+
+msgid "ui.starting"
+msgstr "Starting"
+
+#: scene/prefab/menu/save_select_panel.tscn:146
+msgid "ui.starting_a_new_game_will_replace_this_save_this_cannot_be_undone"
+msgstr "Starting a new game will replace this save. This cannot be undone."
+
+msgid "ui.starting_tech"
+msgstr "Starting tech"
+
+#: scripts/ui/WorkshopHud.cs:819
+msgid "ui.stock"
+msgstr "Stock ({0}/{1})"
+
+#: scene/prefab/blueprint/blueprint_inlet.tscn:49
+msgid "ui.stop_all_inlets_and_clear_blueprint_items"
+msgstr "Stop all inlets and clear blueprint items"
+
+#: scene/prefab/hud/hud_disable_purchase.tscn:7
+msgid "ui.stop_purchasing"
+msgstr "Stop purchasing"
+
+#: scripts/ui/GlobalSessionUI.cs:117
+msgid "ui.storage_capacity"
+msgstr "Storage capacity: {0}"
+
+msgid "ui.storage_full_all_research_paused"
+msgstr "Storage full · All research paused"
+
+#: scripts/ui/ProductionStockView.cs:688
+msgid "ui.storage_full_paused"
+msgstr "Storage full · Paused"
+
+#: scripts/ui/ProductionStockView.cs:23 scripts/ui/ProductionStockView.cs:500
+msgid "ui.storage_full_sample_output_paused"
+msgstr "Storage full · sample output paused"
+
+#: scripts/ui/GlobalSessionUI.cs:119
+msgid "ui.storage_full_sample_output_paused_until_the_queue_consumes_data_accelera"
+msgstr "\nStorage full; sample output paused until the queue consumes data. Acceleration is unaffected."
+
+msgid "ui.stored_data_full_paused"
+msgstr "Stored data: {0} / {1} · Full, paused"
+
+msgid "ui.studies_one_sample_at_a_time_unpacked_duration"
+msgstr "Studies one sample at a time. Unpacked duration: {0}."
+
+#: scripts/ui/ProductionStockView.cs:294
+msgid "ui.supplied_by_upstream_core"
+msgstr "Supplied by upstream core"
+
+#: scripts/ui/WorkshopHud.cs:316 scene/prefab/hud/workshop_hud.tscn:278
+msgid "ui.switch_route"
+msgstr "Switch route"
+
+#: scripts/ui/MainMenu.cs:40
+msgid "ui.switch_to"
+msgstr "Switch to 简体中文"
+
+#: scripts/ui/UploaderTargetPicker.cs:109
+msgid "ui.target_slot"
+msgstr "Target: slot {0}"
+
+#: scripts/ui/UploaderTargetPicker.cs:110
+msgid "ui.target_slot_unavailable"
+msgstr "Target: slot {0} (unavailable)\n{1}"
+
+#: scene/research_tree.tscn:59
+msgid "ui.tech_tree"
+msgstr "Tech Tree"
+
+#: scripts/ui/SaveSelectPanel.cs:182 scripts/ui/SaveSelectPanel.cs:189
+msgid "ui.text"
+msgstr "{0}"
+
+#: scripts/ui/MainMenu.cs:40
+msgid "ui.text_734a78"
+msgstr "中"
+
+#: scripts/debug/DebugManager.GameCommands.cs:52
+msgid "ui.the_backpack_is_not_unlocked_yet"
+msgstr "The backpack is not unlocked yet."
+
+#: scripts/debug/DebugManager.GameCommands.cs:24
+msgid "ui.the_credit_balance_must_be_a_whole_number"
+msgstr "The credit balance must be a whole number."
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:51
+msgid "ui.the_good_news_is_that_a_loan_can_save_your_workshop_say_yes_and_credits"
+msgstr "The good news is that a loan can save your workshop. Say yes and {0} credits land in your account immediately."
+
+#: scripts/ui/GlobalSessionUI.cs:117
+msgid "ui.the_queue_advances_at_up_to_points_per_second_each_point_costs_1_researc"
+msgstr "The queue advances at up to {0} points per second. Each point costs 1 research data or 1 credit. Credit projects wait for income when the balance reaches zero. Base speed is {1} points/s; each station fueled by a transceiver adds {2} points/s."
+
+#: scene/prefab/menu/save_select_panel.tscn:167
+msgid "ui.the_save_in_this_slot_will_be_permanently_deleted"
+msgstr "The save in this slot will be permanently deleted."
+
+#: scripts/debug/DebugManager.GameCommands.cs:74
+msgid "ui.the_two_folding_engine_tiers_share_a_limit_of_engines"
+msgstr "The two folding-engine tiers share a limit of {0} engines."
+
+#: scene/prefab/inspector/production_stock_view.tscn:69
+msgid "ui.theoretical_rates"
+msgstr "Theoretical rates"
+
+#: scripts/debug/ResearchManager.Debug.cs:26
+msgid "ui.this_research_jump_would_lock_backpack_slot_empty_that_slot_first"
+msgstr "This research jump would lock backpack slot {0}. Empty that slot first."
+
+#: scripts/debug/ResearchManager.Debug.cs:49
+msgid "ui.this_research_jump_would_lock_the_blueprint_in_box_remove_the_blueprint"
+msgstr "This research jump would lock the blueprint in box {0}. Remove the blueprint or dismantle the box first."
+
+#: scripts/debug/ResearchManager.Debug.cs:27
+msgid "ui.this_research_jump_would_lower_the_stack_limit_reduce_backpack_slot_to_i"
+msgstr "This research jump would lower the stack limit. Reduce backpack slot {0} to {1} items or fewer first."
+
+msgid "ui.this_sample_no_longer_yields_research_data_try_another"
+msgstr "This sample no longer yields research data. Try another."
+
+#: scene/prefab/menu/save_select_panel.tscn:153
+msgid "ui.this_workshop_will_replace_the_progress_in_this_slot"
+msgstr "This workshop will replace the progress in this slot."
+
+#: scene/prefab/inspector/production_logistics_rate.tscn:9
+msgid "ui.throughput_limit"
+msgstr "Throughput limit: "
+
+#: scripts/ui/MosaicArt.cs:33
+msgid "ui.times"
+msgstr "Times ×"
+
+#: scene/global_ui.tscn:368
+msgid "ui.tip"
+msgstr "Assistant"
+
+#: scene/prefab/blueprint/blueprint_mosaic_editor.tscn:59
+msgid "ui.top_left"
+msgstr "Top left"
+
+#: scene/prefab/blueprint/blueprint_mosaic_editor.tscn:71
+msgid "ui.top_right"
+msgstr "Top right"
+
+#: scripts/ui/ResearchTree.cs:401
+msgid "ui.total"
+msgstr "{0} · {1} total"
+
+#: scene/research_tree.tscn:493
+msgid "ui.total_credit_cost"
+msgstr "Total credit cost"
+
+#: scene/prefab/menu/save_slot_card.tscn:136 scene/prefab/menu/escape_menu.tscn:109
+msgid "ui.total_earnings"
+msgstr "Total earnings"
+
+#: scripts/ui/BoxPortInspector.cs:182
+msgid "ui.total_line_cores"
+msgstr " · Total line cores: {0}"
+
+#: scene/research_tree.tscn:142
+msgid "ui.trade"
+msgstr "Trade"
+
+#: scripts/ui/WorkshopHud.cs:820
+msgid "ui.trade_status"
+msgstr "Trade status"
+
+msgid "ui.transport_limit"
+msgstr "Transport limit: {0}"
+
+#: scene/prefab/menu/settings_panel.tscn:291
+msgid "ui.tutorial_tips"
+msgstr "Tutorial tips"
+
+#: scripts/ui/SettingsPanel.cs:95
+msgid "ui.tutorial_tips_reset_they_will_play_again_from_the_start"
+msgstr "Tutorial tips reset. Each tip will play again when its event occurs."
+
+#: scripts/ui/BoxPortInspector.cs:181
+msgid "ui.two_way_port"
+msgstr "Two-way port"
+
+#: scene/prefab/menu/debug_console.tscn:68
+msgid "ui.type_help_for_commands_press_enter_to_run"
+msgstr "Type help for commands. Press Enter to run."
+
+msgid "ui.unallocated_data"
+msgstr "Unallocated data: {0} / {1}"
+
+#: scripts/ui/ProductionStockView.cs:628
+msgid "ui.unallocated_data_9889ba"
+msgstr "Unallocated data: {0} / {1}{2}\n{3}"
+
+#: scripts/debug/DebugManager.cs:115
+msgid "ui.unclosed_double_quote"
+msgstr "Unclosed double quote."
+
+#: scripts/ui/WorkshopHud.cs:855
+msgid "ui.under_construction"
+msgstr "Under construction"
+
+#: scripts/ui/InspectorStockView.cs:100
+msgid "ui.unit_price"
+msgstr "Unit price ¥{0}"
+
+#: scripts/debug/DebugManager.cs:74
+msgid "ui.unknown_command"
+msgstr "Unknown command: {0}"
+
+#: scripts/debug/DebugManager.cs:119
+msgid "ui.unknown_command_type_help_for_a_list_of_commands"
+msgstr "Unknown command: {0}. Type help for a list of commands."
+
+#: scripts/debug/DebugManager.Completion.cs:49
+msgid "ui.unknown_item"
+msgstr "Unknown item: {0}."
+
+#: scripts/debug/DebugManager.Completion.cs:49
+msgid "ui.unknown_research_node"
+msgstr "Unknown research node: {0}."
+
+#: scripts/ui/ResearchTree.cs:513
+msgid "ui.unknown_tech"
+msgstr "Unknown tech"
+
+#: scripts/manager/SaveManager.cs:574
+msgid "ui.unknown_time"
+msgstr "Unknown time"
+
+#: scripts/ui/ResearchTree.cs:383
+msgid "ui.unlock_backpack_slots_items_per_slot"
+msgstr "Unlock backpack: {0} slots, {1} items per slot"
+
+#: scene/blueprint_workbench.tscn:46
+msgid "ui.unlock_basic_space_compression_to_use_the_blueprint_workbench"
+msgstr "Unlock Basic Space Compression to use the blueprint workbench."
+
+#: scene/prefab/blueprint/blueprint_library_card.tscn:33
+msgid "ui.unlock_the_required_research_first"
+msgstr "Unlock the required research first: {0}"
+
+msgid "ui.unlocked"
+msgstr "{0} · Unlocked"
+
+#: scripts/ui/ResearchTree.cs:454
+msgid "ui.unlocked_042fad"
+msgstr "Unlocked: {0} / {1}"
+
+#: scene/research_tree.tscn:67
+msgid "ui.unlocked_0_0"
+msgstr "Unlocked 0 / 0"
+
+#: scripts/ui/ResearchTree.cs:514 scripts/ui/ResearchTree.cs:525 scene/research_tree.tscn:248
+msgid "ui.unlocked_59c3ed"
+msgstr "Unlocked"
+
+#: scripts/debug/DebugManager.cs:100
+msgid "ui.unlocked_through_the_column_containing_inclusive"
+msgstr "Unlocked through the column containing {0}, inclusive."
+
+#: scene/prefab/research/research_card.tscn:49
+msgid "ui.unlocks"
+msgstr "Unlocks"
+
+#: scripts/ui/RecipeInfo.cs:29
+msgid "ui.unpack_cargo"
+msgstr "Unpack cargo"
+
+msgid "ui.unpack_first"
+msgstr "Unpack first"
+
+#: scripts/ui/BackpackView.cs:87
+msgid "ui.unpack_first_9c07b0"
+msgstr "Unpack first"
+
+#: scripts/ui/ResearchTree.cs:409
+msgid "ui.unpack_goods"
+msgstr "Unpack goods"
+
+#: scripts/ui/RecipeInfo.cs:195
+msgid "ui.unpacked_items"
+msgstr "Unpacked items"
+
+#: scripts/ui/RecipeInfo.cs:87
+msgid "ui.unpacked_items_only_duration_combined_limit_engines_across_both_levels"
+msgstr "Unpacked items only. Duration: {0}. Combined limit: {1} engines across both levels."
+
+#: scripts/ui/SaveSelectPanel.cs:175
+msgid "ui.unreadable_save"
+msgstr "Unreadable save"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:57
+msgid "ui.until_you_earn_credits_and_repay_the_loan_no_research_can_be_conducted"
+msgstr "Until you earn {0} credits and repay the loan, no research can be conducted."
+
+#: scripts/ui/WorkshopHud.cs:55
+msgid "ui.up"
+msgstr "Up ↑"
+
+#: scripts/ui/ResearchTree.cs:410
+msgid "ui.upload_goods_to_backpack"
+msgstr "Upload goods to backpack"
+
+#: scene/prefab/machine/uploader_target_picker.tscn:11
+msgid "ui.upload_to_backpack"
+msgstr "Upload to backpack"
+
+#: scripts/ui/WorkshopHud.cs:876
+msgid "ui.uploads_in_factory_only"
+msgstr "Uploads in factory only"
+
+#: scripts/debug/DebugManager.cs:25
+msgid "ui.usage_clear"
+msgstr "Usage: clear"
+
+#: scripts/debug/DebugManager.cs:72
+msgid "ui.usage_help_command"
+msgstr "Usage: help [command]"
+
+#: scripts/debug/DebugManager.GameCommands.cs:44
+msgid "ui.usage_item_bag_slot_item_id_or_name_amount"
+msgstr "Usage: /item <bag-slot> <item ID or name> <amount>"
+
+#: scripts/debug/DebugManager.cs:106
+msgid "ui.usage_logs"
+msgstr "Usage: /logs"
+
+#: scripts/debug/DebugManager.cs:95
+msgid "ui.usage_research_lock_unlock_node_id"
+msgstr "Usage: /research <lock|unlock> <node-id>"
+
+#: scripts/debug/DebugManager.GameCommands.cs:14
+msgid "ui.usage_resource_credit_data_amount"
+msgstr "Usage: /resource <credit|data> <amount>"
+
+#: scripts/ui/ItemInfo.cs:234
+msgid "ui.value_processing_difficulty_packing_level"
+msgstr "Value ¥{0}\nProcessing difficulty {1}\nPacking level {2}"
+
+#: scene/prefab/hud/hud_recipe_blocked.tscn:7
+msgid "ui.wait_for_the_batch_to_finish_and_deliveries_to_arrive_then_empty_the_mac"
+msgstr "Wait for the batch to finish and deliveries to arrive, then empty the machine."
+
+#: scripts/ui/ProductionStockView.cs:498 scripts/ui/ProductionStockView.cs:615
+msgid "ui.waiting_for_a_sample_or_fuel"
+msgstr "Waiting for a sample or fuel"
+
+#: scripts/ui/ProductionStockView.cs:505
+msgid "ui.waiting_for_acceleration"
+msgstr "Waiting for acceleration"
+
+msgid "ui.waiting_for_credits"
+msgstr "Waiting for credits"
+
+#: scripts/ui/WorkshopHud.cs:892 scene/prefab/inspector/production_stage_row.tscn:44
+msgid "ui.waiting_for_inputs"
+msgstr "Waiting for inputs"
+
+#: scripts/ui/WorkshopHud.cs:877
+msgid "ui.waiting_for_items"
+msgstr "Waiting for items"
+
+msgid "ui.waiting_for_loan_repayment"
+msgstr "Waiting for loan repayment"
+
+#: scripts/ui/WorkshopHud.cs:877
+msgid "ui.waiting_for_target_slot"
+msgstr "Waiting for target slot"
+
+#: scripts/ui/WorkshopHud.cs:778
+msgid "ui.waiting_for_the_technology_required_by_this_blueprint"
+msgstr "Waiting for the technology required by this blueprint"
+
+msgid "ui.warning"
+msgstr "Warning"
+
+#: scene/prefab/blueprint/blueprint_diagnostic_label.tscn:11 scene/prefab/blueprint/blueprint_diagnostic_button.tscn:11
+msgid "ui.warning_06762f"
+msgstr "Warning · {0}"
+
+#: scripts/ui/MosaicArt.cs:34
+msgid "ui.white_circle"
+msgstr "White circle"
+
+#: scripts/ui/MosaicArt.cs:34
+msgid "ui.white_diamond"
+msgstr "White diamond"
+
+#: scripts/ui/MosaicArt.cs:34
+msgid "ui.white_square"
+msgstr "White square"
+
+#: scripts/ui/MosaicArt.cs:34
+msgid "ui.white_triangle"
+msgstr "White triangle"
+
+#: scene/research_tree.tscn:652
+msgid "ui.withdraw_research"
+msgstr "Withdraw research"
+
+#: scene/prefab/menu/escape_menu.tscn:58
+msgid "ui.workshop_paused"
+msgstr "Workshop paused"
+
+#: scripts/ui/SaveSelectPanel.cs:153 scene/prefab/menu/save_select_panel.tscn:59
+msgid "ui.workshop_saves"
+msgstr "Workshop saves"
+
+#: scene/global_ui.tscn:140
+msgid "ui.world"
+msgstr "World"
+
+#: scene/global_ui.tscn:143
+msgid "ui.world_h"
+msgstr "World (H)"
+
+#: scripts/ui/MosaicArt.cs:35
+msgid "ui.yellow_block"
+msgstr "Yellow block"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_protection"
+msgstr "Bankruptcy protection"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_liquidation_reason"
+msgstr "Your workshop has received no income in the past second. Even selling all its assets would leave you with less than {0} credits."
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_outstanding_loan"
+msgstr "Your emergency loan is still outstanding, so you cannot borrow again. You can keep the production line running, save and return to the main menu, or start over in this slot."
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_keep_running"
+msgstr "Keep running"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_save_and_exit"
+msgstr "Save and exit to menu"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_restart_slot"
+msgstr "Restart this slot"
+
+#: scripts/ui/EmergencyLoanDialog.cs
+msgid "ui.bankruptcy_restart_warning"
+msgstr "Replace slot {0} with a new workshop? All progress in this slot will be lost. Other slots will not change. This cannot be undone."
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_confirm_restart"
+msgstr "Confirm restart"

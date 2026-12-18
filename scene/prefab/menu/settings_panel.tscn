@@ -138,7 +138,7 @@ theme_override_constants/separation = 12
 
 [node name="Title" type="Label" parent="Settings/Center/Card/Padding/Body/Header"]
 unique_name_in_owner = true
-text = "系统设置"
+text = "ui.settings"
 theme_override_fonts/font = ExtResource("ui_bold_font")
 theme_override_font_sizes/font_size = 22
 theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
@@ -148,7 +148,7 @@ size_flags_horizontal = 3
 unique_name_in_owner = true
 script = ExtResource("BlueprintActionButton")
 custom_minimum_size = Vector2(118, 32)
-text = "返回"
+text = "ui.back"
 Accent = 0
 ShortcutTag = "ESC"
 
@@ -165,7 +165,7 @@ theme_override_constants/margin_bottom = 8
 [node name="LanguageRow" type="HBoxContainer" parent="Settings/Center/Card/Padding/Body/LanguageWell/Padding"]
 
 [node name="Caption" type="Label" parent="Settings/Center/Card/Padding/Body/LanguageWell/Padding/LanguageRow"]
-text = "语言 / Language"
+text = "ui.language"
 theme_override_fonts/font = ExtResource("ui_font")
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
@@ -192,7 +192,7 @@ theme_override_constants/separation = 2
 
 
 [node name="VolumeValueCaption" type="Label" parent="Settings/Center/Card/Padding/Body/AudioWell/Padding/Audio/VolumeHeader"]
-text = "主音量"
+text = "ui.master_volume"
 theme_override_fonts/font = ExtResource("ui_font")
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
@@ -236,7 +236,7 @@ theme_override_constants/separation = 0
 unique_name_in_owner = true
 script = ExtResource("SquareToggle")
 custom_minimum_size = Vector2(0, 34)
-text = "全屏模式"
+text = "ui.fullscreen"
 theme_override_styles/normal = SubResource("Normal")
 theme_override_styles/pressed = SubResource("Normal")
 theme_override_styles/hover = SubResource("Hover")
@@ -252,7 +252,7 @@ color = Color(0.1686275, 0.2313725, 0.3058824, 1)
 unique_name_in_owner = true
 script = ExtResource("SquareToggle")
 custom_minimum_size = Vector2(0, 34)
-text = "显示生产指示灯"
+text = "ui.show_production_lights"
 theme_override_styles/normal = SubResource("Normal")
 theme_override_styles/pressed = SubResource("Normal")
 theme_override_styles/hover = SubResource("Hover")
@@ -268,12 +268,39 @@ color = Color(0.1686275, 0.2313725, 0.3058824, 1)
 unique_name_in_owner = true
 script = ExtResource("SquareToggle")
 custom_minimum_size = Vector2(0, 34)
-text = "退出时自动保存"
+text = "ui.autosave_on_exit"
 theme_override_styles/normal = SubResource("Normal")
 theme_override_styles/pressed = SubResource("Normal")
 theme_override_styles/hover = SubResource("Hover")
 theme_override_styles/hover_pressed = SubResource("Hover")
 theme_override_styles/focus = SubResource("Focus")
+
+[node name="TutorialWell" type="PanelContainer" parent="Settings/Center/Card/Padding/Body"]
+script = ExtResource("RecessedSlotContainer")
+
+[node name="Padding" type="MarginContainer" parent="Settings/Center/Card/Padding/Body/TutorialWell"]
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="TutorialRow" type="HBoxContainer" parent="Settings/Center/Card/Padding/Body/TutorialWell/Padding"]
+
+[node name="Caption" type="Label" parent="Settings/Center/Card/Padding/Body/TutorialWell/Padding/TutorialRow"]
+text = "ui.tutorial_tips"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+size_flags_horizontal = 3
+
+[node name="ResetTutorial" type="Button" parent="Settings/Center/Card/Padding/Body/TutorialWell/Padding/TutorialRow"]
+unique_name_in_owner = true
+script = ExtResource("BlueprintActionButton")
+custom_minimum_size = Vector2(148, 32)
+text = "ui.reset_tutorial_tips"
+Accent = 0
+ShortcutTag = ""
 
 [node name="StatusWell" type="PanelContainer" parent="Settings/Center/Card/Padding/Body"]
 script = ExtResource("RecessedSlotContainer")
@@ -302,7 +329,7 @@ alignment = 2
 unique_name_in_owner = true
 script = ExtResource("BlueprintActionButton")
 custom_minimum_size = Vector2(116, 36)
-text = "恢复默认"
+text = "ui.reset_defaults"
 Accent = 0
 ShortcutTag = ""
 
@@ -310,6 +337,6 @@ ShortcutTag = ""
 unique_name_in_owner = true
 script = ExtResource("BlueprintActionButton")
 custom_minimum_size = Vector2(148, 36)
-text = "保存并应用"
+text = "ui.save_apply"
 Accent = 1
 ShortcutTag = ""

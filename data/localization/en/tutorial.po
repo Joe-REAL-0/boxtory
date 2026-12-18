@@ -1,0 +1,74 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: boxtory\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "tutorial.backpack_unlocked.1"
+msgstr "im.OS is now integrated with your factory management system! You can carry items in your hands and store them in the im.OS cloud storage."
+
+msgid "tutorial.backpack_unlocked.2"
+msgstr "Left-click an item to pick up one; hold Shift to pick up ten. Press E to open your backpack, then left-click an empty slot to store items."
+
+msgid "tutorial.backpack_unlocked.3"
+msgstr "While holding items, right-click to sell them quickly. You can hold up to 10 items at once."
+
+msgid "tutorial.box_deploy.1"
+msgstr "The blueprint is in. Same box on the outside, a whole production line on the inside."
+
+msgid "tutorial.box_deploy.2"
+msgstr "The machines inside follow the blueprint's recipes and connections. It's still your job to hook up any supplies and outlets the line needs, and to keep its machines switched on."
+
+msgid "tutorial.box_unlocked.1"
+msgstr "Factory boxes unlocked! This technology saves you enormous space: use a Factory Box and you can fit an entire production line inside a single building."
+
+msgid "tutorial.box_unlocked.2"
+msgstr "Press G to open the Blueprint Workbench, design the layout inside the box, scan and save it as a blueprint, then place a Factory Box and install that blueprint."
+
+msgid "tutorial.first_income.1"
+msgstr "Credits just came in. Enough for another box of ore yet?"
+
+msgid "tutorial.first_income.2"
+msgstr "Sales Stations buy loose and packed goods; packed goods fetch 100× their price per packing level. Purchasing Stations spend your credits on unlocked raw materials. Not every deposit is a sale, either: dismantling a building can put credits back in your account."
+
+msgid "tutorial.first_income.3"
+msgstr "The big number at the top left is your balance. Below it is net income over the last second. If you just bought a furnace, don't be surprised by a minus sign."
+
+msgid "tutorial.first_production_line.1"
+msgstr "The workshop's yours. Not much floor space, but you don't need a whole starport to turn iron ore into ingots. Let's build a line and sell some. Click here for the next step; you can build as you read."
+
+msgid "tutorial.first_production_line.2"
+msgstr "Press Space to pause. The clock stops, but you can still build. Pick three empty tiles in a horizontal row, press B for the build menu, and put a 10-unit Iron Ore Box on the left. That's 20 credits."
+
+msgid "tutorial.first_production_line.3"
+msgstr "Put a Furnace (30 credits) in the middle and a Sales Station (15) on the right. Keep the default orientation and leave no gaps: box, furnace, station. That's one belt bill you can skip."
+
+msgid "tutorial.first_production_line.4"
+msgstr "If a placement preview is still up, right-click to clear it. Click the Furnace and pick Iron Ingot from the recipe selector at the top. One ore makes one ingot. Leave the Sales Station on automatic sales."
+
+msgid "tutorial.first_production_line.5"
+msgstr "Still paused? Press Space. Watch the ore go in one side of the Furnace and the ingot come out the other. When it reaches the Sales Station, that's 3 credits in your account at the default price."
+
+msgid "tutorial.first_production_line.6"
+msgstr "At default prices, ten ingots sell for 30 credits. With this line, you make 10 credits profit per box of ore after costs."
+
+msgid "tutorial.first_production_line.7"
+msgstr "Build more production lines if you like. Once you've banked some credits, check out the Research tab. You can spend credits there to unlock new buildings, items, recipes, and capabilities."
+
+msgid "tutorial.land_purchase.1"
+msgstr "The plot is yours. No more squeezing all your devices together."
+
+msgid "tutorial.land_purchase.2"
+msgstr "Extend that cramped stretch of production line onto the new plot. This time you can spare a corner for the belt."
+
+msgid "tutorial.research_unlocked.1"
+msgstr "Research Station unlocked. Feed items with research value into it to generate research data; after that, tech tree nodes depend on research data to advance."
+
+msgid "tutorial.research_unlocked.2"
+msgstr "Items lose research value as they're studied: each item type becomes less valuable with every sample, and eventually yields no data at all."
+
+msgid "tutorial.research_unlocked.3"
+msgstr "Research too slow? Feed a Gravity Wave Transceiver into a Research Station: each one lasts 20 seconds and adds +20 research points per second to the whole factory."

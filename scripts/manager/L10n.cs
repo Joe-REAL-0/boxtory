@@ -7,15 +7,15 @@ internal static class L10n
 	internal const string Chinese = "zh_CN";
 	internal const string English = "en";
 
-	// Chinese source text is also the fallback for missing catalog entries.
-	internal static string Text(string source, StringName? context = null)
+	// Inputs are stable message IDs. Literal and player-authored strings pass through.
+	internal static string Text(string id)
 	{
-		if (source.Length == 0) return source;
-		using var key = new StringName(source);
-		using var translation = TranslationServer.Translate(key, context);
+		if (id.Length == 0) return id;
+		using var key = new StringName(id);
+		using var translation = TranslationServer.Translate(key);
 		return translation.ToString();
 	}
 
-	internal static string Format(string source, params ReadOnlySpan<object?> args) =>
-		string.Format(CultureInfo.InvariantCulture, Text(source), args);
+	internal static string Format(string id, params ReadOnlySpan<object?> args) =>
+		string.Format(CultureInfo.InvariantCulture, Text(id), args);
 }

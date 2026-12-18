@@ -1,0 +1,2509 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: boxtory\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: scene/prefab/menu/save_slot_card.tscn:173
+msgid "ui.0"
+msgstr "0 座"
+
+#: scene/prefab/menu/save_select_panel.tscn:160
+msgid "ui.a_new_game_will_replace_the_progress_in_this_slot"
+msgstr "此槽位原有的进度将被新游戏替换。"
+
+#: scripts/ui/RecipeInfo.cs:84
+msgid "ui.a_sample_produces_research_data_per_second_its_research_value_at_the_sta"
+msgstr "样品每秒产出 {0} 数据，总产量由开工时的研究价值决定。每件散装引力波收发器可加速 {1}，不产出数据。"
+
+#: scripts/ui/ProductionStockView.cs:621
+msgid "ui.accelerating"
+msgstr "加速中"
+
+#: scripts/ui/ProductionStockView.cs:687
+msgid "ui.accelerating_b90d84"
+msgstr "科研加速中"
+
+#: scripts/ui/ProductionStockView.cs:621
+msgid "ui.acceleration_fuel"
+msgstr "加速燃料"
+
+#: scripts/ui/WorkshopHud.cs:696
+msgid "ui.accept_deliveries_only_from_belts_crossings_and_splitters"
+msgstr "只接收传送带、交叉器和分流器的来料。"
+
+#: scene/prefab/blueprint/blueprint_inlet_settings.tscn:57
+msgid "ui.accept_items_as_needed"
+msgstr "按产线需要收料"
+
+#: scene/prefab/blueprint/blueprint_inlet_settings.tscn:59
+msgid "ui.accept_only_these_items"
+msgstr "仅接收以下物品"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:62
+msgid "ui.accept_these_terms"
+msgstr "接受这个条款吗？"
+
+#: scripts/ui/ItemInfo.cs:161 scripts/ui/ItemInfo.cs:173
+msgid "ui.accepts"
+msgstr "可放入"
+
+msgid "ui.accepts_samples_and_produces_research_data"
+msgstr "送入样品，获得科研数据。"
+
+#: scripts/ui/SaveSelectPanel.cs:168
+msgid "ui.active_slot"
+msgstr "当前槽位"
+
+#: scripts/debug/DebugManager.GameCommands.cs:78
+msgid "ui.added_to_backpack_slot"
+msgstr "已向背包格 {0} 添加 {1} 件{2}。"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:73
+msgid "ui.agree"
+msgstr "同意"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:150
+msgid "ui.all_blueprints"
+msgstr "全部蓝图"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:101
+msgid "ui.all_blueprints_preview"
+msgstr "全部蓝图预览"
+
+#: scripts/debug/DebugManager.Completion.cs:49
+msgid "ui.ambiguous_name_use_the_internal_id"
+msgstr "名称不唯一：{0}。请使用内部 ID。"
+
+#: scripts/ui/ItemInfo.cs:175 scripts/ui/RecipeInfo.cs:26 scripts/ui/RecipeInfo.cs:205
+msgid "ui.any_item"
+msgstr "不限物品"
+
+#: scripts/ui/FilterSlot.cs:47
+msgid "ui.any_item_clear_filter"
+msgstr "不限物品（清除筛选）"
+
+#: scene/prefab/machine/splitter_view.tscn:27
+msgid "ui.auto"
+msgstr "自动"
+
+#: scene/prefab/hud/hud_clear_sale.tscn:7
+msgid "ui.auto_sell_all_loose_items"
+msgstr "自动出售全部货物"
+
+#: scene/prefab/menu/settings_panel.tscn:271
+msgid "ui.autosave_on_exit"
+msgstr "退出时自动保存"
+
+#: scene/prefab/inspector/production_recipe_catalog.tscn:16
+msgid "ui.available_recipes"
+msgstr "可执行配方"
+
+#: scripts/ui/InspectorStockView.cs:93
+msgid "ui.awaiting_cargo"
+msgstr "等待货物输入"
+
+msgid "ui.awaiting_data_settlement"
+msgstr "等待数据结算"
+
+#: scene/prefab/inspector/production_stage_row.tscn:49
+msgid "ui.awaiting_output_space"
+msgstr "等待输出空间"
+
+#: scripts/ui/ProductionStockView.cs:505
+msgid "ui.awaiting_research"
+msgstr "等待研究"
+
+msgid "ui.awaiting_sample"
+msgstr "等待样品"
+
+#: scripts/ui/WorkshopHud.cs:778
+msgid "ui.awaiting_settlement"
+msgstr "等待结算"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:138 scene/prefab/menu/settings_panel.tscn:151 scene/prefab/menu/save_select_panel.tscn:69 scene/prefab/hud/workshop_hud.tscn:502
+msgid "ui.back"
+msgstr "返回"
+
+#: scene/prefab/box/box_graph_reference.tscn:8
+msgid "ui.back_to_core"
+msgstr "回到核心"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:109
+msgid "ui.back_to_folders"
+msgstr "返回目录"
+
+#: scene/prefab/hud/backpack_view.tscn:48
+msgid "ui.backpack"
+msgstr "背包"
+
+msgid "ui.backpack_locked_research_logistics_l02_first"
+msgstr "背包未解锁：请先购买物流科技 L02"
+
+#: scripts/ui/UploaderTargetPicker.cs:108
+msgid "ui.backpack_locked_tech_l02"
+msgstr "背包未解锁 · 科技 L02"
+
+#: scripts/debug/DebugManager.GameCommands.cs:69
+msgid "ui.backpack_slot_cannot_hold_this_stack_no_items_were_added"
+msgstr "背包格 {0} 无法容纳这批物品；未添加任何物品。"
+
+#: scripts/ui/ResearchTree.cs:384
+msgid "ui.backpack_slots"
+msgstr "背包格数：{0} → {1} 格"
+
+#: scripts/debug/DebugManager.GameCommands.cs:57
+msgid "ui.backpack_slots_are_numbered_from_1_to"
+msgstr "背包格编号必须在 1 至 {0} 之间。"
+
+msgid "ui.balance_after_purchase_reserve_required"
+msgstr "当前余额：{0}\n购买后余额：{1}\n最低周转金：{2}"
+
+#: scripts/ui/RecipeInfo.cs:90
+msgid "ui.base_duration"
+msgstr "基础耗时 {0}。"
+
+#: scripts/ui/WorkshopHud.cs:1164
+msgid "ui.base_time"
+msgstr "{0} · 基础用时 {1}"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:186
+msgid "ui.blank_blueprint_lv"
+msgstr "空白蓝图（Lv.{0}）"
+
+#: scripts/ui/MosaicArt.cs:36
+msgid "ui.blue_block"
+msgstr "蓝色方块"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:203
+msgid "ui.blueprint_check_errors_warnings"
+msgstr "蓝图检查\n{0} 错误 / {1} 警告"
+
+#: scene/prefab/inspector/production_stock_view.tscn:21
+msgid "ui.blueprint_contains_locked_buildings_production_starts_once_unlocked"
+msgstr "蓝图包含未解锁科技的建筑，解锁后自动运行"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:185
+msgid "ui.blueprint_deleted"
+msgstr "已删除蓝图"
+
+msgid "ui.blueprint_failed_its_scan"
+msgstr "蓝图未通过扫描"
+
+#: scripts/ui/WorkshopHud.cs:975
+msgid "ui.blueprint_failed_validation"
+msgstr "\n蓝图未通过扫描"
+
+#: scene/prefab/blueprint/blueprint_inlet_settings.tscn:11
+msgid "ui.blueprint_inlet"
+msgstr "蓝图输入口"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:339 scene/prefab/blueprint/blueprint_library_card.tscn:34
+msgid "ui.blueprint_installed"
+msgstr "当前蓝图已安装"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:97
+msgid "ui.blueprint_library"
+msgstr "蓝图库"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:290 scene/prefab/blueprint/blueprint_library_window.tscn:296 scene/prefab/blueprint/blueprint_panel.tscn:111
+msgid "ui.blueprint_name"
+msgstr "蓝图名称"
+
+#: scene/prefab/box/box_port_inspector.tscn:18
+msgid "ui.blueprint_ports"
+msgstr "蓝图端口"
+
+#: scripts/ui/ProductionStockView.cs:627
+msgid "ui.blueprint_preview"
+msgstr "（蓝图预览）"
+
+#: scripts/ui/ProductionStockView.cs:327
+msgid "ui.blueprint_routes"
+msgstr "{0} · 蓝图路线"
+
+#: scene/prefab/blueprint/blueprint_drag_preview.tscn:23 scene/prefab/blueprint/blueprint_library_window.tscn:349
+msgid "ui.blueprints"
+msgstr "{0} 张蓝图"
+
+#: scene/global_ui.tscn:129 scene/prefab/hud/workshop_hud.tscn:198
+msgid "ui.blueprints_6c7266"
+msgstr "蓝图"
+
+#: scene/global_ui.tscn:132
+msgid "ui.blueprints_g"
+msgstr "蓝图 (G)"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:272
+msgid "ui.blueprints_selected"
+msgstr "已选中 {0} 张蓝图"
+
+#: scene/prefab/blueprint/blueprint_mosaic_editor.tscn:83
+msgid "ui.bottom_left"
+msgstr "左下"
+
+#: scene/prefab/blueprint/blueprint_mosaic_editor.tscn:95
+msgid "ui.bottom_right"
+msgstr "右下"
+
+#: scripts/ui/WorkshopHud.cs:806
+msgid "ui.box_lv"
+msgstr "盒子 Lv.{0}"
+
+#: scripts/ui/WorkshopHud.cs:805
+msgid "ui.box_lv_processing_cores"
+msgstr "盒子 Lv.{0} · {1} 个加工核心"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:75
+msgid "ui.box_size"
+msgstr "盒体规格"
+
+#: scripts/ui/ResearchTree.cs:417
+msgid "ui.boxed_supply"
+msgstr "箱装供货 · {0}"
+
+msgid "ui.boxes_using_these_blueprints_may_lose_their_configuration"
+msgstr "使用这些蓝图的盒子可能会失去当前配置。"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:512
+msgid "ui.boxes_using_these_blueprints_may_lose_their_current_configuration"
+msgstr "\n使用这些蓝图的盒子可能会失去当前配置。"
+
+#: scene/prefab/inspector/inspector_stock_view.tscn:15
+msgid "ui.buffer_idle"
+msgstr "缓存空闲"
+
+#: scripts/ui/ItemInfo.cs:175
+msgid "ui.buffer_slot"
+msgstr "缓存槽"
+
+#: scene/prefab/hud/workshop_hud.tscn:477
+msgid "ui.build"
+msgstr "建造"
+
+#: scene/global_ui.tscn:57
+msgid "ui.build_mode"
+msgstr "建筑模式"
+
+#: scripts/ui/WorkshopHud.cs:347
+msgid "ui.building_group_r_rotate"
+msgstr "建筑组 · {0}°　[R] 旋转"
+
+#: scene/prefab/hud/workshop_hud.tscn:374
+msgid "ui.building_power_switch_off_to_pause_transfers_and_processing_without_losi"
+msgstr "建筑电源：关闭后暂停进出货与加工，保留当前进度。"
+
+#: scene/prefab/menu/save_slot_card.tscn:166
+msgid "ui.buildings"
+msgstr "建筑数量"
+
+msgid "ui.buildings_cores"
+msgstr "建筑 {0}  ·  加工核心 {1}\n"
+
+#: scripts/ui/ResearchTree.cs:418
+msgid "ui.buy_individually"
+msgstr "按件供货资格 · {0}"
+
+#: scripts/ui/ResearchTree.cs:382
+msgid "ui.buy_more_plots_allowances_stack_land_costs_extra"
+msgstr "地块购买额度 +{0} 次（可累积，地价另付）"
+
+msgid "ui.buy_tech"
+msgstr "购买科技"
+
+#: scene/prefab/inspector/production_process.tscn:26
+msgid "ui.buying"
+msgstr "正在采购:"
+
+#: scripts/ui/ResearchTree.cs:330
+msgid "ui.buys_unlocked_materials_individually"
+msgstr "按件采购已开放原料"
+
+#: scene/prefab/menu/save_select_panel.tscn:185 scene/prefab/blueprint/blueprint_library_window.tscn:428 scene/prefab/blueprint/blueprint_library_window.tscn:520
+msgid "ui.cancel"
+msgstr "取消"
+
+msgid "ui.cannot_change_recipe"
+msgstr "无法更换加工配方"
+
+#: scene/prefab/hud/hud_recipe_blocked.tscn:6
+msgid "ui.cannot_change_recipe_1a3af0"
+msgstr "无法更换配方"
+
+#: scripts/ui/SaveSelectPanel.cs:293
+msgid "ui.cannot_create_a_save_in_slot_check_disk_space_and_write_permissions"
+msgstr "无法在槽位 {0:00} 创建存档，请检查磁盘空间和写入权限。"
+
+#: scripts/ui/SaveSelectPanel.cs:234
+msgid "ui.cannot_load_slot_the_save_is_corrupt_or_incompatible"
+msgstr "读取槽位 {0:00} 失败：存档损坏或格式不兼容。"
+
+#: scripts/ui/BuildCard.cs:96
+msgid "ui.cannot_place"
+msgstr "不可放置"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:187
+msgid "ui.cannot_save_fix_the_errors_below"
+msgstr "无法保存\n请先修正下列错误"
+
+#: scripts/ui/WorkshopHud.cs:822
+msgid "ui.capacity_items_min"
+msgstr "运力 {0} 物品/min"
+
+#: scripts/ui/WorkshopHud.cs:823
+msgid "ui.cargo"
+msgstr "货物"
+
+#: scripts/ui/BoxPortInspector.cs:180
+msgid "ui.cargo_passes_through_or_is_stored_no_direct_core_connection"
+msgstr "{0}：物品直通或暂存，不直接连接加工核心"
+
+#: scripts/ui/WorkshopHud.cs:316
+msgid "ui.change_bend"
+msgstr "换走向"
+
+#: scripts/ui/WorkshopHud.cs:316
+msgid "ui.change_type"
+msgstr "换规格"
+
+#: scene/prefab/blueprint/blueprint_inlet_settings.tscn:69
+msgid "ui.choose_accepted_items"
+msgstr "选择接收物品"
+
+#: scene/prefab/blueprint/blueprint_mosaic_picker.tscn:8
+msgid "ui.choose_mosaic_image"
+msgstr "选择拼图图像"
+
+#: scene/prefab/blueprint/blueprint_inlet_settings.tscn:25
+msgid "ui.choose_preview_item"
+msgstr "选择预览物品"
+
+#: scene/prefab/machine/splitter_view.tscn:29
+msgid "ui.choose_shipping_outlet_automatically"
+msgstr "自动选择发货出口"
+
+#: scripts/ui/UploaderTargetPicker.cs:108
+msgid "ui.choose_the_backpack_slot_for_incoming_items"
+msgstr "请选择目标格，上传器将把来料送到这里"
+
+#: scripts/ui/SaveSelectPanel.cs:210
+msgid "ui.clear"
+msgstr "清理"
+
+#: scene/prefab/hud/hud_box_configuration.tscn:23
+msgid "ui.clear_blueprint"
+msgstr "清空蓝图"
+
+#: scene/prefab/blueprint/blueprint_mosaic_clear.tscn:7
+msgid "ui.clear_image"
+msgstr "清除图像"
+
+#: scene/prefab/blueprint/blueprint_inlet_settings.tscn:28
+msgid "ui.clear_preview_item"
+msgstr "清除预览物品"
+
+#: scene/prefab/hud/hud_clear_recipe.tscn:7
+msgid "ui.clear_recipe"
+msgstr "清除加工配方"
+
+#: scene/research_tree.tscn:420
+msgid "ui.clear_selection"
+msgstr "清除选中项目"
+
+#: scripts/debug/DebugManager.cs:22
+msgid "ui.clear_the_console_log"
+msgstr "清空控制台日志。"
+
+#: scripts/ui/FilterSlot.cs:47
+msgid "ui.clear_this_output_filter"
+msgstr "清除该方向的输出物品"
+
+msgid "ui.click_for_details"
+msgstr "单击查看"
+
+#: scripts/ui/ResearchTree.cs:478
+msgid "ui.click_for_details_double_click_to_queue"
+msgstr "单击查看 · 双击入队"
+
+#: scripts/ui/TutorialDialog.cs:61
+msgid "ui.click_to_continue"
+msgstr "{0} / {1} · 点击继续"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:115
+msgid "ui.close"
+msgstr "关闭"
+
+msgid "ui.complete_awaiting_output"
+msgstr "已完成，等待输出"
+
+#: scripts/ui/RecipeInfo.cs:88
+msgid "ui.completes_instantly"
+msgstr "立即完成。"
+
+#: scene/prefab/menu/save_select_panel.tscn:136 scene/prefab/menu/save_select_panel.tscn:193
+msgid "ui.confirm"
+msgstr "确认"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:144 scene/prefab/blueprint/blueprint_library_window.tscn:492
+msgid "ui.confirm_deletion"
+msgstr "确认删除"
+
+msgid "ui.contains_locked_buildings"
+msgstr "包含未解锁的建筑"
+
+#: scripts/ui/WorkshopHud.cs:975
+msgid "ui.contains_locked_buildings_0a9c03"
+msgstr "\n包含未解锁的建筑"
+
+#: scripts/manager/BlueprintManager.cs:164
+msgid "ui.copy"
+msgstr "{0} 副本"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:175
+msgid "ui.copy_4edd1d"
+msgstr "复制"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:177
+msgid "ui.copy_ctrl_c"
+msgstr "复制 (Ctrl/⌘+C)"
+
+#: scene/prefab/box/box_graph_node.tscn:25
+msgid "ui.core"
+msgstr "核心"
+
+#: scripts/ui/BoxRouteGraph.cs:131 scripts/ui/ProductionStockView.cs:125
+msgid "ui.core_571eec"
+msgstr "核心 {0}"
+
+#: scripts/ui/BoxRouteGraph.cs:141
+msgid "ui.core_core_supply"
+msgstr "核心 {0} → 核心 {1} · 供料"
+
+#: scripts/ui/ProductionStockView.cs:118
+msgid "ui.core_location"
+msgstr "核心位置：{0}"
+
+#: scripts/ui/BoxRouteGraph.cs:200
+msgid "ui.core_outlet"
+msgstr "核心 {0} → {1}出口"
+
+#: scripts/ui/BoxPortInspector.cs:194
+msgid "ui.core_production"
+msgstr "核心 {0} · 生产状态"
+
+#: scripts/ui/BoxRouteGraph.cs:151
+msgid "ui.core_supply_loop"
+msgstr "核心 {0} · 循环供料"
+
+#: scripts/ui/SaveSelectPanel.cs:168
+msgid "ui.corrupt"
+msgstr "已损坏"
+
+#: scripts/manager/SaveManager.cs:568 scripts/manager/SaveManager.cs:582
+msgid "ui.corrupt_save"
+msgstr "存档损坏"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:127
+msgid "ui.could_not_delete_slot_check_file_permissions_and_retry_or_return_to_the"
+msgstr "槽位 {0} 删除失败。请检查文件权限后重试，或返回贷款页面。"
+
+#: scripts/ui/SaveSelectPanel.cs:274
+msgid "ui.could_not_save_to_slot_the_existing_save_is_unchanged"
+msgstr "保存到槽位 {0:00} 失败，当前存档未更改。"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:436
+msgid "ui.create"
+msgstr "创建"
+
+#: scripts/debug/DebugManager.GameCommands.cs:28
+msgid "ui.credit_balance_set_to"
+msgstr "信用点余额已设为 {0}。"
+
+#: scene/global_ui.tscn:186
+msgid "ui.credits"
+msgstr "信用点"
+
+#: scripts/ui/WorkshopHud.cs:774
+msgid "ui.credits_short"
+msgstr "尚缺信用点：¥{0}"
+
+msgid "ui.current_project"
+msgstr "{0} · 当前研究项目"
+
+#: scene/prefab/inspector/production_research_readout.tscn:15
+msgid "ui.current_project_88615a"
+msgstr "当前研究项目"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:167
+msgid "ui.cut"
+msgstr "剪切"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:169
+msgid "ui.cut_ctrl_x"
+msgstr "剪切 (Ctrl/⌘+X)"
+
+#: scripts/ui/MosaicArt.cs:36
+msgid "ui.cyan_block"
+msgstr "青色方块"
+
+#: scripts/ui/RecipeInfo.cs:158
+msgid "ui.data"
+msgstr "{0} 数据"
+
+#: scripts/ui/ResearchTree.cs:392
+msgid "ui.data_capacity"
+msgstr "科研数据容量：{0} → {1}"
+
+#: scene/research_tree.tscn:485
+msgid "ui.data_required"
+msgstr "数据需求"
+
+#: scripts/ui/ProductionStockView.cs:689
+msgid "ui.data_s"
+msgstr "数据 +{0}/秒"
+
+#: scripts/ui/RecipeInfo.cs:111
+msgid "ui.data_s_or_research_acceleration"
+msgstr "数据 +{0}/秒 或科研加速"
+
+#: scripts/ui/RecipeInfo.cs:123
+msgid "ui.data_s_total"
+msgstr "数据 +{0}/秒 · 共 {1}"
+
+msgid "ui.data_storage_is_full_factory_research_is_paused_queue_a_research_project"
+msgstr "\n研究数据已存满，工厂研究暂停。请将科研项目加入队列。"
+
+msgid "ui.data_storage_is_full_queue_a_project_to_resume_factory_research"
+msgstr "库存已满，工厂研究暂停。请将科研项目加入队列。"
+
+#: scene/prefab/menu/debug_console.tscn:42
+msgid "ui.debug_console_select_tab_complete_enter_run_f2_esc_close"
+msgstr "DEBUG // 调试控制台　·　↑ ↓ 选择　·　Tab 补全　·　Enter 执行　·　F2 / Esc 关闭"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:80
+msgid "ui.decline"
+msgstr "拒绝"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:120
+msgid "ui.declining_the_loan_permanently_deletes_this_save_slot_and_returns_to_the"
+msgstr "拒绝贷款将永久删除当前存档（槽位 {0}）并返回主菜单。此操作无法撤销。"
+
+#: scripts/ui/SettingsPanel.cs:75
+msgid "ui.defaults_restored_apply_to_save_them"
+msgstr "已恢复默认参数，等待应用。"
+
+#: scripts/ui/SaveSelectPanel.cs:210 scripts/ui/SaveSelectPanel.cs:218 scene/prefab/menu/save_slot_card.tscn:205 scene/prefab/blueprint/blueprint_library_window.tscn:191
+msgid "ui.delete"
+msgstr "删除"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:146
+msgid "ui.delete_blueprint"
+msgstr "删除当前蓝图"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:528
+msgid "ui.delete_permanently"
+msgstr "永久删除"
+
+#: scripts/ui/SaveSelectPanel.cs:303
+msgid "ui.delete_save"
+msgstr "删除存档"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:84 scene/prefab/menu/emergency_loan_dialog.tscn:112
+msgid "ui.delete_save_f74905"
+msgstr "确认删除存档"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:194
+msgid "ui.delete_selection_delete"
+msgstr "删除选中项 (Delete / ⌘+⌫)"
+
+#: scripts/ui/SaveSelectPanel.cs:312
+msgid "ui.deleted_the_save_in_slot"
+msgstr "已删除槽位 {0:00} 的存档。"
+
+#: scene/prefab/hud/workshop_hud.tscn:485
+msgid "ui.demolish"
+msgstr "拆除"
+
+#: scene/global_ui.tscn:58
+msgid "ui.demolish_mode"
+msgstr "拆除模式"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:256
+msgid "ui.details"
+msgstr "详情"
+
+#: scripts/ui/MosaicArt.cs:31
+msgid "ui.digit_0"
+msgstr "数字 0"
+
+#: scripts/ui/MosaicArt.cs:31
+msgid "ui.digit_1"
+msgstr "数字 1"
+
+#: scripts/ui/MosaicArt.cs:31
+msgid "ui.digit_2"
+msgstr "数字 2"
+
+#: scripts/ui/MosaicArt.cs:31
+msgid "ui.digit_3"
+msgstr "数字 3"
+
+#: scripts/ui/MosaicArt.cs:31
+msgid "ui.digit_4"
+msgstr "数字 4"
+
+#: scripts/ui/MosaicArt.cs:32
+msgid "ui.digit_5"
+msgstr "数字 5"
+
+#: scripts/ui/MosaicArt.cs:32
+msgid "ui.digit_6"
+msgstr "数字 6"
+
+#: scripts/ui/MosaicArt.cs:32
+msgid "ui.digit_7"
+msgstr "数字 7"
+
+#: scripts/ui/MosaicArt.cs:32
+msgid "ui.digit_8"
+msgstr "数字 8"
+
+#: scripts/ui/MosaicArt.cs:32
+msgid "ui.digit_9"
+msgstr "数字 9"
+
+#: scripts/ui/BoxPortInspector.cs:181
+msgid "ui.direct_cores"
+msgstr "{0} · {1} · 直接连接 {2} 个核心"
+
+msgid "ui.discard"
+msgstr "{0} {1} · 废弃"
+
+#: scripts/ui/BoxRouteGraph.cs:204
+msgid "ui.discharge_port"
+msgstr "出料口"
+
+#: scripts/ui/BoxPortInspector.cs:146
+msgid "ui.disconnected"
+msgstr "未连接"
+
+#: scripts/ui/MosaicArt.cs:33
+msgid "ui.divide"
+msgstr "除 ÷"
+
+#: scripts/ui/ProductionStockView.cs:688
+msgid "ui.done"
+msgstr "已完成"
+
+#: scripts/ui/ProductionStockView.cs:695
+msgid "ui.done_waiting_for_output"
+msgstr "{0}\n已完成，等待输出"
+
+#: scripts/ui/WorkshopHud.cs:55
+msgid "ui.down"
+msgstr "朝下 ↓"
+
+#: scripts/ui/ProductionStockView.cs:691
+msgid "ui.duration"
+msgstr "{0} · 耗时 {1}"
+
+msgid "ui.duration_too_long"
+msgstr "耗时过长"
+
+#: scripts/ui/SaveSelectPanel.cs:168 scripts/manager/SaveManager.cs:562 scene/prefab/menu/save_slot_card.tscn:78
+msgid "ui.empty_slot"
+msgstr "空槽位"
+
+#: scripts/ui/WorkshopHud.cs:429
+msgid "ui.empty_tile"
+msgstr "空地"
+
+#: scripts/ui/WorkshopHud.cs:367
+msgid "ui.engine_i"
+msgstr "引擎 I ×{0}"
+
+#: scripts/ui/WorkshopHud.cs:368
+msgid "ui.engine_i_ii"
+msgstr "引擎 I ×{0} / II ×{1}"
+
+#: scripts/ui/WorkshopHud.cs:366
+msgid "ui.engine_ii"
+msgstr "引擎 II ×{0}"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:116
+msgid "ui.enter_blueprint_name"
+msgstr "输入蓝图名称..."
+
+#: scene/main_menu.tscn:96
+msgid "ui.enter_workshop"
+msgstr "进入车间"
+
+msgid "ui.error"
+msgstr "错误"
+
+#: scene/prefab/blueprint/blueprint_diagnostic_label.tscn:12 scene/prefab/blueprint/blueprint_diagnostic_button.tscn:12
+msgid "ui.error_92a704"
+msgstr "错误 · {0}"
+
+#: scene/prefab/hud/workshop_hud.tscn:214
+msgid "ui.exit"
+msgstr "退出"
+
+msgid "ui.expected_data"
+msgstr "预计 +{0} 数据"
+
+msgid "ui.expected_data_f65d3e"
+msgstr "预计 {0} 数据"
+
+msgid "ui.expected_per_research_data"
+msgstr "每{0}预计产出 {1} 研究数据 · {2}"
+
+#: scripts/ui/ProductionStockView.cs:693
+msgid "ui.factory_research_speed_points_s_until_the_fuel_runs_out"
+msgstr "{0}\n全厂科研速度 +{1} 点/秒，燃料用完后结束。"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:323
+msgid "ui.favorite_blueprint"
+msgstr "收藏蓝图"
+
+#: scripts/ui/WorkshopHud.cs:813
+msgid "ui.feed"
+msgstr "进料 ({0}/{1})"
+
+#: scripts/ui/BoxRouteGraph.cs:204
+msgid "ui.feed_port"
+msgstr "进料口"
+
+#: scripts/ui/ProductionStockView.cs:297
+msgid "ui.feeds_downstream_core"
+msgstr "送往下游核心"
+
+#: scene/prefab/machine/splitter_output_side.tscn:29
+msgid "ui.filter"
+msgstr "筛选"
+
+#: scripts/ui/ResearchTree.cs:327
+msgid "ui.fits_lower_level_factory_boxes"
+msgstr "可嵌套低级工厂盒"
+
+#: scene/prefab/blueprint/blueprint_library_card.tscn:105
+msgid "ui.folder"
+msgstr "文件夹"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:160
+msgid "ui.folder_f02a32"
+msgstr "＋ 文件夹"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:414
+msgid "ui.folder_name"
+msgstr "文件夹名称"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:350
+msgid "ui.folders_blueprints"
+msgstr "{0} 个文件夹  ·  {1} 张蓝图"
+
+msgid "ui.folding_engines"
+msgstr "折叠引擎 {0}/{1}"
+
+msgid "ui.for_sale"
+msgstr "可购买"
+
+#: scene/prefab/menu/settings_panel.tscn:239
+msgid "ui.fullscreen"
+msgstr "全屏模式"
+
+msgid "ui.fully_researched"
+msgstr "已研究完毕"
+
+#: scene/prefab/menu/save_slot_card.tscn:121 scene/prefab/menu/escape_menu.tscn:94
+msgid "ui.funds"
+msgstr "持有资金"
+
+#: scripts/ui/MosaicArt.cs:53 scripts/ui/ProductionStockView.cs:251
+msgid "ui.funds_bf5249"
+msgstr "资金"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:140
+msgid "ui.go_up_one_level_drop_here_to_move_up"
+msgstr "返回上一级 · 拖到这里移至上一级"
+
+#: scene/prefab/hud/hud_load_warnings.tscn:7
+msgid "ui.got_it"
+msgstr "知道了"
+
+#: scripts/ui/WorkshopHud.cs:375
+msgid "ui.gravitational_wave_transceiver"
+msgstr "引力波收发器 ×{0}"
+
+#: scripts/ui/ItemInfo.cs:237
+msgid "ui.gravitational_wave_transceivers_can_accelerate_research_send_spare_trans"
+msgstr "引力波收发器可以用来加速研究，将额外的引力波收发器送到研究站，研究站将会消耗引力波收发器来为研究加速，场上每有一台装载了额外引力波收发器的研究站，将会提供{0}点/s的研究速度"
+
+#: scripts/ui/MosaicArt.cs:35
+msgid "ui.green_block"
+msgstr "绿色方块"
+
+#: scripts/ui/WorkshopHud.cs:322
+msgid "ui.in_out"
+msgstr "{0}进{1}出 · {2}"
+
+#: scripts/ui/BoxPortInspector.cs:146
+msgid "ui.in_out_c52fa5"
+msgstr "入口 / 出口"
+
+#: scripts/ui/ProductionStockView.cs:525
+msgid "ui.inbound"
+msgstr "运入中"
+
+#: scripts/ui/ProductionStockView.cs:405
+msgid "ui.income_s"
+msgstr "资金产出 ¥{0}/秒"
+
+#: scripts/ui/SaveSelectPanel.cs:168
+msgid "ui.incompatible"
+msgstr "旧版存档"
+
+#: scene/research_tree.tscn:100
+msgid "ui.industry"
+msgstr "工业"
+
+#: scripts/ui/RecipeInfo.cs:175
+msgid "ui.ingredient_requirement"
+msgstr "原料要求：{0}"
+
+#: scripts/ui/RecipeInfo.cs:89
+msgid "ui.ingredients_must_share_a_packing_level_unpacked_duration"
+msgstr "原料的打包等级须相同。散件耗时 {0}。"
+
+#: scripts/ui/BoxPortInspector.cs:146 scripts/ui/BoxPortInspector.cs:181 scene/prefab/box/box_graph_input.tscn:8
+msgid "ui.inlet"
+msgstr "入口"
+
+#: scene/prefab/blueprint/blueprint_inlet.tscn:13
+msgid "ui.inlet_click_to_preview_or_choose_accepted_items"
+msgstr "{0}入口\n点击预览或选择接收物品"
+
+#: scripts/ui/BoxRouteGraph.cs:199
+msgid "ui.inlet_core"
+msgstr "{0}入口 → 核心 {1}"
+
+msgid "ui.inlets_outlets"
+msgstr "入口 {0}  ·  出口 {1}\n"
+
+#: scripts/ui/InspectorStockView.cs:119
+msgid "ui.input"
+msgstr "{0}侧输入"
+
+#: scripts/ui/BoxRouteGraph.cs:221
+msgid "ui.input_4e4cde"
+msgstr "输入："
+
+#: scripts/ui/InspectorStockView.cs:87 scene/prefab/inspector/production_buffer.tscn:12
+msgid "ui.input_buffer"
+msgstr "输入缓存"
+
+#: scripts/ui/ProductionStockView.cs:302
+msgid "ui.input_delay"
+msgstr "输入延迟"
+
+#: scripts/ui/InspectorStockView.cs:111 scene/prefab/machine/splitter_input_side.tscn:12 scene/prefab/machine/port_slot.tscn:32
+msgid "ui.input_e88504"
+msgstr "输入"
+
+#: scripts/ui/FilterSlot.cs:88
+msgid "ui.input_port"
+msgstr "输入端口"
+
+#: scripts/ui/SplitterView.cs:42
+msgid "ui.input_port_not_configurable"
+msgstr "输入端口\n不可配置"
+
+#: scene/prefab/blueprint/blueprint_inlet_settings.tscn:19
+msgid "ui.input_preview"
+msgstr "进料预览"
+
+#: scripts/ui/ProductionStockView.cs:208 scripts/ui/ProductionStockView.cs:319
+msgid "ui.input_slot"
+msgstr "输入槽"
+
+#: scene/global_ui.tscn:107
+msgid "ui.inspect_mode"
+msgstr "查看模式"
+
+#: scene/prefab/hud/workshop_hud.tscn:337
+msgid "ui.inspection"
+msgstr "设备检查"
+
+#: scene/prefab/blueprint/blueprint_library_card.tscn:35
+msgid "ui.install"
+msgstr "本次安装：{0}"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:340
+msgid "ui.installation_cost"
+msgstr "安装费用 {0}"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:194
+msgid "ui.installation_requirements"
+msgstr "装载需求：{0}"
+
+#: scene/prefab/blueprint/blueprint_library_card.tscn:106
+msgid "ui.installed"
+msgstr "已安装"
+
+msgid "ui.insufficient_credits"
+msgstr "信用点不足"
+
+#: scene/prefab/blueprint/blueprint_inlet_settings.tscn:48
+msgid "ui.intake_filter"
+msgstr "入口收料"
+
+#: scripts/ui/ProductionStockView.cs:293
+msgid "ui.internal_supply"
+msgstr "内部供料"
+
+#: scripts/ui/BoxRouteGraph.cs:223
+msgid "ui.internal_supply_1c7a69"
+msgstr "（盒内供料）"
+
+#: scripts/ui/BoxRouteGraph.cs:201
+msgid "ui.internal_transit_excludes_processing_and_queues"
+msgstr "盒内运输：{0}（不含加工和排队）\n"
+
+#: scene/prefab/machine/warehouse_view.tscn:12
+msgid "ui.inventory"
+msgstr "库存"
+
+#: scripts/ui/RecipeInfo.cs:40
+msgid "ui.iris_assembly"
+msgstr "{0}（光圈总装）"
+
+msgid "ui.item"
+msgstr "件"
+
+#: scripts/debug/DebugManager.cs:28
+msgid "ui.item_bag_slot_item_id_amount_add_items_to_a_specific_backpack_slot"
+msgstr "/item <bag-slot> <item-id> <amount>：向指定背包槽位添加物品。"
+
+#: scripts/debug/DebugManager.GameCommands.cs:62
+msgid "ui.item_quantity_must_be_a_positive_whole_number"
+msgstr "物品数量必须是正整数。"
+
+#: scripts/ui/WorkshopHud.cs:327
+msgid "ui.items"
+msgstr "（{0} 件） · {1}"
+
+#: scripts/ui/ProductionStockView.cs:335 scripts/ui/ProductionStockView.cs:545
+msgid "ui.items_min"
+msgstr "{0}物品/min"
+
+#: scripts/ui/ProductionStockView.cs:545
+msgid "ui.items_min_fff062"
+msgstr "∞物品/min"
+
+#: scripts/ui/ResearchTree.cs:385
+msgid "ui.items_per_slot"
+msgstr "背包堆叠：每格 {0} → {1} 件"
+
+#: scene/prefab/menu/settings_panel.tscn:168
+msgid "ui.language"
+msgstr "语言 / Language"
+
+#: scripts/ui/WorkshopHud.cs:55
+msgid "ui.left"
+msgstr "朝左 ←"
+
+#: scripts/ui/RecipeInfo.cs:196
+msgid "ui.level_1_package"
+msgstr "一级包"
+
+#: scripts/debug/DebugManager.cs:21
+msgid "ui.list_commands_or_show_help_for_a_command"
+msgstr "列出命令，或查看指定命令的帮助。"
+
+#: scripts/ui/SaveSelectPanel.cs:206
+msgid "ui.load_game"
+msgstr "读取存档"
+
+msgid "ui.locked"
+msgstr "{0} · 未解锁"
+
+#: scripts/ui/ResearchTree.cs:529 scene/research_tree.tscn:353
+msgid "ui.locked_7bf7f8"
+msgstr "前置未解锁"
+
+#: scripts/ui/ResearchTree.cs:514
+msgid "ui.locked_b25a50"
+msgstr "未解锁"
+
+#: scene/research_tree.tscn:128 scene/prefab/hud/workshop_hud.tscn:180
+msgid "ui.logistics"
+msgstr "物流"
+
+#: scripts/ui/WorkshopHud.cs:695 scene/prefab/hud/hud_belt_configuration.tscn:7
+msgid "ui.logistics_inputs_only"
+msgstr "仅接收物流设备输入"
+
+#: scripts/ui/WorkshopHud.cs:670
+msgid "ui.logistics_limit_items_min"
+msgstr "物流上限：{0:G4}物品/min"
+
+#: scripts/debug/DebugManager.cs:30
+msgid "ui.logs_replay_recently_captured_godot_log_messages"
+msgstr "/logs：输出最近捕获的 Godot 日志。"
+
+#: scripts/manager/BlueprintManager.cs:78
+msgid "ui.lv_blueprint"
+msgstr "Lv.{0} 蓝图 {1}"
+
+#: scripts/ui/ResearchTree.cs:326
+msgid "ui.lv_blueprint_d86f82"
+msgstr "Lv.{0} 蓝图 · {1}×{1}"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:338
+msgid "ui.lv_buildings_cores_inlets_outlets"
+msgstr "Lv.{0}  ·  {1}\n\n建筑 {2}  ·  加工核心 {3}\n入口 {4}  ·  出口 {5}\n{6}"
+
+#: scene/prefab/hud/workshop_hud.tscn:124
+msgid "ui.machine_catalog"
+msgstr "设备目录"
+
+#: scene/prefab/hud/workshop_hud.tscn:350
+msgid "ui.machine_inspector"
+msgstr "设备检查器"
+
+#: scripts/ui/WorkshopHud.cs:437
+msgid "ui.machines"
+msgstr "设备 {0}"
+
+#: scene/prefab/hud/workshop_hud.tscn:440
+msgid "ui.machines_0"
+msgstr "设备 0"
+
+#: scene/research_tree.tscn:86
+msgid "ui.main"
+msgstr "主线"
+
+#: scene/prefab/menu/escape_menu.tscn:182
+msgid "ui.main_menu"
+msgstr "返回主菜单"
+
+#: scripts/ui/ResearchTree.cs:424
+msgid "ui.make"
+msgstr "制造 · {0}"
+
+#: scene/prefab/menu/settings_panel.tscn:195
+msgid "ui.master_volume"
+msgstr "主音量"
+
+#: scene/prefab/hud/workshop_hud.tscn:510
+msgid "ui.menu"
+msgstr "菜单"
+
+#: scripts/ui/MosaicArt.cs:33
+msgid "ui.minus"
+msgstr "减 −"
+
+#: scripts/ui/WorkshopHud.cs:323 scene/prefab/hud/workshop_hud.tscn:270
+msgid "ui.mirror"
+msgstr "镜像"
+
+#: scripts/ui/WorkshopHud.cs:56
+msgid "ui.mirrored"
+msgstr "{0} · 镜像"
+
+#: scene/prefab/inspector/construction_site.tscn:13
+msgid "ui.missing_materials"
+msgstr "缺少材料"
+
+msgid "ui.need_more_credits_to_buy"
+msgstr "距离可购买还差 {0} 信用点"
+
+#: scene/global_ui.tscn:213
+msgid "ui.net_income"
+msgstr "净收入"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:139
+msgid "ui.new_blank"
+msgstr "新建空白"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:403
+msgid "ui.new_blueprint_folder"
+msgstr "新建蓝图文件夹"
+
+#: scene/research_tree.tscn:576
+msgid "ui.new_buildings"
+msgstr "解锁建筑"
+
+#: scene/research_tree.tscn:552
+msgid "ui.new_features"
+msgstr "解锁功能"
+
+#: scripts/ui/SaveSelectPanel.cs:206 scene/prefab/menu/save_slot_card.tscn:184
+msgid "ui.new_game"
+msgstr "新建游戏"
+
+#: scene/research_tree.tscn:607
+msgid "ui.new_items"
+msgstr "解锁物品"
+
+#: scene/research_tree.tscn:631
+msgid "ui.new_recipes"
+msgstr "解锁配方"
+
+msgid "ui.no_applicable_research_recipe"
+msgstr "没有适用的研究配方"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:270
+msgid "ui.no_blueprint_selected"
+msgstr "未选择蓝图"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:220
+msgid "ui.no_blueprints_or_folders_here"
+msgstr "此处没有蓝图或文件夹"
+
+#: scripts/ui/ProductionStockView.cs:335
+msgid "ui.no_cooldown"
+msgstr "无冷却"
+
+#: scripts/ui/ProductionStockView.cs:293 scripts/ui/ProductionStockView.cs:297
+msgid "ui.no_external_route"
+msgstr "无外部路线"
+
+#: scripts/ui/ResearchTree.cs:466
+msgid "ui.no_factory_loaded"
+msgstr "未加载工厂"
+
+#: scripts/debug/DebugManager.cs:107
+msgid "ui.no_godot_log_messages_captured_yet"
+msgstr "尚未捕获 Godot 日志。"
+
+#: scene/prefab/blueprint/blueprint_mosaic_editor.tscn:60 scene/prefab/blueprint/blueprint_mosaic_editor.tscn:72 scene/prefab/blueprint/blueprint_mosaic_editor.tscn:84 scene/prefab/blueprint/blueprint_mosaic_editor.tscn:96
+msgid "ui.no_image_selected"
+msgstr "未选图像"
+
+#: scene/prefab/common/search_dropdown.tscn:105
+msgid "ui.no_matches"
+msgstr "没有匹配项"
+
+#: scripts/ui/ProductionStockView.cs:502 scripts/ui/ProductionStockView.cs:617
+msgid "ui.no_matching_research_recipe"
+msgstr "没有匹配的研究配方"
+
+#: scene/prefab/inspector/production_stock_view.tscn:15
+msgid "ui.no_processing_cores"
+msgstr "无加工核心"
+
+msgid "ui.no_project_selected"
+msgstr "未选中项目"
+
+#: scripts/ui/InspectorStockView.cs:101
+msgid "ui.no_purchase_selected"
+msgstr "未选择采购品"
+
+#: scripts/ui/ProductionStockView.cs:605
+msgid "ui.no_research_project"
+msgstr "暂无研究项目"
+
+#: scene/prefab/inspector/production_stock_view.tscn:27
+msgid "ui.no_valid_blueprint_assigned"
+msgstr "未绑定有效蓝图"
+
+#: scripts/ui/BoxRouteGraph.cs:255 scripts/ui/ResearchTree.cs:517 scene/research_tree.tscn:534
+msgid "ui.none"
+msgstr "无"
+
+msgid "ui.not_enough_data_storage_for_this_batch"
+msgstr "本批研究数据空间不足"
+
+msgid "ui.not_enough_room_for_this_batch_queue_a_research_project_or_try_another_s"
+msgstr "\n工厂放不下这批数据。请将科研项目加入队列或换一种样品。"
+
+msgid "ui.not_enough_space_for_batch"
+msgstr " · 本批数据空间不足"
+
+#: scripts/ui/BackpackView.cs:87
+msgid "ui.not_for_sale"
+msgstr "不可出售"
+
+msgid "ui.not_for_sale_yet"
+msgstr "暂不可购买"
+
+#: scripts/ui/WorkshopHud.cs:56
+msgid "ui.not_mirrored"
+msgstr "{0} · 未镜像"
+
+#: scripts/ui/WorkshopHud.cs:323
+msgid "ui.not_mirrored_44fe19"
+msgstr "未镜像"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:183
+msgid "ui.not_saved_fix_the_errors_below"
+msgstr "未保存\n请先修正下列错误"
+
+#: scripts/ui/SaveSelectPanel.cs:175 scene/prefab/menu/save_slot_card.tscn:99
+msgid "ui.not_saved_yet"
+msgstr "尚未保存"
+
+msgid "ui.one_of_each_credits"
+msgstr "各部署一座新设备：{0} 信用点"
+
+msgid "ui.one_of_each_with_starter_supplies_credits"
+msgstr "各部署一座新设备（含初始供料）：{0} 信用点"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:223
+msgid "ui.open_blueprint_library"
+msgstr "打开蓝图库"
+
+#: scene/prefab/hud/hud_box_configuration.tscn:28
+msgid "ui.open_blueprint_workbench_g"
+msgstr "打开蓝图工作台 [G]"
+
+#: scripts/ui/ResearchTree.cs:478
+msgid "ui.open_the_details_to_add_this_project_to_the_queue"
+msgstr "查看详情后点击入队"
+
+#: scripts/ui/MosaicArt.cs:35
+msgid "ui.orange_block"
+msgstr "橙色方块"
+
+#: scripts/ui/ProductionStockView.cs:525
+msgid "ui.outbound"
+msgstr "运出中"
+
+#: scripts/ui/SplitterView.cs:53
+msgid "ui.outlet"
+msgstr "{0}侧出口"
+
+#: scripts/ui/BoxPortInspector.cs:146 scripts/ui/BoxPortInspector.cs:181 scene/prefab/box/box_graph_output.tscn:8
+msgid "ui.outlet_dd877e"
+msgstr "出口"
+
+msgid "ui.output"
+msgstr "\n生产："
+
+#: scripts/ui/InspectorStockView.cs:120
+msgid "ui.output_84895d"
+msgstr "{0}侧输出"
+
+#: scripts/ui/WorkshopHud.cs:892
+msgid "ui.output_blocked"
+msgstr "输出堵塞"
+
+#: scripts/ui/InspectorStockView.cs:88 scene/prefab/inspector/production_buffer.tscn:22
+msgid "ui.output_buffer"
+msgstr "输出缓存"
+
+#: scripts/ui/InspectorStockView.cs:113
+msgid "ui.output_ded698"
+msgstr "输出"
+
+#: scripts/ui/ProductionStockView.cs:302
+msgid "ui.output_delay"
+msgstr "输出延迟"
+
+#: scripts/ui/FilterSlot.cs:88
+msgid "ui.output_items_cannot_be_configured_here"
+msgstr "不可配置输出物品"
+
+#: scripts/ui/ProductionStockView.cs:208 scripts/ui/ProductionStockView.cs:319
+msgid "ui.output_slot"
+msgstr "输出槽"
+
+#: scripts/ui/FilterSlot.cs:66
+msgid "ui.output_switch"
+msgstr "{0}侧出口开关"
+
+#: scripts/ui/SaveSelectPanel.cs:214 scripts/ui/SaveSelectPanel.cs:256
+msgid "ui.overwrite"
+msgstr "覆盖保存"
+
+#: scripts/ui/RecipeInfo.cs:28
+msgid "ui.pack_cargo"
+msgstr "打包货物"
+
+#: scripts/ui/ResearchTree.cs:408
+msgid "ui.pack_goods"
+msgstr "货物打包"
+
+#: scripts/ui/RecipeInfo.cs:198
+msgid "ui.packable_items"
+msgstr "可打包的物品"
+
+msgid "ui.package"
+msgstr "包"
+
+#: scripts/ui/RecipeInfo.cs:166
+msgid "ui.package_contents"
+msgstr "包内货物"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:62
+msgid "ui.packaging_terminal"
+msgstr "封装终端"
+
+#: scripts/ui/RecipeInfo.cs:165
+msgid "ui.packed_cargo"
+msgstr "打包后的货物"
+
+#: scripts/ui/RecipeInfo.cs:199
+msgid "ui.packed_items"
+msgstr "已打包的物品"
+
+msgid "ui.packing_level"
+msgstr "{0}（打包等级 {1}）：{2} · {3}"
+
+#: scripts/ui/ProductionStockView.cs:623
+msgid "ui.packing_level_produces_research_data_per_second_duration"
+msgstr "{0}（打包等级 {1}）\n每秒产出 {2} 数据\n持续 {3}"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:183
+msgid "ui.paste"
+msgstr "粘贴"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:185
+msgid "ui.paste_into_this_folder_ctrl_v"
+msgstr "粘贴到当前目录 (Ctrl/⌘+V)"
+
+#: scripts/ui/WorkshopHud.cs:455 scene/prefab/hud/workshop_hud.tscn:463
+msgid "ui.pause"
+msgstr "暂停"
+
+#: scripts/ui/WorkshopHud.cs:247
+msgid "ui.pause_or_resume_game_time"
+msgstr "暂停 / 继续游戏时间"
+
+#: scripts/ui/WorkshopHud.cs:455 scene/global_ui.tscn:392
+msgid "ui.paused"
+msgstr "已暂停"
+
+#: scripts/ui/RecipeInfo.cs:79 scripts/ui/RecipeInfo.cs:110
+msgid "ui.per_sample"
+msgstr "按样品"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:510
+msgid "ui.permanently_delete"
+msgstr "永久删除「{0}」？"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:509
+msgid "ui.permanently_delete_and_its_contents_blueprints_subfolders"
+msgstr "永久删除文件夹「{0}」及其内容？\n包含 {1} 张蓝图、{2} 个子文件夹。"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:511
+msgid "ui.permanently_delete_selected_blueprints"
+msgstr "永久删除选中的 {0} 张蓝图？"
+
+msgid "ui.permanently_discard_one_available_construction_engine_no_materials_or_cr"
+msgstr "永久废弃一个可用于建造的引擎，不返还物料或信用点。"
+
+#: scene/prefab/hud/workshop_hud.tscn:256
+msgid "ui.place"
+msgstr "放置"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:180
+msgid "ui.place_buildings_and_connect_them_to_boundary_ports"
+msgstr "请放置建筑并连接至边界端口"
+
+#: scene/prefab/blueprint/blueprint_inlet.tscn:44
+msgid "ui.play_inlet_preview"
+msgstr "播放入口预览"
+
+#: scene/prefab/menu/save_slot_card.tscn:151 scene/prefab/menu/escape_menu.tscn:124
+msgid "ui.play_time"
+msgstr "游玩时长"
+
+#: scripts/ui/MosaicArt.cs:33
+msgid "ui.plus"
+msgstr "加 +"
+
+#: scene/prefab/box/box_port_inspector.tscn:13
+msgid "ui.port_connections"
+msgstr "端口连接图"
+
+#: scene/prefab/box/box_port_inspector.tscn:47
+msgid "ui.ports_unavailable_until_blueprint_technology_is_unlocked"
+msgstr "蓝图包含未解锁科技，端口暂不可用"
+
+#: scene/prefab/hud/workshop_hud.tscn:493
+msgid "ui.power"
+msgstr "电源"
+
+#: scene/global_ui.tscn:59
+msgid "ui.power_control_mode"
+msgstr "电源控制模式"
+
+#: scripts/ui/WorkshopHud.cs:869 scripts/ui/ProductionStockView.cs:628 scripts/ui/ProductionStockView.cs:687
+msgid "ui.powered_off"
+msgstr "电源已关闭"
+
+#: scripts/ui/SplitterView.cs:51
+msgid "ui.prefer_outlet"
+msgstr "优先从{0}侧发货"
+
+#: scene/research_tree.tscn:527
+msgid "ui.prerequisites"
+msgstr "前置科技"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:107
+msgid "ui.preview_all"
+msgstr "全部预览"
+
+#: scene/prefab/machine/splitter_output_side.tscn:19
+msgid "ui.prioritize"
+msgstr "设为优先"
+
+#: scripts/ui/RecipeInfo.cs:32
+msgid "ui.process"
+msgstr "处理{0}"
+
+#: scripts/ui/RecipeInfo.cs:36
+msgid "ui.process_cargo"
+msgstr "加工货物"
+
+#: scripts/ui/RecipeInfo.cs:32
+msgid "ui.process_cargo_6aee5a"
+msgstr "处理货物"
+
+#: scripts/ui/ProductionStockView.cs:692 scene/prefab/inspector/production_stage_row.tscn:40
+msgid "ui.processes"
+msgstr "加工进程"
+
+#: scripts/ui/ProductionStockView.cs:524
+msgid "ui.processing"
+msgstr "加工中"
+
+#: scripts/ui/ProductionStockView.cs:118
+msgid "ui.processing_core"
+msgstr "加工核心 {0}"
+
+#: scripts/ui/WorkshopHud.cs:815
+msgid "ui.processing_lv_in_out"
+msgstr "加工等级 {0} · 输入 {1}/{2} · 输出 {3}/{4}"
+
+#: scene/prefab/inspector/production_process.tscn:21
+msgid "ui.producing"
+msgstr "生产:"
+
+#: scripts/ui/ProductionStockView.cs:244
+msgid "ui.product"
+msgstr "产物"
+
+#: scene/prefab/hud/workshop_hud.tscn:171
+msgid "ui.production"
+msgstr "生产"
+
+#: scripts/ui/BoxRouteGraph.cs:224
+msgid "ui.production_839e8b"
+msgstr "生产："
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:161
+msgid "ui.production_overview"
+msgstr "产线概况"
+
+#: scripts/ui/ProductionStockView.cs:694
+msgid "ui.production_resumes_once_the_queue_consumes_stored_data"
+msgstr "{0}\n{1}。队列消耗库存后继续。"
+
+#: scene/research_tree.tscn:508
+msgid "ui.progress"
+msgstr "研究进度：{0} / {1}"
+
+#: scene/research_tree.tscn:444
+msgid "ui.project_description"
+msgstr "项目说明"
+
+#: scene/research_tree.tscn:399
+msgid "ui.project_details"
+msgstr "项目档案"
+
+#: scene/prefab/box/box_port_inspector.tscn:54
+msgid "ui.purchase_the_building_to_inspect_its_ports"
+msgstr "待购建筑，购买完成后可查看有效端口"
+
+#: scripts/ui/MosaicArt.cs:36
+msgid "ui.purple_block"
+msgstr "紫色方块"
+
+#: scripts/ui/ResearchTree.cs:527
+msgid "ui.queue"
+msgstr "队列第 {0} 项"
+
+msgid "ui.queue_a_project_to_use_stored_data"
+msgstr "将科研项目加入队列，即可使用库存中的数据。"
+
+#: scene/research_tree.tscn:644
+msgid "ui.queue_research"
+msgstr "加入研究队列"
+
+#: scene/research_tree.tscn:306
+msgid "ui.queued"
+msgstr "已入队"
+
+#: scene/prefab/menu/escape_menu.tscn:155
+msgid "ui.quick_save"
+msgstr "快速保存"
+
+#: scene/main_menu.tscn:116
+msgid "ui.quit_game"
+msgstr "退出游戏"
+
+#: scripts/ui/ResearchTree.cs:528 scene/research_tree.tscn:277 scene/research_tree.tscn:453 scene/prefab/research/research_card.tscn:68
+msgid "ui.ready"
+msgstr "可入队"
+
+#: scripts/ui/ProductionStockView.cs:524
+msgid "ui.ready_to_output"
+msgstr "待出料"
+
+#: scripts/ui/InspectorStockView.cs:98
+msgid "ui.ready_to_ship"
+msgstr "出口待发"
+
+#: scene/prefab/hud/hud_machine_recipe.tscn:40
+msgid "ui.recipe_output"
+msgstr "配方产物："
+
+#: scripts/ui/MosaicArt.cs:35
+msgid "ui.red_block"
+msgstr "红色方块"
+
+#: scene/prefab/blueprint/blueprint_inlet_settings.tscn:58
+msgid "ui.reject_all_items"
+msgstr "拒绝所有物品"
+
+#: scripts/debug/DebugManager.cs:100
+msgid "ui.relocked_the_column_containing_and_all_later_columns"
+msgstr "已从 {0} 所在列起重新锁定。"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:322
+msgid "ui.remove_favorite"
+msgstr "取消收藏"
+
+#: scene/research_tree.tscn:653
+msgid "ui.remove_from_the_queue_invested_progress_is_kept_and_resumes_if_re_added"
+msgstr "从队列撤下，保留已投入的进度。再次加入后继续研究。"
+
+#: scripts/ui/RecipeInfo.cs:83
+msgid "ui.removes_one_layer_of_packaging_duration"
+msgstr "拆开一层包装。耗时 {0}。"
+
+#: scripts/ui/RecipeInfo.cs:82
+msgid "ui.requires_identical_cargo_at_the_same_packing_level_duration"
+msgstr "使用同种、同打包等级的货物。耗时 {0}。"
+
+#: scripts/ui/RecipeInfo.cs:24
+msgid "ui.research"
+msgstr "研究{0}"
+
+#: scene/global_ui.tscn:151 scene/prefab/hud/workshop_hud.tscn:189
+msgid "ui.research_980628"
+msgstr "科研"
+
+#: scripts/ui/RecipeInfo.cs:26
+msgid "ui.research_any_item"
+msgstr "研究任意物品"
+
+#: scripts/ui/ProductionStockView.cs:502 scripts/ui/ProductionStockView.cs:617 scripts/ui/RecipeInfo.cs:128
+msgid "ui.research_complete_try_another_sample"
+msgstr "已研究完毕，请更换样品"
+
+#: scripts/ui/WorkshopHud.cs:1168 scripts/ui/ProductionStockView.cs:251 scripts/ui/RecipeInfo.cs:157
+msgid "ui.research_data"
+msgstr "研究数据"
+
+#: scripts/ui/MosaicArt.cs:54
+msgid "ui.research_data_e70800"
+msgstr "科研数据"
+
+msgid "ui.research_data_instant"
+msgstr "研究数据 · 瞬时加工"
+
+#: scripts/debug/DebugManager.GameCommands.cs:34
+msgid "ui.research_data_must_be_a_whole_number_from_0_to"
+msgstr "研究数据必须是 0 至 {0} 之间的整数。"
+
+#: scripts/ui/ProductionStockView.cs:407
+msgid "ui.research_data_s"
+msgstr "研究数据 +{0} /秒"
+
+#: scripts/debug/DebugManager.GameCommands.cs:37
+msgid "ui.research_data_set_to"
+msgstr "研究数据已设为 {0}。"
+
+#: scene/global_ui.tscn:247
+msgid "ui.research_data_stored_capacity"
+msgstr "研究数据（库存 / 容量）"
+
+#: scripts/ui/GlobalSessionUI.cs:120
+msgid "ui.research_data_stored_capacity_research_speed"
+msgstr "研究数据（库存 / 容量）· 科研速度"
+
+#: scripts/debug/DebugManager.cs:29
+msgid "ui.research_lock_unlock_node_id_jump_to_just_before_or_after_the_target_res"
+msgstr "/research <lock|unlock> <node-id>：跳转到科研图中目标列之前或之后。"
+
+#: scripts/ui/ProductionStockView.cs:692
+msgid "ui.research_process"
+msgstr "研究进程"
+
+#: scene/research_tree.tscn:411 scene/prefab/research/research_card.tscn:41
+msgid "ui.research_project"
+msgstr "科技项目"
+
+#: scripts/ui/WorkshopHud.cs:1118
+msgid "ui.research_recipe"
+msgstr "研究配方：{0}"
+
+#: scene/global_ui.tscn:291
+msgid "ui.research_speed"
+msgstr "研究速度"
+
+#: scripts/ui/ProductionStockView.cs:409
+msgid "ui.research_speed_points_s"
+msgstr "科研速度 +{0} 点/秒"
+
+#: scripts/ui/RecipeInfo.cs:122
+msgid "ui.research_speed_points_s_0_data"
+msgstr "科研速度 +{0} 点/秒 · 0 数据"
+
+#: scripts/ui/ProductionStockView.cs:621
+msgid "ui.research_speed_points_s_duration_produces_0_research_data"
+msgstr "{0}：{1}\n科研速度 +{2} 点/秒\n持续 {3}\n产出 0 数据"
+
+#: scripts/ui/ResearchTree.cs:516
+msgid "ui.research_station_built"
+msgstr "研究站 · 已建造"
+
+#: scripts/ui/ResearchTree.cs:466
+msgid "ui.research_station_needed"
+msgstr "尚未建造研究站"
+
+#: scripts/ui/ResearchTree.cs:516
+msgid "ui.research_station_not_built"
+msgstr "研究站 · 未建造"
+
+#: scripts/ui/ItemInfo.cs:243
+msgid "ui.research_value"
+msgstr "科研价值 {0}"
+
+#: scripts/ui/ItemInfo.cs:243
+msgid "ui.research_value_too_high_unpack_first"
+msgstr "科研价值过高，请先解包"
+
+#: scene/global_ui.tscn:154
+msgid "ui.research_y"
+msgstr "科研 (Y)"
+
+#: scripts/ui/RecipeInfo.cs:197
+msgid "ui.researchable_items"
+msgstr "可研究的物品"
+
+#: scripts/ui/ResearchTree.cs:526 scene/research_tree.tscn:335
+msgid "ui.researching"
+msgstr "研究中"
+
+#: scene/prefab/inspector/production_process.tscn:32
+msgid "ui.researching_42ffbd"
+msgstr "研究样品:"
+
+#: scene/prefab/hud/workshop_hud.tscn:286
+msgid "ui.reselect"
+msgstr "重选"
+
+#: scripts/ui/WorkshopHud.cs:810
+msgid "ui.reserves_difficulty"
+msgstr "{0}储量 ({1}/{2}) · 难度 {3}"
+
+#: scene/prefab/menu/settings_panel.tscn:332
+msgid "ui.reset_defaults"
+msgstr "恢复默认"
+
+#: scene/prefab/blueprint/blueprint_inlet_settings.tscn:73
+msgid "ui.reset_to_demand_based_intake"
+msgstr "恢复按需收料"
+
+#: scene/prefab/menu/settings_panel.tscn:301
+msgid "ui.reset_tutorial_tips"
+msgstr "重置提示播放状态"
+
+#: scripts/debug/DebugManager.cs:27
+msgid "ui.resource_credit_data_amount_set_the_current_credit_balance_or_stored_res"
+msgstr "/resource <credit|data> <amount>：设置当前信用点或研究数据。"
+
+#: scene/research_tree.tscn:114 scene/prefab/hud/workshop_hud.tscn:162
+msgid "ui.resources"
+msgstr "资源"
+
+#: scripts/ui/SearchDropdown.cs:180
+msgid "ui.results"
+msgstr "{0:D2} 项"
+
+#: scene/prefab/menu/escape_menu.tscn:142
+msgid "ui.resume"
+msgstr "继续游戏"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:132
+msgid "ui.return_to_root_drop_here_to_move_to_root"
+msgstr "返回根目录 · 拖到这里移回根目录"
+
+#: scripts/ui/WorkshopHud.cs:55
+msgid "ui.right"
+msgstr "朝右 →"
+
+#: scripts/ui/BackpackView.cs:111
+msgid "ui.right_click_to_take_1_shift_right_click_to_take_up_to_10_left_click_to_s"
+msgstr "右键拿 1 件\nShift + 右键最多拿 10 件\n左键放入，放不下时出售手持物品"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:130
+msgid "ui.root"
+msgstr "根目录"
+
+#: scene/prefab/hud/workshop_hud.tscn:263
+msgid "ui.rotate"
+msgstr "旋转"
+
+#: scripts/ui/WorkshopHud.cs:821
+msgid "ui.route_3"
+msgstr "线路 {0}/3 · {1}"
+
+#: scripts/ui/WorkshopHud.cs:879
+msgid "ui.running"
+msgstr "运行中"
+
+#: scripts/manager/GameManager.cs:117
+msgid "ui.s"
+msgstr "{0:0.##} 秒"
+
+#: scripts/manager/GameManager.cs:116
+msgid "ui.s_1fd448"
+msgstr "{0:0.##}–{1:0.##} 秒"
+
+#: scripts/ui/RecipeInfo.cs:167 scripts/ui/RecipeInfo.cs:189
+msgid "ui.same_item"
+msgstr "同种货物"
+
+#: scene/prefab/inspector/production_buffer.tscn:17
+msgid "ui.sample"
+msgstr "样品"
+
+#: scripts/ui/RecipeInfo.cs:128
+msgid "ui.sample_package_too_large_unpack_first"
+msgstr "样品包过大，请先解包"
+
+msgid "ui.sample_package_too_large_unpack_it_first"
+msgstr "样品包过大，请先解包。"
+
+#: scripts/ui/RecipeInfo.cs:26
+msgid "ui.sample_research"
+msgstr "样品研究（{0}）"
+
+#: scripts/manager/GameManager.cs:119
+msgid "ui.save"
+msgstr "存档 {0:00}"
+
+#: scene/prefab/menu/settings_panel.tscn:340
+msgid "ui.save_apply"
+msgstr "保存并应用"
+
+#: scene/prefab/menu/escape_menu.tscn:164
+msgid "ui.save_as"
+msgstr "另存为"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:130
+msgid "ui.save_blueprint"
+msgstr "保存蓝图"
+
+#: scripts/ui/EscapeMenu.cs:128
+msgid "ui.save_failed_check_disk_space_and_write_permissions"
+msgstr "保存失败：请检查磁盘空间和写入权限。"
+
+#: scripts/ui/EscapeMenu.cs:127
+msgid "ui.save_failed_no_active_world"
+msgstr "保存失败：未找到活动世界。"
+
+#: scripts/ui/EscapeMenu.cs:147
+msgid "ui.save_failed_the_workshop_is_still_open"
+msgstr "保存失败，未返回主菜单。"
+
+#: scene/prefab/hud/hud_load_warnings.tscn:6
+msgid "ui.save_migration_notes"
+msgstr "存档迁移提示"
+
+#: scene/prefab/menu/save_slot_card.tscn:86
+msgid "ui.save_name"
+msgstr "存档名称"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:310
+msgid "ui.save_name_056421"
+msgstr "保存名称"
+
+#: scripts/ui/SaveSelectPanel.cs:214
+msgid "ui.save_progress"
+msgstr "保存当前进度"
+
+#: scene/main_menu.tscn:74
+msgid "ui.save_slots"
+msgstr "存档槽位"
+
+#: scripts/ui/SaveSelectPanel.cs:214
+msgid "ui.save_to_slot"
+msgstr "保存到此槽位"
+
+#: scripts/ui/SaveSelectPanel.cs:153
+msgid "ui.save_workshop_progress"
+msgstr "保存车间进度"
+
+#: scripts/ui/SaveSelectPanel.cs:168
+msgid "ui.saved"
+msgstr "已存档"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:184
+msgid "ui.saved_9eb852"
+msgstr "已保存「{0}」\n{1}"
+
+#: scripts/ui/EscapeMenu.cs:120
+msgid "ui.saved_to_slot"
+msgstr "已保存至槽位 {0:00} · {1:HH:mm:ss}"
+
+#: scripts/ui/EscapeMenu.cs:52
+msgid "ui.saved_to_slot_4093f1"
+msgstr "已保存至槽位 {0:00}。"
+
+#: scripts/ui/SaveSelectPanel.cs:277
+msgid "ui.saved_to_slot_c0a4f9"
+msgstr "已保存至槽位 {0:00} · {1}"
+
+#: scene/prefab/common/search_dropdown.tscn:90
+msgid "ui.search_by_item_name_or_id"
+msgstr "搜索物品名称或 ID"
+
+#: scene/prefab/blueprint/blueprint_mosaic_picker.tscn:11
+msgid "ui.search_images"
+msgstr "搜索图像名称"
+
+#: scripts/ui/WorkshopHud.cs:1174
+msgid "ui.search_products"
+msgstr "搜索产物名称"
+
+#: scripts/ui/WorkshopHud.cs:1225
+msgid "ui.search_purchase_items"
+msgstr "搜索采购品名称"
+
+#: scripts/ui/WorkshopHud.cs:1174
+msgid "ui.search_sellable_items"
+msgstr "搜索出售物品名称"
+
+msgid "ui.select_a_research_project"
+msgstr "{0}\n{1}。请选择研究项目。"
+
+#: scripts/ui/WorkshopHud.cs:876
+msgid "ui.select_a_target_slot"
+msgstr "等待选择目标格"
+
+#: scene/prefab/box/box_port_inspector.tscn:41
+msgid "ui.select_an_active_port_to_see_connected_cores"
+msgstr "选择有效出入口，查看连接的加工核心"
+
+#: scene/prefab/blueprint/blueprint_library_window.tscn:100 scene/prefab/hud/hud_box_configuration.tscn:17
+msgid "ui.select_blueprint"
+msgstr "选择蓝图"
+
+#: scripts/ui/SearchDropdown.cs:28 scene/prefab/common/search_dropdown.tscn:76
+msgid "ui.select_item"
+msgstr "选择物品"
+
+#: scripts/ui/WorkshopHud.cs:1182 scene/prefab/hud/hud_purchase_selector.tscn:7
+msgid "ui.select_purchase_recipe"
+msgstr "选择采购配方"
+
+#: scripts/ui/WorkshopHud.cs:1174 scene/prefab/hud/hud_machine_recipe.tscn:50
+msgid "ui.select_recipe"
+msgstr "选择配方"
+
+#: scripts/ui/ResearchTree.cs:419
+msgid "ui.sell"
+msgstr "出售 · {0}"
+
+#: scripts/ui/RecipeInfo.cs:35
+msgid "ui.sell_97ce86"
+msgstr "出售{0}"
+
+#: scripts/ui/RecipeInfo.cs:35
+msgid "ui.sell_cargo"
+msgstr "出售货物"
+
+#: scripts/ui/BackpackView.cs:34
+msgid "ui.sell_held_items"
+msgstr "出售手持物品"
+
+#: scene/prefab/hud/backpack_view.tscn:70
+msgid "ui.sell_slot"
+msgstr "出售槽"
+
+#: scripts/ui/BackpackView.cs:34
+msgid "ui.sell_the_whole_stack_at_its_current_price_unpack_cargo_first_folding_eng"
+msgstr "按当前售价结算整叠货物；打包货按打包等级每级 100 倍计价。"
+
+#: scene/prefab/hud/hud_machine_recipe.tscn:22
+msgid "ui.selling"
+msgstr "出售物品："
+
+#: scene/prefab/hud/hud_machine_recipe.tscn:13
+msgid "ui.selling_all_sellable_loose_items"
+msgstr "出售范围：全部可售货物"
+
+#: scripts/ui/ResearchTree.cs:329
+msgid "ui.sells_loose_items"
+msgstr "收购全部货物"
+
+#: scene/prefab/machine/splitter_output_side.tscn:30
+msgid "ui.set_items_allowed_through_this_outlet"
+msgstr "设置此出口允许通过的物品"
+
+#: scene/main_menu.tscn:107 scene/prefab/menu/settings_panel.tscn:141 scene/prefab/menu/escape_menu.tscn:173
+msgid "ui.settings"
+msgstr "系统设置"
+
+#: scripts/ui/SettingsPanel.cs:89
+msgid "ui.settings_applied"
+msgstr "已应用设置。"
+
+#: scripts/ui/InspectorStockView.cs:93
+msgid "ui.settling"
+msgstr "结算中"
+
+#: scripts/ui/RecipeInfo.cs:39
+msgid "ui.shell_assembly"
+msgstr "{0}（盒壳总装）"
+
+#: scene/prefab/machine/splitter_view.tscn:15 scene/prefab/machine/warehouse_view.tscn:29
+msgid "ui.shipping_ports"
+msgstr "出货端口"
+
+#: scene/prefab/menu/settings_panel.tscn:255
+msgid "ui.show_production_lights"
+msgstr "显示生产指示灯"
+
+#: scene/global_ui.tscn:248
+msgid "ui.shows_how_many_research_points_the_factory_advances_per_second"
+msgstr "下方显示全厂每秒可推进的科研点数。"
+
+#: scene/global_ui.tscn:187
+msgid "ui.shows_net_income_over_the_last_second_expenses_count_as_negative"
+msgstr "下方显示最近 1 秒的净收入。支出计为负数。"
+
+#: scene/main_menu.tscn:122
+msgid "ui.singularity_containment_rig"
+msgstr "奇点约束台"
+
+#: scene/main_menu.tscn:49
+msgid "ui.singularity_workshop"
+msgstr "奇点工坊"
+
+#: scripts/ui/SaveSelectPanel.cs:108
+msgid "ui.slot"
+msgstr "{0} · 槽位 {1:00}"
+
+#: scripts/ui/EscapeMenu.cs:106
+msgid "ui.slot_89e8f8"
+msgstr "槽位 {0:00} · {1}"
+
+#: scene/prefab/menu/escape_menu.tscn:78
+msgid "ui.slot_966dee"
+msgstr "槽位"
+
+#: scripts/ui/UploaderTargetPicker.cs:79
+msgid "ui.slot_click_to_make_this_the_upload_target_if_full_or_incompatible_the_up"
+msgstr "背包格 {0}\n点击设为上传目的地。\n格满或物品不匹配时等待，不转存。"
+
+#: scripts/ui/SaveSelectPanel.cs:307
+msgid "ui.slot_is_already_empty"
+msgstr "槽位 {0:00} 已无存档。"
+
+#: scripts/ui/BackpackView.cs:95
+msgid "ui.slots_per_slot"
+msgstr "{0} 格 · 每格 {1}"
+
+#: scene/global_ui.tscn:381
+msgid "ui.skip_tutorial"
+msgstr "跳过"
+
+#: scripts/ui/WorkshopHud.cs:374
+msgid "ui.small_folding_engine"
+msgstr "小型折叠引擎 ×{0}"
+
+#: scripts/ui/WorkshopHud.cs:247
+msgid "ui.space"
+msgstr "空格 (Space)"
+
+#: scripts/ui/RecipeInfo.cs:201
+msgid "ui.specified_item"
+msgstr "指定物品"
+
+#: scripts/ui/ProductionStockView.cs:403
+msgid "ui.spending_s"
+msgstr "资金消耗 ¥{0}/秒"
+
+#: scripts/debug/DebugManager.cs:86
+msgid "ui.start_a_workshop_session_first"
+msgstr "请先进入车间。"
+
+#: scripts/ui/SaveSelectPanel.cs:206 scripts/ui/SaveSelectPanel.cs:244 scripts/ui/SaveSelectPanel.cs:286 scene/prefab/menu/save_slot_card.tscn:196
+msgid "ui.start_over"
+msgstr "覆盖新开"
+
+msgid "ui.starting"
+msgstr "初始"
+
+#: scene/prefab/menu/save_select_panel.tscn:146
+msgid "ui.starting_a_new_game_will_replace_this_save_this_cannot_be_undone"
+msgstr "此存档将被新游戏替换，此操作无法撤销。"
+
+msgid "ui.starting_tech"
+msgstr "初始科技"
+
+#: scripts/ui/WorkshopHud.cs:819
+msgid "ui.stock"
+msgstr "库存 ({0}/{1})"
+
+#: scene/prefab/blueprint/blueprint_inlet.tscn:49
+msgid "ui.stop_all_inlets_and_clear_blueprint_items"
+msgstr "停止所有入口并清空蓝图物品"
+
+#: scene/prefab/hud/hud_disable_purchase.tscn:7
+msgid "ui.stop_purchasing"
+msgstr "停用采购"
+
+#: scripts/ui/GlobalSessionUI.cs:117
+msgid "ui.storage_capacity"
+msgstr "库存上限：{0}"
+
+msgid "ui.storage_full_all_research_paused"
+msgstr "库存已满 · 全场研究暂停"
+
+#: scripts/ui/ProductionStockView.cs:688
+msgid "ui.storage_full_paused"
+msgstr "满库暂停"
+
+#: scripts/ui/ProductionStockView.cs:23 scripts/ui/ProductionStockView.cs:500
+msgid "ui.storage_full_sample_output_paused"
+msgstr "库存已满 · 样品产出暂停"
+
+#: scripts/ui/GlobalSessionUI.cs:119
+msgid "ui.storage_full_sample_output_paused_until_the_queue_consumes_data_accelera"
+msgstr "\n库存已满，样品暂停产出。队列消耗数据后继续；加速不受影响。"
+
+msgid "ui.stored_data_full_paused"
+msgstr "未分配数据：{0} / {1} · 满库暂停"
+
+msgid "ui.studies_one_sample_at_a_time_unpacked_duration"
+msgstr "每次研究一件样品。散件耗时 {0}。"
+
+#: scripts/ui/ProductionStockView.cs:294
+msgid "ui.supplied_by_upstream_core"
+msgstr "上游核心供料"
+
+#: scripts/ui/WorkshopHud.cs:316 scene/prefab/hud/workshop_hud.tscn:278
+msgid "ui.switch_route"
+msgstr "换线"
+
+#: scripts/ui/MainMenu.cs:40
+msgid "ui.switch_to"
+msgstr "切换到 English"
+
+#: scripts/ui/UploaderTargetPicker.cs:109
+msgid "ui.target_slot"
+msgstr "目标：背包格 {0}"
+
+#: scripts/ui/UploaderTargetPicker.cs:110
+msgid "ui.target_slot_unavailable"
+msgstr "目标：背包格 {0}（不可用）\n{1}"
+
+#: scene/research_tree.tscn:59
+msgid "ui.tech_tree"
+msgstr "科技树"
+
+#: scripts/ui/SaveSelectPanel.cs:182 scripts/ui/SaveSelectPanel.cs:189
+msgid "ui.text"
+msgstr "{0} 座"
+
+#: scripts/ui/MainMenu.cs:40
+msgid "ui.text_734a78"
+msgstr "EN"
+
+#: scripts/debug/DebugManager.GameCommands.cs:52
+msgid "ui.the_backpack_is_not_unlocked_yet"
+msgstr "背包尚未解锁。"
+
+#: scripts/debug/DebugManager.GameCommands.cs:24
+msgid "ui.the_credit_balance_must_be_a_whole_number"
+msgstr "信用点余额必须是整数。"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:51
+msgid "ui.the_good_news_is_that_a_loan_can_save_your_workshop_say_yes_and_credits"
+msgstr "不过好消息是，你可以办理一笔贷款业务挽救你的工坊，只要你点头，{0}信用点就会立刻打到你的账上"
+
+#: scripts/ui/GlobalSessionUI.cs:117
+msgid "ui.the_queue_advances_at_up_to_points_per_second_each_point_costs_1_researc"
+msgstr "研究队列每秒最多推进 {0} 点；每点消耗 1 数据或 1 信用点。信用点余额为零时等待收入。基础速度为每秒 {1} 点，每座正在使用引力波收发器的研究站额外增加每秒 {2} 点。"
+
+#: scene/prefab/menu/save_select_panel.tscn:167
+msgid "ui.the_save_in_this_slot_will_be_permanently_deleted"
+msgstr "此槽位的存档将永久删除，无法恢复。"
+
+#: scripts/debug/DebugManager.GameCommands.cs:74
+msgid "ui.the_two_folding_engine_tiers_share_a_limit_of_engines"
+msgstr "两级折叠引擎合计不能超过 {0} 台。"
+
+#: scene/prefab/inspector/production_stock_view.tscn:69
+msgid "ui.theoretical_rates"
+msgstr "理论速率"
+
+#: scripts/debug/ResearchManager.Debug.cs:26
+msgid "ui.this_research_jump_would_lock_backpack_slot_empty_that_slot_first"
+msgstr "科技跳转将锁定背包第 {0} 格，请先清空该格。"
+
+#: scripts/debug/ResearchManager.Debug.cs:49
+msgid "ui.this_research_jump_would_lock_the_blueprint_in_box_remove_the_blueprint"
+msgstr "科技跳转将锁定盒子 {0} 的蓝图，请先移除蓝图或拆除盒子。"
+
+#: scripts/debug/ResearchManager.Debug.cs:27
+msgid "ui.this_research_jump_would_lower_the_stack_limit_reduce_backpack_slot_to_i"
+msgstr "科技跳转将降低堆叠上限，请先将背包第 {0} 格减至 {1} 件或更少。"
+
+msgid "ui.this_sample_no_longer_yields_research_data_try_another"
+msgstr "这类样品已不能产出研究数据，请换一种样品。"
+
+#: scene/prefab/menu/save_select_panel.tscn:153
+msgid "ui.this_workshop_will_replace_the_progress_in_this_slot"
+msgstr "此槽位原有的进度将被当前车间替换。"
+
+#: scene/prefab/inspector/production_logistics_rate.tscn:9
+msgid "ui.throughput_limit"
+msgstr "物流上限："
+
+#: scripts/ui/MosaicArt.cs:33
+msgid "ui.times"
+msgstr "乘 ×"
+
+#: scene/global_ui.tscn:368
+msgid "ui.tip"
+msgstr "小助手"
+
+#: scene/prefab/blueprint/blueprint_mosaic_editor.tscn:59
+msgid "ui.top_left"
+msgstr "左上"
+
+#: scene/prefab/blueprint/blueprint_mosaic_editor.tscn:71
+msgid "ui.top_right"
+msgstr "右上"
+
+#: scripts/ui/ResearchTree.cs:401
+msgid "ui.total"
+msgstr "{0} · 等 {1} 项"
+
+#: scene/research_tree.tscn:493
+msgid "ui.total_credit_cost"
+msgstr "信用点总费用"
+
+#: scene/prefab/menu/save_slot_card.tscn:136 scene/prefab/menu/escape_menu.tscn:109
+msgid "ui.total_earnings"
+msgstr "累计收入"
+
+#: scripts/ui/BoxPortInspector.cs:182
+msgid "ui.total_line_cores"
+msgstr " · 整条产线共 {0} 个核心"
+
+#: scene/research_tree.tscn:142
+msgid "ui.trade"
+msgstr "贸易"
+
+#: scripts/ui/WorkshopHud.cs:820
+msgid "ui.trade_status"
+msgstr "交易状态"
+
+msgid "ui.transport_limit"
+msgstr "物流上限：{0}"
+
+#: scene/prefab/menu/settings_panel.tscn:291
+msgid "ui.tutorial_tips"
+msgstr "教程提示"
+
+#: scripts/ui/SettingsPanel.cs:95
+msgid "ui.tutorial_tips_reset_they_will_play_again_from_the_start"
+msgstr "已重置教程提示，再次触发对应事件时将重新播放。"
+
+#: scripts/ui/BoxPortInspector.cs:181
+msgid "ui.two_way_port"
+msgstr "双向端口"
+
+#: scene/prefab/menu/debug_console.tscn:68
+msgid "ui.type_help_for_commands_press_enter_to_run"
+msgstr "输入 help 查看命令，Enter 执行"
+
+msgid "ui.unallocated_data"
+msgstr "未分配数据：{0} / {1}"
+
+#: scripts/ui/ProductionStockView.cs:628
+msgid "ui.unallocated_data_9889ba"
+msgstr "未分配数据：{0} / {1}{2}\n{3}"
+
+#: scripts/debug/DebugManager.cs:115
+msgid "ui.unclosed_double_quote"
+msgstr "双引号未闭合。"
+
+#: scripts/ui/WorkshopHud.cs:855
+msgid "ui.under_construction"
+msgstr "建设中"
+
+#: scripts/ui/InspectorStockView.cs:100
+msgid "ui.unit_price"
+msgstr "单价 ¥{0}"
+
+#: scripts/debug/DebugManager.cs:74
+msgid "ui.unknown_command"
+msgstr "未知命令: {0}"
+
+#: scripts/debug/DebugManager.cs:119
+msgid "ui.unknown_command_type_help_for_a_list_of_commands"
+msgstr "未知命令: {0}。输入 help 查看命令列表。"
+
+#: scripts/debug/DebugManager.Completion.cs:49
+msgid "ui.unknown_item"
+msgstr "未知物品：{0}。"
+
+#: scripts/debug/DebugManager.Completion.cs:49
+msgid "ui.unknown_research_node"
+msgstr "未知科研节点：{0}。"
+
+#: scripts/ui/ResearchTree.cs:513
+msgid "ui.unknown_tech"
+msgstr "未揭示科技"
+
+#: scripts/manager/SaveManager.cs:574
+msgid "ui.unknown_time"
+msgstr "未知时间"
+
+#: scripts/ui/ResearchTree.cs:383
+msgid "ui.unlock_backpack_slots_items_per_slot"
+msgstr "启用背包：{0} 格，每格 {1} 件"
+
+#: scene/blueprint_workbench.tscn:46
+msgid "ui.unlock_basic_space_compression_to_use_the_blueprint_workbench"
+msgstr "请先解锁「初级空间压缩技术」以使用蓝图工作台。"
+
+#: scene/prefab/blueprint/blueprint_library_card.tscn:33
+msgid "ui.unlock_the_required_research_first"
+msgstr "包含未解锁科技的建筑，需先解锁：{0}"
+
+msgid "ui.unlocked"
+msgstr "{0} · 已解锁"
+
+#: scripts/ui/ResearchTree.cs:454
+msgid "ui.unlocked_042fad"
+msgstr "已解锁 {0} / {1}"
+
+#: scene/research_tree.tscn:67
+msgid "ui.unlocked_0_0"
+msgstr "已解锁 0 / 0"
+
+#: scripts/ui/ResearchTree.cs:514 scripts/ui/ResearchTree.cs:525 scene/research_tree.tscn:248
+msgid "ui.unlocked_59c3ed"
+msgstr "已解锁"
+
+#: scripts/debug/DebugManager.cs:100
+msgid "ui.unlocked_through_the_column_containing_inclusive"
+msgstr "已解锁至 {0} 所在列（含本列）。"
+
+#: scene/prefab/research/research_card.tscn:49
+msgid "ui.unlocks"
+msgstr "解锁内容"
+
+#: scripts/ui/RecipeInfo.cs:29
+msgid "ui.unpack_cargo"
+msgstr "解包货物"
+
+msgid "ui.unpack_first"
+msgstr "请先解包"
+
+#: scripts/ui/BackpackView.cs:87
+msgid "ui.unpack_first_9c07b0"
+msgstr "须先解包"
+
+#: scripts/ui/ResearchTree.cs:409
+msgid "ui.unpack_goods"
+msgstr "货物解包"
+
+#: scripts/ui/RecipeInfo.cs:195
+msgid "ui.unpacked_items"
+msgstr "散件"
+
+#: scripts/ui/RecipeInfo.cs:87
+msgid "ui.unpacked_items_only_duration_combined_limit_engines_across_both_levels"
+msgstr "只收散件，耗时 {0}。两级引擎合计上限 {1} 台。"
+
+#: scripts/ui/SaveSelectPanel.cs:175
+msgid "ui.unreadable_save"
+msgstr "无法读取存档"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:57
+msgid "ui.until_you_earn_credits_and_repay_the_loan_no_research_can_be_conducted"
+msgstr "不过在你顺利赚到{0}信用点并成功还款之前，你将无法进行任何科研活动"
+
+#: scripts/ui/WorkshopHud.cs:55
+msgid "ui.up"
+msgstr "朝上 ↑"
+
+#: scripts/ui/ResearchTree.cs:410
+msgid "ui.upload_goods_to_backpack"
+msgstr "货物上传到背包"
+
+#: scene/prefab/machine/uploader_target_picker.tscn:11
+msgid "ui.upload_to_backpack"
+msgstr "上传到背包"
+
+#: scripts/ui/WorkshopHud.cs:876
+msgid "ui.uploads_in_factory_only"
+msgstr "仅在工厂中上传"
+
+#: scripts/debug/DebugManager.cs:25
+msgid "ui.usage_clear"
+msgstr "用法: clear"
+
+#: scripts/debug/DebugManager.cs:72
+msgid "ui.usage_help_command"
+msgstr "用法: help [命令]"
+
+#: scripts/debug/DebugManager.GameCommands.cs:44
+msgid "ui.usage_item_bag_slot_item_id_or_name_amount"
+msgstr "用法: /item <背包格> <物品 ID 或名称> <数量>"
+
+#: scripts/debug/DebugManager.cs:106
+msgid "ui.usage_logs"
+msgstr "用法: /logs"
+
+#: scripts/debug/DebugManager.cs:95
+msgid "ui.usage_research_lock_unlock_node_id"
+msgstr "用法: /research <lock|unlock> <node-id>"
+
+#: scripts/debug/DebugManager.GameCommands.cs:14
+msgid "ui.usage_resource_credit_data_amount"
+msgstr "用法: /resource <credit|data> <数量>"
+
+#: scripts/ui/ItemInfo.cs:234
+msgid "ui.value_processing_difficulty_packing_level"
+msgstr "价值 ¥{0}\n加工难度 {1}\n打包等级 {2}"
+
+#: scene/prefab/hud/hud_recipe_blocked.tscn:7
+msgid "ui.wait_for_the_batch_to_finish_and_deliveries_to_arrive_then_empty_the_mac"
+msgstr "请等当前批次完成、在途货物到达，再清空设备。"
+
+#: scripts/ui/ProductionStockView.cs:498 scripts/ui/ProductionStockView.cs:615
+msgid "ui.waiting_for_a_sample_or_fuel"
+msgstr "等待样品或加速燃料"
+
+#: scripts/ui/ProductionStockView.cs:505
+msgid "ui.waiting_for_acceleration"
+msgstr "等待科研加速"
+
+msgid "ui.waiting_for_credits"
+msgstr "等待信用点"
+
+#: scripts/ui/WorkshopHud.cs:892 scene/prefab/inspector/production_stage_row.tscn:44
+msgid "ui.waiting_for_inputs"
+msgstr "等待原料"
+
+#: scripts/ui/WorkshopHud.cs:877
+msgid "ui.waiting_for_items"
+msgstr "等待物品"
+
+msgid "ui.waiting_for_loan_repayment"
+msgstr "等待还款"
+
+#: scripts/ui/WorkshopHud.cs:877
+msgid "ui.waiting_for_target_slot"
+msgstr "等待目标格可用"
+
+#: scripts/ui/WorkshopHud.cs:778
+msgid "ui.waiting_for_the_technology_required_by_this_blueprint"
+msgstr "等待蓝图所需科技解锁"
+
+msgid "ui.warning"
+msgstr "警告"
+
+#: scene/prefab/blueprint/blueprint_diagnostic_label.tscn:11 scene/prefab/blueprint/blueprint_diagnostic_button.tscn:11
+msgid "ui.warning_06762f"
+msgstr "警告 · {0}"
+
+#: scripts/ui/MosaicArt.cs:34
+msgid "ui.white_circle"
+msgstr "白色圆圈"
+
+#: scripts/ui/MosaicArt.cs:34
+msgid "ui.white_diamond"
+msgstr "白色菱形"
+
+#: scripts/ui/MosaicArt.cs:34
+msgid "ui.white_square"
+msgstr "白色方形"
+
+#: scripts/ui/MosaicArt.cs:34
+msgid "ui.white_triangle"
+msgstr "白色三角形"
+
+#: scene/research_tree.tscn:652
+msgid "ui.withdraw_research"
+msgstr "撤下研究"
+
+#: scene/prefab/menu/escape_menu.tscn:58
+msgid "ui.workshop_paused"
+msgstr "车间已暂停"
+
+#: scripts/ui/SaveSelectPanel.cs:153 scene/prefab/menu/save_select_panel.tscn:59
+msgid "ui.workshop_saves"
+msgstr "车间存档"
+
+#: scene/global_ui.tscn:140
+msgid "ui.world"
+msgstr "世界"
+
+#: scene/global_ui.tscn:143
+msgid "ui.world_h"
+msgstr "世界 (H)"
+
+#: scripts/ui/MosaicArt.cs:35
+msgid "ui.yellow_block"
+msgstr "黄色方块"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_protection"
+msgstr "破产保护"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_liquidation_reason"
+msgstr "工坊在过去一秒内没有进账。即使变卖全部资产，加上手头的现金也不足 {0} 信用点。"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_outstanding_loan"
+msgstr "应急贷款尚未还清，无法再次借款。你可以让生产线继续运行，也可以保存并返回主菜单，或在当前槽位重新开局。"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_keep_running"
+msgstr "继续经营"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_save_and_exit"
+msgstr "保存并返回主菜单"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_restart_slot"
+msgstr "在此槽位重新开局"
+
+#: scripts/ui/EmergencyLoanDialog.cs
+msgid "ui.bankruptcy_restart_warning"
+msgstr "要用新工坊覆盖槽位 {0} 吗？此槽位的进度将全部丢失，其他槽位不受影响。此操作无法撤销。"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_confirm_restart"
+msgstr "确认重新开局"

@@ -94,25 +94,25 @@ vertical_alignment = 1
 theme_override_fonts/font = ExtResource("bold")
 theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
 theme_override_font_sizes/font_size = 15
-text = "蓝图库"
+text = "ui.blueprint_library"
 text_overrun_behavior = 3
 size_flags_horizontal = 3
-metadata/select = "选择蓝图"
-metadata/preview = "全部蓝图预览"
+metadata/select = "ui.select_blueprint"
+metadata/preview = "ui.all_blueprints_preview"
 
 [node name="PreviewAllBlueprints" type="Button" parent="Browser/Center/Frame/Padding/Content/Title"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(92, 32)
 mouse_default_cursor_shape = 2
-text = "全部预览"
+text = "ui.preview_all"
 script = ExtResource("BlueprintActionButton")
-metadata/back = "返回目录"
+metadata/back = "ui.back_to_folders"
 
 [node name="CloseBlueprintLibrary" type="Button" parent="Browser/Center/Frame/Padding/Content/Title"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(60, 32)
 mouse_default_cursor_shape = 2
-text = "关闭"
+text = "ui.close"
 script = ExtResource("BlueprintActionButton")
 
 [node name="ToolbarDivider" type="ColorRect" parent="Browser/Center/Frame/Padding/Content"]
@@ -127,9 +127,9 @@ theme_override_constants/separation = 6
 unique_name_in_owner = true
 custom_minimum_size = Vector2(68, 32)
 mouse_default_cursor_shape = 2
-text = "根目录"
+text = "ui.root"
 script = ExtResource("BlueprintActionButton")
-tooltip_text = "返回根目录 · 拖到这里移回根目录"
+tooltip_text = "ui.return_to_root_drop_here_to_move_to_root"
 
 [node name="ParentBlueprintFolder" type="Button" parent="Browser/Center/Frame/Padding/Content/Tools"]
 unique_name_in_owner = true
@@ -137,7 +137,7 @@ custom_minimum_size = Vector2(34, 32)
 mouse_default_cursor_shape = 2
 text = "↑"
 script = ExtResource("BlueprintActionButton")
-tooltip_text = "返回上一级 · 拖到这里移至上一级"
+tooltip_text = "ui.go_up_one_level_drop_here_to_move_up"
 
 [node name="Location" type="Label" parent="Browser/Center/Frame/Padding/Content/Tools"]
 unique_name_in_owner = true
@@ -147,7 +147,7 @@ theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
 theme_override_font_sizes/font_size = 12
 text_overrun_behavior = 3
 size_flags_horizontal = 3
-metadata/all = "全部蓝图"
+metadata/all = "ui.all_blueprints"
 
 [node name="FileTools" type="HBoxContainer" parent="Browser/Center/Frame/Padding/Content/Tools"]
 unique_name_in_owner = true
@@ -157,41 +157,41 @@ theme_override_constants/separation = 6
 unique_name_in_owner = true
 custom_minimum_size = Vector2(92, 32)
 mouse_default_cursor_shape = 2
-text = "＋ 文件夹"
+text = "ui.folder_f02a32"
 script = ExtResource("BlueprintActionButton")
 
 [node name="CutBlueprint" type="Button" parent="Browser/Center/Frame/Padding/Content/Tools/FileTools"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(56, 32)
 mouse_default_cursor_shape = 2
-text = "剪切"
+text = "ui.cut"
 script = ExtResource("BlueprintActionButton")
-tooltip_text = "剪切 (Ctrl/⌘+X)"
+tooltip_text = "ui.cut_ctrl_x"
 
 [node name="CopyBlueprint" type="Button" parent="Browser/Center/Frame/Padding/Content/Tools/FileTools"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(56, 32)
 mouse_default_cursor_shape = 2
-text = "复制"
+text = "ui.copy_4edd1d"
 script = ExtResource("BlueprintActionButton")
-tooltip_text = "复制 (Ctrl/⌘+C)"
+tooltip_text = "ui.copy_ctrl_c"
 
 [node name="PasteBlueprint" type="Button" parent="Browser/Center/Frame/Padding/Content/Tools/FileTools"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(56, 32)
 mouse_default_cursor_shape = 2
-text = "粘贴"
+text = "ui.paste"
 script = ExtResource("BlueprintActionButton")
-tooltip_text = "粘贴到当前目录 (Ctrl/⌘+V)"
+tooltip_text = "ui.paste_into_this_folder_ctrl_v"
 
 [node name="DeleteSelectedBlueprint" type="Button" parent="Browser/Center/Frame/Padding/Content/Tools/FileTools"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(56, 32)
 mouse_default_cursor_shape = 2
-text = "删除"
+text = "ui.delete"
 script = ExtResource("BlueprintActionButton")
 Accent = 3
-tooltip_text = "删除选中项 (Delete / ⌘+⌫)"
+tooltip_text = "ui.delete_selection_delete"
 
 [node name="Body" type="HBoxContainer" parent="Browser/Center/Frame/Padding/Content"]
 size_flags_vertical = 3
@@ -217,7 +217,7 @@ mouse_filter = 2
 vertical_alignment = 1
 theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
 theme_override_font_sizes/font_size = 12
-text = "此处没有蓝图或文件夹"
+text = "ui.no_blueprints_or_folders_here"
 text_overrun_behavior = 3
 
 [node name="BlueprintBrowserScroll" type="ScrollContainer" parent="Browser/Center/Frame/Padding/Content/Body/Listing/Padding/List"]
@@ -253,7 +253,7 @@ vertical_alignment = 1
 theme_override_fonts/font = ExtResource("bold")
 theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
 theme_override_font_sizes/font_size = 15
-text = "详情"
+text = "ui.details"
 text_overrun_behavior = 3
 
 [node name="DetailsDivider" type="ColorRect" parent="Browser/Center/Frame/Padding/Content/Body/Inspector/Padding/Sidebar"]
@@ -267,9 +267,9 @@ mouse_filter = 2
 vertical_alignment = 1
 theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
 theme_override_font_sizes/font_size = 12
-text = "未选择蓝图"
+text = "ui.no_blueprint_selected"
 text_overrun_behavior = 3
-metadata/multiple = "已选中 {0} 张蓝图"
+metadata/multiple = "ui.blueprints_selected"
 
 [node name="BlueprintDetails" type="VBoxContainer" parent="Browser/Center/Frame/Padding/Content/Body/Inspector/Padding/Sidebar"]
 unique_name_in_owner = true
@@ -287,13 +287,13 @@ mouse_filter = 2
 vertical_alignment = 1
 theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
 theme_override_font_sizes/font_size = 12
-text = "蓝图名称"
+text = "ui.blueprint_name"
 text_overrun_behavior = 3
 
 [node name="LibraryBlueprintName" type="LineEdit" parent="Browser/Center/Frame/Padding/Content/Body/Inspector/Padding/Sidebar/BlueprintDetails"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 32)
-placeholder_text = "蓝图名称"
+placeholder_text = "ui.blueprint_name"
 theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
 theme_override_colors/font_placeholder_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
@@ -307,7 +307,7 @@ unique_name_in_owner = true
 unique_name_in_owner = true
 custom_minimum_size = Vector2(100, 32)
 mouse_default_cursor_shape = 2
-text = "保存名称"
+text = "ui.save_name_056421"
 script = ExtResource("BlueprintActionButton")
 Accent = 1
 size_flags_horizontal = 3
@@ -319,8 +319,8 @@ mouse_default_cursor_shape = 2
 text = "☆"
 script = ExtResource("BlueprintActionButton")
 metadata/on = "★"
-metadata/remove = "取消收藏"
-metadata/add = "收藏蓝图"
+metadata/remove = "ui.remove_favorite"
+metadata/add = "ui.favorite_blueprint"
 
 [node name="MetadataDivider" type="ColorRect" parent="Browser/Center/Frame/Padding/Content/Body/Inspector/Padding/Sidebar/BlueprintDetails"]
 custom_minimum_size = Vector2(0, 2)
@@ -335,9 +335,9 @@ theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
 theme_override_font_sizes/font_size = 12
 text_overrun_behavior = 0
 autowrap_mode = 3
-metadata/details = "Lv.{0}  ·  {1}\n\n建筑 {2}  ·  加工核心 {3}\n入口 {4}  ·  出口 {5}\n{6}"
-metadata/installed = "当前蓝图已安装"
-metadata/cost = "安装费用 {0}"
+metadata/details = "ui.lv_buildings_cores_inlets_outlets"
+metadata/installed = "ui.blueprint_installed"
+metadata/cost = "ui.installation_cost"
 
 [node name="Count" type="Label" parent="Browser/Center/Frame/Padding/Content"]
 unique_name_in_owner = true
@@ -346,8 +346,8 @@ vertical_alignment = 1
 theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
 theme_override_font_sizes/font_size = 12
 text_overrun_behavior = 3
-metadata/all = "{0} 张蓝图"
-metadata/directory = "{0} 个文件夹  ·  {1} 张蓝图"
+metadata/all = "ui.blueprints"
+metadata/directory = "ui.folders_blueprints"
 
 [node name="BlueprintFolderDialog" type="Control" parent="."]
 unique_name_in_owner = true
@@ -400,7 +400,7 @@ vertical_alignment = 1
 theme_override_fonts/font = ExtResource("bold")
 theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
 theme_override_font_sizes/font_size = 15
-text = "新建蓝图文件夹"
+text = "ui.new_blueprint_folder"
 text_overrun_behavior = 3
 
 [node name="Divider" type="ColorRect" parent="BlueprintFolderDialog/Center/Frame/Padding/Content"]
@@ -411,7 +411,7 @@ color = Color(0.1686275, 0.2313725, 0.3058824, 1)
 [node name="BlueprintFolderName" type="LineEdit" parent="BlueprintFolderDialog/Center/Frame/Padding/Content"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 32)
-placeholder_text = "文件夹名称"
+placeholder_text = "ui.folder_name"
 theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
 theme_override_colors/font_placeholder_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
@@ -425,7 +425,7 @@ max_length = 64
 unique_name_in_owner = true
 custom_minimum_size = Vector2(88, 32)
 mouse_default_cursor_shape = 2
-text = "取消"
+text = "ui.cancel"
 script = ExtResource("BlueprintActionButton")
 size_flags_horizontal = 3
 
@@ -433,7 +433,7 @@ size_flags_horizontal = 3
 unique_name_in_owner = true
 custom_minimum_size = Vector2(88, 32)
 mouse_default_cursor_shape = 2
-text = "创建"
+text = "ui.create"
 script = ExtResource("BlueprintActionButton")
 size_flags_horizontal = 3
 Accent = 1
@@ -489,7 +489,7 @@ vertical_alignment = 1
 theme_override_fonts/font = ExtResource("bold")
 theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
 theme_override_font_sizes/font_size = 15
-text = "确认删除"
+text = "ui.confirm_deletion"
 text_overrun_behavior = 3
 
 [node name="Divider" type="ColorRect" parent="BlueprintDeleteDialog/Center/Frame/Padding/Content"]
@@ -506,10 +506,10 @@ theme_override_font_sizes/font_size = 12
 text_overrun_behavior = 0
 autowrap_mode = 3
 custom_minimum_size = Vector2(0, 56)
-metadata/folder = "永久删除文件夹「{0}」及其内容？\n包含 {1} 张蓝图、{2} 个子文件夹。"
-metadata/single = "永久删除「{0}」？"
-metadata/multiple = "永久删除选中的 {0} 张蓝图？"
-metadata/warning = "\n使用这些蓝图的盒子可能会失去当前配置。"
+metadata/folder = "ui.permanently_delete_and_its_contents_blueprints_subfolders"
+metadata/single = "ui.permanently_delete"
+metadata/multiple = "ui.permanently_delete_selected_blueprints"
+metadata/warning = "ui.boxes_using_these_blueprints_may_lose_their_current_configuration"
 
 [node name="Actions" type="HBoxContainer" parent="BlueprintDeleteDialog/Center/Frame/Padding/Content"]
 
@@ -517,7 +517,7 @@ metadata/warning = "\n使用这些蓝图的盒子可能会失去当前配置。"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(88, 32)
 mouse_default_cursor_shape = 2
-text = "取消"
+text = "ui.cancel"
 script = ExtResource("BlueprintActionButton")
 size_flags_horizontal = 3
 
@@ -525,7 +525,7 @@ size_flags_horizontal = 3
 unique_name_in_owner = true
 custom_minimum_size = Vector2(88, 32)
 mouse_default_cursor_shape = 2
-text = "永久删除"
+text = "ui.delete_permanently"
 script = ExtResource("BlueprintActionButton")
 size_flags_horizontal = 3
 Accent = 3

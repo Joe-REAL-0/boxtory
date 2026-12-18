@@ -18,16 +18,16 @@ public sealed partial class DebugManager : Node
 		ProcessMode = ProcessModeEnum.Always;
 		Instance = this;
 		OS.AddLogger(_log);
-		RegisterCommand("help", "列出命令，或查看指定命令的帮助。", ShowHelp, Argument.Command);
-		RegisterCommand("clear", "清空控制台日志。", args =>
+		RegisterCommand("help", "ui.list_commands_or_show_help_for_a_command", ShowHelp, Argument.Command);
+		RegisterCommand("clear", "ui.clear_the_console_log", args =>
 		{
 			if (args.Count == 0) _console.ClearLog();
-			else Print(L10n.Text("用法: clear"));
+			else Print(L10n.Text("ui.usage_clear"));
 		});
-		RegisterCommand("resource", "/resource <credit|data> <amount>：设置当前信用点或研究数据。", SetResource, Argument.Resource);
-		RegisterCommand("item", "/item <bag-slot> <item-id> <amount>：向指定背包槽位添加物品。", AddItem, Argument.Slot, Argument.Item);
-		RegisterCommand("research", "/research <lock|unlock> <node-id>：跳转到科研图中目标列之前或之后。", SetResearch, Argument.ResearchAction, Argument.ResearchNode);
-		RegisterCommand("logs", "/logs：输出最近捕获的 Godot 日志。", ShowLogs);
+		RegisterCommand("resource", "ui.resource_credit_data_amount_set_the_current_credit_balance_or_stored_res", SetResource, Argument.Resource);
+		RegisterCommand("item", "ui.item_bag_slot_item_id_amount_add_items_to_a_specific_backpack_slot", AddItem, Argument.Slot, Argument.Item);
+		RegisterCommand("research", "ui.research_lock_unlock_node_id_jump_to_just_before_or_after_the_target_res", SetResearch, Argument.ResearchAction, Argument.ResearchNode);
+		RegisterCommand("logs", "ui.logs_replay_recently_captured_godot_log_messages", ShowLogs);
 	}
 
 	public override void _Ready()
@@ -69,9 +69,9 @@ public sealed partial class DebugManager : Node
 		{
 			foreach (var (name, command) in _commands) Print(HelpText(name, command));
 		}
-		else if (args.Count != 1) Print(L10n.Text("用法: help [命令]"));
+		else if (args.Count != 1) Print(L10n.Text("ui.usage_help_command"));
 		else if (_commands.TryGetValue(CommandName(args[0]), out var cmd)) Print(HelpText(CommandName(args[0]), cmd));
-		else Print(L10n.Format("未知命令: {0}", args[0]));
+		else Print(L10n.Format("ui.unknown_command", args[0]));
 	}
 
 	private static string HelpText(string name, Command command) => command.Description.StartsWith('/')
@@ -83,7 +83,7 @@ public sealed partial class DebugManager : Node
 	{
 		world = GameManager.Instance.ActiveWorld!;
 		if (world != null) return true;
-		Print(L10n.Text("请先进入车间。"));
+		Print(L10n.Text("ui.start_a_workshop_session_first"));
 		return false;
 	}
 
@@ -92,19 +92,19 @@ public sealed partial class DebugManager : Node
 		bool unlock = args.Count > 0 && args[0].Equals("unlock", StringComparison.OrdinalIgnoreCase);
 		if (args.Count < 2 || !unlock && !args[0].Equals("lock", StringComparison.OrdinalIgnoreCase))
 		{
-			Print(L10n.Text("用法: /research <lock|unlock> <node-id>"));
+			Print(L10n.Text("ui.usage_research_lock_unlock_node_id"));
 			return;
 		}
 		if (!TryGetWorld(out _) || !TryResolveCatalogId(JoinArgs(args, 1, args.Count - 1), research: true, out string id)) return;
 		if (ResearchManager.Instance.TrySetDebugResearchColumn(id, unlock, out string error))
-			Print(L10n.Format(unlock ? "已解锁至 {0} 所在列（含本列）。" : "已从 {0} 所在列起重新锁定。", id));
+			Print(L10n.Format(unlock ? "ui.unlocked_through_the_column_containing_inclusive" : "ui.relocked_the_column_containing_and_all_later_columns", id));
 		else Print(error);
 	}
 
 	private void ShowLogs(IReadOnlyList<string> args)
 	{
-		if (args.Count != 0) Print(L10n.Text("用法: /logs"));
-		else if (!_log.ReplayEngineLog()) Print(L10n.Text("尚未捕获 Godot 日志。"));
+		if (args.Count != 0) Print(L10n.Text("ui.usage_logs"));
+		else if (!_log.ReplayEngineLog()) Print(L10n.Text("ui.no_godot_log_messages_captured_yet"));
 	}
 
 	private void ExecuteCommand(string line)
@@ -112,11 +112,11 @@ public sealed partial class DebugManager : Node
 		bool valid = DebugCommandLine.Split(line, _words);
 		if (_words.Count == 0) return;
 		_log.Append(">", line);
-		if (!valid) { Print(L10n.Text("双引号未闭合。")); return; }
+		if (!valid) { Print(L10n.Text("ui.unclosed_double_quote")); return; }
 		string name = CommandName(_words[0].Value(line));
 		if (!_commands.TryGetValue(name, out var command))
 		{
-			Print(L10n.Format("未知命令: {0}。输入 help 查看命令列表。", name));
+			Print(L10n.Format("ui.unknown_command_type_help_for_a_list_of_commands", name));
 			return;
 		}
 		var args = new string[_words.Count - 1];

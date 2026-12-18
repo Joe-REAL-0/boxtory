@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "M24"
-DisplayName = "硅片与编码"
-Description = "工坊拿同一份图样刻上硅片，好让每台收发器都能认出同一个信号。这个过程中哪怕有一纳米的误差都是不可接受的"
+DisplayName = "research.m24.name"
+Description = "research.m24.description"
 Category = 4
 Column = 8
 RequiredData = 900

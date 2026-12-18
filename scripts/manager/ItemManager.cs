@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 public sealed record ItemDefinition
@@ -9,7 +10,8 @@ public sealed record ItemDefinition
 	public string Id { get; }
 	public string Name { get; }
 	public int Value { get; internal init; }
-	internal int LiquidationValue => FoldingEngines.LevelOf(Id) == 0 ? Value : 0;
+	internal Credits LiquidationValue => SaleValue;
+	internal Credits SaleValue => RecipeManager.Instance.ScalePacked(Value, PackingLevel);
 	public int BaseProcessingDifficulty { get; }
 	public int PackingLevel { get; }
 	public int ProcessingDifficulty => BaseProcessingDifficulty + PackingLevel;
@@ -57,6 +59,7 @@ public partial class ItemManager : Node
 	private readonly Dictionary<string, Texture2D> _icons = new(StringComparer.Ordinal);
 	internal Texture2D GetIcon(string id) => _icons[id];
 	internal string GetDisplayName(string id) => _prototypes[id].Name;
+	internal Credits GetSaleValue(string id) => _prototypes[id].SaleValue;
 	public IReadOnlyList<string> ItemIds { get; private set; } = Array.Empty<string>();
 
 	public override void _EnterTree()
@@ -103,8 +106,14 @@ public partial class ItemManager : Node
 	}
 	public void ImportPrototypeSnapshot(IReadOnlyList<ItemPrototypeSnapshot> snapshot)
 	{
+		var baseline = CatalogLoader.Load().Items.ToDictionary(item => item.Id, StringComparer.Ordinal);
+		var text = new LegacyPrototypeText("item");
 		var next = new Dictionary<string, ItemDefinition>(StringComparer.Ordinal);
-		foreach (var item in snapshot) next.Add(item.Id, new(item.Id, item.Name, item.Value, item.ProcessingDifficulty, item.ResearchValue, item.PackingLevel, item.Unlocked));
+		foreach (var item in snapshot)
+		{
+			string name = baseline.TryGetValue(item.Id, out var resource) ? text.Normalize(item.Name, resource.DisplayName) : item.Name;
+			next.Add(item.Id, new(item.Id, name, item.Value, item.ProcessingDifficulty, item.ResearchValue, item.PackingLevel, item.Unlocked));
+		}
 		_prototypes.Clear();
 		foreach (var pair in next) _prototypes.Add(pair.Key, pair.Value);
 		ItemIds = new List<string>(next.Keys).AsReadOnly();

@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "box_core"
-DisplayName = "盒芯"
+DisplayName = "item.box_core.name"
 Value = 31
 InitialResearchValue = 750
 ProcessingDifficulty = 1

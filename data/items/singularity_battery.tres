@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "singularity_battery"
-DisplayName = "奇点电池"
+DisplayName = "item.singularity_battery.name"
 Value = 14
 InitialResearchValue = 500
 ProcessingDifficulty = 1

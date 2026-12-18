@@ -78,7 +78,9 @@ public partial class PackingSystem : Node
         Require(study.Matches(transceiver) && study.Matches(packed) && study.Matches(oreP1) &&
             study.Matches(ItemManager.Instance.Create(FoldingEngines.Level1Id)), "Study did not accept every cargo type");
         var sale = manager.GetInfo(RecipeManager.SaleId(transceiver.Id)).Inputs.Single();
-        Require(sale.Matches(transceiver) && !sale.Matches(packed), "Packed transceiver qualified for sale");
+        Require(sale.Matches(transceiver) && sale.Matches(packed), "Packed cargo must qualify for sale");
+        var engineSale = manager.GetInfo(RecipeManager.SaleId(FoldingEngines.Level1Id)).Inputs.Single();
+        Require(engineSale.Matches(ItemManager.Instance.Create(FoldingEngines.Level1Id)), "Folding engine must qualify for sale");
 	}
 
     private static void PackingBoundaryAndReload()

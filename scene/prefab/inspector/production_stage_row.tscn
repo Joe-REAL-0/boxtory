@@ -37,16 +37,16 @@ color = Color(0.168627, 0.231373, 0.305882, 1)
 
 [node name="Heading" type="Label" parent="ActiveProcesses"]
 theme_type_variation = &"StockHeading"
-text = "加工进程"
+text = "ui.processes"
 
 [node name="Waiting" type="Label" parent="ActiveProcesses"]
 theme_type_variation = &"StockCaption"
-text = "等待原料"
+text = "ui.waiting_for_inputs"
 
 [node name="OutputBlocked" type="Label" parent="ActiveProcesses"]
 visible = false
 theme_type_variation = &"StockCaption"
-text = "等待输出空间"
+text = "ui.awaiting_output_space"
 
 [node name="ResearchStatus" type="Label" parent="ActiveProcesses"]
 visible = false

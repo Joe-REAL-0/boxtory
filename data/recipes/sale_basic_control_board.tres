@@ -6,7 +6,6 @@
 [sub_resource type="Resource" id="Amount_0"]
 script = ExtResource("2")
 ResourceId = "basic_control_board"
-WildcardIds = PackedStringArray("packing_level_0")
 
 [sub_resource type="Resource" id="Amount_1"]
 script = ExtResource("2")

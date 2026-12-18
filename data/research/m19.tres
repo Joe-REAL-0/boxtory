@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "M19"
-DisplayName = "铜散热片"
-Description = "万一把散热片上的鳍片掰弯了，至少别跟别人说是新款。"
+DisplayName = "research.m19.name"
+Description = "research.m19.description"
 Category = 4
 Column = 13
 RequiredData = 750

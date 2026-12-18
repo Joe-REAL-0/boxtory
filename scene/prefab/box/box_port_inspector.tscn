@@ -10,12 +10,12 @@
 script = ExtResource("BoxPortInspector")
 theme = ExtResource("Theme")
 theme_override_constants/separation = 8
-GraphPageTitle = "端口连接图"
+GraphPageTitle = "ui.port_connections"
 PortGap = 6.0
 
 [node name="Heading" type="Label" parent="."]
 theme_type_variation = &"StockHeading"
-text = "蓝图端口"
+text = "ui.blueprint_ports"
 
 [node name="Frame" type="PanelContainer" parent="."]
 script = ExtResource("ChamferPanelContainer")
@@ -38,20 +38,20 @@ offset_bottom = 80.0
 theme_type_variation = &"StockCaption"
 autowrap_mode = 3
 size_flags_horizontal = 3
-text = "选择有效出入口，查看连接的加工核心"
+text = "ui.select_an_active_port_to_see_connected_cores"
 
 [node name="Locked" type="Label" parent="."]
 theme_type_variation = &"StockCaption"
 autowrap_mode = 3
 size_flags_horizontal = 3
-text = "蓝图包含未解锁科技，端口暂不可用"
+text = "ui.ports_unavailable_until_blueprint_technology_is_unlocked"
 visible = false
 
 [node name="Pending" type="Label" parent="."]
 theme_type_variation = &"StockCaption"
 autowrap_mode = 3
 size_flags_horizontal = 3
-text = "待购建筑，购买完成后可查看有效端口"
+text = "ui.purchase_the_building_to_inspect_its_ports"
 visible = false
 
 [node name="SelectedCoreLinkDetails" type="Label" parent="."]

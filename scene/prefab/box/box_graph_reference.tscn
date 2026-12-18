@@ -5,4 +5,4 @@
 [node name="GraphCoreRef" instance=ExtResource("Base")]
 
 [node name="Category" parent="." index="0"]
-text = "回到核心"
+text = "ui.back_to_core"

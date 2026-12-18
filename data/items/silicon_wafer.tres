@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "silicon_wafer"
-DisplayName = "硅片"
+DisplayName = "item.silicon_wafer.name"
 Value = 3
 InitialResearchValue = 1000
 ProcessingDifficulty = 1

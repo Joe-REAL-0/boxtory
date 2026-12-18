@@ -241,7 +241,7 @@ public sealed partial class FactoryWorld
 		foreach (var building in edit.Removed)
 		{
 			Credits sale = FreeBuild || building.PendingPurchase ? 0 : InventorySaleValue(building);
-			int refund = FreeBuild || building.PendingPurchase ? 0 : building.Definition.Price / 2;
+			int refund = FreeBuild ? 0 : building.BodyRefund;
 			Remove(building);
 			edit.Proceeds += sale + refund;
 			edit.Sales += sale;

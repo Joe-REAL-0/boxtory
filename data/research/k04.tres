@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "K04"
-DisplayName = "初级空间压缩技术"
-Description = "空间是一种可以被折叠和塑形的对象，如果你觉得实空间的价格太高，不妨试着将空间压缩，这能帮你节省不少钱"
+DisplayName = "research.k04.name"
+Description = "research.k04.description"
 Category = 0
 Column = 12
 RequiredData = 1000

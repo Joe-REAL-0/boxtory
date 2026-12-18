@@ -15,8 +15,8 @@ Facing = Vector2i(-1, 0)
 [resource]
 script = ExtResource("Machine")
 Kind = 22
-DisplayName = "上传器"
-Description = "将散件或打包货物原样送到选中的背包格。未选格、格子已满或货物不匹配时，货物留在上传器中。"
+DisplayName = "machine.uploader.name"
+Description = "machine.uploader.description"
 Price = 30
 InputPorts = Array[ExtResource("Port")]([SubResource("Input")])
 ProcessingLevel = 1

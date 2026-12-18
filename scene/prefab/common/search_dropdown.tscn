@@ -73,7 +73,7 @@ theme_override_constants/separation = 6
 mouse_filter = 2
 
 [node name="Heading" type="Label" parent="Backdrop/Dropdown/Padding/Content/Header"]
-text = "选择物品"
+text = "ui.select_item"
 theme_override_fonts/font = ExtResource("ui_bold")
 theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
@@ -87,7 +87,7 @@ theme_override_colors/font_color = Color(0.235294, 0.886275, 0.752941, 1)
 [node name="Search" type="LineEdit" parent="Backdrop/Dropdown/Padding/Content"]
 custom_minimum_size = Vector2(0, 32)
 clear_button_enabled = true
-placeholder_text = "搜索物品名称或 ID"
+placeholder_text = "ui.search_by_item_name_or_id"
 theme_override_fonts/font = ExtResource("ui")
 theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
@@ -102,7 +102,7 @@ custom_minimum_size = Vector2(0, 1)
 color = Color(0.168627, 0.231373, 0.305882, 1)
 
 [node name="NoMatches" type="Label" parent="Backdrop/Dropdown/Padding/Content"]
-text = "没有匹配项"
+text = "ui.no_matches"
 theme_override_fonts/font = ExtResource("ui")
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)

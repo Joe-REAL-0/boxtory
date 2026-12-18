@@ -10,7 +10,7 @@ theme_override_constants/separation = 6
 [node name="Funds" parent="." instance=ExtResource("readout")]
 
 [node name="MaterialsHeading" parent="." instance=ExtResource("readout")]
-text = "缺少材料"
+text = "ui.missing_materials"
 
 [node name="MissingParts" parent="." instance=ExtResource("materials")]
 

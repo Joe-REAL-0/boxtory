@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "L06"
-DisplayName = "物资上传"
-Description = "使用上传器将送达的物品直接放入im.OS，你可以指定上传器绑定的im.OS槽位"
+DisplayName = "research.l06.name"
+Description = "research.l06.description"
 Category = 2
 Column = 2
 RequiredData = 200

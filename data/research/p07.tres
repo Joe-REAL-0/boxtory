@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "P07"
-DisplayName = "集成折叠引擎"
-Description = "把蚀刻奇点电路接到对向晶核上，由电路控制货舱开合。这台小型折叠引擎可以构建用于压缩物品的精细亚空间"
+DisplayName = "research.p07.name"
+Description = "research.p07.description"
 Category = 4
 Column = 15
 RequiredData = 600

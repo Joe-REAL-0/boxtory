@@ -37,8 +37,8 @@ Facing = Vector2i(1, 0)
 [resource]
 script = ExtResource("Machine")
 Kind = 16
-DisplayName = "解包机"
-Description = "拆开货包，取出里面的货物。"
+DisplayName = "machine.unpacker.name"
+Description = "machine.unpacker.description"
 Price = 30
 Size = Vector2i(1, 2)
 InputPorts = Array[ExtResource("Port")]([SubResource("InputPort_0")])

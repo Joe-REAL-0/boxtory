@@ -84,8 +84,8 @@ Facing = Vector2i(0, 1)
 [resource]
 script = ExtResource("Machine")
 Kind = 13
-DisplayName = "工厂盒子 Lv.2"
-Description = "运行装入的工厂蓝图，通过蓝图的出入口收发物品。"
+DisplayName = "machine.box_lv2.name"
+Description = "machine.box_lv2.description"
 Size = Vector2i(2, 2)
 InputPorts = Array[ExtResource("Port")]([SubResource("InputPort_0"), SubResource("InputPort_1"), SubResource("InputPort_2"), SubResource("InputPort_3"), SubResource("InputPort_4"), SubResource("InputPort_5"), SubResource("InputPort_6"), SubResource("InputPort_7")])
 OutputPorts = Array[ExtResource("Port")]([SubResource("OutputPort_0"), SubResource("OutputPort_1"), SubResource("OutputPort_2"), SubResource("OutputPort_3"), SubResource("OutputPort_4"), SubResource("OutputPort_5"), SubResource("OutputPort_6"), SubResource("OutputPort_7")])

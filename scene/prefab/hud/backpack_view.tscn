@@ -45,7 +45,7 @@ theme_override_constants/separation = 8
 [node name="Header" type="HBoxContainer" parent="BackpackPanel/Inset/Column"]
 
 [node name="Title" type="Label" parent="BackpackPanel/Inset/Column/Header"]
-text = "背包"
+text = "ui.backpack"
 theme_override_fonts/font = ExtResource("ui_bold")
 theme_override_font_sizes/font_size = 15
 theme_override_colors/font_color = Color(0.92549, 0.94902, 0.972549, 1)
@@ -67,7 +67,7 @@ theme_override_constants/separation = 8
 EmptyMark = "¥"
 
 [node name="SaleCaption" type="Label" parent="BackpackPanel/Inset/Column/Sale"]
-text = "出售槽"
+text = "ui.sell_slot"
 theme_override_fonts/font = ExtResource("ui_bold")
 theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.960784, 0.72549, 0.258824, 1)

@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 Id = "folding_engine_mk2"
-DisplayName = "折叠引擎 Lv.II"
+DisplayName = "item.folding_engine_mk2.name"
 Value = 152
 InitialResearchValue = 48000
 Icon = ExtResource("Icon")

@@ -3,6 +3,6 @@
 
 
 [node name="RecipeBlocked" type="AcceptDialog"]
-title = "无法更换配方"
-dialog_text = "请等当前批次完成、在途货物到达，再清空设备。"
+title = "ui.cannot_change_recipe_1a3af0"
+dialog_text = "ui.wait_for_the_batch_to_finish_and_deliveries_to_arrive_then_empty_the_mac"
 visible = false

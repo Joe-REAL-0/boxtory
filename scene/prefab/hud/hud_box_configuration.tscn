@@ -14,16 +14,16 @@ custom_minimum_size = Vector2(0,1)
 
 [node name="ChooseBoxBlueprint" type="Button" parent="."]
 script = ExtResource("BlueprintActionButton")
-text = "选择蓝图"
+text = "ui.select_blueprint"
 custom_minimum_size = Vector2(236,32)
 Accent = 1
 
 [node name="ClearBoxBlueprint" type="Button" parent="."]
 script = ExtResource("TactileTabButton")
-text = "清空蓝图"
+text = "ui.clear_blueprint"
 custom_minimum_size = Vector2(236,28)
 
 [node name="Workbench" type="Button" parent="."]
 script = ExtResource("TactileTabButton")
-text = "打开蓝图工作台 [G]"
+text = "ui.open_blueprint_workbench_g"
 custom_minimum_size = Vector2(236,28)

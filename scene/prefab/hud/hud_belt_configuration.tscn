@@ -4,4 +4,4 @@
 
 [node name="LogisticsInputOnly" type="CheckBox"]
 script = ExtResource("SquareToggle")
-text = "仅接收物流设备输入"
+text = "ui.logistics_inputs_only"

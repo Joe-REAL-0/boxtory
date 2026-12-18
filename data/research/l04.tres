@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "L04"
-DisplayName = "物料缓冲"
-Description = "东西越来越多，迟早需要一个地方来管理"
+DisplayName = "research.l04.name"
+Description = "research.l04.description"
 Category = 2
 Column = 13
 RequiredData = 1750

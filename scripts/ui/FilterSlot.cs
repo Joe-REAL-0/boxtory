@@ -44,7 +44,7 @@ internal sealed partial class FilterSlot : HBoxContainer
 			}
 			RefreshOutput(building, port);
 			changed();
-		}, L10n.Text(multi ? "不限物品（清除筛选）" : "清除该方向的输出物品"),
+		}, L10n.Text(multi ? "ui.any_item_clear_filter" : "ui.clear_this_output_filter"),
 			id => multi ? building.GetOutputAllowlist(port)?.Contains(id) == true : building.GetOutputFilter(port) == id,
 			closeOnSelect: !multi);
 		trackPicker(_picker);
@@ -63,7 +63,7 @@ internal sealed partial class FilterSlot : HBoxContainer
 
 	private void RefreshSwitchHint()
 	{
-		if (_outputFacing is { } facing) _toggle.TooltipText = L10n.Format("{0}侧出口开关", WorkshopHud.PortSide(facing));
+		if (_outputFacing is { } facing) _toggle.TooltipText = L10n.Format("ui.output_switch", WorkshopHud.PortSide(facing));
 	}
 
 	public override void _Notification(int what)
@@ -85,7 +85,7 @@ internal sealed partial class FilterSlot : HBoxContainer
 		if (incoming)
 		{
 			_picker.Close(restoreFocus: false);
-			InfoManager.Instance.Register(Item, "输入端口", "不可配置输出物品");
+			InfoManager.Instance.Register(Item, "ui.input_port", "ui.output_items_cannot_be_configured_here");
 		}
 		else if (Item.ItemId == null) InfoManager.Instance.Register(Item, "");
 	}

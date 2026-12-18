@@ -10,7 +10,7 @@
 
 
 [node name="AllSales" type="Label" parent="Products"]
-text = "出售范围：全部可售散件"
+text = "ui.selling_all_sellable_loose_items"
 vertical_alignment = 1
 mouse_filter = 2
 theme_override_fonts/font = ExtResource("ui_bold_font")
@@ -19,7 +19,7 @@ theme_override_colors/font_color = Color(0.925490, 0.949020, 0.972549, 1)
 visible = false
 
 [node name="Sale" type="Label" parent="Products"]
-text = "出售物品："
+text = "ui.selling"
 vertical_alignment = 1
 mouse_filter = 2
 theme_override_fonts/font = ExtResource("ui_bold_font")
@@ -37,7 +37,7 @@ theme_override_colors/font_color = Color(0.925490, 0.949020, 0.972549, 1)
 visible = false
 
 [node name="Production" type="Label" parent="Products"]
-text = "配方产物："
+text = "ui.recipe_output"
 vertical_alignment = 1
 mouse_filter = 2
 theme_override_fonts/font = ExtResource("ui_bold_font")
@@ -47,6 +47,6 @@ visible = false
 
 [node name="MachineRecipeSelector" type="Button" parent="."]
 script = ExtResource("BlueprintActionButton")
-text = "选择配方"
+text = "ui.select_recipe"
 custom_minimum_size = Vector2(180,40)
 ShortcutTag = "▾"

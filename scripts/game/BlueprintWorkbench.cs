@@ -137,7 +137,7 @@ public partial class BlueprintWorkbench : Node2D
 		_board.Visible = _hud.Visible = !locked;
 		_panel.Visible = !locked && _mode != Mode.Build;
 		_lv2Btn.SetDisabledState(advancedLocked);
-		_lv2Btn.TooltipText = _lv2Btn.Disabled ? L10n.Text("解锁「进阶空间压缩技术」后可创建 5×5 蓝图。") : "";
+		_lv2Btn.TooltipText = _lv2Btn.Disabled ? L10n.Text("game.unlock_advanced_space_compression_to_create_5_5_blueprints") : "";
 		SetInteractive(_interactive);
 		if (!locked && (_world == null || !CanEditTier(_boxLevel))) StartNewBlueprint(1);
 		_library.OnLibraryChanged();

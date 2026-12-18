@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 Id = "K05"
-DisplayName = "物品打包技术"
-Description = "把小型折叠引擎装进打包机，每次就能把一百件同种、同包级货物封进同一个货舱。货包离开引擎仍能保持闭合，送到解包机即可取出货物。"
+DisplayName = "research.k05.name"
+Description = "research.k05.description"
 Category = 0
 Column = 15
 RequiredData = 6000
