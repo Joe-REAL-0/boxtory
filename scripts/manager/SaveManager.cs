@@ -176,6 +176,8 @@ public sealed class FactoryWorldSaveData
 	public bool HasEmergencyLoan { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public int TicksWithoutReceipts { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int AidCooldownTicksRemaining { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public CashFlowTick[]? RecentCashFlow { get; set; }
 	// Pre-backpack construction stock remains spendable without taking inventory slots.

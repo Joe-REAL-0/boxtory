@@ -136,7 +136,7 @@ public partial class Workshop : Node2D
 
 	internal void ShowWorkspace(WorkspaceKind kind)
 	{
-		if (_workspace == kind || _escapeMenu.Visible || GameManager.Instance.IsEmergencyLoanPending) return;
+		if (_workspace == kind || _escapeMenu.Visible) return;
 		if (_workspace == WorkspaceKind.Research) _research!.TryCloseDetail();
 		if (kind == WorkspaceKind.Research) _beforeResearch = _workspace;
 		_editor.Clear();
@@ -187,7 +187,7 @@ public partial class Workshop : Node2D
 	public override void _PhysicsProcess(double delta)
 	{
 		var game = GameManager.Instance;
-		if (_escapeMenu.Visible || _timePaused || game.IsPaused || game.IsEmergencyLoanPending) return;
+		if (_escapeMenu.Visible || _timePaused || game.IsPaused) return;
 		_worldChanged |= _world.AdvanceTicks(1);
 		if (game.IsInSession) game.AdvancePlayTime(1);
 	}
@@ -195,7 +195,7 @@ public partial class Workshop : Node2D
 	public override void _Process(double delta)
 	{
 		if (_workspace == WorkspaceKind.Factory)
-			_board.UpdateItemAnimation(_escapeMenu.Visible || _timePaused || GameManager.Instance.IsPaused || GameManager.Instance.IsEmergencyLoanPending
+			_board.UpdateItemAnimation(_escapeMenu.Visible || _timePaused || GameManager.Instance.IsPaused
 				? null : Engine.GetPhysicsInterpolationFraction());
 		if (_prototypeUiDirty)
 		{
@@ -206,7 +206,7 @@ public partial class Workshop : Node2D
 			if (_workspace == WorkspaceKind.Factory) RefreshWorld();
 		}
 		if (_escapeMenu.Visible || _workspace == WorkspaceKind.Research) return;
-		if (_workspace == WorkspaceKind.Factory && !GameManager.Instance.IsEmergencyLoanPending) UpdateFactoryView(delta);
+		if (_workspace == WorkspaceKind.Factory) UpdateFactoryView(delta);
 		if (_lastRenderedTick == _world.CurrentTick && !_worldChanged) return;
 		_lastRenderedTick = _world.CurrentTick;
 		ActiveHud.SetPlayTime(GameManager.Instance.PlayTimeTicks);
@@ -264,11 +264,6 @@ public partial class Workshop : Node2D
 
 	public override void _Input(InputEvent e)
 	{
-		if (GameManager.Instance.IsEmergencyLoanPending)
-		{
-			GetViewport().SetInputAsHandled();
-			return;
-		}
 		if (_escapeMenu.Visible || _blueprints.IsLibraryOpen || ActiveHud.IsPickerOpen) return;
 		if (e is InputEventKey { Keycode: Key.Space } space &&
 			GetViewport().GuiGetFocusOwner() is not LineEdit)
@@ -317,7 +312,6 @@ public partial class Workshop : Node2D
 
 	public override void _UnhandledInput(InputEvent e)
 	{
-		if (GameManager.Instance.IsEmergencyLoanPending) return;
 		if (_escapeMenu.Visible)
 		{
 			if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } && _escapeMenu.HandleEscapeKey())
@@ -556,7 +550,6 @@ public partial class Workshop : Node2D
 
 	private bool Place(BuildingKind kind, Vector2I cell)
 	{
-		if (GameManager.Instance.IsEmergencyLoanPending) return false;
 		var layout = new BlueprintBuildingData { Kind = kind, Rotation = _rotation,
 			Variant = _board.PlacementVariant, Mirrored = _board.PlacementMirrored, BlueprintId = _board.PlacementBlueprintId };
 		if (!_world.EditPlace(layout, cell))
@@ -673,7 +666,6 @@ public partial class Workshop : Node2D
 
 	public void SetTimePaused(bool paused)
 	{
-		if (GameManager.Instance.IsEmergencyLoanPending) return;
 		_timePaused = paused;
 		ActiveHud.SetTimePaused(_timePaused);
 		GameManager.Instance.IsPaused = _timePaused || _escapeMenu.Visible;
@@ -683,7 +675,7 @@ public partial class Workshop : Node2D
 
 	public void OpenEscapeMenu()
 	{
-		if (_escapeMenu.Visible || GameManager.Instance.IsEmergencyLoanPending) return;
+		if (_escapeMenu.Visible) return;
 		_backpack.Hide();
 		_editor.Clear();
 		_focusBeforeMenu = GetViewport().GuiGetFocusOwner();

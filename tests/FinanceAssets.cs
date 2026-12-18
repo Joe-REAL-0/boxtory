@@ -19,7 +19,7 @@ internal static class FinanceAssets
     private static void CheckStockAndRefunds()
     {
         var world = FactoryWorld.Deserialize(new FactoryWorldSaveData {
-            Money = 28, TicksWithoutReceipts = 20,
+            Money = 28, TicksWithoutReceipts = FactoryWorld.AidObservationTicks,
             Inventory = new() {
                 Hand = new() { ItemId = ItemManager.IronIngotId, Count = 1 },
                 Slots = [new() { ItemId = ItemManager.IronOreId, Count = 4 }],
@@ -34,7 +34,7 @@ internal static class FinanceAssets
         world = FactoryWorld.Deserialize(world.Serialize());
         Require(world.ShouldOfferEmergencyLoan && world.Inventory.Sell(world) && world.Money == 30,
             "Valuation consumed the hand or changed eligibility on reload");
-        world.AdvanceTicks(20);
+        world.AdvanceTicks(FactoryWorld.AidObservationTicks);
         Require(world.ShouldOfferEmergencyLoan, "Selling an already counted item inflated total assets");
         Require(world.TryPlace(BuildingKind.ResearchLab, new(0, 2), 0) && world.At(new(0, 2))!.PendingPurchase && world.ShouldOfferEmergencyLoan,
             "An empty construction plan was valued as a paid building");
@@ -44,7 +44,7 @@ internal static class FinanceAssets
         Require(world.TryRemove(plan.Cell) && world.Inventory.LooseTransceivers == 1 && !world.ShouldOfferEmergencyLoan,
             "Returning the deposit to the backpack changed its recoverable value");
         var sellable = FactoryWorld.Deserialize(new FactoryWorldSaveData {
-            Money = 0, TicksWithoutReceipts = 20,
+            Money = 0, TicksWithoutReceipts = FactoryWorld.AidObservationTicks,
             Inventory = new() {
                 Slots = [new() { ItemId = FoldingEngines.Level1Id, Count = 1 },
                     new() { ItemId = ItemManager.IronIngotId, Count = 1, PackingLevel = 1 }],
@@ -60,7 +60,7 @@ internal static class FinanceAssets
 
     private static void CheckMovingCargo()
     {
-        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 83, TicksWithoutReceipts = 20 });
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 83, TicksWithoutReceipts = FactoryWorld.AidObservationTicks });
         var furnace = new Vector2I(2, 0);
         Require(world.TryPlace(BuildingKind.IronSource, Vector2I.Zero, 0) && world.TryPlace(BuildingKind.Belt, Vector2I.Right, 0) &&
             world.TryPlace(BuildingKind.Furnace, furnace, 0) && world.At(furnace)!.TrySelectRecipe(RecipeManager.IronSmeltingId),
@@ -86,7 +86,7 @@ internal static class FinanceAssets
         var result = BlueprintCompiler.Compile(layout, 1, _ => null);
         Require(result.Ok, result.Message);
         var plan = new BoxBlueprint { Id = "finance-crate", Level = 1, Compiled = result.Compiled, Buildings = BlueprintManager.ExportWorldBuildings(layout) };
-        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 65, TicksWithoutReceipts = 20, Inventory = ResearchSystem.EngineBag(1) });
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 65, TicksWithoutReceipts = FactoryWorld.AidObservationTicks, Inventory = ResearchSystem.EngineBag(1) });
         Require(world.TryPlace(BuildingKind.BoxLv1, Vector2I.One, 0) && world.AssignBoxBlueprint(world.At(Vector2I.One)!, plan), "Cannot install the crate box");
         Require(world.Money == 45 && !world.ShouldOfferEmergencyLoan && world.TrySpend(1) && world.ShouldOfferEmergencyLoan,
             "Box contents or its non-refundable installation cost distorted the liquidation threshold");
