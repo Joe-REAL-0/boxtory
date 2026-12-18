@@ -199,7 +199,9 @@ internal sealed class ProcessingStage
 	internal int? UploadTargetSlot { get; set; }
 	// Kept separately from IsProducing: zero-duration recipes can commit entirely inside Start.
 	internal long LastCompletedTick { get; private set; } = -1;
-	internal bool IsAccelerating => PoweredOn && FirstActive is { IsAccelerating: true } active && active.ElapsedTicks < active.DurationTicks;
+	internal bool IsAccelerating => PoweredOn && FirstActive is { IsAccelerating: true } active && active.ElapsedTicks < active.DurationTicks && !AccelerationNeedsProject;
+	private bool AccelerationNeedsProject => !IsPreview && ResearchManager.Instance.Queue.Count == 0;
+	internal bool AccelerationPaused => Definition.Kind == BuildingKind.ResearchLab && AccelerationNeedsProject && DisplayInput()?.Id == ResearchManager.TransceiverId;
 	internal bool StudyPausedForStorage => Definition.Kind == BuildingKind.ResearchLab && !IsPreview &&
 		ResearchManager.Instance.IsDataStorageFull && DisplayInput()?.Id != ResearchManager.TransceiverId;
 
@@ -227,7 +229,7 @@ internal sealed class ProcessingStage
 	private int OutputStackLimit => Definition.OutputStackLimit;
 	internal int InputCapacity => InputSlotCount * InputStackLimit;
 	internal int OutputCapacity => OutputSlotCount * OutputStackLimit;
-	internal bool IsProducing => PoweredOn && _runningJobs != 0 && !StudyPausedForStorage;
+	internal bool IsProducing => PoweredOn && _runningJobs != 0 && !StudyPausedForStorage && !AccelerationPaused;
 	internal bool IsOutputBlocked => _blockedOnStart || _activeJobs > _runningJobs;
 	internal bool HasCommittedStock
 	{
@@ -695,7 +697,7 @@ internal sealed class ProcessingStage
 	{
 		if (!PoweredOn) return false;
 		_blockedOnStart = false;
-		if (StudyPausedForStorage) return false;
+		if (StudyPausedForStorage || AccelerationPaused) return false;
 		if (_activeJobs == _recipes.Length || Definition.Kind == BuildingKind.ResearchLab && _activeJobs != 0) return false;
 		bool started = false;
 		foreach (var option in _recipes)
@@ -866,7 +868,7 @@ internal sealed class ProcessingStage
 		return true;
 	}
 
-	private bool CanStudy(ProcessOption study) => IsPreview || study.IsAccelerating || !ResearchManager.Instance.IsDataStorageFull;
+	private bool CanStudy(ProcessOption study) => study.IsAccelerating ? !AccelerationNeedsProject : IsPreview || !ResearchManager.Instance.IsDataStorageFull;
 
 	private void Settle(ProcessOption option, FactoryWorld? world)
 	{
@@ -915,7 +917,7 @@ internal sealed class ProcessingStage
 	internal bool AdvanceTicks(int ticks, FactoryWorld? world = null)
 	{
 		if (ticks < 0) throw new ArgumentOutOfRangeException(nameof(ticks));
-		if (!PoweredOn || _activeJobs == 0 || StudyPausedForStorage) return false;
+		if (!PoweredOn || _activeJobs == 0 || StudyPausedForStorage || AccelerationPaused) return false;
 		bool completed = false;
 		foreach (var option in _recipes)
 		{

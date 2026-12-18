@@ -1127,6 +1127,7 @@ public sealed partial class FactoryWorld
 			Earned = _earned,
 			HasEmergencyLoan = HasEmergencyLoan,
 			TicksWithoutReceipts = _ticksWithoutReceipts,
+			AidCooldownTicksRemaining = _aidCooldownTicksRemaining,
 			RecentCashFlow = SaveCashFlow(),
 			UploadedEnginesLv1 = UploadedEngines.Level1,
 			UploadedEnginesLv2 = UploadedEngines.Level2,

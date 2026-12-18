@@ -405,7 +405,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		foreach (var core in _building.ProcessingCores)
 			foreach (var (_, stage) in core.Stages)
 			{
-				if (!stage.PoweredOn) continue;
+				if (!stage.PoweredOn || stage.AccelerationPaused) continue;
 				if (stage.Definition.Kind == BuildingKind.Market)
 				{
 					fundsProduction += MarketFundsRate(stage);
@@ -534,6 +534,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 		if (stage.DisplayInput() is not { } sample) return L10n.Text("ui.waiting_for_a_sample_or_fuel");
 		bool fuel = sample.Id == ResearchManager.TransceiverId;
 		if (!fuel && stage.StudyPausedForStorage) return L10n.Text("ui.storage_full_sample_output_paused");
+		if (stage.AccelerationPaused) return L10n.Text("ui.acceleration_queue_empty");
 		if (DisplayStudyRecipe(stage, sample) is not { } study)
 			return L10n.Text(!fuel && ResearchManager.Instance.GetResearchValue(sample.Id) == 0 ? "ui.research_complete_try_another_sample" : "ui.no_matching_research_recipe");
 		if (!ResearchManager.Instance.TryGetStudyDurationTicks(sample.Id, sample.PackingLevel, study.ResearchOutputMultiplier, out _))
@@ -641,7 +642,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			var item = stage.DisplayInput();
 			var recipe = item == null ? null : DisplayStudyRecipe(stage, item);
 			int snapshot = stage.FirstActive is { IsStudy: true } active ? active.DurationTicks : 0;
-			bool paused = item != null && item.Id != ResearchManager.TransceiverId && stage.StudyPausedForStorage;
+			bool paused = item != null && (stage.StudyPausedForStorage || stage.AccelerationPaused);
 			bool accelerating = stage.IsAccelerating;
 			if (_head != head || _progress != research.CurrentProgress)
 			{
@@ -671,7 +672,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			}
 			if (!sampleChanged && _stored == research.StoredData && _capacity == research.StoredDataCapacity && _paused == paused && _poweredOn == poweredOn) return;
 			(_stored, _capacity, _paused, _poweredOn) = (research.StoredData, research.StoredDataCapacity, paused, poweredOn);
-			string note = poweredOn && paused ? $"\n{StudyStoragePause}" : stage.IsPreview ? L10n.Text("ui.blueprint_preview") : "";
+			string note = poweredOn && paused ? "\n" + (stage.AccelerationPaused ? L10n.Text("ui.acceleration_queue_empty") : StudyStoragePause) : stage.IsPreview ? L10n.Text("ui.blueprint_preview") : "";
 			gain.Text = L10n.Format("ui.unallocated_data_9889ba", (Credits)_stored, (Credits)_capacity, note, poweredOn ? _sample : L10n.Text("ui.powered_off"));
 		}
 	}
@@ -691,7 +692,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			int duration = option.Active ? option.DurationTicks : -1;
 			bool study = option.IsStudy;
 			bool durationChanged = duration != _shownDuration;
-			bool paused = study && stage.StudyPausedForStorage;
+			bool paused = study && (stage.StudyPausedForStorage || stage.AccelerationPaused);
 			bool pauseChanged = paused != _shownPaused;
 			_shownPaused = paused;
 			bool powerChanged = poweredOn != _shownPoweredOn;
@@ -732,12 +733,14 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			{
 				if (study)
 					status.Text = !poweredOn ? L10n.Text("ui.powered_off") : accelerating ? L10n.Text("ui.accelerating_b90d84") :
+						stage.AccelerationPaused ? L10n.Text("ui.acceleration_queue_empty") :
 						paused ? L10n.Text("ui.storage_full_paused") : finished ? L10n.Text("ui.done") :
 						L10n.Format("ui.data_s", (Credits)BuildingManager.TicksPerSecond);
 				status.ThemeTypeVariation = paused || finished ? "ProcessWarning" : "ProcessStatus";
 				string timing = L10n.Format("ui.duration", caption.Text, GameManager.FormatDuration(option.DurationTicks));
 				InfoManager.Instance.Register(status, L10n.Text(study ? "ui.research_process" : "ui.processes"),
 					!poweredOn ? timing : accelerating ? L10n.Format("ui.factory_research_speed_points_s_until_the_fuel_runs_out", timing, (Credits)BuildingManager.TicksPerSecond) :
+					stage.AccelerationPaused ? timing + "\n" + L10n.Text("ui.acceleration_queue_empty") :
 					paused ? L10n.Format("ui.production_resumes_once_the_queue_consumes_stored_data", timing, StudyStoragePause) :
 					finished && !study ? L10n.Format("ui.done_waiting_for_output", timing) : timing);
 			}

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ResearchResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ResearchResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "T00"
+DisplayName = "research.t00.name"
+Description = "research.t00.description"
+Category = 3
+Column = 1
+RequiredFunds = 220
+Prerequisites = PackedStringArray("L03")
+Features = Array[int]([8])

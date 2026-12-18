@@ -291,6 +291,7 @@ public sealed partial class FactoryWorld
 		}
 		foreach (var building in edit.Removed)
 		{
+			if (!OwnsFootprint(building.Cell, building.Size)) return false;
 			var end = building.Cell + building.Size;
 			for (int x = building.Cell.X; x < end.X; x++)
 				for (int y = building.Cell.Y; y < end.Y; y++)

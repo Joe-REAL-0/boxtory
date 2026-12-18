@@ -146,11 +146,6 @@ internal sealed partial class BlueprintLibraryWindow : Control
 	public override void _Input(InputEvent @event)
 	{
 		if (!IsVisibleInTree() || @event is not InputEventKey { Pressed: true, Echo: false } key) return;
-		if (GameManager.Instance.IsEmergencyLoanPending)
-		{
-			GetViewport().SetInputAsHandled();
-			return;
-		}
 		if (key.Keycode == Key.Escape && !GetViewport().GuiIsDragging())
 		{
 			GetViewport().SetInputAsHandled();

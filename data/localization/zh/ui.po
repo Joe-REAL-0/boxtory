@@ -43,10 +43,6 @@ msgstr "按产线需要收料"
 msgid "ui.accept_only_these_items"
 msgstr "仅接收以下物品"
 
-#: scene/prefab/menu/emergency_loan_dialog.tscn:62
-msgid "ui.accept_these_terms"
-msgstr "接受这个条款吗？"
-
 #: scripts/ui/ItemInfo.cs:161 scripts/ui/ItemInfo.cs:173
 msgid "ui.accepts"
 msgstr "可放入"
@@ -61,10 +57,6 @@ msgstr "当前槽位"
 #: scripts/debug/DebugManager.GameCommands.cs:78
 msgid "ui.added_to_backpack_slot"
 msgstr "已向背包格 {0} 添加 {1} 件{2}。"
-
-#: scene/prefab/menu/emergency_loan_dialog.tscn:73
-msgid "ui.agree"
-msgstr "同意"
 
 #: scene/prefab/blueprint/blueprint_library_window.tscn:150
 msgid "ui.all_blueprints"
@@ -124,7 +116,7 @@ msgstr "等待样品"
 msgid "ui.awaiting_settlement"
 msgstr "等待结算"
 
-#: scene/prefab/menu/emergency_loan_dialog.tscn:138 scene/prefab/menu/settings_panel.tscn:151 scene/prefab/menu/save_select_panel.tscn:69 scene/prefab/hud/workshop_hud.tscn:502
+#: scene/prefab/menu/settings_panel.tscn:151 scene/prefab/menu/save_select_panel.tscn:69 scene/prefab/hud/workshop_hud.tscn:502
 msgid "ui.back"
 msgstr "返回"
 
@@ -260,6 +252,14 @@ msgstr "盒子 Lv.{0} · {1} 个加工核心"
 #: scene/prefab/blueprint/blueprint_panel.tscn:75
 msgid "ui.box_size"
 msgstr "盒体规格"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:84
+msgid "ui.box_size_lv1"
+msgstr "1 级（3×3 → 1×1）"
+
+#: scene/prefab/blueprint/blueprint_panel.tscn:92
+msgid "ui.box_size_lv2"
+msgstr "2 级（5×5 → 2×2）"
 
 #: scripts/ui/ResearchTree.cs:417
 msgid "ui.boxed_supply"
@@ -447,7 +447,7 @@ msgstr "立即完成。"
 msgid "ui.confirm"
 msgstr "确认"
 
-#: scene/prefab/menu/emergency_loan_dialog.tscn:144 scene/prefab/blueprint/blueprint_library_window.tscn:492
+#: scene/prefab/blueprint/blueprint_library_window.tscn:492
 msgid "ui.confirm_deletion"
 msgstr "确认删除"
 
@@ -505,10 +505,6 @@ msgstr "已损坏"
 #: scripts/manager/SaveManager.cs:568 scripts/manager/SaveManager.cs:582
 msgid "ui.corrupt_save"
 msgstr "存档损坏"
-
-#: scene/prefab/menu/emergency_loan_dialog.tscn:127
-msgid "ui.could_not_delete_slot_check_file_permissions_and_retry_or_return_to_the"
-msgstr "槽位 {0} 删除失败。请检查文件权限后重试，或返回贷款页面。"
 
 #: scripts/ui/SaveSelectPanel.cs:274
 msgid "ui.could_not_save_to_slot_the_existing_save_is_unchanged"
@@ -583,13 +579,9 @@ msgstr "库存已满，工厂研究暂停。请将科研项目加入队列。"
 msgid "ui.debug_console_select_tab_complete_enter_run_f2_esc_close"
 msgstr "DEBUG // 调试控制台　·　↑ ↓ 选择　·　Tab 补全　·　Enter 执行　·　F2 / Esc 关闭"
 
-#: scene/prefab/menu/emergency_loan_dialog.tscn:80
+#: scene/prefab/menu/emergency_loan_dialog.tscn:67
 msgid "ui.decline"
 msgstr "拒绝"
-
-#: scene/prefab/menu/emergency_loan_dialog.tscn:120
-msgid "ui.declining_the_loan_permanently_deletes_this_save_slot_and_returns_to_the"
-msgstr "拒绝贷款将永久删除当前存档（槽位 {0}）并返回主菜单。此操作无法撤销。"
 
 #: scripts/ui/SettingsPanel.cs:75
 msgid "ui.defaults_restored_apply_to_save_them"
@@ -610,10 +602,6 @@ msgstr "永久删除"
 #: scripts/ui/SaveSelectPanel.cs:303
 msgid "ui.delete_save"
 msgstr "删除存档"
-
-#: scene/prefab/menu/emergency_loan_dialog.tscn:84 scene/prefab/menu/emergency_loan_dialog.tscn:112
-msgid "ui.delete_save_f74905"
-msgstr "确认删除存档"
 
 #: scene/prefab/blueprint/blueprint_library_window.tscn:194
 msgid "ui.delete_selection_delete"
@@ -1752,8 +1740,8 @@ msgid "ui.right"
 msgstr "朝右 →"
 
 #: scripts/ui/BackpackView.cs:111
-msgid "ui.right_click_to_take_1_shift_right_click_to_take_up_to_10_left_click_to_s"
-msgstr "右键拿 1 件\nShift + 右键最多拿 10 件\n左键放入，放不下时出售手持物品"
+msgid "ui.inventory_click_controls"
+msgstr "空手时左键拿 1 件（Shift + 左键最多拿 10 件）；手持时左键放入。\n右键出售整叠手持物品。"
 
 #: scene/prefab/blueprint/blueprint_library_window.tscn:130
 msgid "ui.root"
@@ -1939,11 +1927,15 @@ msgstr "出售手持物品"
 
 #: scene/prefab/hud/backpack_view.tscn:70
 msgid "ui.sell_slot"
-msgstr "出售槽"
+msgstr "快捷出售 · 右键"
 
 #: scripts/ui/BackpackView.cs:34
-msgid "ui.sell_the_whole_stack_at_its_current_price_unpack_cargo_first_folding_eng"
-msgstr "按当前售价结算整叠货物；打包货按打包等级每级 100 倍计价。"
+msgid "ui.quick_sell_stack_details"
+msgstr "右键按当前售价出售整叠手持物品；打包货按打包等级每级 100 倍计价。"
+
+#: scripts/ui/BackpackView.cs:87
+msgid "ui.quick_sell_quote"
+msgstr "右键出售：+¥{0}"
 
 #: scene/prefab/hud/hud_machine_recipe.tscn:22
 msgid "ui.selling"
@@ -2090,9 +2082,12 @@ msgstr "满库暂停"
 msgid "ui.storage_full_sample_output_paused"
 msgstr "库存已满 · 样品产出暂停"
 
+msgid "ui.acceleration_queue_empty"
+msgstr "研究队列为空 · 加速暂停"
+
 #: scripts/ui/GlobalSessionUI.cs:119
 msgid "ui.storage_full_sample_output_paused_until_the_queue_consumes_data_accelera"
-msgstr "\n库存已满，样品暂停产出。队列消耗数据后继续；加速不受影响。"
+msgstr "\n库存已满，样品暂停产出。队列消耗数据后继续；队列中有研究项目时仍可加速。"
 
 msgid "ui.stored_data_full_paused"
 msgstr "未分配数据：{0} / {1} · 满库暂停"
@@ -2139,10 +2134,6 @@ msgstr "背包尚未解锁。"
 #: scripts/debug/DebugManager.GameCommands.cs:24
 msgid "ui.the_credit_balance_must_be_a_whole_number"
 msgstr "信用点余额必须是整数。"
-
-#: scene/prefab/menu/emergency_loan_dialog.tscn:51
-msgid "ui.the_good_news_is_that_a_loan_can_save_your_workshop_say_yes_and_credits"
-msgstr "不过好消息是，你可以办理一笔贷款业务挽救你的工坊，只要你点头，{0}信用点就会立刻打到你的账上"
 
 #: scripts/ui/GlobalSessionUI.cs:117
 msgid "ui.the_queue_advances_at_up_to_points_per_second_each_point_costs_1_researc"
@@ -2343,10 +2334,6 @@ msgstr "只收散件，耗时 {0}。两级引擎合计上限 {1} 台。"
 msgid "ui.unreadable_save"
 msgstr "无法读取存档"
 
-#: scene/prefab/menu/emergency_loan_dialog.tscn:57
-msgid "ui.until_you_earn_credits_and_repay_the_loan_no_research_can_be_conducted"
-msgstr "不过在你顺利赚到{0}信用点并成功还款之前，你将无法进行任何科研活动"
-
 #: scripts/ui/WorkshopHud.cs:55
 msgid "ui.up"
 msgstr "朝上 ↑"
@@ -2472,34 +2459,24 @@ msgstr "世界 (H)"
 msgid "ui.yellow_block"
 msgstr "黄色方块"
 
-#: scene/prefab/menu/emergency_loan_dialog.tscn
-msgid "ui.bankruptcy_protection"
-msgstr "破产保护"
-
-#: scene/prefab/menu/emergency_loan_dialog.tscn
-msgid "ui.bankruptcy_liquidation_reason"
-msgstr "工坊在过去一秒内没有进账。即使变卖全部资产，加上手头的现金也不足 {0} 信用点。"
-
-#: scene/prefab/menu/emergency_loan_dialog.tscn
-msgid "ui.bankruptcy_outstanding_loan"
-msgstr "应急贷款尚未还清，无法再次借款。你可以让生产线继续运行，也可以保存并返回主菜单，或在当前槽位重新开局。"
-
-#: scene/prefab/menu/emergency_loan_dialog.tscn
-msgid "ui.bankruptcy_keep_running"
-msgstr "继续经营"
-
-#: scene/prefab/menu/emergency_loan_dialog.tscn
-msgid "ui.bankruptcy_save_and_exit"
-msgstr "保存并返回主菜单"
-
-#: scene/prefab/menu/emergency_loan_dialog.tscn
-msgid "ui.bankruptcy_restart_slot"
-msgstr "在此槽位重新开局"
+#: scene/prefab/menu/emergency_loan_dialog.tscn:34
+msgid "ui.emergency_loan_offer"
+msgstr "应急贷款"
 
 #: scripts/ui/EmergencyLoanDialog.cs
-msgid "ui.bankruptcy_restart_warning"
-msgstr "要用新工坊覆盖槽位 {0} 吗？此槽位的进度将全部丢失，其他槽位不受影响。此操作无法撤销。"
+msgid "ui.emergency_loan_terms"
+msgstr "可借 {0} 信用点。借款后科研暂停；出售物品后余额达到或超过 {1} 信用点时，自动扣还 {2} 信用点并恢复科研。"
 
-#: scene/prefab/menu/emergency_loan_dialog.tscn
-msgid "ui.bankruptcy_confirm_restart"
-msgstr "确认重新开局"
+#: scripts/ui/EmergencyLoanDialog.cs
+msgid "ui.emergency_loan_cooldown"
+msgstr "拒绝后，工坊再运行 {0} 分钟才会再次提示。"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn:59
+msgid "ui.accept_loan"
+msgstr "接受贷款"
+
+msgid "ui.central_plot_expansion"
+msgstr "初始厂区：3×3 → 5×5"
+
+msgid "ui.clear_central_plot_before_relocking"
+msgstr "回退科技会收回 {0} 处建筑占用的地面，请先移除该建筑。"

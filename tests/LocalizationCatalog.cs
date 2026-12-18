@@ -143,7 +143,7 @@ public partial class LocalizationCatalog : Node
 		{
 			TranslationServer.SetLocale(locale);
 			await Frame();
-			string expected = L10n.Text("ui.right_click_to_take_1_shift_right_click_to_take_up_to_10_left_click_to_s") + "\n" + L10n.Text("ui.any_item");
+			string expected = L10n.Text("ui.inventory_click_controls") + "\n" + L10n.Text("ui.any_item");
 			Require(body.IsVisibleInTree() && body.GetParsedText() == expected, $"{locale}: empty backpack slot tooltip was '{body.GetParsedText()}'.");
 		}
 		backpack.Toggle();
