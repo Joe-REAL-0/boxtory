@@ -9,6 +9,7 @@ public partial class InspectorLayout : Node
 		TranslationServer.SetLocale(L10n.Chinese); // Assertions match the zh source copy regardless of user settings.
 		try
 		{
+			await CheckCrossingInspector();
 			var area = new Control { Size = new Vector2(1080, 480) };
 			AddChild(area);
 			var hud = WorkshopHud.Create();
@@ -36,6 +37,106 @@ public partial class InspectorLayout : Node
 			GetTree().Quit();
 		}
 		catch (Exception e) { GD.PushError(e.ToString()); GetTree().Quit(1); }
+	}
+
+	private async Task CheckCrossingInspector()
+	{
+		var research = ResearchManager.Instance;
+		var unlocks = research.ExportUnlocks();
+		const int tierBase = 3;
+		bool wasUnlocked = MachineManager.Instance.IsUnlocked(BuildingKind.Crossing, tierBase);
+		var viewport = new SubViewport { Size = new(1080, 720), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+		AddChild(viewport);
+		try
+		{
+			research.ImportUnlocks([.. unlocks, ResearchManager.BackpackTechnology]);
+			MachineManager.Instance.SetUnlocked(BuildingKind.Crossing, tierBase, true);
+			var world = new FactoryWorld(3, 3);
+			if (!world.TryPlace(BuildingKind.Crossing, Vector2I.One, 1, tierBase, mirrored: true))
+				throw new InvalidOperationException("Could not place the rotated, mirrored crossing.");
+			var crossing = world.At(Vector2I.One)!;
+			string[] cargo = [ItemManager.CopperOreId, ItemManager.IronOreId, ItemManager.CopperIngotId, ItemManager.IronIngotId];
+			for (int i = 0; i < cargo.Length; i++)
+				if (crossing.PutStock(i < 2 ? StockArea.Input : StockArea.Output, i % 2,
+					ItemManager.Instance.Create(cargo[i], packingLevel: i == 3 ? 1 : 0), 1, world.CurrentTick) != 1)
+					throw new InvalidOperationException($"Could not seed crossing slot {i}.");
+
+			var hud = WorkshopHud.Create();
+			viewport.AddChild(hud);
+			hud.StockWorld = world;
+			int changes = 0;
+			hud.ConfigurationChanged += () => changes++;
+			hud.StockChanged += () => hud.SetInspection(crossing, 0);
+			hud.SetInspection(crossing, 0);
+			await SettleLayout();
+			var ports = (Control)hud.FindChild("CrossingPorts", owned: false);
+			var sprite = ports.GetNode<Control>("CrossingSprite");
+			var button = sprite.GetNode<Button>("SwitchRoute");
+			string[] names = ["North", "East", "South", "West"];
+			Vector2I[] directions = [Vector2I.Up, Vector2I.Right, Vector2I.Down, Vector2I.Left];
+			// Mirroring left/right, then rotating clockwise, sends local W/S/E/N to S/W/N/E.
+			int[][] compassSlots = [[2, 3, 0, 1], [3, 2, 0, 1], [1, 2, 0, 3]];
+			for (int step = 0; step <= 3; step++)
+			{
+				int route = step % 3;
+				if (world.At(Vector2I.One) != crossing || crossing.Definition.Variant != tierBase + route ||
+					crossing.Rotation != 1 || !crossing.Mirrored || changes != step)
+					throw new InvalidOperationException($"After {step} clicks: variant {crossing.Definition.Variant}, {changes} configuration changes.");
+				var center = sprite.GetGlobalRect().GetCenter();
+				for (int side = 0; side < names.Length; side++)
+				{
+					var arm = ports.GetNode<Control>(names[side]);
+					if (arm.GetChildCount() != 1 || arm.GetChild(0) is not ItemInfo slot || !slot.IsVisibleInTree())
+						throw new InvalidOperationException($"{names[side]} must show exactly one ItemInfo.");
+					var rect = slot.GetGlobalRect();
+					Vector2 direction = directions[side];
+					var delta = rect.GetCenter() - center;
+					if (delta.Dot(direction) <= 0 || Mathf.Abs(delta.Cross(direction)) > 1 || rect.Intersects(sprite.GetGlobalRect()))
+						throw new InvalidOperationException($"{names[side]} is misplaced relative to the thumbnail: {delta}.");
+					int index = compassSlots[route][side];
+					var port = (index < 2 ? crossing.InputPorts : crossing.OutputPorts)[index % 2];
+					if (port.Facing != directions[side] || slot.ItemId != cargo[index])
+						throw new InvalidOperationException($"Route {route}: {names[side]} should show {cargo[index]}, got {slot.ItemId} (port facing {port.Facing}).");
+				}
+				if (step == 2)
+				{
+					if (DisplayServer.GetName() != "headless")
+					{
+						await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+						using var image = viewport.GetTexture().GetImage();
+						if (image.SavePng(ProjectSettings.GlobalizePath("res://.godot/crossing-inspector.png")) != Error.Ok)
+							throw new InvalidOperationException("Could not capture the crossing inspector.");
+					}
+					// West was input B; it must now withdraw from, and deposit back into, output B.
+					var west = ports.GetNode<Control>("West").GetChild<ItemInfo>(0);
+					Click(viewport, west.GetGlobalRect().GetCenter());
+					if (world.Inventory.Hand is not { Item.Id: ItemManager.IronIngotId, Item.PackingLevel: 1, Count: 1 } ||
+						crossing.CrossingOutputSlots[1] != null || west.ItemId != null)
+						throw new InvalidOperationException("West did not withdraw the displayed packed output after switching.");
+					Click(viewport, west.GetGlobalRect().GetCenter());
+					if (world.Inventory.Hand.Item != null || crossing.CrossingOutputSlots[1]?.PackingLevel != 1 || west.ItemId != cargo[3])
+						throw new InvalidOperationException("West did not return the packed output to its lane.");
+				}
+				if (step == 3) break;
+				if (!button.IsVisibleInTree() || !button.GetGlobalRect().HasPoint(center))
+					throw new InvalidOperationException("SwitchRoute does not cover the center of the thumbnail.");
+				Click(viewport, center);
+				await SettleLayout();
+			}
+		}
+		finally
+		{
+			viewport.Free();
+			research.ImportUnlocks(unlocks);
+			MachineManager.Instance.SetUnlocked(BuildingKind.Crossing, tierBase, wasUnlocked);
+		}
+	}
+
+	private static void Click(Viewport viewport, Vector2 point)
+	{
+		viewport.PushInput(new InputEventMouseMotion { Position = point }, inLocalCoords: true);
+		viewport.PushInput(new InputEventMouseButton { Position = point, ButtonIndex = MouseButton.Left, Pressed = true }, inLocalCoords: true);
+		viewport.PushInput(new InputEventMouseButton { Position = point, ButtonIndex = MouseButton.Left }, inLocalCoords: true);
 	}
 
 	private async Task CheckBoxedResearchHeading(WorkshopHud hud)

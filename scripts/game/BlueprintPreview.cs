@@ -62,13 +62,17 @@ internal sealed class BlueprintPreview
 		foreach (var belt in _drains) belt?.ClearItems();
 	}
 
-	internal void RefreshConnections()
+	internal void RefreshConnections(bool preserveCargo = false)
 	{
 		World.InvalidatePreviewConnections();
 		if (!Playing) return;
 		for (int i = 0; i < _items.Length; i++)
 			if (_items[i] != null && BlueprintBoundary.Find(World, _ports[i], input: true) == null) _items[i] = null;
-		if (Array.TrueForAll(_items, item => item == null)) Stop();
+		if (Array.TrueForAll(_items, item => item == null))
+		{
+			if (preserveCargo) Playing = false;
+			else Stop();
+		}
 	}
 
 	internal void ConnectBelts()

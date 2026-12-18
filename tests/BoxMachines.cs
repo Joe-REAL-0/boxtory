@@ -19,6 +19,7 @@ public partial class BoxMachines : Node
 			AdmissionOverrides();
             TransportGraphSnapshot();
             EntryDelays();
+            JunctionEntryDelay();
             ExitDelays();
             ExitRouteIsolation();
             FilteredBoxRoutes();
@@ -155,6 +156,35 @@ public partial class BoxMachines : Node
         }
     }
 
+    private static void JunctionEntryDelay()
+    {
+        var layout = new FactoryWorld(5, 5, freeBuild: true);
+        Place(layout, BuildingKind.Splitter, 0, 1);
+        Require(layout.TryPlace(BuildingKind.Belt, new(1, 1), 0, 2), "Could not place fast junction feeder");
+        Place(layout, BuildingKind.Crossing, 2, 1);
+        Place(layout, BuildingKind.Furnace, 3, 1);
+        Place(layout, BuildingKind.Belt, 4, 1);
+        var result = BlueprintCompiler.Compile(layout, 2, _ => null);
+        Require(result.Ok, result.Message);
+        var restored = JsonSerializer.Deserialize<CompiledBoxData>(JsonSerializer.Serialize(result.Compiled))!;
+        // Inlet → splitter center (10), splitter → fast belt center (10+10),
+        // belt → slow crossing center (2+10), crossing → furnace (10+10).
+        foreach (var data in new[] { result.Compiled, restored })
+            Require(data.TransportGraph.EntryRoutes.Single(route => route.PortIndex == 0).DelayTicks == 62,
+                "Junction inlet route must count each edge-to-center leg exactly once, including after reload");
+
+        var world = new FactoryWorld(5, 5, freeBuild: true);
+        Place(world, BuildingKind.CopperSource, 0, 1);
+        var box = Place(world, BuildingKind.BoxLv2, 1, 1);
+        var blueprint = new BoxBlueprint { Id = "junction-entry", Level = 2, Buildings = BlueprintManager.ExportWorldBuildings(layout), Compiled = restored };
+        Require(world.AssignBoxBlueprint(box, blueprint), "Could not install junction entry fixture");
+        var stage = box.Box!.Devices["3,1"];
+        world.AdvanceTicks(62); // First dispatch is at tick 1.
+        Require(!stage.IsProducing && stage.InputCount == 0, "Physical route beat the compiled junction deadline");
+        world.AdvanceTicks(1);
+        Require(stage.IsProducing && stage.ProcessingElapsedTicks == 0, "Physical route missed the compiled junction deadline");
+    }
+
     private static void ExitDelays()
     {
         foreach (int tier in new[] { 0, 1, 2, 3 })
@@ -211,6 +241,7 @@ public partial class BoxMachines : Node
         var routes = Compile(split, "split-exits").Compiled.ExitRoutes;
         Require(routes.Select(route => (route.PortIndex, route.TransportUnits, route.Edges[1].From.Port))
             .SequenceEqual(new[] { (2, 2, 0), (3, 2, 1) }), "Exit routes lost a splitter branch or included internal sales");
+        Require(routes.All(route => route.DelayTicks == 40), "Machine-to-splitter receipt must use the receiving half period");
 
         var crossing = new FactoryWorld(3, 3, freeBuild: true);
         Place(crossing, BuildingKind.Furnace, 0, 1);

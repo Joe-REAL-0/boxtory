@@ -34,7 +34,8 @@ public sealed class PlacedBuilding
 	private readonly ItemDefinition?[] _crossingInputs;
 	private readonly ItemDefinition?[] _junctionOutputs;
 	private readonly JunctionMotion[] _junctionMotions;
-	private readonly record struct JunctionMotion(ItemDefinition? Item, long ReadyTick);
+	private readonly record struct JunctionMotion(ItemDefinition? Item, long ReadyTick, int DurationTicks);
+	private readonly long[] _junctionInputReadyTicks, _junctionOutputReadyTicks;
 	private int _sendingRoutes;
 	private int? _priorityOutputPort;
 	private int _disabledOutputMask;
@@ -53,7 +54,7 @@ public sealed class PlacedBuilding
 	private readonly MachinePort?[] _machineInputs;
 	private readonly MachinePort?[] _machineOutputs;
 
-	public BuildingDefinition Definition { get; }
+	public BuildingDefinition Definition { get; private set; }
 	// While the power is off all device deadlines remain relative to this frozen world tick.
 	internal long? PowerOffTick { get; private set; }
 	public bool PoweredOn => !PowerOffTick.HasValue;
@@ -67,12 +68,20 @@ public sealed class PlacedBuilding
 			for (int i = 0; i < _junctionMotions.Length; i++)
 				if (_junctionMotions[i] is { Item: not null } motion)
 					_junctionMotions[i] = motion with { ReadyTick = checked(motion.ReadyTick + resumeDelay) };
+			ResumeSlots(_junctionInputReadyTicks, paused, resumeDelay);
+			ResumeSlots(_junctionOutputReadyTicks, paused, resumeDelay);
 			_machine?.ResumeLogistics(paused, resumeDelay);
 		}
 		PowerOffTick = stopped;
 		if (_box != null)
 			foreach (var device in _box.Devices.Values)
 				if (!device._offInBlueprint) device.SetPowerOffTick(stopped, resumeDelay);
+	}
+
+	private static void ResumeSlots(long[] readyTicks, long paused, long delay)
+	{
+		for (int i = 0; i < readyTicks.Length; i++)
+			if (readyTicks[i] > paused) readyTicks[i] = checked(readyTicks[i] + delay);
 	}
 	private bool _offInBlueprint;
 	internal void SetLayoutPower(bool off)
@@ -545,7 +554,7 @@ public sealed class PlacedBuilding
 		return new(item, count);
 	}
 
-	internal int PutStock(StockArea area, int index, ItemDefinition item, int count)
+	internal int PutStock(StockArea area, int index, ItemDefinition item, int count, long tick)
 	{
 		if (!HasStockSlot(area, index)) return 0;
 		bool input = area == StockArea.Input;
@@ -574,8 +583,9 @@ public sealed class PlacedBuilding
 			// Belt stock indices are directional; reservations use physical ports.
 			int port = DirectionalPort(index);
 			if (_reservedInputs[ReservationSlot(port)].Active ||
-				(_beltState is { } belt ? belt.HasWaitingItem : !TransportInputFree(port))) return 0;
+				(_beltState is { } belt ? belt.HasWaitingItem : !TransportInputFree(port) || tick < _junctionInputReadyTicks[port])) return 0;
 			PlaceTransportInput(port, item);
+			StartJunctionIntake(port, tick);
 		}
 		else
 		{
@@ -594,7 +604,7 @@ public sealed class PlacedBuilding
 		return 1;
 	}
 
-	internal int FeedInput(int port, ItemDefinition item, int count)
+	internal int FeedInput(int port, ItemDefinition item, int count, long tick)
 	{
 		if (_machine is { } machine)
 		{
@@ -605,10 +615,10 @@ public sealed class PlacedBuilding
 		{
 			int moved = 0;
 			while (moved < count && FindWarehouseStorageSpace(item) is >= 0 and var index)
-				moved += PutStock(StockArea.Input, index, item, count - moved);
+				moved += PutStock(StockArea.Input, index, item, count - moved, tick);
 			return moved;
 		}
-		return Definition.IsTransport && !LogisticsInputOnly ? PutStock(StockArea.Input, DirectionalPort(port), item, count) : 0;
+		return Definition.IsTransport && !LogisticsInputOnly ? PutStock(StockArea.Input, DirectionalPort(port), item, count, tick) : 0;
 	}
 
 	internal int NextSplitterOutputPort { get; private set; }
@@ -617,11 +627,11 @@ public sealed class PlacedBuilding
 		BuildingKind.Crossing => _crossingInputs[port] == null,
 		_ => _input.Count == 0,
 	};
-	internal bool CanReceiveAt(int port)
+	internal bool CanReceiveAt(int port, long tick)
 	{
 		if (Definition.IsBox || (uint)port >= InputPorts.Count || _reservedInputs[ReservationSlot(port)].Active) return false;
 		if (_beltState is { } belt) return !belt.HasWaitingItem && (belt.ConnectedInputs & (1 << DirectionalPort(port))) != 0;
-		if (Definition.IsTransport) return TransportInputFree(port);
+		if (Definition.IsTransport) return TransportInputFree(port) && tick >= _junctionInputReadyTicks[port];
 		if (Kind == BuildingKind.Warehouse)
 		{
 			foreach (ref readonly var slot in _warehouseStock.AsSpan())
@@ -641,9 +651,15 @@ public sealed class PlacedBuilding
 	internal int? WarehouseDestinationSlot(int port) =>
 		Kind == BuildingKind.Warehouse && _reservedInputs[ReservationSlot(port)].WarehouseStack is > 0 and var stack ? stack - 1 : null;
 
-	internal void ReserveInput(int port, ItemDefinition item, int? destinationSlot = null, long? arrivalTick = null)
+	private void StartJunctionIntake(int port, long tick)
+	{
+		if (_junctionInputReadyTicks.Length != 0) _junctionInputReadyTicks[port] = checked(tick + Definition.HalfTransferTicks);
+	}
+
+	internal void ReserveInput(int port, ItemDefinition item, int? destinationSlot = null, long? arrivalTick = null, long? dispatchTick = null)
 	{
 		int reservation = ReservationSlot(port);
+		if (dispatchTick is long start) StartJunctionIntake(port, start);
 		if (Kind == BuildingKind.Warehouse)
 		{
 			int index = WarehouseRestoreSlot(item, destinationSlot);
@@ -706,6 +722,8 @@ public sealed class PlacedBuilding
 		bool junction = definition.IsTransport && Kind != BuildingKind.Belt;
 		_junctionOutputs = junction ? new ItemDefinition?[OutputPorts.Count] : Array.Empty<ItemDefinition?>();
 		_junctionMotions = junction ? new JunctionMotion[OutputPorts.Count] : Array.Empty<JunctionMotion>();
+		_junctionInputReadyTicks = junction ? new long[InputPorts.Count] : Array.Empty<long>();
+		_junctionOutputReadyTicks = junction ? new long[OutputPorts.Count] : Array.Empty<long>();
 		CrossingInputSlots = Kind == BuildingKind.Crossing ? Array.AsReadOnly(_crossingInputs) : _crossingInputs;
 		CrossingOutputSlots = Kind == BuildingKind.Crossing ? Array.AsReadOnly(_junctionOutputs) : Array.Empty<ItemDefinition?>();
 		if (Kind == BuildingKind.Warehouse) _nextOutputByItem = new(StringComparer.Ordinal);
@@ -718,6 +736,14 @@ public sealed class PlacedBuilding
 		InputBuffer = _input.AsReadOnly();
 		OutputBuffer = _output.AsReadOnly();
 		BeltInputSlots = _beltState == null ? Array.Empty<ItemDefinition?>() : Array.AsReadOnly(_beltState.Inputs);
+	}
+
+	internal void CycleCrossingRoute()
+	{
+		int variant = Definition.Variant, route = variant % 3;
+		Definition = MachineManager.Instance.Create(BuildingKind.Crossing, variant - route + (route + 1) % 3);
+		// The two lanes keep their indices (and all cargo/deadlines); only their world ports move.
+		SetOrientation(Rotation, Mirrored);
 	}
 
 	internal void SetOrientation(int rotation, bool mirrored)
@@ -784,6 +810,8 @@ public sealed class PlacedBuilding
 		Array.Clear(_crossingInputs);
 		Array.Clear(_junctionOutputs);
 		Array.Clear(_junctionMotions);
+		Array.Clear(_junctionInputReadyTicks);
+		Array.Clear(_junctionOutputReadyTicks);
 		Array.Clear(_warehouseStock);
 		Array.Clear(_warehouseOutputs);
 		Array.Clear(_warehouseOutputSources);
@@ -796,23 +824,36 @@ public sealed class PlacedBuilding
 	}
 
 	// Old saves can have both a waiting input and a queued shared output. Drain the older item first.
-	internal ItemDefinition? SplitterRoutingItem() => _output.Count != 0 ? _output[0] : DisplayInput();
+	internal ItemDefinition? SplitterRoutingItem(long tick) => _output.Count != 0 ? _output[0] :
+		tick >= _junctionInputReadyTicks[0] ? DisplayInput() : null;
 
 	internal bool JunctionOutputFree(int port) => _junctionOutputs[port] == null && _junctionMotions[port].Item == null;
 
 	internal void RouteSplitterItem(int port, long tick)
 	{
 		var buffer = _output.Count != 0 ? _output : _input;
-		_junctionMotions[port] = new(buffer[0], checked(tick + Definition.HalfTransferTicks));
+		StartJunctionMotion(port, buffer[0], tick);
 		buffer.Clear();
 		if (port != PriorityOutputPort) NextSplitterOutputPort = (port + 1) % OutputPorts.Count;
 	}
+
+	private void StartJunctionMotion(int port, ItemDefinition item, long tick)
+	{
+		int half = Definition.HalfTransferTicks;
+		_junctionMotions[port] = new(item, checked(tick + half), half);
+	}
+
+	internal float JunctionInputProgress(int port, long tick, double fraction) =>
+		MotionProgress(_junctionInputReadyTicks[port], Definition.HalfTransferTicks, tick, fraction);
+
+	private float MotionProgress(long ready, int duration, long tick, double fraction) =>
+		(float)Math.Clamp(1 - ((ready - SimulationTick(tick)) - (PoweredOn ? fraction : 0)) / duration, 0, 1);
 
 	internal bool TryGetJunctionMotion(int port, long tick, double fraction, out ItemDefinition item, out float progress)
 	{
 		var motion = _junctionMotions[port];
 		item = motion.Item!;
-		progress = item == null ? 0 : (float)Math.Clamp(1 - ((motion.ReadyTick - SimulationTick(tick)) - (PoweredOn ? fraction : 0)) / Definition.HalfTransferTicks, 0, 1);
+		progress = item == null ? 0 : MotionProgress(motion.ReadyTick, motion.DurationTicks, tick, fraction);
 		return item != null;
 	}
 
@@ -822,8 +863,8 @@ public sealed class PlacedBuilding
 		bool moved = false;
 		for (int lane = 0; lane < _crossingInputs.Length; lane++)
 		{
-			if (_crossingInputs[lane] is not { } item || !JunctionOutputFree(lane)) continue;
-			_junctionMotions[lane] = new(item, checked(tick + Definition.HalfTransferTicks));
+			if (_crossingInputs[lane] is not { } item || tick < _junctionInputReadyTicks[lane] || !JunctionOutputFree(lane)) continue;
+			StartJunctionMotion(lane, item, tick);
 			_crossingInputs[lane] = null;
 			moved = true;
 		}
@@ -925,7 +966,11 @@ public sealed class PlacedBuilding
 			_sendingRoutes |= 1 << portIndex;
 			_isProducing = true;
 			if (Kind == BuildingKind.Belt) _beltState!.Output = null;
-			else _junctionOutputs[portIndex] = null;
+			else
+			{
+				_junctionOutputs[portIndex] = null;
+				_junctionOutputReadyTicks[portIndex] = checked(tick + Definition.HalfTransferTicks);
+			}
 		}
 		if (_machine != null)
 		{
@@ -985,6 +1030,7 @@ public sealed class PlacedBuilding
 	internal ItemDefinition? GetDispatchItem(int outputPort, PlacedBuilding receiver, int inputPort, IReadOnlyList<string>? edgeResources, long tick, bool stagedOnly = false)
 	{
 		if (!PoweredOn || !receiver.PoweredOn || Definition.IsBox || !IsOutputEnabled(outputPort) || receiver.LogisticsInputOnly && !Definition.IsTransport) return null;
+		if (_junctionOutputReadyTicks.Length != 0 && tick < _junctionOutputReadyTicks[outputPort]) return null;
 		// Check the destination's cooldown at arrival, not at the start of transport.
 		long? arrivalTick = receiver.Machine != null ? checked(tick + Definition.TravelTicksTo(receiver.Definition)) : null;
 		if (_machine is { } machine)
@@ -1064,7 +1110,9 @@ public sealed class PlacedBuilding
 			CrossingInputs = SerializeSlotArray(_crossingInputs),
 			CrossingOutputs = Kind == BuildingKind.Crossing ? SerializeSlotArray(_junctionOutputs) : Array.Empty<ItemSaveData?>(),
 			JunctionMotions = _junctionMotions.Length == 0 ? null : Array.ConvertAll(_junctionMotions,
-				motion => motion.Item is { } cargo ? new JunctionMotionSaveData(cargo.Serialize(), motion.ReadyTick) : null),
+				motion => motion.Item is { } cargo ? new JunctionMotionSaveData(cargo.Serialize(), motion.ReadyTick, motion.DurationTicks) : null),
+			JunctionInputReadyTicks = _junctionInputReadyTicks.Length == 0 ? null : (long[])_junctionInputReadyTicks.Clone(),
+			JunctionOutputReadyTicks = _junctionOutputReadyTicks.Length == 0 ? null : (long[])_junctionOutputReadyTicks.Clone(),
 			InputSlots = SerializeBufferSlots(_warehouseStock),
 			OutputSlots = SerializeBufferSlots(_warehouseOutputs, _warehouseOutputSources),
 			PriorityOutputPort = _priorityOutputPort,
@@ -1154,11 +1202,16 @@ public sealed class PlacedBuilding
 		if (building._beltState is { } belt) building.RestoreBelt(data, belt);
 		DeserializeSlotArray(data.CrossingInputs, building._crossingInputs);
 		DeserializeSlotArray(data.SplitterOutputs ?? data.CrossingOutputs, building._junctionOutputs);
+		if (data.JunctionInputReadyTicks is { } inputsReady)
+			Array.Copy(inputsReady, building._junctionInputReadyTicks, Math.Min(inputsReady.Length, building._junctionInputReadyTicks.Length));
+		if (data.JunctionOutputReadyTicks is { } outputsReady)
+			Array.Copy(outputsReady, building._junctionOutputReadyTicks, Math.Min(outputsReady.Length, building._junctionOutputReadyTicks.Length));
 		if (data.JunctionMotions is { } motions)
 		{
 			for (int port = 0; port < Math.Min(motions.Length, building._junctionMotions.Length); port++)
 				if (motions[port] is { } motion && ItemDefinition.DeserializeOrNull(motion.Item) is { } item)
-					building._junctionMotions[port] = new(item, motion.ReadyTick);
+					// Previously junctions took a whole belt period per half-cell. Finish those motions at their saved speed.
+					building._junctionMotions[port] = new(item, motion.ReadyTick, motion.DurationTicks > 0 ? motion.DurationTicks : definition.TransferTicks);
 		}
 		else building._legacyJunctionOutput = building._junctionOutputs.Length != 0;
 

@@ -881,7 +881,7 @@ public static class BlueprintCompiler
 			foreach (string item in input.ResourceIds)
 			{
 				var first = graph.Buildings[input.Endpoint.DeviceId].Definition;
-				Visit(input.PortIndex, item, input.Endpoint, first.Kind == BuildingKind.Belt ? first.HalfTransferTicks : 0);
+				Visit(input.PortIndex, item, input.Endpoint, first.IsTransport ? first.HalfTransferTicks : 0);
 			}
 		return routes;
 

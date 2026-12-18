@@ -24,6 +24,20 @@ public readonly record struct BuildingPort(Vector2I Cell, Vector2I Facing)
     }
 }
 
+internal static class CrossingLane
+{
+    // In cell units. Each half of a bent lane covers (1/2 - inset) + inset, just like a straight lane.
+    internal const float CornerInset = 7f / 32;
+
+    // Walk from one port edge toward the lane midpoint. Swap ports and reverse progress for the exit half.
+    internal static Vector2 FromEdge(Vector2I facing, Vector2I pairedFacing, float progress)
+    {
+        float remaining = 0.5f * (1 - progress);
+        if (facing == -pairedFacing || remaining >= CornerInset) return (Vector2)facing * remaining;
+        return (Vector2)facing * CornerInset + (Vector2)pairedFacing * (CornerInset - remaining);
+    }
+}
+
 internal sealed record BufferSlotDefinition(string? FilterItemId = null)
 {
     internal bool Accepts(string id) => FilterItemId == null || FilterItemId == id;
@@ -43,14 +57,19 @@ public sealed class BuildingDefinition
     internal static int TransportLevelFor(BuildingKind kind, int variant) => IsTransportKind(kind) ? (kind == BuildingKind.Crossing ? variant / 3 : variant) + 1 : 0;
     internal static int HalfTransferTicksFor(BuildingKind kind, int variant) => TransportLevelFor(kind, variant) switch
     {
-        1 => kind == BuildingKind.Belt ? 10 : 20,
-        2 => kind == BuildingKind.Belt ? 5 : 10,
-        3 => kind == BuildingKind.Belt ? 2 : 4,
+        1 => 10,
+        2 => 5,
+        3 => 2,
         _ => 1,
     };
-    internal static int TravelTicksBetween(BuildingKind sender, int senderVariant, BuildingKind receiver, int receiverVariant) =>
-        IsTransportKind(sender) ? HalfTransferTicksFor(sender, senderVariant) :
-        receiver == BuildingKind.Belt ? HalfTransferTicksFor(receiver, receiverVariant) : 1;
+    internal static int TravelTicksBetween(BuildingKind sender, int senderVariant, BuildingKind receiver, int receiverVariant)
+    {
+        int outgoing = HalfTransferTicksFor(sender, senderVariant);
+        // A junction inlet and the upstream outlet share one edge-to-center movement.
+        if (receiver is BuildingKind.Splitter or BuildingKind.Crossing)
+            return Math.Max(outgoing, HalfTransferTicksFor(receiver, receiverVariant));
+        return !IsTransportKind(sender) && receiver == BuildingKind.Belt ? HalfTransferTicksFor(receiver, receiverVariant) : outgoing;
+    }
     internal int TransferTicks => 2 * HalfTransferTicks;
     internal int HalfTransferTicks => HalfTransferTicksFor(Kind, Variant);
     internal int TravelTicksTo(BuildingDefinition receiver) => TravelTicksBetween(Kind, Variant, receiver.Kind, receiver.Variant);
