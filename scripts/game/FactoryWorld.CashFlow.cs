@@ -26,8 +26,36 @@ public sealed partial class FactoryWorld
 	internal long ResearchCreditsPerSecond { get; private set; }
 	internal long ResearchDataPerSecond { get; private set; }
 	internal bool HasEmergencyLoan { get; private set; }
-	internal bool ShouldOfferEmergencyLoan => !FreeBuild && !HasEmergencyLoan &&
-		Money < MinimumProductionFunds && _ticksWithoutReceipts == FlowWindow;
+	internal bool CanFundStarterLine => Money >= MinimumProductionFunds || CanFundStarterLineBySelling();
+	internal bool NeedsBankruptcyProtection => !FreeBuild && _ticksWithoutReceipts == FlowWindow && !CanFundStarterLine;
+	internal bool ShouldOfferEmergencyLoan => !HasEmergencyLoan && NeedsBankruptcyProtection;
+
+	private bool CanFundStarterLineBySelling()
+	{
+		Credits funds = Money + Inventory.LiquidationValue;
+		if (funds >= MinimumProductionFunds) return true;
+		foreach (var building in _buildings)
+		{
+			if (building.PendingPurchase)
+			{
+				// Ghosts own no body or preloaded cargo. Only parts already deposited can be recovered.
+				var deposits = building.DeliveredParts;
+				if (deposits.IsEmpty || Inventory.SlotCount == 0) continue;
+				if (deposits.SmallEngines != 0)
+					funds += ItemManager.Instance.GetSaleValue(InstallationParts.SmallEngineId) * deposits.SmallEngines;
+				if (deposits.Transceivers != 0)
+					funds += ItemManager.Instance.GetSaleValue(ResearchManager.TransceiverId) * deposits.Transceivers;
+			}
+			else funds += building.BodyRefund + building.StoredItemValue;
+			if (funds >= MinimumProductionFunds) return true;
+		}
+		// Do not sum RemovalRefund: it can quote the same incoming cargo on both ends of a belt.
+		foreach (var (outlet, shipment) in _inFlight)
+			if (ShipmentOwnsItem(outlet.Sender) && (funds += shipment.Item.LiquidationValue) >= MinimumProductionFunds) return true;
+		foreach (var (cargo, _) in _processCargo.UnorderedItems)
+			if ((funds += cargo.Delivery.Item.LiquidationValue) >= MinimumProductionFunds) return true;
+		return false;
+	}
 
 	internal bool TryAcceptEmergencyLoan()
 	{

@@ -13,20 +13,21 @@ using Godot;
 /// </summary>
 public sealed partial class TutorialManager : Node
 {
-	public sealed record TutorialDefinition(string Id, SoundCue Cue);
+	public sealed record TutorialDefinition(string Id, SoundCue? Cue = null);
+	internal const string FirstProductionLine = "first_production_line";
+	internal const string BackpackUnlocked = "backpack_unlocked";
+	internal const string BoxUnlocked = "box_unlocked";
+	internal const string ResearchStationUnlocked = "research_unlocked";
 
 	private static readonly TutorialDefinition[] Definitions =
 	[
-		new("place_machine", SoundCue.MachinePlace),
-		new("place_belt", SoundCue.BeltPlace),
+		new(FirstProductionLine),
 		new("first_income", SoundCue.Income),
-		new("research_queued", SoundCue.ResearchQueued),
-		new("research_complete", SoundCue.ResearchComplete),
-		new("milestone_complete", SoundCue.MilestoneComplete),
 		new("land_purchase", SoundCue.LandPurchase),
 		new("box_deploy", SoundCue.BoxDeploy),
-		new("item_take", SoundCue.ItemTake),
-		new("save_success", SoundCue.SaveSuccess)
+		new(BackpackUnlocked),
+		new(BoxUnlocked),
+		new(ResearchStationUnlocked)
 	];
 
 	private sealed class TutorialStateSave
@@ -39,7 +40,7 @@ public sealed partial class TutorialManager : Node
 	public static TutorialManager Instance => _instance ??= CreateFallbackInstance();
 
 	private readonly Dictionary<string, TutorialDefinition> _byId = Definitions.ToDictionary(d => d.Id, StringComparer.Ordinal);
-	private readonly Dictionary<SoundCue, TutorialDefinition> _byCue = Definitions.ToDictionary(d => d.Cue);
+	private readonly Dictionary<SoundCue, TutorialDefinition> _byCue = Definitions.Where(d => d.Cue.HasValue).ToDictionary(d => d.Cue!.Value);
 	private readonly HashSet<string> _played = new(StringComparer.Ordinal);
 	private readonly Queue<TutorialDefinition> _pending = new();
 	private Dictionary<string, string[]>? _segmentKeys;
@@ -157,6 +158,27 @@ public sealed partial class TutorialManager : Node
 		_segment = 0;
 		if (_played.Add(finished)) SaveState();
 		if (!TryStartNext()) StateChanged?.Invoke();
+	}
+
+	/// <summary>Dismisses the active tutorial and anything queued, recording them as played.</summary>
+	internal void SkipAll()
+	{
+		bool changed = false;
+		if (_active != null)
+		{
+			_played.Add(_active.Id);
+			_active = null;
+			_segment = 0;
+			changed = true;
+		}
+		while (_pending.Count > 0)
+		{
+			_played.Add(_pending.Dequeue().Id);
+			changed = true;
+		}
+		if (!changed) return;
+		SaveState();
+		StateChanged?.Invoke();
 	}
 
 	/// <summary>Marks every tutorial as unplayed and dismisses whatever is showing.</summary>

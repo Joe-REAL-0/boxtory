@@ -8,7 +8,7 @@ public sealed partial class FactoryWorld
 {
 	public const int DefaultWidth = 5;
 	public const int DefaultHeight = 5;
-	public const int StartingMoney = 100;
+	public const int StartingMoney = 200;
 
 	public int Width { get; }
 	public int Height { get; }
@@ -329,12 +329,12 @@ public sealed partial class FactoryWorld
 	{
 		if (replaced == null || replaced.PendingPurchase) return definition.PlacementPrice;
 		// A crossing exchanges the belt body at full price; its cargo is still sold.
-		int exchangeCredit = definition.Kind == BuildingKind.Crossing ? replaced.Definition.Price : replaced.Definition.Price / 2;
+		int exchangeCredit = definition.Kind == BuildingKind.Crossing ? replaced.Definition.Price : replaced.BodyRefund;
 		return definition.PlacementPrice - exchangeCredit - InventorySaleValue(replaced);
 	}
 
 	internal Credits RemovalRefund(PlacedBuilding building) => FreeBuild || building.PendingPurchase ? 0 :
-		building.Definition.Price / 2 + InventorySaleValue(building, includeBeltIntakes: true);
+		building.BodyRefund + InventorySaleValue(building, includeBeltIntakes: true);
 
 	private Credits InventorySaleValue(PlacedBuilding building, bool includeBeltIntakes = false)
 	{
@@ -443,7 +443,7 @@ public sealed partial class FactoryWorld
 		Credits sale = FreeBuild || building.PendingPurchase ? 0 : InventorySaleValue(building);
 		Remove(building);
 		if (!building.DeliveredParts.IsEmpty) Inventory.BagChanged();
-		CreditFunds(building, sale, FreeBuild || building.PendingPurchase ? 0 : building.Definition.Price / 2);
+		CreditFunds(building, sale, FreeBuild ? 0 : building.BodyRefund);
 		return true;
 	}
 

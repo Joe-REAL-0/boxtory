@@ -330,6 +330,8 @@ public sealed class PlacedBuilding
 	private static bool Packed(BufferSlot slot) => slot.Item is { PackingLevel: > 0 } &&
 		(slot.Count > 0 || slot.Reserved > 0 || slot.Occupied > 0);
 
+	internal int BodyRefund => PendingPurchase ? 0 : Definition.Price / 2;
+
 	internal Credits StoredItemValue
 	{
 		get
@@ -363,7 +365,7 @@ public sealed class PlacedBuilding
 		}
 	}
 
-	private static Credits SlotValue(BufferSlot slot) => (Credits)(slot.Item?.LiquidationValue ?? 0) * slot.Count;
+	private static Credits SlotValue(BufferSlot slot) => (slot.Item?.LiquidationValue ?? 0) * slot.Count;
 
 	internal IReadOnlyList<BufferSlot> InputSlots { get; }
 	public string? GetInputSlotFilter(int index) =>

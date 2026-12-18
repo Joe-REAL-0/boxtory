@@ -21,7 +21,7 @@ public sealed class GameSettingsData
 /// </summary>
 public partial class GameManager : Node
 {
-	public const int DefaultStartingFunds = 100;
+	public const int DefaultStartingFunds = FactoryWorld.StartingMoney;
 
 	private static GameManager? _instance;
 	public static GameManager Instance => _instance ??= CreateFallbackInstance();
@@ -36,6 +36,7 @@ public partial class GameManager : Node
 	private long _playTimeTicks;
 	private bool _isPaused;
 	private bool _isInSession;
+	private bool _continuingWithDebt;
 	private int _currentSaveSlot = 1;
 	private string _currentSaveName = string.Empty;
 
@@ -118,6 +119,20 @@ public partial class GameManager : Node
 
 	internal static string DefaultSaveName(int slot) => L10n.Format("ui.save", slot);
 
+	// Continuing acknowledges this episode, not every future recovery decision or a reloaded save.
+	internal bool NeedsBankruptcyDecision()
+	{
+		if (ActiveWorld is not { } world)
+		{
+			_continuingWithDebt = false;
+			return false;
+		}
+		if (!world.HasEmergencyLoan || world.CanFundStarterLine) _continuingWithDebt = false;
+		return !_continuingWithDebt && world.NeedsBankruptcyProtection;
+	}
+
+	internal void ContinueWithDebt() => _continuingWithDebt = true;
+
 	internal void SetSaveIdentity(int slotIndex, string saveName)
 	{
 		_currentSaveSlot = Math.Clamp(slotIndex, 1, SaveManager.MaxSlots);
@@ -128,6 +143,7 @@ public partial class GameManager : Node
 	{
 		ActiveWorld?.BindToGameManager(false);
 		SetSaveIdentity(slotIndex, saveName);
+		_continuingWithDebt = false;
 		_playTimeTicks = Math.Max(0, playTimeTicks);
 		IsPaused = false;
 		_isInSession = true;
@@ -140,22 +156,40 @@ public partial class GameManager : Node
 	{
 		IsPaused = false;
 		_isInSession = false;
+		_continuingWithDebt = false;
 		ActiveWorld?.BindToGameManager(false);
 		ActiveWorld = null;
 	}
 
 	public bool OpenMainMenu()
 	{
-		if (IsEmergencyLoanPending || ActiveWorld != null && !SaveManager.Instance.SaveCurrentGame()) return false;
+		if (NeedsBankruptcyDecision() || IsEmergencyLoanPending || ActiveWorld != null && !SaveManager.Instance.SaveCurrentGame()) return false;
 		ReturnToMainMenu();
 		return true;
 	}
 
+
+	internal bool TrySaveAndReturnIndebtedSession(FactoryWorld expectedWorld, int expectedSlot)
+	{
+		if (!ReferenceEquals(ActiveWorld, expectedWorld) || CurrentSaveSlot != expectedSlot ||
+			!expectedWorld.HasEmergencyLoan || !NeedsBankruptcyDecision() || !SaveManager.Instance.SaveCurrentGame()) return false;
+		ReturnToMainMenu();
+		return true;
+	}
 	public bool TryDeclineEmergencyLoan(FactoryWorld expectedWorld)
 	{
-		if (!ReferenceEquals(ActiveWorld, expectedWorld) || !IsEmergencyLoanPending) return false;
+		if (!ReferenceEquals(ActiveWorld, expectedWorld) || !IsEmergencyLoanPending || expectedWorld.HasEmergencyLoan) return false;
 		if (!SaveManager.Instance.DeleteSave(CurrentSaveSlot)) return false;
 		ReturnToMainMenu(); // Do not autosave the slot we just deleted.
+		return true;
+	}
+
+	internal bool TryRestartIndebtedSession(FactoryWorld expectedWorld, int expectedSlot)
+	{
+		if (!ReferenceEquals(ActiveWorld, expectedWorld) || CurrentSaveSlot != expectedSlot ||
+			!expectedWorld.HasEmergencyLoan || !NeedsBankruptcyDecision()) return false;
+		if (!SaveManager.Instance.TryStartNewSavedSession(expectedSlot, CurrentSaveName)) return false;
+		LaunchSessionInWorkshop();
 		return true;
 	}
 

@@ -168,7 +168,6 @@ public sealed class BuildingDefinition
 
     public bool Accepts(ItemDefinition item)
     {
-        if (Kind == BuildingKind.Market && (item.PackingLevel != 0 || FoldingEngines.LevelOf(item.Id) != 0)) return false;
         if (Kind is BuildingKind.Uploader or BuildingKind.ResearchLab)
             return true; // These sinks accept existing cargo regardless of grade or processing difficulty.
         if (Kind == BuildingKind.Packer) return item.PackingLevel < item.MaxPackingLevel && AcceptsSlot(item.Id);

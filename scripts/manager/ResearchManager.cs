@@ -34,7 +34,7 @@ public sealed record ResearchNode(string Id, string Name, string Description, Re
 public partial class ResearchManager : Node
 {
 	internal const int BaseSpeedPerTick = 1;
-	internal const int MinimumTechPrice = 100;
+	internal const int MinimumTechPrice = 220;
 	internal const string DataStorageTechnology = "M29";
 	internal const int BaseStoredDataCapacity = 1000;
 	internal const int Tier1StoredDataCapacity = 3_000, Tier2StoredDataCapacity = 6_000, Tier3StoredDataCapacity = 10_000;
@@ -46,6 +46,7 @@ public partial class ResearchManager : Node
 	internal const int InitialResearchValuePerStep = 50;
 	internal const int ResearchValueStep = 10;
 	internal const string ResearchStationTechnology = "K03";
+	internal const string BoxTechnology = "K04";
 	internal const string TransceiverId = "gravity_wave_transceiver";
 	internal const int AccelerationDurationTicks = 400;
 	internal int SpeedPerTick => GameManager.Instance.ActiveWorld?.ResearchSpeedPerTick ?? BaseSpeedPerTick;
@@ -373,6 +374,9 @@ public partial class ResearchManager : Node
 			Unlock(project);
 			SetGrants(project, true);
 			NotifyResearchComplete(project);
+			if (project.Id == ResearchStationTechnology) TutorialManager.Instance.Trigger(TutorialManager.ResearchStationUnlocked);
+			if (project.Id == BackpackTechnology) TutorialManager.Instance.Trigger(TutorialManager.BackpackUnlocked);
+			if (project.Id == BoxTechnology) TutorialManager.Instance.Trigger(TutorialManager.BoxUnlocked);
 			unlocked = true;
 		}
 		if (unlocked) world.RefreshLockedBoxes();

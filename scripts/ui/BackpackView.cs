@@ -84,7 +84,7 @@ internal sealed partial class BackpackView : Control
 		SetProcess(hand.Item != null);
 		if (hand.Item == null) return;
 		_held.SetItem(hand.Item.Id, hand.Count, packingLevel: hand.Item.PackingLevel);
-		_quote.Text = Inventory.SaleValue is Credits value ? $"+¥{value}" : L10n.Text(hand.Item.PackingLevel > 0 ? "ui.unpack_first_9c07b0" : "ui.not_for_sale");
+		_quote.Text = $"+¥{Inventory.SaleValue ?? 0}";
 		_quote.ResetSize();
 		PositionHand();
 	}

@@ -389,7 +389,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 					double duration = durationTicks * BuildingManager.TickSeconds;
 					if (duration <= 0) continue;
 					fundsConsumption += option.FundsCost / duration;
-					fundsProduction += option.FundsYield / duration;
+					fundsProduction += option.DisplayFundsYield / duration;
 				}
 			}
 
@@ -422,7 +422,7 @@ internal sealed partial class ProductionStockView : VBoxContainer
 			if (!option.Enabled && !option.Active) continue;
 			int duration = option.Active ? option.DurationTicks : option.Recipe.DurationTicks;
 			duration = Math.Max(duration, 1);
-			double rate = (double)option.FundsYield * BuildingManager.TicksPerSecond / duration;
+			double rate = option.DisplayFundsYield * BuildingManager.TicksPerSecond / duration;
 			if (option == active || (active == null && itemId != null && option.Inputs.Length != 0 &&
 				option.Inputs[0].Item.Id == itemId)) return rate;
 			maximum = Math.Max(maximum, rate);

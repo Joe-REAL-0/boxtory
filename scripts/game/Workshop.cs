@@ -114,6 +114,7 @@ public partial class Workshop : Node2D
 		_blueprints.Hud.PauseToggleRequested += ToggleTimePause;
 
 		_sessionUi = SceneManager.Instance.GetSessionUI(this);
+		TutorialManager.Instance.Trigger(TutorialManager.FirstProductionLine);
 		_escapeMenu = _sessionUi.Menu;
 		_sessionUi.WorkspaceRequested += ShowWorkspace;
 		_hud.SessionUI = _blueprints.Hud.SessionUI = _sessionUi;

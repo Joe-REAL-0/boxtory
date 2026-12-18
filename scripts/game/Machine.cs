@@ -127,6 +127,8 @@ internal sealed class ProcessOption
 	internal readonly Claim[] ActiveOutputs;
 	internal readonly int FundsCost;
 	internal readonly int FundsYield;
+	internal Credits FundsYieldAt(int packingLevel) => RecipeManager.Instance.ScalePacked(FundsYield, packingLevel);
+	internal double DisplayFundsYield => FundsYield * Math.Pow(RecipeManager.Instance.UnitsPerPack, Active ? PackingLevel : 0);
 	internal readonly int EngineDelta;
 	internal readonly bool LooseOnly;
 
@@ -893,7 +895,7 @@ internal sealed class ProcessingStage
 			slot.Count += claim.Amount;
 			OutputCount += claim.Amount;
 		}
-		_pendingFunds += option.FundsYield;
+		_pendingFunds += option.FundsYieldAt(option.PackingLevel);
 		if (world != null) LastCompletedTick = world.CurrentTick;
 		FinishJob(option);
 		if (!IsPreview && Definition.Kind == BuildingKind.Uploader)

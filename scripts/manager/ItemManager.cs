@@ -10,7 +10,8 @@ public sealed record ItemDefinition
 	public string Id { get; }
 	public string Name { get; }
 	public int Value { get; internal init; }
-	internal int LiquidationValue => FoldingEngines.LevelOf(Id) == 0 ? Value : 0;
+	internal Credits LiquidationValue => SaleValue;
+	internal Credits SaleValue => RecipeManager.Instance.ScalePacked(Value, PackingLevel);
 	public int BaseProcessingDifficulty { get; }
 	public int PackingLevel { get; }
 	public int ProcessingDifficulty => BaseProcessingDifficulty + PackingLevel;
@@ -58,6 +59,7 @@ public partial class ItemManager : Node
 	private readonly Dictionary<string, Texture2D> _icons = new(StringComparer.Ordinal);
 	internal Texture2D GetIcon(string id) => _icons[id];
 	internal string GetDisplayName(string id) => _prototypes[id].Name;
+	internal Credits GetSaleValue(string id) => _prototypes[id].SaleValue;
 	public IReadOnlyList<string> ItemIds { get; private set; } = Array.Empty<string>();
 
 	public override void _EnterTree()
