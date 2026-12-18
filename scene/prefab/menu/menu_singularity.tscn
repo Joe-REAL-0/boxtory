@@ -1,0 +1,65 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/MenuSingularity.cs" id="spin"]
+
+[sub_resource type="StandardMaterial3D" id="cube_material"]
+shading_mode = 0
+disable_fog = true
+albedo_color = Color(0, 0, 0, 1)
+
+[sub_resource type="BoxMesh" id="cube_mesh"]
+material = SubResource("cube_material")
+size = Vector3(1, 1, 1)
+
+[sub_resource type="StandardMaterial3D" id="particle_material"]
+shading_mode = 0
+transparency = 1
+vertex_color_use_as_albedo = true
+billboard_mode = 1
+billboard_keep_scale = true
+
+[sub_resource type="QuadMesh" id="pixel"]
+material = SubResource("particle_material")
+size = Vector2(0.043, 0.043)
+
+[sub_resource type="Gradient" id="particle_life"]
+offsets = PackedFloat32Array(0, 0.18, 0.65, 1)
+colors = PackedColorArray(0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0.8, 0, 0, 0, 0)
+
+[node name="Singularity" type="SubViewportContainer"]
+mouse_filter = 2
+texture_filter = 1
+stretch = true
+
+[node name="Viewport" type="SubViewport" parent="."]
+size = Vector2i(224, 224)
+transparent_bg = true
+own_world_3d = true
+gui_disable_input = true
+
+[node name="Camera" type="Camera3D" parent="Viewport"]
+position = Vector3(0, 0, 3)
+projection = 1
+size = 2.6
+current = true
+
+[node name="Cube" type="MeshInstance3D" parent="Viewport"]
+rotation = Vector3(0.27, -0.42, -0.13)
+cast_shadow = 0
+mesh = SubResource("cube_mesh")
+script = ExtResource("spin")
+
+[node name="EdgeParticles" type="CPUParticles3D" parent="Viewport/Cube"]
+mesh = SubResource("pixel")
+cast_shadow = 0
+amount = 64
+lifetime = 1.2
+preprocess = 1.2
+local_coords = true
+emission_shape = 4
+gravity = Vector3(0, 0, 0)
+radial_accel_min = 0.32
+radial_accel_max = 0.65
+scale_amount_min = 0.65
+scale_amount_max = 1.35
+color_ramp = SubResource("particle_life")

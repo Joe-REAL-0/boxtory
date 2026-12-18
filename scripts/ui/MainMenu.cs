@@ -13,6 +13,7 @@ public sealed partial class MainMenu : Control
 	{
 		MusicManager.Instance.SetMenu(true);
 		_heroAnchor = GetNode<Control>("%Hero");
+		GetNode<Label>("%Version").Text = "v" + ProjectSettings.GetSetting("application/config/version").AsString();
 		_summaryBannerLabel = GetNode<Label>("%Summary");
 		_saveSelectPanel = GetNode<SaveSelectPanel>("SaveSelectPanel");
 		_settingsPanel = GetNode<SettingsPanel>("SettingsPanel");

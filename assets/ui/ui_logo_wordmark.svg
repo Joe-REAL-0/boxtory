@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="328" height="72" viewBox="0 0 164 36">
+  <title>BOXTORY</title>
+  <defs>
+    <path id="o" fill-rule="evenodd" d="M4 0h12v2h2v2h2v14h-2v2h-2v2H4v-2H2v-2H0V4h2V2h2z M6 5v12h8V5z"/>
+    <g id="word" fill-rule="evenodd">
+      <path d="M0 0h16v2h3v6h-2v2h-2v2h3v2h2v5h-2v3H0z M6 5v4h7V5z M6 14v4h8v-4z"/>
+      <use xlink:href="#o" x="23"/>
+      <path transform="translate(46)" d="M0 0h7v4h3v3h2V4h3V0h7v4h-3v4h-3v3h-2v2h3v3h3v3h2v3h-7v-3h-3v-3h-2v3H7v3H0v-3h2v-3h3v-3h3v-2H6V8H3V4H0z"/>
+      <path transform="translate(71)" d="M0 0h20v5h-7v17H7V5H0z"/>
+      <use xlink:href="#o" x="94"/>
+      <path transform="translate(117)" d="M0 0h16v2h3v2h1v7h-2v2h-3v2h2v3h3v4h-7v-4h-3v-4H6v8H0z M6 5v5h8V5z"/>
+      <path transform="translate(140)" d="M0 0h6v5h3v3h2V5h3V0h6v6h-2v3h-3v3h-2v10H7V12H5V9H2V6H0z"/>
+    </g>
+  </defs>
+  <path fill="#394e66" d="M0 1h164v1H0z"/>
+  <path fill="#3ce2c0" d="M0 0h18v2H0z M20 0h2v2h-2z"/>
+  <use xlink:href="#word" x="3" y="9" fill="#294956"/>
+  <use xlink:href="#word" y="6" fill="#d9e7ed"/>
+  <path fill="#ffffff" d="M0 6h16v1H0z M27 6h12v1H27z M46 6h7v1h-7z M61 6h7v1h-7z M71 6h20v1H71z M98 6h12v1H98z M117 6h16v1h-16z M140 6h6v1h-6z M154 6h6v1h-6z"/>
+  <path fill="#52657a" d="M0 34h120v1H0z M124 34h16v1h-16z"/>
+  <path fill="#3ce2c0" d="M147 33h3v2h-3z M152 33h3v2h-3z M157 33h6v2h-6z"/>
+</svg>
