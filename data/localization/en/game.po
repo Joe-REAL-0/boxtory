@@ -275,10 +275,6 @@ msgstr "Top"
 msgid "game.unknown_location"
 msgstr "Unknown location"
 
-#: scripts/game/BlueprintWorkbench.cs:140
-msgid "game.unlock_advanced_space_compression_to_create_5_5_blueprints"
-msgstr "Unlock Advanced Space Compression to create 5×5 blueprints."
-
 #: scripts/game/FactoryWorld.Land.cs:13
 msgid "game.west"
 msgstr "West"

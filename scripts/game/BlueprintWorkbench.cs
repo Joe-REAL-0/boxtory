@@ -131,13 +131,13 @@ public partial class BlueprintWorkbench : Node2D
 	{
 		if (_panel == null) return;
 		bool locked = IsLocked;
-		bool advancedLocked = !CanEditTier(2);
-		if (_researchLock.Visible == locked && _lv2Btn.Disabled == advancedLocked && (_world != null || locked)) return;
+		bool showAdvanced = CanEditTier(2);
+		if (_researchLock.Visible == locked && _lv2Btn.Visible == showAdvanced && (_world != null || locked)) return;
 		_researchLock.Visible = locked;
 		_board.Visible = _hud.Visible = !locked;
 		_panel.Visible = !locked && _mode != Mode.Build;
-		_lv2Btn.SetDisabledState(advancedLocked);
-		_lv2Btn.TooltipText = _lv2Btn.Disabled ? L10n.Text("game.unlock_advanced_space_compression_to_create_5_5_blueprints") : "";
+		_lv2Btn.Visible = showAdvanced;
+		_lv2Btn.SetDisabledState(!showAdvanced);
 		SetInteractive(_interactive);
 		if (!locked && (_world == null || !CanEditTier(_boxLevel))) StartNewBlueprint(1);
 		_library.OnLibraryChanged();

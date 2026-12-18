@@ -76,8 +76,8 @@ public partial class WarehouseInputs : Node
             {
                 Money = 0,
                 Buildings = [
-                    new() { Kind = BuildingKind.Warehouse, CellX = 1, CellY = 1, InputSlots = [new() { ItemId = id, Count = 3 }] },
-                    new() { Kind = BuildingKind.Warehouse, CellX = 4, CellY = 1, InputSlots = [new() { ItemId = id, Count = 2 }] },
+                    new() { Kind = BuildingKind.Warehouse, CellX = 1, CellY = 1, InputSlots = [new() { ItemId = id, Count = 2 }] },
+                    new() { Kind = BuildingKind.Warehouse, CellX = 4, CellY = 1, InputSlots = [new() { ItemId = id, Count = 3 }] },
                 ],
             });
             var first = world.At(new(1, 1))!;
@@ -87,7 +87,7 @@ public partial class WarehouseInputs : Node
             Credits sale = 2L * int.MaxValue;
             var slot = new StockLocation(first, first, StockArea.Input, 0);
             var inventory = world.Inventory;
-            if (!inventory.TakeStock(world, slot, id, 0) || !inventory.TakeStock(world, slot, id, 0) ||
+            if (!inventory.TakeStock(world, slot, id, 0, bulk: true) ||
                 inventory.SaleValue != sale || !inventory.Sell(world) || world.Money != sale || world.Earned != sale || receipts != 0)
                 throw new Exception("A multi-item hand sale overflowed or was credited to a building");
 

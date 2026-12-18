@@ -351,6 +351,14 @@ msgstr "把蚀刻奇点电路接到对向晶核上，由电路控制货舱开合
 msgid "research.p07.name"
 msgstr "集成折叠引擎"
 
+#: data/research/t00.tres:9
+msgid "research.t00.description"
+msgstr "将初始厂房向四周各扩一格，原有设备留在原位，无需另行购买地块。"
+
+#: data/research/t00.tres:8
+msgid "research.t00.name"
+msgstr "初始厂房扩建"
+
 #: data/research/t01.tres:9
 msgid "research.t01.description"
 msgstr "获得两次地块购买机会，可在初始厂区周围任选未购买的地块。"

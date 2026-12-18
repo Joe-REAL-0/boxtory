@@ -652,6 +652,7 @@ internal static class ResearchSaveMigration
 			!doc.World.Buildings.Any(building => HasActiveHousingJob(building, saved))) plate.Amount = 1;
 		var nodes = saved.Research.ToDictionary(node => node.Id, StringComparer.Ordinal);
 		var unlocked = new HashSet<string>(StringComparer.Ordinal);
+		if (doc.World.PurchasedPlots.HasValue) unlocked.Add(ResearchManager.CentralPlotTechnology);
 		if (legacyTree)
 			foreach (var node in saved.Research)
 				if (node.RequiredFunds == 0 && node.RequiredData == 0) unlocked.Add(node.Id);

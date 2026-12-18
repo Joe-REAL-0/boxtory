@@ -43,6 +43,11 @@ public partial class ResearchManager
 		}
 		foreach (var building in world.Buildings)
 		{
+			if (!world.OwnsFootprint(building.Cell, building.Size, grants[(int)ResearchFeature.CentralPlotExpansion] != 0))
+			{
+				error = L10n.Format("ui.clear_central_plot_before_relocking", world.MapCoordinate(building.Cell));
+				return false;
+			}
 			if (building.BlueprintLocked || building.Blueprint is not { } blueprint) continue;
 			var installed = building.Box?.Definition;
 			if (!WouldLock(blueprint.Compiled) && (installed == null || installed == blueprint.Compiled || !WouldLock(installed))) continue;

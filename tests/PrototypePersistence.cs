@@ -36,8 +36,8 @@ public partial class PrototypePersistence : Node
             Require(saves.TryStartNewSavedSession(1, "snapshot A"), "New session failed");
             var originalWorld = gm.ActiveWorld!;
             var research = ResearchManager.Instance;
-            Require(ResearchSystem.StationTechnologies.All(ResearchSystem.CompleteCredit),
-                "Could not unlock the research station");
+            Require(ResearchSystem.CompleteCredit("T00") && ResearchSystem.StationTechnologies.All(ResearchSystem.CompleteCredit),
+                "Could not extend the floor and unlock the research station");
             ResearchSystem.BuildStation(originalWorld, new(8, 6));
             Require(originalWorld.TryPlace(BuildingKind.Furnace, new(6, 6), 0), "Cannot create saved machine");
             Require(originalWorld.At(new(6, 6))!.TrySelectRecipe(RecipeManager.CopperSmeltingId), "Cannot configure saved machine");
@@ -352,7 +352,7 @@ public partial class PrototypePersistence : Node
                         world.Inventory.Slot(4) is { Count: 6, Item.Id: ItemManager.IronOreId }),
                     "Migrating missing v19 feature metadata lost backpack stock, purchased land, or research grants");
                 Require(research.IsUnlocked(added) == expanded &&
-                    research.ExportUnlocks().ToHashSet().SetEquals(expanded ? old.UnlockedResearch.Append(storageId) : old.UnlockedResearch) &&
+                    research.ExportUnlocks().ToHashSet().SetEquals((expanded ? old.UnlockedResearch.Append(storageId) : old.UnlockedResearch).Append("T00")) &&
                     research.StoredDataCapacity == (expanded ? 3000 : 1000) && research.StoredData == expectedBalance &&
                     research.Queue.SequenceEqual(old.ResearchQueue!) && research.CurrentProgress == (stationUnlocked ? ResearchManager.GetNode("L05").RequiredData - 1 : 0),
                     $"Data storage migration lost unlocks, balance or progress under the current L05 cost (K03={stationUnlocked}, balance={oldBalance})");
@@ -427,7 +427,7 @@ public partial class PrototypePersistence : Node
         obsolete.Items.Clear();
         obsolete.Recipes.Clear();
         doc.UnlockedResearch = nodes.Where(node => node.Unlocked).Select(node => node.Id).ToList();
-        var expectedUnlocks = doc.UnlockedResearch.Where(id => id != retired).ToHashSet();
+        var expectedUnlocks = doc.UnlockedResearch.Where(id => id != retired).Append("T00").ToHashSet();
         nodes.Single(node => node.Id == "M17").Unlocked = true; // A present ID list wins over stale flags.
         doc.ResearchQueue = ["P06", retired, "K04", "M19", "T01"];
         doc.CurrentResearchData = 237;
@@ -580,9 +580,9 @@ public partial class PrototypePersistence : Node
         station = world!.At(new(8, 6))!;
         Require(station.ProcessingElapsedTicks == 83, "Resaving restarted already migrated fuel");
         world.AdvanceTicks(317);
-        Require(station.InputCount == 1 && station.ProcessingElapsedTicks == 0 && research.StoredData == 4670 &&
-            research.GetResearchValue(Transceiver) == twiceStudied && research.SpeedPerTick == 2,
-            "Migrated fuel must expire at 400 ticks and start the next buffered fuel without data or decay");
+        Require(station.InputCount == 2 && station.ProcessingElapsedTicks == 165 && research.StoredData == 4670 &&
+            research.GetResearchValue(Transceiver) == twiceStudied && research.SpeedPerTick == 1 && !station.IsProducing,
+            "Migrated fuel must pause without decay when the restored queue completes");
 
         // Pooled machine saves stored the recipe index and had already removed the claimed sample.
         placed.Processing = null;
@@ -608,6 +608,7 @@ public partial class PrototypePersistence : Node
             Require(saves.TryLoadGame(1, out _), "Could not load the unlocked box fixture");
             var saved = HistoricalProgressionDocument(saves);
             saved.Version = 18;
+            saved.ResearchQueue = [];
             SetLegacyStudy(saved.Prototypes!, 2100);
             // Produce the historical graph from an actual one-input recipe, with no explicit station filter.
             var prototypes = PrototypeCatalog.Capture();
@@ -639,8 +640,8 @@ public partial class PrototypePersistence : Node
             saved.World.Buildings.Add(box);
             File.WriteAllBytes(saves.GetSlotFilePath(2), LegacyBytes(saved));
             Require(saves.TryLoadGame(2, out var world) && world!.LoadWarnings.Count == 0 &&
-                world.At(new(5, 5))?.Box?.Devices.Values.Single() is { InputCount: 1, IsProducing: true, ProcessingElapsedTicks: 0, ProcessingDurationTicks: 400 },
-                "Legacy boxed study must retain its claim and restart as a 400-tick accelerator");
+                world.At(new(5, 5))?.Box?.Devices.Values.Single() is { InputCount: 1, IsProducing: false, ProcessingElapsedTicks: 0, ProcessingDurationTicks: 400 },
+                "Legacy boxed study must retain its claim as paused acceleration fuel when no project is queued");
             layout = new FactoryWorld(3, 3, freeBuild: true);
             Require(layout.TryPlace(BuildingKind.ResearchLab, labCell, 0), "Could not build the player's edited station layout");
             layout.At(labCell)!.SetInputSlotFilter(0, ItemManager.CopperOreId);

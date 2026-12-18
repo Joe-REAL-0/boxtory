@@ -711,9 +711,12 @@ public partial class WorkshopHud : Control
 	private void InteractWithStock(StockLocation location, InputEventMouseButton click, string? displayedId, int packingLevel)
 	{
 		if (_freeBuildMode || StockWorld is not { FreeBuild: false } world || _inspected != location.Owner || IsPickerOpen) return;
+		var inventory = world.Inventory;
 		bool changed = click.ButtonIndex == MouseButton.Right
-			? world.Inventory.TakeStock(world, location, displayedId, packingLevel, bulk: click.ShiftPressed)
-			: world.Inventory.ReturnOrSell(world, location);
+			? inventory.Hand.Item != null && inventory.Sell(world, location.Owner.Cell)
+			: inventory.Hand.Item == null
+				? inventory.TakeStock(world, location, displayedId, packingLevel, bulk: click.ShiftPressed)
+				: inventory.PutStock(world, location);
 		if (changed) StockChanged?.Invoke();
 	}
 
@@ -890,6 +893,7 @@ public partial class WorkshopHud : Control
 			foreach (var (_, stage) in core.Stages)
 			{
 				if (stage.StudyPausedForStorage) return ProductionStockView.StudyStoragePause;
+				if (stage.AccelerationPaused) return L10n.Text("ui.acceleration_queue_empty");
 				blocked |= stage.IsOutputBlocked;
 			}
 		return blocked ? L10n.Text("ui.output_blocked") : L10n.Text("ui.waiting_for_inputs");

@@ -252,7 +252,8 @@ public partial class SaveManager : Node
 	private const int NodeProgressSaveVersion = 27;
 	private const int RecipeFreeCratesSaveVersion = 28;
 	private const int SampleValueSaveVersion = 29;
-	public const int CurrentSaveVersion = SampleValueSaveVersion;
+	private const int CentralPlotSaveVersion = 30;
+	public const int CurrentSaveVersion = CentralPlotSaveVersion;
 	private static bool SupportsVersion(int version) => version is >= LegacyResearchSaveVersion and <= CurrentSaveVersion;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
@@ -489,6 +490,9 @@ public partial class SaveManager : Node
 					unlocks = [];
 					foreach (var node in doc.Prototypes.Research) if (node.Unlocked) unlocks.Add(node.Id);
 				}
+				// Existing land-map sessions already own the full 5×5 central plot, even if empty.
+				if (doc.Version < CentralPlotSaveVersion && doc.World.PurchasedPlots.HasValue)
+					unlocks?.Add(ResearchManager.CentralPlotTechnology);
 				bool applyDefaults = true;
 #if BOXTORY_DEBUG
 				applyDefaults = !(DebugMode.Enabled && doc.DebugResearchOverride);
