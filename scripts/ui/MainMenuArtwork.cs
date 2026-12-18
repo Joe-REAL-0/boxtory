@@ -49,101 +49,68 @@ public sealed partial class MainMenuArtwork : Control
 
 	private void DrawFixture(StyleManager sm)
 	{
-		// The sloped front apron, recessed bed and jaws give the fixture a physical section.
+		// A recessed measurement plate keeps the distorted field separate from the chamber walls.
 		var c = FixtureCenter;
-		var bed = new Rect2(c + new Vector2(-208f, -151f), new Vector2(416f, 302f));
-		var baseFront = new Rect2(bed.Position + new Vector2(8f, 14f), bed.Size - new Vector2(16f, 0f));
+		var bed = new Rect2(c - new Vector2(224f, 160f), new Vector2(448f, 320f));
+		var baseFront = new Rect2(bed.Position + new Vector2(8f, 10f), bed.Size - new Vector2(16f, 0f));
 		DrawColoredPolygon(sm.BuildChamferPolygon(baseFront, 30f, 30f, 24f, 24f), sm.BoardTileA);
-		DrawLine(new Vector2(bed.Position.X + 32f, bed.End.Y + 12f), new Vector2(bed.End.X - 32f, bed.End.Y + 12f), sm.BorderStruct, 2f);
+		DrawLine(new Vector2(bed.Position.X + 32f, bed.End.Y + 8f), new Vector2(bed.End.X - 32f, bed.End.Y + 8f), sm.BorderStruct, 2f);
 		sm.DrawChamferPanel(this, bed, 30f, sm.SurfacePanelSolid, sm.BorderStruct, sm.BevelLight, sm.BevelDark, allCorners: true);
-		var cavity = bed.Grow(-16f);
-		DrawColoredPolygon(sm.BuildChamferPolygon(cavity, 20f, 20f, 20f, 20f), sm.SurfaceRecessed);
-		sm.DrawCornerBrackets(this, cavity.Grow(-14f), sm.BorderStruct, 16f);
-
-		for (int x = -170; x <= 170; x += 340)
-		for (int y = -114; y <= 114; y += 228)
-		{
-			var fastener = c + new Vector2(x, y);
-			DrawRect(new Rect2(fastener, new Vector2(8f, 6f)), sm.BorderStruct);
-			DrawRect(new Rect2(fastener, new Vector2(6f, 2f)), sm.BevelLight);
-		}
-		DrawRect(new Rect2(c + new Vector2(-158f, -18f), new Vector2(316f, 58f)), sm.BoardTileB);
-		DrawRect(new Rect2(c + new Vector2(-18f, -108f), new Vector2(36f, 216f)), sm.BoardTileB);
-		DrawRect(new Rect2(c + new Vector2(-80f, -63f), new Vector2(160f, 126f)), sm.BorderStruct);
-		DrawRect(new Rect2(c + new Vector2(-76f, -59f), new Vector2(152f, 118f)), sm.BoardTileA);
+		var cavity = bed.Grow(-12f);
+		DrawColoredPolygon(sm.BuildChamferPolygon(cavity, 20f, 20f, 20f, 20f), sm.BoardTileB);
 		DrawFixtureGrid(c, sm);
+		sm.DrawCornerBrackets(this, cavity.Grow(-9f), sm.InkMuted, 12f);
 
-		DrawClamp(c + new Vector2(-176f, -34f), false, sm);
-		DrawClamp(c + new Vector2(86f, -34f), true, sm);
-		DrawJaw(c, -1f, sm);
-		DrawJaw(c, 1f, sm);
-
-		// The body is a solid black cube silhouette; the only cyan marks are the displaced grid segments.
-		var top = c + new Vector2(0f, -48f);
-		var left = c + new Vector2(-42f, -26f);
-		var right = c + new Vector2(42f, -26f);
-		DrawColoredPolygon(new[] { top, right, right + new Vector2(0f, 50f), c + new Vector2(0f, 46f), left + new Vector2(0f, 50f), left }, Colors.Black);
-		DrawLine(left + new Vector2(0f, 50f), left, sm.InkSecondary);
-		DrawLine(left, top, sm.InkSecondary);
-		DrawLine(top, right, sm.InkMuted);
+		// Opposed copper windings sit outside the measurement field.
+		var copperFace = new Color(0xb4602fff);
+		var copperEdge = new Color(0xe08b4eff);
+		for (int side = -1; side <= 1; side += 2)
+		{
+			var coil = c + new Vector2(side * 209f - 5f, -22f);
+			DrawRect(new Rect2(coil - Vector2.One * 3f, new Vector2(16f, 48f)), sm.SurfaceRecessed);
+			for (int i = 0; i < 5; i++)
+			{
+				var winding = coil + new Vector2(0f, i * 9f);
+				DrawRect(new Rect2(winding, new Vector2(10f, 6f)), copperFace);
+				DrawRect(new Rect2(winding, new Vector2(10f, 2f)), copperEdge);
+			}
+		}
 
 		for (int i = 0; i < 9; i++)
 		{
 			float x = c.X - 48f + i * 12f;
-			DrawLine(new Vector2(x, c.Y + 132f), new Vector2(x, c.Y + (i % 4 == 0 ? 122f : 126f)), sm.BevelLight, 2f);
+			DrawLine(new Vector2(x, c.Y + 156f), new Vector2(x, c.Y + (i % 4 == 0 ? 149f : 153f)), sm.BevelLight, 2f);
 		}
-		DrawPolyline(new[] { c + new Vector2(72f, 151f), c + new Vector2(72f, 177f), c + new Vector2(78f, 177f) }, sm.BevelLight);
+		DrawPolyline(new[] { c + new Vector2(72f, 160f), c + new Vector2(72f, 177f), c + new Vector2(78f, 177f) }, sm.BevelLight);
 	}
 
 	private void DrawFixtureGrid(Vector2 c, StyleManager sm)
 	{
-		for (int x = -64; x <= 64; x += 16)
-			DrawLine(c + new Vector2(x, -58f), c + new Vector2(x, 58f), sm.BorderStruct);
-		for (int y = -48; y <= 48; y += 16)
+		// Sample both line families through the same radial map, so intersections stay joined.
+		const int pitch = 16, step = 4, halfWidth = 192, halfHeight = 136;
+		System.Span<Vector2> points = stackalloc Vector2[2 * halfWidth / step + 1];
+		System.Span<Color> colors = stackalloc Color[points.Length];
+		for (int direction = 0; direction < 2; direction++)
 		{
-			if (y is not (-16 or 16))
+			bool horizontal = direction == 0;
+			int along = horizontal ? halfWidth : halfHeight;
+			int across = horizontal ? halfHeight : halfWidth;
+			int count = 2 * along / step + 1;
+			for (int line = -(across / pitch) * pitch; line <= across; line += pitch)
 			{
-				DrawLine(c + new Vector2(-76f, y), c + new Vector2(76f, y), sm.BorderStruct);
-				continue;
-			}
-			for (int sign = -1; sign <= 1; sign += 2)
-			{
-				var outer = c + new Vector2(sign * 76f, y);
-				var elbow = c + new Vector2(sign * 62f, y);
-				var shift = c + new Vector2(sign * 60f, y + 2f);
-				DrawLine(outer, elbow, sm.BorderStruct);
-				DrawLine(elbow, shift, sm.SignalCyan);
-				DrawLine(shift, c + new Vector2(sign * 42f, y + 2f), sm.BorderStruct);
+				for (int i = 0; i < count; i++)
+				{
+					int sample = i * step - along;
+					var p = horizontal ? new Vector2(sample, line) : new Vector2(line, sample);
+					float r = p.Length();
+					float falloff = Mathf.Max(0f, 1f - r / 136f);
+					// r' = r - k(1-r/R)²: radial stretch increases inward; the collapsed core is hidden by the cube.
+					float mapped = Mathf.Max(0f, r - 120f * falloff * falloff);
+					points[i] = c + (r > 0f ? p * (mapped / r) : Vector2.Zero);
+					colors[i] = sm.BevelLight.Lerp(sm.SignalCyan, falloff * 0.85f);
+				}
+				DrawPolylineColors(points[..count], colors[..count], 1f, true);
 			}
 		}
-	}
-
-	private void DrawClamp(Vector2 position, bool right, StyleManager sm)
-	{
-		var basePlate = new Rect2(position, new Vector2(90f, 68f));
-		sm.DrawChamferPanel(this, basePlate, 10f, sm.SurfaceKeycap, sm.BorderStruct, sm.BevelLight, sm.BevelDark, allCorners: true);
-		var well = new Rect2(position + new Vector2(right ? 32f : 10f, 12f), new Vector2(48f, 44f));
-		sm.DrawRecessedWell(this, well);
-		var copperShade = new Color("7A3F2A");
-		var copperFace = new Color("B4602F");
-		var copperEdge = new Color("E08B4E");
-		for (int i = 0; i < 4; i++)
-		{
-			var winding = new Rect2(well.Position + new Vector2(6f + i * 10f, 7f), new Vector2(7f, 29f));
-			DrawRect(winding, copperShade);
-			DrawRect(new Rect2(winding.Position, new Vector2(5f, 24f)), copperFace);
-			DrawRect(new Rect2(winding.Position, new Vector2(2f, 24f)), copperEdge);
-		}
-		DrawRect(new Rect2(position + new Vector2(right ? 18f : 66f, 14f), new Vector2(6f, 2f)), sm.SignalAmber);
-	}
-
-	private void DrawJaw(Vector2 c, float sign, StyleManager sm)
-	{
-		Vector2 Point(float x, float y) => c + new Vector2(x, y * sign);
-		var pivot = new Rect2(Point(-22f, 86f) - new Vector2(0f, 14f), new Vector2(44f, 28f));
-		sm.DrawChamferPanel(this, pivot, 5f, sm.SurfaceKeycap, sm.BorderStruct, sm.BevelLight, sm.BevelDark, allCorners: true);
-		DrawColoredPolygon(new[] { Point(-25f, 74f), Point(25f, 74f), Point(25f, 56f), Point(14f, 45f), Point(-14f, 45f), Point(-25f, 56f) }, sm.BorderStruct);
-		DrawLine(Point(-20f, 72f), Point(-20f, 58f), sm.InkMuted, 2f);
-		DrawLine(Point(-14f, 46f), Point(14f, 46f), sm.BevelLight, 2f);
 	}
 }
