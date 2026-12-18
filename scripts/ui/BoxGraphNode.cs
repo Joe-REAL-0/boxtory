@@ -8,7 +8,6 @@ internal sealed partial class BoxGraphNode : BaseButton
 	internal List<BoxRouteEdge> Outputs { get; } = new();
 	internal int Column { get; set; }
 	internal int Row { get; set; }
-	internal string Category => GetNode<Label>("Category").Text;
 	internal string Caption { get => GetNode<Label>("Caption").Text; set => GetNode<Label>("Caption").Text = value; }
 	internal bool Active { get => _active; set { if (_active == value) return; _active = value; QueueRedraw(); } }
 

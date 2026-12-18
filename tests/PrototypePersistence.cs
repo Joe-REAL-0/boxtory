@@ -271,7 +271,9 @@ public partial class PrototypePersistence : Node
         doc.Version = 21;
         var unlocked = doc.UnlockedResearch!.ToHashSet();
         doc.Prototypes!.Research = ResearchManager.Instance.ExportPrototypeSnapshot();
-        doc.Prototypes.Research.RemoveAll(node => node.Id is "M31" or "M32"); // Neither existed in snapshot-era slots.
+        doc.Prototypes.Research.RemoveAll(node => node.Id is ResearchManager.CentralPlotTechnology or "M31" or "M32");
+        doc.Prototypes.Research.Single(node => node.Id == "T01").Prerequisites.Remove(ResearchManager.CentralPlotTechnology);
+        doc.UnlockedResearch!.Remove(ResearchManager.CentralPlotTechnology); // The old central plot was owned, not researched.
         foreach (var node in doc.Prototypes.Research) node.Unlocked = unlocked.Contains(node.Id);
         return doc;
     }
@@ -876,7 +878,7 @@ public partial class PrototypePersistence : Node
         industrial.Prototypes.Research.Single(node => node.Id == "T01").Column = 12;
         File.WriteAllBytes(path, LegacyBytes(industrial));
         Require(saves.TryLoadGame(2, out var upgraded) && expansion.Select(ResearchManager.GetNode).All(node =>
-                node.Category == ResearchCategory.Trade && node.Description.Contains("购买机会")) &&
+                node.Category == ResearchCategory.Trade && L10n.Text(node.Description).Contains("购买机会")) &&
             research.UnlockedLandPairs == 1 && research.CurrentProject?.Id == "T02" && research.CurrentProgress == 123 &&
             upgraded!.OwnsPlot(7) && upgraded.AvailablePlotPurchases == 1 && upgraded.CanPurchasePlot(3) &&
             upgraded.Money == industrial.World.Money && ResearchManager.GetNode("L05").Column == 12 &&
@@ -1023,19 +1025,21 @@ public partial class PrototypePersistence : Node
         var saved = document.Prototypes!;
         SetCompleted(saved, ["L02", "P02"]);
         document.UnlockedResearch = saved.Research.Where(node => node.Unlocked).Select(node => node.Id).ToList();
+        const int legacyUnitPrice = 6;
+        var savedWire = saved.Items.Single(item => item.Id == "copper_wire");
+        savedWire.Name = version == 18 ? "铜线" : "铜板";
+        savedWire.Value = legacyUnitPrice;
+        saved.Recipes.Single(recipe => recipe.Id == "sale:copper_wire").Outputs.Single().Amount = legacyUnitPrice;
+        saved.Machines.Single(machine => machine.Kind == BuildingKind.Processor).OutputStackLimit = version == 18 ? 2 : 4;
         saved.Recipes.Single(recipe => recipe.Id == "copper_wire").DurationTicks = 20; // Shipped in v18 and v19; keep the saved timing.
         if (version == 18)
         {
             foreach (string id in new[] { "iron_plate", "copper_foil" })
                 saved.Recipes.Single(recipe => recipe.Id == id).Outputs.Single().Amount = 2;
             saved.Recipes.Single(recipe => recipe.Id == "copper_foil").DurationTicks = 30;
-            saved.Machines.Single(machine => machine.Kind == BuildingKind.Processor).OutputStackLimit = 2;
         }
         else
-        {
-            saved.Items.Single(item => item.Id == "copper_wire").Name = "铜板";
             saved.Recipes.Single(recipe => recipe.Id == "copper_wire").Outputs.Single().Amount = 1;
-        }
         document.World.Inventory = new() { Slots = [new() { ItemId = "copper_wire", Count = 7 }] };
         document.World.Buildings.Add(new() { Kind = BuildingKind.Processor, CellX = 8, CellY = 6, SelectedRecipeId = "copper_wire" });
         string legacy = JsonSerializer.Serialize(document, SaveManager.JsonOptions);
@@ -1051,9 +1055,14 @@ public partial class PrototypePersistence : Node
                 recipe.Outputs.Single().ResourceId == id && recipe.Outputs.Single().Amount == amount && recipe.DurationTicks == ticks,
                 $"Loading v{version} did not restore the standard {id} batch");
         }
-        Require(world!.At(new(8, 6))!.Definition.OutputStackLimit == 4 && ItemManager.Instance.GetInfo("copper_wire") is { Name: "铜线", Value: 6 } &&
-            saves.SaveCurrentGame() && saves.ReadSaveDocument(2)!.Version == SaveManager.CurrentSaveVersion && !File.ReadAllText(saves.GetSlotFilePath(2)).Contains("copper_plate", StringComparison.Ordinal),
-            "Migrated save kept the wrong processor capacity, wire name, sale price, version or plate IDs");
+        var wire = ItemManager.Instance.GetInfo("copper_wire");
+        var sale = RecipeManager.Instance.GetInfo("sale:copper_wire");
+        Require(world!.At(new(8, 6))!.Definition.OutputStackLimit == 4 && L10n.Text(wire.Name) == L10n.Text("item.copper_wire.name"),
+            $"Loading v{version} lost the processor capacity or copper wire display name");
+        Require(wire.Value == legacyUnitPrice && sale.Inputs.Single() is { ResourceId: "copper_wire", Amount: 1 } &&
+            sale.Outputs.Single() is { ResourceId: RecipeManager.FundsId, Amount: legacyUnitPrice }, $"Loading v{version} changed the saved wire sale price");
+        Require(saves.SaveCurrentGame() && saves.ReadSaveDocument(2)!.Version == SaveManager.CurrentSaveVersion && !File.ReadAllText(saves.GetSlotFilePath(2)).Contains("copper_plate", StringComparison.Ordinal),
+            $"Resaving v{version} kept the old version or plate IDs");
     }
 
     private static void MigrateLegacyResearch(SaveManager saves)

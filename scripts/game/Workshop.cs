@@ -249,9 +249,9 @@ public partial class Workshop : Node2D
 	private Vector2I CellAt(Vector2 pointer)
 	{
 		var cell = _floor.LocalToMap(_floor.GetGlobalTransformWithCanvas().AffineInverse() * pointer);
-		if ((uint)cell.X >= _world.Width || (uint)cell.Y >= _world.Height) return Outside;
+		if (_world.OwnsCell(cell)) return cell;
 		int plot = _world.OuterPlotAt(cell);
-		return _world.OwnsCell(cell) || _world.CanPurchasePlot(plot) ? cell : Outside;
+		return plot >= 0 && _world.CanPurchasePlot(plot) ? cell : Outside;
 	}
 
 	private void HandleCancelAction()
