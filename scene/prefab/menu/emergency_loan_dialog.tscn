@@ -6,9 +6,9 @@
 [ext_resource type="Font" path="res://assets/ui/ui_bold_font.tres" id="Bold"]
 
 [node name="EmergencyLoanDialog" type="Window"]
-title = "ui.you_are_bankrupt"
+title = "ui.bankruptcy_protection"
 visible = false
-size = Vector2i(600, 320)
+size = Vector2i(600, 348)
 borderless = true
 transient = true
 exclusive = true
@@ -35,14 +35,15 @@ alignment = 1
 theme_override_constants/separation = 12
 
 [node name="Heading" type="Label" parent="Panel/Inset/Content"]
-text = "ui.you_are_bankrupt"
+text = "ui.bankruptcy_protection"
 horizontal_alignment = 1
 autowrap_mode = 3
 theme_override_fonts/font = ExtResource("Bold")
 theme_override_font_sizes/font_size = 22
 
 [node name="Reason" type="Label" parent="Panel/Inset/Content"]
-text = "ui.you_no_longer_have_enough_credits_to_keep_this_workshop_running_and_no_p"
+unique_name_in_owner = true
+text = "ui.bankruptcy_liquidation_reason"
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -59,6 +60,7 @@ horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="Question" type="Label" parent="Panel/Inset/Content"]
+unique_name_in_owner = true
 text = "ui.accept_these_terms"
 horizontal_alignment = 1
 autowrap_mode = 3
@@ -79,6 +81,47 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(180, 40)
 text = "ui.decline"
 script = ExtResource("Button")
+
+[node name="DebtRecovery" type="VBoxContainer" parent="Panel/Inset/Content"]
+unique_name_in_owner = true
+visible = false
+theme_override_constants/separation = 12
+
+[node name="Options" type="Label" parent="Panel/Inset/Content/DebtRecovery"]
+text = "ui.bankruptcy_outstanding_loan"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="MenuSaveError" type="Label" parent="Panel/Inset/Content/DebtRecovery"]
+unique_name_in_owner = true
+visible = false
+text = "ui.save_failed_the_workshop_is_still_open"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Actions" type="HBoxContainer" parent="Panel/Inset/Content/DebtRecovery"]
+alignment = 1
+theme_override_constants/separation = 12
+
+[node name="ContinueProduction" type="Button" parent="Panel/Inset/Content/DebtRecovery/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(166, 40)
+text = "ui.bankruptcy_keep_running"
+script = ExtResource("Button")
+Accent = 1
+
+[node name="SaveAndReturn" type="Button" parent="Panel/Inset/Content/DebtRecovery/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(166, 40)
+text = "ui.bankruptcy_save_and_exit"
+script = ExtResource("Button")
+
+[node name="RestartSlot" type="Button" parent="Panel/Inset/Content/DebtRecovery/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(166, 40)
+text = "ui.bankruptcy_restart_slot"
+script = ExtResource("Button")
+Accent = 3
 
 [node name="DeleteConfirmation" type="Window" parent="."]
 title = "ui.delete_save_f74905"
@@ -108,7 +151,8 @@ theme_override_constants/margin_bottom = 16
 alignment = 1
 theme_override_constants/separation = 12
 
-[node name="Heading" type="Label" parent="DeleteConfirmation/Panel/Inset/Content"]
+[node name="ConfirmationHeading" type="Label" parent="DeleteConfirmation/Panel/Inset/Content"]
+unique_name_in_owner = true
 text = "ui.delete_save_f74905"
 horizontal_alignment = 1
 autowrap_mode = 3
@@ -142,5 +186,13 @@ script = ExtResource("Button")
 unique_name_in_owner = true
 custom_minimum_size = Vector2(180, 40)
 text = "ui.confirm_deletion"
+script = ExtResource("Button")
+Accent = 3
+
+[node name="ConfirmRestart" type="Button" parent="DeleteConfirmation/Panel/Inset/Content/Actions"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(180, 40)
+text = "ui.bankruptcy_confirm_restart"
 script = ExtResource("Button")
 Accent = 3
