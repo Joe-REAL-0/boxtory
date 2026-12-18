@@ -368,7 +368,7 @@ public partial class Workshop : Node2D
 					if (target.PendingPurchase && (_mode == Mode.Inspect || _mode == Mode.Build && !_selected.HasValue && _board.PlacementGroup == null))
 					{
 						if (_mode == Mode.Build) SetMode(Mode.Inspect);
-						Inspect(target, userInitiated: true);
+						Inspect(target);
 					}
 					if (_world.Inventory.Feed(_world, target)) RefreshWorld();
 					else _hud.ShowNotice(target.PendingPurchase ? "game.this_ghost_does_not_need_the_held_item" : "game.this_machine_cannot_accept_the_held_item");
@@ -388,7 +388,7 @@ public partial class Workshop : Node2D
 			{
 				int plot = _world.OuterPlotAt(cell);
 				if (plot >= 0 && !_world.OwnsPlot(plot)) PurchaseLand(plot);
-				else Inspect(_world.At(cell), userInitiated: true);
+				else Inspect(_world.At(cell));
 			}
 			else if (_mode == Mode.Power)
 				_editor.TogglePowerAt(cell);
@@ -414,7 +414,7 @@ public partial class Workshop : Node2D
 			else if (_mode == Mode.Build && _board.PlacementGroup == null && _world.At(cell) is { } existing)
 			{
 				SetMode(Mode.Inspect);
-				Inspect(existing, userInitiated: true);
+				Inspect(existing);
 			}
 			GetViewport().SetInputAsHandled();
 			return;
@@ -540,10 +540,10 @@ public partial class Workshop : Node2D
 		RefreshWorld();
 	}
 
-	private void Inspect(PlacedBuilding? building, bool userInitiated = false)
+	private void Inspect(PlacedBuilding? building)
 	{
 		_inspected = _board.Inspected = building;
-		_hud.SetInspection(building, _world.WarehouseInputMask(building), userInitiated);
+		_hud.SetInspection(building, _world.WarehouseInputMask(building));
 	}
 
 	private bool Place(BuildingKind kind, Vector2I cell)

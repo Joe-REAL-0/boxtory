@@ -4,10 +4,10 @@ using Godot;
 
 public enum SoundCue
 {
-	IndustrialWork, ServiceWork, ConveyorMotion, SourceFeed, WarehouseTransfer, SplitterSwitch,
+	IndustrialWork, ServiceWork,
 	MachinePlace, BeltPlace, GhostPlace, BoxDeploy, Rotate, Mirror, Variant, Rejected,
 	ItemTake, ItemPut, Income, LandPurchase, PanelOpen, Configure,
-	ResearchQueued, ResearchComplete, MilestoneComplete, SaveSuccess, SaveFailure
+	ResearchQueued, ResearchComplete, MilestoneComplete, SaveSuccess, SaveFailure, ResearchDataFlow
 }
 
 /// <summary>Published gameplay cues, independent of audio assets, volume and playback.</summary>

@@ -6,7 +6,7 @@ Boxtory 是一款 2D 工厂建造游戏。开局拥有 **3×3 的厂区**和 **2
 
 公开 Demo 开放[奇点工坊策划案](docs/Singularity_Workshop_Design.md)的第一阶段。界面沿用[触感蓝图](docs/UI_Visual_Style.md)，物品按[冷铆工业](docs/Art_Direction.md)绘制为原生 16×16 像素 PNG，世界和物品栏共用同一贴图。
 
-音效素材放在 `data/sfx/`，游戏启动时按[音效清单](docs/Sound_Effect_Manifest.md#素材接入与触发检测)加载。用 `godot --path . -- --trace-sound` 可在素材缺失时检查触发事件。
+`data/sfx/` 内置[音效清单](docs/Sound_Effect_Manifest.md)中的 22 个音效。物品自动运输静音。生产机器开工时播放电机声，研究站分析样品时播放数据流声，采购、出售和上传站共用送料声。手动出售与出售站自动成交共用入账音，每次结算响一次。用 `godot --path . -- --trace-sound` 可查看每次触发和循环启停。
 
 ## 数据定义与通配符配方
 

@@ -46,7 +46,7 @@ public sealed partial class SoundManager : Node
 				if (!ResourceLoader.Exists(path)) continue;
 				var stream = ResourceLoader.Load<AudioStream>(path);
 				if (stream == null) break;
-				bool loops = cue is SoundCue.IndustrialWork or SoundCue.ServiceWork or SoundCue.ConveyorMotion;
+				bool loops = cue is SoundCue.IndustrialWork or SoundCue.ServiceWork or SoundCue.ResearchDataFlow;
 				SetLoopMode(stream, loops);
 				_clips.Add(name, new Clip(stream, loops));
 				break;

@@ -487,7 +487,7 @@ public partial class WorkshopHud : Control
 
 	internal void InvalidateBoxBlueprintOptions() => _boxBlueprintOptionsDirty = _inspected?.Definition.IsBox == true;
 
-	public void SetInspection(PlacedBuilding? building, int warehouseInputMask, bool userInitiated = false)
+	public void SetInspection(PlacedBuilding? building, int warehouseInputMask)
 	{
 		if (_mode != HudMode.Inspect) building = null;
 		_warehouseInputMask = warehouseInputMask;
@@ -517,7 +517,6 @@ public partial class WorkshopHud : Control
 
 		RebuildInspectorContent(building);
 		FitInspector();
-		if (userInitiated) SoundTriggers.Pulse(SoundCue.PanelOpen);
 		if (!wasVisible)
 			AnimateAnchorIn(_inspectorAnchor, ref _inspectorTween, -280f, InspectorTop, -16f, InspectorTop, new Vector2(8f, 0f));
 	}
