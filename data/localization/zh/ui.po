@@ -92,7 +92,7 @@ msgstr "自动"
 
 #: scene/prefab/hud/hud_clear_sale.tscn:7
 msgid "ui.auto_sell_all_loose_items"
-msgstr "自动出售全部散件"
+msgstr "自动出售全部货物"
 
 #: scene/prefab/menu/settings_panel.tscn:271
 msgid "ui.autosave_on_exit"
@@ -1753,7 +1753,7 @@ msgstr "朝右 →"
 
 #: scripts/ui/BackpackView.cs:111
 msgid "ui.right_click_to_take_1_shift_right_click_to_take_up_to_10_left_click_to_s"
-msgstr "右键拿 1 件\nShift + 右键最多拿 10 件\n左键放入，放不下时出售手持散件"
+msgstr "右键拿 1 件\nShift + 右键最多拿 10 件\n左键放入，放不下时出售手持物品"
 
 #: scene/prefab/blueprint/blueprint_library_window.tscn:130
 msgid "ui.root"
@@ -1943,7 +1943,7 @@ msgstr "出售槽"
 
 #: scripts/ui/BackpackView.cs:34
 msgid "ui.sell_the_whole_stack_at_its_current_price_unpack_cargo_first_folding_eng"
-msgstr "按当前售价结算整叠散件；打包货须先解包，折叠引擎不可出售。"
+msgstr "按当前售价结算整叠货物；打包货按打包等级每级 100 倍计价。"
 
 #: scene/prefab/hud/hud_machine_recipe.tscn:22
 msgid "ui.selling"
@@ -1951,11 +1951,11 @@ msgstr "出售物品："
 
 #: scene/prefab/hud/hud_machine_recipe.tscn:13
 msgid "ui.selling_all_sellable_loose_items"
-msgstr "出售范围：全部可售散件"
+msgstr "出售范围：全部可售货物"
 
 #: scripts/ui/ResearchTree.cs:329
 msgid "ui.sells_loose_items"
-msgstr "散件结算"
+msgstr "收购全部货物"
 
 #: scene/prefab/machine/splitter_output_side.tscn:30
 msgid "ui.set_items_allowed_through_this_outlet"
@@ -2024,6 +2024,10 @@ msgstr "槽位 {0:00} 已无存档。"
 #: scripts/ui/BackpackView.cs:95
 msgid "ui.slots_per_slot"
 msgstr "{0} 格 · 每格 {1}"
+
+#: scene/global_ui.tscn:381
+msgid "ui.skip_tutorial"
+msgstr "跳过"
 
 #: scripts/ui/WorkshopHud.cs:374
 msgid "ui.small_folding_engine"
@@ -2183,9 +2187,9 @@ msgstr "物流上限："
 msgid "ui.times"
 msgstr "乘 ×"
 
-#: scene/global_ui.tscn:354
+#: scene/global_ui.tscn:368
 msgid "ui.tip"
-msgstr "提示"
+msgstr "小助手"
 
 #: scene/prefab/blueprint/blueprint_mosaic_editor.tscn:59
 msgid "ui.top_left"
@@ -2472,10 +2476,34 @@ msgstr "世界 (H)"
 msgid "ui.yellow_block"
 msgstr "黄色方块"
 
-#: scene/prefab/menu/emergency_loan_dialog.tscn:9 scene/prefab/menu/emergency_loan_dialog.tscn:38
-msgid "ui.you_are_bankrupt"
-msgstr "你破产了"
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_protection"
+msgstr "破产保护"
 
-#: scene/prefab/menu/emergency_loan_dialog.tscn:45
-msgid "ui.you_no_longer_have_enough_credits_to_keep_this_workshop_running_and_no_p"
-msgstr "你的信用点已经不足以支持你继续经营这间工坊，而且你也没有任何盈利的现金流能够起死回生"
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_liquidation_reason"
+msgstr "工坊在过去一秒内没有进账。即使变卖全部资产，加上手头的现金也不足 {0} 信用点。"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_outstanding_loan"
+msgstr "应急贷款尚未还清，无法再次借款。你可以让生产线继续运行，也可以保存并返回主菜单，或在当前槽位重新开局。"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_keep_running"
+msgstr "继续经营"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_save_and_exit"
+msgstr "保存并返回主菜单"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_restart_slot"
+msgstr "在此槽位重新开局"
+
+#: scripts/ui/EmergencyLoanDialog.cs
+msgid "ui.bankruptcy_restart_warning"
+msgstr "要用新工坊覆盖槽位 {0} 吗？此槽位的进度将全部丢失，其他槽位不受影响。此操作无法撤销。"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_confirm_restart"
+msgstr "确认重新开局"

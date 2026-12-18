@@ -241,7 +241,7 @@ msgstr "铁矿石资源箱（1000 件）"
 
 #: data/machines/market.tres:19
 msgid "machine.market.description"
-msgstr "出售未打包的散件，换取信用点。"
+msgstr "收购散件与打包货物，换取信用点。"
 
 #: data/machines/market.tres:18
 msgid "machine.market.name"

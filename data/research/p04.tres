@@ -12,4 +12,4 @@ Column = 12
 RequiredData = 1000
 Prerequisites = PackedStringArray("M17", "M18")
 Items = PackedStringArray("folding_engine")
-Recipes = PackedStringArray("folding_engine")
+Recipes = PackedStringArray("folding_engine", "sale:folding_engine")

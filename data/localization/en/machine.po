@@ -241,7 +241,7 @@ msgstr "Iron Ore Box (1000)"
 
 #: data/machines/market.tres:19
 msgid "machine.market.description"
-msgstr "Sells unpackaged items for credits."
+msgstr "Buys loose and packed goods for credits."
 
 #: data/machines/market.tres:18
 msgid "machine.market.name"

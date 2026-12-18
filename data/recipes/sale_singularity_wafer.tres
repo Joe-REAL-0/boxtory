@@ -6,7 +6,6 @@
 [sub_resource type="Resource" id="Amount_0"]
 script = ExtResource("2")
 ResourceId = "singularity_wafer"
-WildcardIds = PackedStringArray("packing_level_0")
 
 [sub_resource type="Resource" id="Amount_1"]
 script = ExtResource("2")

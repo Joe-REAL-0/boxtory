@@ -12,4 +12,4 @@ Column = 19
 RequiredData = 20000
 Prerequisites = PackedStringArray("M26", "M28")
 Items = PackedStringArray("array_tuner", "folding_engine_mk2")
-Recipes = PackedStringArray("array_tuner", "folding_engine_mk2")
+Recipes = PackedStringArray("array_tuner", "folding_engine_mk2", "sale:folding_engine_mk2")

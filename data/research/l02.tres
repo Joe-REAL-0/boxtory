@@ -9,6 +9,6 @@ DisplayName = "research.l02.name"
 Description = "research.l02.description"
 Category = 2
 Column = 1
-RequiredFunds = 150
+RequiredFunds = 220
 Prerequisites = PackedStringArray("L01")
 Features = Array[int]([2])

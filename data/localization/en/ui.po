@@ -92,7 +92,7 @@ msgstr "Auto"
 
 #: scene/prefab/hud/hud_clear_sale.tscn:7
 msgid "ui.auto_sell_all_loose_items"
-msgstr "Auto-sell all loose items"
+msgstr "Auto-sell all items"
 
 #: scene/prefab/menu/settings_panel.tscn:271
 msgid "ui.autosave_on_exit"
@@ -1753,7 +1753,7 @@ msgstr "Right →"
 
 #: scripts/ui/BackpackView.cs:111
 msgid "ui.right_click_to_take_1_shift_right_click_to_take_up_to_10_left_click_to_s"
-msgstr "Right-click to take 1\nShift + right-click to take up to 10\nLeft-click to store; if full, sell the held loose items."
+msgstr "Right-click to take 1\nShift + right-click to take up to 10\nLeft-click to store; if full, sell the held items."
 
 #: scene/prefab/blueprint/blueprint_library_window.tscn:130
 msgid "ui.root"
@@ -1943,7 +1943,7 @@ msgstr "Sell slot"
 
 #: scripts/ui/BackpackView.cs:34
 msgid "ui.sell_the_whole_stack_at_its_current_price_unpack_cargo_first_folding_eng"
-msgstr "Sell the whole stack at its current price. Unpack cargo first. Folding engines cannot be sold."
+msgstr "Sell the whole stack at its current price. Packed cargo sells for 100× per packing level."
 
 #: scene/prefab/hud/hud_machine_recipe.tscn:22
 msgid "ui.selling"
@@ -1951,11 +1951,11 @@ msgstr "Selling:"
 
 #: scene/prefab/hud/hud_machine_recipe.tscn:13
 msgid "ui.selling_all_sellable_loose_items"
-msgstr "Selling: all sellable loose items"
+msgstr "Selling: all sellable goods"
 
 #: scripts/ui/ResearchTree.cs:329
 msgid "ui.sells_loose_items"
-msgstr "Sells loose items"
+msgstr "Sells all goods"
 
 #: scene/prefab/machine/splitter_output_side.tscn:30
 msgid "ui.set_items_allowed_through_this_outlet"
@@ -2024,6 +2024,10 @@ msgstr "Slot {0:00} is already empty."
 #: scripts/ui/BackpackView.cs:95
 msgid "ui.slots_per_slot"
 msgstr "{0} slots · {1} per slot"
+
+#: scene/global_ui.tscn:381
+msgid "ui.skip_tutorial"
+msgstr "Skip"
 
 #: scripts/ui/WorkshopHud.cs:374
 msgid "ui.small_folding_engine"
@@ -2183,9 +2187,9 @@ msgstr "Throughput limit: "
 msgid "ui.times"
 msgstr "Times ×"
 
-#: scene/global_ui.tscn:354
+#: scene/global_ui.tscn:368
 msgid "ui.tip"
-msgstr "Tip"
+msgstr "Assistant"
 
 #: scene/prefab/blueprint/blueprint_mosaic_editor.tscn:59
 msgid "ui.top_left"
@@ -2472,10 +2476,34 @@ msgstr "World (H)"
 msgid "ui.yellow_block"
 msgstr "Yellow block"
 
-#: scene/prefab/menu/emergency_loan_dialog.tscn:9 scene/prefab/menu/emergency_loan_dialog.tscn:38
-msgid "ui.you_are_bankrupt"
-msgstr "You are bankrupt"
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_protection"
+msgstr "Bankruptcy protection"
 
-#: scene/prefab/menu/emergency_loan_dialog.tscn:45
-msgid "ui.you_no_longer_have_enough_credits_to_keep_this_workshop_running_and_no_p"
-msgstr "You no longer have enough credits to keep this workshop running, and no profitable cash flow to turn things around."
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_liquidation_reason"
+msgstr "Your workshop has received no income in the past second. Even selling all its assets would leave you with less than {0} credits."
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_outstanding_loan"
+msgstr "Your emergency loan is still outstanding, so you cannot borrow again. You can keep the production line running, save and return to the main menu, or start over in this slot."
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_keep_running"
+msgstr "Keep running"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_save_and_exit"
+msgstr "Save and exit to menu"
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_restart_slot"
+msgstr "Restart this slot"
+
+#: scripts/ui/EmergencyLoanDialog.cs
+msgid "ui.bankruptcy_restart_warning"
+msgstr "Replace slot {0} with a new workshop? All progress in this slot will be lost. Other slots will not change. This cannot be undone."
+
+#: scene/prefab/menu/emergency_loan_dialog.tscn
+msgid "ui.bankruptcy_confirm_restart"
+msgstr "Confirm restart"
