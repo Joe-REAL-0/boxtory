@@ -236,7 +236,7 @@ assets/
     font_pixel_5x7.fnt / .png
 ```
 
-- 当前建筑使用 `assets/machines/<原型名>.png`；设备帧宽为占地宽度 × 32，横排待机帧与可选工作帧，四周各留 2px 透明。`junction.png` 是分流器与交叉器的共用底图，动态轨道由代码绘制。
+- 当前建筑使用 `assets/machines/<原型名>.png`；设备帧宽为占地宽度 × 32，横排待机帧与可选工作帧，四周各留 2px 透明。`junction.png` 是分流器与交叉器的共用底图，轨道和出口箭头按实际端口绘制。箭杆为 2px 宽，箭头两翼沿轨道中轴对称，每阶笔画同为 2px，旋转和镜像不改变线宽。
 - `processor.png` 与 `assembler.png` 为 64×32（待机、工作两张 32×32 帧）；六种资源箱为 32×32 单帧。物品原图位于 `assets/items/`（16×16）。
 - 三级传送带保留 `assets/conveyors*.png` 的帧坐标，满幅绘制。旧 `assets/production.png` 已由独立设备贴图替换；`funds.svg`、`research_data.svg` 仍用于 HUD。
 

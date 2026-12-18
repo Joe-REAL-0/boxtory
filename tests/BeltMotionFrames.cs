@@ -19,7 +19,7 @@ public partial class BeltMotionFrames : Node
             ResearchManager.Instance.ImportUnlocks(null);
             for (int tier = 1; tier < 3; tier++) MachineManager.Instance.SetUnlocked(BuildingKind.Belt, tier, true);
             // Fixed viewport: window size, DPI scaling and editor embedding cannot change the samples.
-            var viewport = new SubViewport { Size = new(1340, 1590), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+            var viewport = new SubViewport { Size = new(1340, 1920), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
             AddChild(viewport);
             AddChild(new TextureRect { Texture = viewport.GetTexture(), Size = viewport.Size });
             for (int tier = 0; tier < 3; tier++)
@@ -63,6 +63,23 @@ public partial class BeltMotionFrames : Node
             var junctionRow = new Vector2I(32, 1440);
             SampleJunctions(viewport, junctionRow);
             SampleFullSplitter(viewport, junctionRow + new Vector2I(780, 0));
+            var intakeRow = junctionRow + new Vector2I(0, 120);
+            SampleJunctionIntakes(viewport, intakeRow);
+            var controls = intakeRow + new Vector2I(520, 0);
+            EmptyJunction(0, BuildingKind.Splitter);
+            EmptyJunction(1, BuildingKind.Splitter, rotation: 1, mirrored: true);
+            EmptyJunction(2, BuildingKind.Crossing);
+            EmptyJunction(3, BuildingKind.Crossing, variant: 1);
+            EmptyJunction(4, BuildingKind.Crossing, variant: 2, rotation: 1, mirrored: true);
+
+            void EmptyJunction(int column, BuildingKind kind, int variant = 0, int rotation = 0, bool mirrored = false)
+            {
+                var empty = FactoryWorld.Deserialize(new FactoryWorldSaveData { Width = 1, Height = 1, Buildings = [
+                    new() { Kind = kind, Variant = variant, Rotation = rotation, Mirrored = mirrored }] });
+                viewport.AddChild(new FactoryBoard { World = empty, Position = controls + Vector2I.Right * Cell * column, Scale = Vector2.One * ScaleFactor });
+            }
+            SampleCornerCrossing(viewport, new(32, 1650), variant: 1, rotation: 0, mirrored: false);
+            SampleCornerCrossing(viewport, new(700, 1650), variant: 2, rotation: 1, mirrored: true);
 
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
@@ -96,20 +113,29 @@ public partial class BeltMotionFrames : Node
             CheckSprite(frame, MachineExitOrigin(4), ore, ingot, 1.5f, null, "arrived ore", startX: SocketEndX);
             foreach (var (origin, oreX) in _dockSamples)
                 CheckSprite(frame, origin, ore, ingot, oreX, null, "docked ore", startX: SocketEndX);
-            CheckSprite(frame, junctionRow, ore, ingot, 0.75f, null, "splitter internal motion");
+            CheckHousing(frame, junctionRow, controls);
             CheckSprite(frame, junctionRow + new Vector2I(260, 0), ore, ingot, 1.25f, null, "splitter shipment");
-            // The same cargo and motion are under the crossing tracks, not on top of their centerline.
-            var crossing = junctionRow + new Vector2I(520, 0);
-            int cargoX = crossing.X + 3 * Cell / 4, cargoY = crossing.Y + Cell / 2;
-            if (frame.GetPixel(cargoX, cargoY) != frame.GetPixel(crossing.X + Cell / 4, cargoY) ||
-                frame.GetPixel(cargoX, cargoY - Cell / 8) != frame.GetPixel(junctionRow.X + 3 * Cell / 4, cargoY - Cell / 8))
-                throw new InvalidOperationException("Crossing track did not mask the moving ore at the centerline, or hid the entire item.");
-            var fullCenter = junctionRow + new Vector2I(780, 0) + new Vector2I(Cell / 2, Cell / 2);
-            CheckItemAt(frame, ingot, fullCenter, "splitter center");
-            CheckItemAt(frame, ore, fullCenter + new Vector2I(0, -Cell / 2), "rotated and mirrored front outlet");
-            CheckItemAt(frame, ore, fullCenter + new Vector2I(-Cell / 2, 0), "rotated and mirrored side outlet");
-            CheckItemAt(frame, ore, fullCenter + new Vector2I(Cell / 2, 0), "rotated and mirrored opposite outlet");
-            GD.Print($"{_samples.Count} conveyor frames, 5 machine exit frames, {_dockSamples.Count} blocked exit frames and 4 junction frames passed.");
+            CheckHousing(frame, intakeRow, controls);
+            CheckHousing(frame, intakeRow + new Vector2I(260 + Cell, 0), intakeRow + new Vector2I(980 + Cell, 0));
+            CheckHousing(frame, junctionRow + new Vector2I(520, 0), controls + Vector2I.Right * (2 * Cell));
+            var full = junctionRow + new Vector2I(780, 0);
+            CheckHousing(frame, full, controls + Vector2I.Right * Cell);
+            // Staged items straddle the outlets: only the parts outside the housing remain visible.
+            foreach (var direction in new[] { Vector2I.Up, Vector2I.Left, Vector2I.Right })
+            {
+                var edge = full + Vector2I.One * (Cell / 2) + direction * (Cell / 2);
+                var probe = direction * 2;
+                var expected = ore.GetPixelv(Vector2I.One * 8 + probe);
+                if (expected.A != 1 || frame.GetPixelv(edge + probe * ScaleFactor) != expected)
+                    throw new InvalidOperationException($"Missing exposed splitter cargo at {edge}.");
+            }
+            for (int column = 0; column < 3; column++)
+            {
+                var offset = new Vector2I(column * 196 + Cell, 30 + Cell);
+                CheckHousing(frame, new Vector2I(32, 1650) + offset, controls + Vector2I.Right * (3 * Cell));
+                CheckHousing(frame, new Vector2I(700, 1650) + offset, controls + Vector2I.Right * (4 * Cell));
+            }
+            GD.Print($"{_samples.Count} conveyor frames, 5 machine exit frames, {_dockSamples.Count} blocked exit frames and 12 junction frames passed.");
             GetTree().Quit();
         }
         catch (Exception error) { GD.PushError(error.ToString()); GetTree().Quit(1); }
@@ -241,6 +267,69 @@ public partial class BeltMotionFrames : Node
         }
     }
 
+    private static void SampleCornerCrossing(SubViewport viewport, Vector2I origin, int variant, int rotation, bool mirrored)
+    {
+        var cell = Vector2I.One;
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Width = 3, Height = 3, Buildings = [
+            new() { Kind = BuildingKind.Crossing, CellX = 1, CellY = 1, Variant = variant, Rotation = rotation, Mirrored = mirrored }] });
+        var crossing = world.At(cell)!;
+        var beltDirection = -crossing.InputPorts[0].Facing;
+        var supply = world.Serialize();
+        supply.Buildings.Add(new() { Kind = BuildingKind.Belt, CellX = cell.X - beltDirection.X, CellY = cell.Y - beltDirection.Y,
+            Rotation = Array.IndexOf(new[] { Vector2I.Right, Vector2I.Down, Vector2I.Left, Vector2I.Up }, beltDirection),
+            BeltMotionVersion = BuildingSaveData.CurrentBeltMotionVersion, BeltOutputs = [new() { Id = ItemManager.CopperOreId }] });
+        world = FactoryWorld.Deserialize(supply);
+        crossing = world.At(cell)!;
+        world.AdvanceTicks(1); // Lane A starts at the shared belt edge. Start lane B by hand at the same tick.
+        if (world.PutStock(new(crossing, crossing, StockArea.Input, 1), ItemManager.Instance.Create(ItemManager.IronIngotId), 1) != 1)
+            throw new InvalidOperationException("Could not fill crossing lane B.");
+        world.AdvanceTicks(8);
+        Capture(0, "Intake bend");
+        world.AdvanceTicks(2);
+        Capture(1, "Lane midpoint");
+        world.AdvanceTicks(2);
+        Capture(2, "Exit bend");
+
+        void Capture(int column, string caption)
+        {
+            var position = origin + new Vector2I(column * 196, 0);
+            viewport.AddChild(new Label { Position = position, Text = $"Route {variant + 1}: {caption}" });
+            position.Y += 30;
+            viewport.AddChild(new FactoryBoard { World = FactoryWorld.Deserialize(world.Serialize()), Position = position, Scale = Vector2.One * ScaleFactor });
+        }
+    }
+
+    private static void CheckHousing(Image frame, Vector2I loaded, Vector2I empty)
+    {
+        for (int y = 0; y < Cell; y++)
+        for (int x = 0; x < Cell; x++)
+        {
+            var pixel = new Vector2I(x, y);
+            if (frame.GetPixelv(loaded + pixel) != frame.GetPixelv(empty + pixel))
+                throw new InvalidOperationException($"Cargo visible over junction housing at {loaded + pixel}.");
+        }
+    }
+
+    private static void SampleJunctionIntakes(SubViewport viewport, Vector2I origin)
+    {
+        var hand = FactoryWorld.Deserialize(new FactoryWorldSaveData { Width = 1, Height = 1,
+            Buildings = [new() { Kind = BuildingKind.Splitter }] });
+        var splitter = hand.At(Vector2I.Zero)!;
+        if (hand.FeedMachine(splitter, ItemManager.Instance.Create(ItemManager.CopperOreId), 1) != 1)
+            throw new InvalidOperationException("Failed to hand-feed the splitter.");
+        int half = splitter.Definition.HalfTransferTicks;
+        hand.AdvanceTicks(half / 2);
+        viewport.AddChild(new FactoryBoard { World = hand, Position = origin, Scale = Vector2.One * ScaleFactor });
+
+        var feed = FactoryWorld.Deserialize(new FactoryWorldSaveData { Width = 2, Height = 1, Buildings = [
+            new() { Kind = BuildingKind.Warehouse, InputSlots = [new() { ItemId = ItemManager.CopperOreId, Count = 1 }],
+                OutputFilters = [null, ItemManager.CopperOreId, null, null], OutputSlots = new BufferSlotSaveData?[4] },
+            new() { Kind = BuildingKind.Splitter, CellX = 1 }] });
+        viewport.AddChild(new FactoryBoard { World = FactoryWorld.Deserialize(feed.Serialize()), Position = origin + new Vector2I(980, 0), Scale = Vector2.One * ScaleFactor });
+        feed.AdvanceTicks(1 + half / 2);
+        viewport.AddChild(new FactoryBoard { World = feed, Position = origin + new Vector2I(260, 0), Scale = Vector2.One * ScaleFactor });
+    }
+
     private static void SampleFullSplitter(SubViewport viewport, Vector2I origin)
     {
         var ore = new ItemSaveData { Id = ItemManager.CopperOreId };
@@ -249,14 +338,6 @@ public partial class BeltMotionFrames : Node
                 InputBuffer = [new() { Id = ItemManager.IronIngotId }], SplitterOutputs = [ore, ore, ore] }] });
         viewport.AddChild(new Label { Position = origin - new Vector2I(0, 29), Text = "Rotated/mirrored splitter: all four slots" });
         viewport.AddChild(new FactoryBoard { World = world, Position = origin - new Vector2I(Cell, Cell), Scale = Vector2.One * ScaleFactor });
-    }
-
-    private static void CheckItemAt(Image frame, Image icon, Vector2I center, string slot)
-    {
-        // The world draws the full 16×16 texture centered on the port, including transparent margins.
-        var expected = icon.GetPixel(icon.GetWidth() / 2, icon.GetHeight() / 2).ToRgba32();
-        if (frame.GetPixel(center.X, center.Y).ToRgba32() != expected)
-            throw new InvalidOperationException($"Expected {slot} to show its item at {center}.");
     }
 
     private void SamplePreview(SubViewport viewport, Vector2I origin)

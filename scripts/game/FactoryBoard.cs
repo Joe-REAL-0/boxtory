@@ -654,12 +654,9 @@ public partial class FactoryBoard : Control
 		for (int i = 0; i < _world.Buildings.Count; i++)
 		{
 			var belt = _world.Buildings[i];
-			if (!belt.Definition.IsTransport || belt.PendingPurchase || _ghosts.ContainsKey(belt)) continue;
+			if (belt.Kind != BuildingKind.Belt || belt.PendingPurchase || _ghosts.ContainsKey(belt)) continue;
 			var rect = Footprint(belt.Cell, belt.Size);
-			if (belt.Kind == BuildingKind.Belt)
-				DrawBelt(_belts!, rect, BeltMask(belt.Cell, belt.Rotation, belt.Mirrored, belt.LogisticsInputOnly), belt.Rotation, belt.Mirrored, belt.Definition.Variant);
-			else if (belt.Kind == BuildingKind.Crossing) DrawCrossingLayer(_belts!, belt, rect, cover: false);
-			else DrawMachine(_belts!, belt.Kind, rect, belt.Rotation, variant: belt.Definition.Variant, mirrored: belt.Mirrored, placed: belt);
+			DrawBelt(_belts!, rect, BeltMask(belt.Cell, belt.Rotation, belt.Mirrored, belt.LogisticsInputOnly), belt.Rotation, belt.Mirrored, belt.Definition.Variant);
 		}
 	}
 
@@ -693,12 +690,11 @@ public partial class FactoryBoard : Control
 			for (int i = 0; i < _world.Buildings.Count; i++)
 			{
 				var building = _world.Buildings[i];
-				if (building.PendingPurchase || _ghosts.ContainsKey(building)) continue;
-				if (building.Kind == BuildingKind.Crossing) DrawCrossingLayer(canvas, building, Footprint(building.Cell, building.Size), cover: true);
-				if (building.Definition.IsTransport) continue;
+				if (building.Kind == BuildingKind.Belt || building.PendingPurchase || _ghosts.ContainsKey(building)) continue;
 				var rect = Footprint(building.Cell, building.Size);
 				bool producing = building.IsProducing;
-				DrawMachine(canvas, building.Kind, rect, building.Rotation, producing, variant: building.Definition.Variant, mirrored: building.Mirrored);
+				DrawMachine(canvas, building.Kind, rect, building.Rotation, producing, variant: building.Definition.Variant, mirrored: building.Mirrored, placed: building);
+				if (building.Definition.IsTransport) continue;
 				if (building.Definition.SourceItemId != null)
 				{
 					const int inset = 3, height = 9;
@@ -868,7 +864,7 @@ public partial class FactoryBoard : Control
 		{
 			var artScale = new Vector2(mirrored ? -scale : scale, scale);
 			canvas.DrawSetTransform(center, 0, Vector2.One * scale);
-			DrawJunctionHousing(canvas);
+			canvas.DrawTexture(MachineManager.Instance.JunctionArt, -Vector2.One * (CellSize / 2));
 			canvas.DrawSetTransform(center, (rotation & 3) * Mathf.Pi / 2, artScale);
 			DrawJunction(canvas, definition, placed);
 			canvas.DrawSetTransform(center, 0, Vector2.One * scale);
@@ -889,26 +885,7 @@ public partial class FactoryBoard : Control
 		canvas.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
 	}
 
-	private static void DrawCrossingLayer(CanvasItem canvas, PlacedBuilding crossing, Rect2 rect, bool cover)
-	{
-		float scale = Mathf.Min(rect.Size.X, rect.Size.Y) / CellSize;
-		// Leave the upright housing below cargo; the oriented tracks mask it as it passes under them.
-		float angle = cover ? (crossing.Rotation & 3) * Mathf.Pi / 2 : 0;
-		canvas.DrawSetTransform(rect.GetCenter(), angle, new Vector2(cover && crossing.Mirrored ? -scale : scale, scale));
-		if (cover)
-		{
-			DrawJunction(canvas, crossing.Definition, crossing);
-			canvas.DrawSetTransform(rect.GetCenter(), 0, Vector2.One * scale);
-			DrawTransportLevel(canvas, crossing.Definition.TransportLevel);
-		}
-		else DrawJunctionHousing(canvas);
-		canvas.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
-	}
-
-	private static void DrawJunctionHousing(CanvasItem canvas)
-	{
-		canvas.DrawTexture(MachineManager.Instance.JunctionArt, -Vector2.One * (CellSize / 2));
-	}
+	private const int JunctionSignalWidth = 2;
 
 	private static void DrawJunction(CanvasItem canvas, BuildingDefinition definition, PlacedBuilding? placed = null)
 	{
@@ -926,12 +903,14 @@ public partial class FactoryBoard : Control
 				continue;
 			}
 			var color = crossing && port == 1 ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan;
+			var arrowTip = output * (edge - 2);
 			// Separate the two corner tracks; the outlined upper track bridges straight crossings.
 			int trackWidth = crossing ? 6 : 10;
 			for (int pass = 0; pass < 3; pass++)
 			{
 				var stroke = pass == 0 ? StyleManager.Instance.OutlineHard : pass == 1 ? StyleManager.Instance.BorderStruct : color;
-				int width = pass == 0 ? trackWidth : pass == 1 ? trackWidth - 2 : 2;
+				int width = pass == 0 ? trackWidth : pass == 1 ? trackWidth - 2 : JunctionSignalWidth;
+				var end = pass == 2 ? arrowTip : output * edge;
 				if (crossing && input != -output)
 				{
 					var a = input * (CellSize * CrossingLane.CornerInset);
@@ -939,7 +918,7 @@ public partial class FactoryBoard : Control
 					DrawTrack(canvas, input * edge, a, width, stroke);
 					DrawTrack(canvas, a, a + b, width, stroke);
 					DrawTrack(canvas, a + b, b, width, stroke);
-					DrawTrack(canvas, b, output * edge, width, stroke);
+					DrawTrack(canvas, b, end, width, stroke);
 					DrawTrackJoint(canvas, a, width, stroke);
 					DrawTrackJoint(canvas, a + b, width, stroke);
 					DrawTrackJoint(canvas, b, width, stroke);
@@ -947,11 +926,11 @@ public partial class FactoryBoard : Control
 				else
 				{
 					DrawTrack(canvas, input * edge, Vector2.Zero, width, stroke);
-					DrawTrack(canvas, Vector2.Zero, output * edge, width, stroke);
+					DrawTrack(canvas, Vector2.Zero, end, width, stroke);
 					DrawTrackJoint(canvas, Vector2.Zero, width, stroke);
 				}
 			}
-			DrawTrackArrow(canvas, output * (edge - 3), output, color);
+			DrawTrackArrow(canvas, arrowTip, output, color);
 		}
 		if (!crossing)
 		{
@@ -981,14 +960,17 @@ public partial class FactoryBoard : Control
 	private static void DrawTrackJoint(CanvasItem canvas, Vector2 center, int width, Color color) =>
 		canvas.DrawRect(new Rect2(center - Vector2.One * (width / 2), Vector2.One * width), color);
 
-	private static void DrawTrackArrow(CanvasItem canvas, Vector2 center, Vector2 direction, Color color)
+	private static void DrawTrackArrow(CanvasItem canvas, Vector2 tip, Vector2 direction, Color color)
 	{
 		var side = direction.Orthogonal();
-		for (int i = 1; i < 4; i++)
+		var size = (direction * JunctionSignalWidth + side).Abs();
+		// The 2 px shaft straddles a pixel boundary. Mirror whole rows about that boundary.
+		for (int row = 1; row <= 4; row++)
 		{
-			var tip = center - direction * (i - 1);
-			canvas.DrawRect(new Rect2(tip + side * i, Vector2.One), color);
-			canvas.DrawRect(new Rect2(tip - side * i, Vector2.One), color);
+			var origin = tip - direction * (row + JunctionSignalWidth * 0.5f) - size * 0.5f;
+			var spread = side * (row + 0.5f);
+			canvas.DrawRect(new Rect2(origin + spread, size), color);
+			canvas.DrawRect(new Rect2(origin - spread, size), color);
 		}
 	}
 
