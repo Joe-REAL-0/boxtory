@@ -48,6 +48,7 @@ public partial class BlueprintWorkbench : Node2D
 	private TactileTabButton _lv2Btn = null!;
 	private LineEdit _nameInput = null!;
 	private BlueprintMosaicEditor _mosaicEditor = null!;
+	private TactileTabButton _openLibrary = null!;
 	private Label _compileStatusLabel = null!;
 	private Label _nestingDepth = null!;
 	private Label _installationQuote = null!;
@@ -171,8 +172,8 @@ public partial class BlueprintWorkbench : Node2D
 		_library = GetNode<BlueprintLibraryWindow>("LibraryLayer/BlueprintLibraryWindow");
 		_library.BindLibrary(LoadBlueprint, SyncRenamedBlueprint, DeleteLibraryEntries, bp => CanEditTier(bp.Level));
 		BindBoxLibrary(_hud);
-		var openLibrary = _panel.GetNode<TactileTabButton>("%OpenBlueprintLibrary");
-		openLibrary.Pressed += () =>
+		_openLibrary = _panel.GetNode<TactileTabButton>("%OpenBlueprintLibrary");
+		_openLibrary.Pressed += () =>
 		{
 			_nameInput.ReleaseFocus();
 			_editor.Clear();
@@ -206,7 +207,7 @@ public partial class BlueprintWorkbench : Node2D
 		if (blueprint.AdmissionOverrides != null)
 			foreach (var (port, items) in blueprint.AdmissionOverrides) _admissionOverrides[port] = items;
 		_world = BlueprintManager.Instance.InstantiateBlueprintWorld(blueprint);
-		_nameInput.Text = blueprint.Name;
+		_nameInput.Text = blueprint.DisplayName;
 		_mosaicEditor.Mosaic = blueprint.Mosaic;
 		_deleteBtn.Visible = true;
 		ApplyWorldToBoard();
@@ -249,6 +250,19 @@ public partial class BlueprintWorkbench : Node2D
 		_lv1Btn.Active = _boxLevel == 1;
 		_lv2Btn.Active = _boxLevel == 2;
 	}
+
+	internal Rect2? TutorialOpenLibraryTarget()
+	{
+		if (!_interactive || !IsVisibleInTree() || IsLocked || IsLibraryOpen) return null;
+		if (_hud.IsPickerOpen) return null;
+		if (_mode == Mode.Build) return _hud.TutorialModeTarget(HudMode.Inspect);
+		return WorkshopHud.TutorialRect(_openLibrary);
+	}
+
+	internal Rect2? TutorialFavoriteTarget() =>
+		IsVisibleInTree() && IsLibraryOpen ? _library.TutorialFavoriteTarget(BlueprintManager.BuiltInTripleFurnaceId) : null;
+
+	internal Rect2? TutorialCloseLibraryTarget() => IsVisibleInTree() && IsLibraryOpen ? _library.TutorialCloseTarget() : null;
 
 	internal Rect2? TutorialSaveTarget()
 	{
@@ -299,9 +313,9 @@ public partial class BlueprintWorkbench : Node2D
 
 		_editingBlueprintId = saved.Id;
 		_hud.RefreshFavoriteCards();
-		_nameInput.Text = saved.Name;
+		_nameInput.Text = saved.DisplayName;
 		_deleteBtn.Visible = true;
-		SetStatusMessage(L10n.Format(_compileStatusLabel.GetMeta("saved").AsString(), saved.Name, saved.Compiled.Summary), StyleManager.Instance.SignalCyan);
+		SetStatusMessage(L10n.Format(_compileStatusLabel.GetMeta("saved").AsString(), saved.DisplayName, saved.Compiled.Summary), StyleManager.Instance.SignalCyan);
 		if (!ResearchManager.Instance.IsBlueprintLocked(saved))
 			TutorialManager.Instance.Report(TutorialGoal.SaveBlueprint, blueprintId: saved.Id);
 	}

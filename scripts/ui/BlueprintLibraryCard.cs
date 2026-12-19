@@ -61,7 +61,7 @@ internal sealed partial class BlueprintLibraryCard : Button
 			string description = locked ? L10n.Format(GetMeta("locked").AsString(), missing) : _showPrice
 				? _installed ? L10n.Text(GetMeta("installed").AsString()) : L10n.Format(GetMeta("price").AsString(), WorkshopHud.PlacementCostText(blueprint.Compiled.InstallationCost, _parts))
 				: blueprint.Compiled.Summary;
-			InfoManager.Instance.Register(this, $"{blueprint.Name} (Lv.{blueprint.Level})", description);
+			InfoManager.Instance.Register(this, $"{blueprint.DisplayName} (Lv.{blueprint.Level})", description);
 		}
 		else
 		{
@@ -80,7 +80,7 @@ internal sealed partial class BlueprintLibraryCard : Button
 		var title = GetNode<Label>("EntryName");
 		var caption = GetNode<Label>("Caption");
 		var parts = GetNode<Label>("Parts");
-		title.Text = _blueprint?.Name ?? _folder!.Name;
+		title.Text = _blueprint?.DisplayName ?? _folder!.Name;
 		caption.Text = IsFolder ? caption.GetMeta("folder").AsString() : !_showPrice ? $"Lv.{_blueprint!.Level}" :
 			_installed ? caption.GetMeta("installed").AsString() : $"¥{_blueprint!.Compiled.InstallationCost}";
 		if (_showPrice) caption.AddThemeColorOverride("font_color", style.SignalAmber);
@@ -96,8 +96,9 @@ internal sealed partial class BlueprintLibraryCard : Button
 
 	public override void _Notification(int what)
 	{
-		if (what == NotificationTranslationChanged && IsNodeReady() && _showPrice && !_parts.IsEmpty)
-			GetNode<Label>("Parts").Text = WorkshopHud.PartsCostText(_parts);
+		if (what != NotificationTranslationChanged || !IsNodeReady()) return;
+		if (_blueprint is { } blueprint && GetNodeOrNull<Label>("EntryName") is { } title) title.Text = blueprint.DisplayName;
+		if (_showPrice && !_parts.IsEmpty) GetNode<Label>("Parts").Text = WorkshopHud.PartsCostText(_parts);
 	}
 
 	private void MoveThumbnail(int offset)

@@ -26,7 +26,31 @@ msgid "tutorial.box_unlocked.1"
 msgstr "Factory boxes unlocked! This technology saves you enormous space: use a Factory Box and you can fit an entire production line inside a single building."
 
 msgid "tutorial.box_unlocked.2"
-msgstr "Press G to open the Blueprint Workbench, design the layout inside the box, scan and save it as a blueprint, then place a Factory Box and install that blueprint."
+msgstr "Press G to open the Blueprint Workbench, then click Open Blueprint Library to view and manage every blueprint."
+
+msgid "tutorial.box_unlocked.3"
+msgstr "In the library, click a blueprint to select it, then click ☆ in its details to favorite it; favorited blueprints appear under Blueprints in the build bar. Double-click a blueprint to load it into the workbench for editing. We've included a Triple Furnace blueprint: once boxes are unlocked, select and favorite it to use it right away."
+
+msgid "tutorial.box_unlocked.4"
+msgstr "Boxes can hold boxes: put a box inside a blueprint and assign a blueprint to it to tuck a line inside another box. Nesting depth starts at 0 and goes up by 1 per nested layer; the limit is 2 for Lv.1 blueprints and 5 for Lv.2 blueprints. The workbench and library show the current depth and limit, and blueprints over the limit or with circular references cannot be saved."
+
+msgid "tutorial.box_unlocked.5"
+msgstr "Close the library and return to the factory, press B to open the build bar, switch to the Blueprints category, then place the blueprint you favorited on an empty tile to deploy a Factory Box with that blueprint installed."
+
+msgid "tutorial.packing_unlocked.1"
+msgstr "Item packing unlocked. The Logistics category in the build bar now offers Packers and Unpackers. Both are 1×2 and can be rotated and mirrored. A Packer has two inputs on each long side and one output on its short side; an Unpacker has one input on its short side and two outputs on each long side."
+
+msgid "tutorial.packing_unlocked.2"
+msgstr "Once a Packer holds 100 items of the same type and packing level, it spends 40 ticks turning them into one item with packing level +1. An Unpacker spends 40 ticks turning one packed item back into 100 items of the same type at one packing level lower; its output buffer holds 100."
+
+msgid "tutorial.packing_unlocked.3"
+msgstr "Each completed Packer costs 30 credits and 1 loose Small Folding Engine; Packers inside boxes are charged per machine too. If credits or parts are short, a ghost is placed first. Rotating or running it costs nothing more, and dismantling a completed Packer does not refund its parts. Small Folding Engines cannot deploy Factory Boxes. An Unpacker costs only 30 credits."
+
+msgid "tutorial.packing_unlocked.4"
+msgstr "Raising an item's packing level by one also raises its processing level by one. Normal recipes require all ingredients to share the same packing level and pass that level to their outputs. Each packing level multiplies non-zero recipe duration by 80; zero-duration recipes still settle instantly."
+
+msgid "tutorial.packing_unlocked.5"
+msgstr "Packed cargo can be sold for 100× its price per packing level, or sent straight into a Research Station: total research yield and work time both scale by 100 per packing level. Packed Gravity Wave Transceivers only extend acceleration time, not its strength. Before dismantling, undoing placement, replacing a belt, or swapping a box blueprint, move or unpack any packed cargo first."
 
 msgid "tutorial.first_income.1"
 msgstr "Credits just came in. Enough for another box of ore yet?"

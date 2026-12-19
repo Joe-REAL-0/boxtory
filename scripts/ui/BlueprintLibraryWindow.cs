@@ -111,7 +111,10 @@ internal sealed partial class BlueprintLibraryWindow : Control
 	public override void _Notification(int what)
 	{
 		if (what == NotificationTranslationChanged && IsNodeReady() && IsVisibleInTree() && SelectedBlueprint() is { } bp)
+		{
+			if (!_nameInput.HasFocus()) _nameInput.Text = bp.DisplayName;
 			RefreshMetadata(bp);
+		}
 	}
 
 	internal void Open(PlacedBuilding? shell = null)
@@ -123,6 +126,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		var selected = BlueprintManager.Instance.Get(shell?.BlueprintId);
 		Navigate(selected?.FolderId);
 		if (selected != null && (_filter?.Invoke(selected) ?? true)) Select(selected.Id, null);
+		if (shell == null) TutorialManager.Instance.Report(TutorialGoal.OpenBlueprintLibrary);
 	}
 
 	internal void Close()
@@ -134,6 +138,20 @@ internal sealed partial class BlueprintLibraryWindow : Control
 	}
 
 	internal Rect2? TutorialCloseTarget() => WorkshopHud.TutorialRect(_folderDialog.Visible ? _cancelFolder : _deleteDialog.Visible ? _cancelDelete : _close);
+
+	internal Rect2? TutorialFavoriteTarget(string? preferredId)
+	{
+		if (!IsVisibleInTree() || _shell != null) return null;
+		var manager = BlueprintManager.Instance;
+		if (SelectedBlueprint() != null) return WorkshopHud.TutorialRect(_favorite);
+		string? targetId = preferredId != null && manager.Get(preferredId) != null ? preferredId :
+			manager.GetAll().FirstOrDefault(blueprint => !blueprint.IsFavorite)?.Id;
+		if (targetId == null) return null;
+		for (int i = 0, n = _grid.GetChildCount(); i < n; i++)
+			if (_grid.GetChild(i) is BlueprintLibraryCard { IsFolder: false } card && card.EntryId == targetId)
+				return WorkshopHud.TutorialScrollTarget(card, _scroll);
+		return null;
+	}
 
 	internal Rect2? TutorialInstallTarget(string? blueprintId)
 	{
@@ -278,7 +296,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 	{
 		if (!_selected.Contains(blueprint.Id)) Select(blueprint.Id, null);
 		var preview = (_dragPreviewPrefab ??= GD.Load<PackedScene>("res://scene/prefab/blueprint/blueprint_drag_preview.tscn")).Instantiate<Label>();
-		preview.Text = _selected.Count == 1 ? blueprint.Name : L10n.Format(preview.GetMeta("multiple").AsString(), _selected.Count);
+		preview.Text = _selected.Count == 1 ? blueprint.DisplayName : L10n.Format(preview.GetMeta("multiple").AsString(), _selected.Count);
 		card.SetDragPreview(preview);
 		return new Godot.Collections.Dictionary { ["blueprint_ids"] = _selected.ToArray() };
 	}
@@ -401,7 +419,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		_blueprintDetails.Visible = bp != null;
 		if (bp != null)
 		{
-			_nameInput.Text = bp.Name;
+			_nameInput.Text = bp.DisplayName;
 			RefreshMetadata(bp);
 			_mosaicPreview.QueueRedraw();
 		}
@@ -430,7 +448,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		_paste.SetDisabledState(_clipboard is not { } entry || !entry.Ids.Any(id =>
 			manager.Get(id) is { } source && (!entry.Cut || source.FolderId != _folderId)));
 		string name = _nameInput.Text.Trim();
-		_rename.SetDisabledState(bp == null || name.Length == 0 || bp.Name == name);
+		_rename.SetDisabledState(bp == null || name.Length == 0 || bp.DisplayName == name);
 		_favorite.Text = bp?.IsFavorite == true ? _favorite.GetMeta("on").AsString() : _favoriteOff;
 		_favorite.Accent = bp?.IsFavorite == true ? BlueprintActionButton.AccentKind.Amber : BlueprintActionButton.AccentKind.Neutral;
 		_favorite.TooltipText = _favorite.GetMeta(bp?.IsFavorite == true ? "remove" : "add").AsString();
@@ -439,9 +457,9 @@ internal sealed partial class BlueprintLibraryWindow : Control
 	private void Rename()
 	{
 		if (!CanManage || SelectedBlueprint() is not { } bp) return;
-		string oldName = bp.Name;
+		string oldName = bp.DisplayName;
 		if (!BlueprintManager.Instance.RenameBlueprint(bp.Id, _nameInput.Text)) return;
-		_renamed?.Invoke(bp.Id, oldName, bp.Name);
+		_renamed?.Invoke(bp.Id, oldName, bp.DisplayName);
 		_nameInput.ReleaseFocus();
 		RefreshDetails();
 	}
@@ -449,7 +467,9 @@ internal sealed partial class BlueprintLibraryWindow : Control
 	private void ToggleFavorite()
 	{
 		if (SelectedBlueprint() is not { } bp) return;
-		BlueprintManager.Instance.SetFavorite(bp, !bp.IsFavorite);
+		bool favorite = !bp.IsFavorite;
+		BlueprintManager.Instance.SetFavorite(bp, favorite);
+		if (favorite && _shell == null) TutorialManager.Instance.Report(TutorialGoal.FavoriteBlueprint, blueprintId: bp.Id);
 		UpdateActions();
 	}
 
@@ -470,7 +490,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		else if (_selected.Count != 0)
 		{
 			_pendingDelete = new BlueprintDeletion(_selected.ToArray(), []);
-			_deleteMessage.Text = SelectedBlueprint() is { } blueprint ? L10n.Format(_deleteMessage.GetMeta("single").AsString(), blueprint.Name)
+			_deleteMessage.Text = SelectedBlueprint() is { } blueprint ? L10n.Format(_deleteMessage.GetMeta("single").AsString(), blueprint.DisplayName)
 				: L10n.Format(_deleteMessage.GetMeta("multiple").AsString(), _selected.Count);
 		}
 		else return;

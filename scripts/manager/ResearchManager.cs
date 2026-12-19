@@ -47,6 +47,7 @@ public partial class ResearchManager : Node
 	internal const int ResearchValueStep = 10;
 	internal const string ResearchStationTechnology = "K03";
 	internal const string BoxTechnology = "K04";
+	internal const string PackingTechnology = "K05";
 	internal const string TransceiverId = "gravity_wave_transceiver";
 	internal const int AccelerationDurationTicks = 400;
 	internal int SpeedPerTick => GameManager.Instance.ActiveWorld?.ResearchSpeedPerTick ?? BaseSpeedPerTick;
@@ -379,6 +380,7 @@ public partial class ResearchManager : Node
 			if (project.Id == ResearchStationTechnology) TutorialManager.Instance.Trigger(TutorialManager.ResearchStationUnlocked);
 			if (project.Id == BackpackTechnology) TutorialManager.Instance.Trigger(TutorialManager.BackpackUnlocked);
 			if (project.Id == BoxTechnology) TutorialManager.Instance.Trigger(TutorialManager.BoxUnlocked);
+			if (project.Id == PackingTechnology) TutorialManager.Instance.Trigger(TutorialManager.PackingUnlocked);
 			unlocked = true;
 		}
 		if (unlocked) world.RefreshLockedBoxes();

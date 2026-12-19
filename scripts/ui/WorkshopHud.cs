@@ -579,14 +579,29 @@ public partial class WorkshopHud : Control
 		foreach (var card in _cards)
 			if (card.Kind == kind && card.Blueprint == null)
 			{
-				// Newly built cards receive their sizes from the container after this input event.
-				Callable.From(() =>
-				{
-					if (GodotObject.IsInstanceValid(card) && card.IsVisibleInTree()) _cardScroll.EnsureControlVisible(card);
-				}).CallDeferred();
+				ScrollTutorialCard(card);
 				break;
 			}
 	}
+
+	internal void ShowTutorialBlueprintBuildCategory(string blueprintId)
+	{
+		if (_categoryButtons[BlueprintCategory].Disabled) return;
+		SelectCategory(BlueprintCategory);
+		foreach (var card in _cards)
+			if (card.Blueprint?.Id == blueprintId)
+			{
+				ScrollTutorialCard(card);
+				break;
+			}
+	}
+
+	private void ScrollTutorialCard(Control card) =>
+		// Newly built cards receive their sizes from the container after this input event.
+		Callable.From(() =>
+		{
+			if (GodotObject.IsInstanceValid(card) && card.IsVisibleInTree()) _cardScroll.EnsureControlVisible(card);
+		}).CallDeferred();
 
 	internal Rect2? TutorialBuildTarget(BuildingKind kind)
 	{
@@ -596,6 +611,17 @@ public partial class WorkshopHud : Control
 		if (category >= 0 && category != _category) return TutorialRect(_categoryButtons[category]);
 		foreach (var card in _cards)
 			if (card.Kind == kind && card.Blueprint == null) return TutorialScrollTarget(card, _cardScroll);
+		return null;
+	}
+
+	internal Rect2? TutorialFavoriteBuildTarget(string blueprintId)
+	{
+		if (_mode != HudMode.Build) return TutorialModeTarget(HudMode.Build);
+		if (_selectedKind.HasValue) return TutorialRect(_reselectChip);
+		if (_categoryButtons[BlueprintCategory].Disabled) return null;
+		if (_category != BlueprintCategory) return TutorialRect(_categoryButtons[BlueprintCategory]);
+		foreach (var card in _cards)
+			if (card.Blueprint?.Id == blueprintId) return TutorialScrollTarget(card, _cardScroll);
 		return null;
 	}
 
@@ -1075,7 +1101,7 @@ public partial class WorkshopHud : Control
 		UpdateCardResources(card, StockWorld?.AvailableParts ?? default);
 		string description = def.HoverDescription;
 		if (locked) description += L10n.Text(blueprint!.CanInstall ? "ui.contains_locked_buildings_0a9c03" : "ui.blueprint_failed_validation");
-		InfoManager.Instance.Register(card, blueprint == null ? def.Name : $"{blueprint.Name} (Lv.{blueprint.Level})", description);
+		InfoManager.Instance.Register(card, blueprint == null ? def.Name : $"{blueprint.DisplayName} (Lv.{blueprint.Level})", description);
 		card.Pressed += () => SelectCard(card);
 		_cardRow.AddChild(card);
 		_cards.Add(card);

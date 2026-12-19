@@ -2335,3 +2335,5 @@ msgstr "盒中有盒"
 msgid "ui.bgm_track_title"
 msgstr "开工之前"
 
+msgid "ui.builtin_triple_furnace_blueprint"
+msgstr "三联熔炉"
