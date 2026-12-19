@@ -69,7 +69,6 @@ public sealed partial class TutorialManager : Node
 	internal const string PackingUnlocked = "packing_unlocked";
 	internal const string FirstIncome = "first_income";
 	internal const string ProductionLineCopy = "production_line_copy";
-	internal const string BuildingVariants = "building_variants";
 
 	private static readonly TutorialDefinition[] Definitions =
 	[
@@ -88,8 +87,7 @@ public sealed partial class TutorialManager : Node
 		new(ResearchStationUnlocked, [PageWith(1, TutorialGoal.PlaceResearchStation), PageWith(2, TutorialGoal.InspectResearchStation), ReadPage(3)]),
 		new(PackingUnlocked, [ReadPage(1), ReadPage(2), ReadPage(3), ReadPage(4), ReadPage(5)]),
 		new(ProductionLineCopy, [PageWith(1, TutorialGoal.SelectProductionLine), PageWith(2, TutorialGoal.CopyProductionLine),
-			PageWith(3, TutorialGoal.PasteProductionLine)]),
-		new(BuildingVariants, [ReadPage(1), ReadPage(2)])
+			PageWith(3, TutorialGoal.PasteProductionLine)])
 	];
 
 	private sealed class TutorialStateSave

@@ -619,8 +619,6 @@ public partial class Workshop : Node2D
 			else if (IsTutorialPlacement(building) && PlacementMatchesGoal(building))
 				_tutorialSite = (TutorialManager.Instance.CurrentGoal, building);
 		}
-		if (_world.At(cell) is { Kind: BuildingKind.Splitter } splitter && splitter != previous)
-			TutorialManager.Instance.Trigger(TutorialManager.BuildingVariants);
 		RefreshWorld();
 		return true;
 	}

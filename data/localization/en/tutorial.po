@@ -61,12 +61,6 @@ msgstr "Press Ctrl+C to copy the selected line; copying immediately enters paste
 msgid "tutorial.production_line_copy.3"
 msgstr "Move the cursor to the highlighted empty area and left-click to place the copy, building an identical production line right away."
 
-msgid "tutorial.building_variants.1"
-msgstr "Splitters have variants too, and other buildings have their own variants as well: Resource Boxes come in 10-, 100-, and 1000-unit sizes, Furnaces and Processors have straight and corner layouts, and Crossings have three routes."
-
-msgid "tutorial.building_variants.2"
-msgstr "When you select a building with switchable variants and prepare to place it, the placement strip shows a Tab hint; press Tab to cycle through the variants. R rotates and F mirrors to adjust orientation and ports."
-
 msgid "tutorial.first_income.1"
 msgstr "Credits just came in. Enough for another box of ore yet?"
 
