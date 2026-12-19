@@ -23,19 +23,19 @@ msgid "tutorial.box_deploy.2"
 msgstr "The machines inside follow the blueprint's recipes and connections. It's still your job to hook up any supplies and outlets the line needs, and to keep its machines switched on."
 
 msgid "tutorial.box_unlocked.1"
-msgstr "Factory boxes unlocked! This technology saves you enormous space: use a Factory Box and you can fit an entire production line inside a single building."
+msgstr "Allow me to proudly introduce the Factory Box! This technology saves you enormous space: with a Factory Box you can fit an entire production line inside a single building—and you can even put a Factory Box inside another Factory Box!"
 
 msgid "tutorial.box_unlocked.2"
 msgstr "Press G to open the Blueprint Workbench, then click Open Blueprint Library to view and manage every blueprint."
 
 msgid "tutorial.box_unlocked.3"
-msgstr "In the library, click a blueprint to select it, then click ☆ in its details to favorite it; favorited blueprints appear under Blueprints in the build bar. Double-click a blueprint to load it into the workbench for editing. We've included a Triple Furnace blueprint: once boxes are unlocked, select and favorite it to use it right away."
+msgstr "In the library, click a blueprint to select it, then click ☆ in its details to favorite it; favorited blueprints appear under the Blueprints category in the build bar."
 
 msgid "tutorial.box_unlocked.4"
-msgstr "Boxes can hold boxes: put a box inside a blueprint and assign a blueprint to it to tuck a line inside another box. Nesting depth starts at 0 and goes up by 1 per nested layer; the limit is 2 for Lv.1 blueprints and 5 for Lv.2 blueprints. The workbench and library show the current depth and limit, and blueprints over the limit or with circular references cannot be saved."
+msgstr "Double-click a blueprint to load it into the workbench for editing. The system already includes a blueprint: once, let's preview it."
 
 msgid "tutorial.box_unlocked.5"
-msgstr "Close the library and return to the factory, press B to open the build bar, switch to the Blueprints category, then place the blueprint you favorited on an empty tile to deploy a Factory Box with that blueprint installed."
+msgstr "Put a box inside a blueprint and assign it a blueprint to tuck a production line inside another blueprint. But boxes can't nest forever(our folding engines have precision limits); a basic Factory Box blueprint can only reach a nesting depth of 2."
 
 msgid "tutorial.packing_unlocked.1"
 msgstr "Item packing unlocked. The Logistics category in the build bar now offers Packers and Unpackers. Both are 1×2 and can be rotated and mirrored. A Packer has two inputs on each long side and one output on its short side; an Unpacker has one input on its short side and two outputs on each long side."

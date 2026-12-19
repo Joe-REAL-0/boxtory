@@ -537,22 +537,16 @@ public partial class Workshop : Node2D
 		});
 		if (enteringBuild && InTutorialFactory)
 		{
-			if (TutorialManager.Instance.CurrentGoal == TutorialGoal.PlaceBox && TutorialBlueprint is { IsFavorite: true } blueprint)
-				_hud.ShowTutorialBlueprintBuildCategory(blueprint.Id);
-			else
+			BuildingKind? requested = TutorialManager.Instance.CurrentGoal switch
 			{
-				BuildingKind? requested = TutorialManager.Instance.CurrentGoal switch
-				{
-					TutorialGoal.PlaceFurnace => BuildingKind.Furnace,
-					TutorialGoal.PlaceMarket => BuildingKind.Market,
-					TutorialGoal.PlaceIronSource => BuildingKind.IronSource,
-					TutorialGoal.PlaceResearchStation => BuildingKind.ResearchLab,
-					TutorialGoal.PlaceBeltOnExpansion => BuildingKind.Belt,
-					TutorialGoal.PlaceBox => TutorialBlueprint?.BoxKind ?? BuildingKind.BoxLv1,
-					_ => null
-				};
-				if (requested is { } kind) _hud.ShowTutorialBuildCategory(kind);
-			}
+				TutorialGoal.PlaceFurnace => BuildingKind.Furnace,
+				TutorialGoal.PlaceMarket => BuildingKind.Market,
+				TutorialGoal.PlaceIronSource => BuildingKind.IronSource,
+				TutorialGoal.PlaceResearchStation => BuildingKind.ResearchLab,
+				TutorialGoal.PlaceBeltOnExpansion => BuildingKind.Belt,
+				_ => null
+			};
+			if (requested is { } kind) _hud.ShowTutorialBuildCategory(kind);
 		}
 	}
 
@@ -664,7 +658,6 @@ public partial class Workshop : Node2D
 		BuildingKind.IronSource => TutorialGoal.PlaceIronSource,
 		BuildingKind.Belt => TutorialGoal.PlaceBeltOnExpansion,
 		BuildingKind.ResearchLab => TutorialGoal.PlaceResearchStation,
-		BuildingKind.BoxLv1 or BuildingKind.BoxLv2 => TutorialGoal.PlaceBox,
 		_ => null
 	};
 
@@ -698,10 +691,6 @@ public partial class Workshop : Node2D
 				return LineBuilding(BuildingKind.Furnace) is { } furnace && (!NeedsLineRecipe || furnace.SelectedRecipeId == RecipeManager.IronSmeltingId) &&
 					(building.Kind == BuildingKind.Market ? Connected(furnace, building) : Connected(building, furnace));
 			case BuildingKind.Belt: return TutorialExpansion(building.Cell);
-			case BuildingKind.BoxLv1 or BuildingKind.BoxLv2:
-				return TutorialBlueprint is { IsFavorite: true } favorite
-					? building.Blueprint?.Id == favorite.Id
-					: building.Blueprint == null && (TutorialBlueprint is not { } saved || saved.BoxKind == building.Kind);
 			default: return true;
 		}
 	}
@@ -757,11 +746,10 @@ public partial class Workshop : Node2D
 	internal Rect2? TutorialTarget(TutorialGoal goal)
 	{
 		if (_escapeMenu == null || _escapeMenu.Visible || goal == TutorialGoal.Read) return null;
-		if (goal == TutorialGoal.PlaceBox && TutorialBlueprint is { IsFavorite: true } favorite)
+		if (goal == TutorialGoal.PlaceBox)
 		{
-			if (_blueprints.IsLibraryOpen) return _blueprints.TutorialCloseLibraryTarget();
-			if (_workspace != WorkspaceKind.Factory) return WorkshopHud.TutorialRect(_sessionUi.TutorialTab(WorkspaceKind.Factory));
-			return FavoritePlacementTarget(favorite);
+			if (_workspace != WorkspaceKind.Blueprints) return WorkshopHud.TutorialRect(_sessionUi.TutorialTab(WorkspaceKind.Blueprints));
+			return _blueprints.TutorialPlaceBoxTarget();
 		}
 		if (_workspace == WorkspaceKind.Blueprints && goal == TutorialGoal.OpenBlueprintLibrary)
 			return _blueprints.IsLibraryOpen ? null : _blueprints.TutorialOpenLibraryTarget();
@@ -820,10 +808,6 @@ public partial class Workshop : Node2D
 			case TutorialGoal.PickUpStock:
 			case TutorialGoal.StoreInBag:
 			case TutorialGoal.SellHeld: return TutorialInventoryTarget(goal);
-			case TutorialGoal.PlaceBox:
-				return TutorialBlueprint is { IsFavorite: true } favoriteBox
-					? PlacementTarget(favoriteBox.BoxKind, blueprintId: favoriteBox.Id)
-					: PlacementTarget(TutorialBlueprint?.BoxKind ?? BuildingKind.BoxLv1);
 			case TutorialGoal.InstallBlueprint:
 			{
 				var kind = TutorialBlueprint?.BoxKind ?? (FocusBuilding is { Definition.IsBox: true } focus ? focus.Kind : BuildingKind.BoxLv1);
@@ -898,18 +882,10 @@ public partial class Workshop : Node2D
 		return _hud.TutorialRotateTarget;
 	}
 
-	private Rect2? FavoritePlacementTarget(BoxBlueprint blueprint)
+	private Rect2? PlacementTarget(BuildingKind kind, bool expansion = false, bool startingSource = false)
 	{
-		if (_selected == blueprint.BoxKind && _mode == Mode.Build && _board.PlacementBlueprintId == blueprint.Id)
-			return PlacementTarget(blueprint.BoxKind, blueprintId: blueprint.Id);
-		return _hud.TutorialFavoriteBuildTarget(blueprint.Id);
-	}
-
-	private Rect2? PlacementTarget(BuildingKind kind, bool expansion = false, bool startingSource = false, string? blueprintId = null)
-	{
-		if (_selected != kind || _mode != Mode.Build || _board.PlacementBlueprintId != blueprintId)
-			return blueprintId != null ? _hud.TutorialFavoriteBuildTarget(blueprintId) : _hud.TutorialBuildTarget(kind);
-		var placementBlueprint = blueprintId == null ? null : BlueprintManager.Instance.Get(blueprintId);
+		if (_selected != kind || _mode != Mode.Build) return _hud.TutorialBuildTarget(kind);
+		if (_board.PlacementBlueprintId != null) return _hud.TutorialReselectTarget;
 		var definition = _board.PlacementDefinition!;
 		var size = definition.RotatedSize(_rotation);
 		var center = new Vector2I(_world.Width / 2, _world.Height / 2);
@@ -945,7 +921,7 @@ public partial class Workshop : Node2D
 		return best is { } tile ? BoardTarget(tile, size) : null;
 
 		bool Available(Vector2I cell) => _world.At(cell) == null && (!expansion || TutorialExpansion(cell)) &&
-			_world.CanEditPlace(definition, cell, _rotation, placementBlueprint) && (!startingSource || definition.OutputPorts.Count > 0 &&
+			_world.CanEditPlace(definition, cell, _rotation, null) && (!startingSource || definition.OutputPorts.Count > 0 &&
 			CanStartLine(definition.OutputPorts[0].InWorld(cell, definition.Size, _rotation, _board.PlacementMirrored))) &&
 			(kind != BuildingKind.Furnace || HasFreeNeighbor(definition.InputPorts, cell) && HasFreeNeighbor(definition.OutputPorts, cell));
 

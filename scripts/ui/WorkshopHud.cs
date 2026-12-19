@@ -584,18 +584,6 @@ public partial class WorkshopHud : Control
 			}
 	}
 
-	internal void ShowTutorialBlueprintBuildCategory(string blueprintId)
-	{
-		if (_categoryButtons[BlueprintCategory].Disabled) return;
-		SelectCategory(BlueprintCategory);
-		foreach (var card in _cards)
-			if (card.Blueprint?.Id == blueprintId)
-			{
-				ScrollTutorialCard(card);
-				break;
-			}
-	}
-
 	private void ScrollTutorialCard(Control card) =>
 		// Newly built cards receive their sizes from the container after this input event.
 		Callable.From(() =>
@@ -611,17 +599,6 @@ public partial class WorkshopHud : Control
 		if (category >= 0 && category != _category) return TutorialRect(_categoryButtons[category]);
 		foreach (var card in _cards)
 			if (card.Kind == kind && card.Blueprint == null) return TutorialScrollTarget(card, _cardScroll);
-		return null;
-	}
-
-	internal Rect2? TutorialFavoriteBuildTarget(string blueprintId)
-	{
-		if (_mode != HudMode.Build) return TutorialModeTarget(HudMode.Build);
-		if (_selectedKind.HasValue) return TutorialRect(_reselectChip);
-		if (_categoryButtons[BlueprintCategory].Disabled) return null;
-		if (_category != BlueprintCategory) return TutorialRect(_categoryButtons[BlueprintCategory]);
-		foreach (var card in _cards)
-			if (card.Blueprint?.Id == blueprintId) return TutorialScrollTarget(card, _cardScroll);
 		return null;
 	}
 
