@@ -6,8 +6,12 @@ public partial class MapEdits : Node
 	public override async void _Ready()
 	{
 		TranslationServer.SetLocale(L10n.Chinese); // Assertions match the zh source copy regardless of user settings.
+		var tutorials = TutorialManager.Instance;
+		string previousPath = tutorials.StatePath;
+		string tutorialState = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"boxtory-map-edits-{Guid.NewGuid():N}.json");
 		try
 		{
+			tutorials.StatePath = tutorialState;
 			ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
 			var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 100 });
 			GameManager.Instance.AttachSession(1, "map editor test", 0, world);
@@ -267,6 +271,7 @@ public partial class MapEdits : Node
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Check(!engine.IsVisibleInTree() && site.GetNode<Label>("Funds").IsVisibleInTree(), "A part available in the bag was still listed as missing");
+			tutorials.SkipAll(); // First-run guidance covers the backpack. Exercise the actual slot after dismissing it.
 			KeyPress(Key.E);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			var bagSlot = (ItemInfo)workshop.GetNode("UI/Backpack").FindChild("BagSlot0", true, false);
@@ -343,6 +348,7 @@ public partial class MapEdits : Node
 			GetTree().Quit();
 		}
 		catch (Exception error) { GD.PushError(error.ToString()); GetTree().Quit(1); }
+		finally { tutorials.StatePath = previousPath; System.IO.File.Delete(tutorialState); }
 	}
 
 	private static void ConfiguredStampOverlap()
