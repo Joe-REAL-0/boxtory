@@ -2,12 +2,13 @@
 using Godot;
 
 /// <summary>An optional offer for the active workshop, displayed in the session HUD.</summary>
-public sealed partial class EmergencyLoanDialog : PanelContainer
+public sealed partial class EmergencyLoanDialog : VBoxContainer
 {
 	private Control _overlay = null!, _menu = null!;
 	private Label _terms = null!, _cooldown = null!;
 	private FactoryWorld? _offeredWorld;
 	private int _offeredSlot;
+	private float _bottomInset = 64f;
 
 	public override void _Ready()
 	{
@@ -17,6 +18,8 @@ public sealed partial class EmergencyLoanDialog : PanelContainer
 		_cooldown = GetNode<Label>("%Cooldown");
 		GetNode<Button>("%AcceptLoan").Pressed += () => Choose(accept: true);
 		GetNode<Button>("%DeclineLoan").Pressed += () => Choose(accept: false);
+		// Keep the bottom anchor fixed when wrapped text shrinks as well as when it grows.
+		MinimumSizeChanged += FitToContent;
 		ApplyTerms();
 	}
 
@@ -32,11 +35,17 @@ public sealed partial class EmergencyLoanDialog : PanelContainer
 		_cooldown.Text = L10n.Format("ui.emergency_loan_cooldown", FactoryWorld.AidDeclineCooldownTicks / (60 * BuildingManager.TicksPerSecond));
 	}
 
+	private void FitToContent()
+	{
+		OffsetTop = -_bottomInset - GetCombinedMinimumSize().Y;
+		OffsetBottom = -_bottomInset;
+	}
+
 	internal void SetBuildMode(bool building)
 	{
 		// Clear the research chart footer normally, or the taller catalog and category bar in build mode.
-		float bottom = building ? -324f : -64f;
-		if (OffsetBottom != bottom) Position += new Vector2(0f, bottom - OffsetBottom);
+		_bottomInset = building ? 324f : 64f;
+		FitToContent();
 	}
 
 	public override void _Process(double delta)

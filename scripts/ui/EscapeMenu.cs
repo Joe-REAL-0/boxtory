@@ -41,6 +41,7 @@ public sealed partial class EscapeMenu : Control
 		settingsBtn.Pressed += OpenSettings;
 		GetNode<Button>("%QuickSave").Pressed += QuickSave;
 		GetNode<Button>("%Return").Pressed += ReturnToMainMenu;
+		GetNode<Button>("%Quit").Pressed += GameManager.Instance.QuitGame;
 		_savePanel.Closed += () =>
 		{
 			_mainCardAnchor.Visible = true;

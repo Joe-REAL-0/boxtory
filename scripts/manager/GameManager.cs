@@ -10,7 +10,7 @@ public sealed class GameSettingsData
 	public bool Fullscreen { get; set; }
 	public int WindowWidth { get; set; } = 1080;
 	public int WindowHeight { get; set; } = 720;
-	public bool AutoSaveOnExit { get; set; } = true;
+	public int AutoSaveIntervalMinutes { get; set; } = 1;
 	public bool ShowProductionLights { get; set; } = true;
 
 	internal static readonly Vector2I[] WindowSizes =
@@ -33,6 +33,7 @@ public partial class GameManager : Node
 
 	private static GameManager? _instance;
 	private bool _windowModePending;
+	private Timer _autosaveTimer = null!;
 	public static GameManager Instance => _instance ??= CreateFallbackInstance();
 
 	public event Action<Credits, Credits>? EconomyChanged;
@@ -90,11 +91,17 @@ public partial class GameManager : Node
 
 	public override void _Ready()
 	{
+		_autosaveTimer = new Timer { Name = "AutosaveTimer", IgnoreTimeScale = true, ProcessMode = ProcessModeEnum.Always };
+		AddChild(_autosaveTimer);
+		_autosaveTimer.Timeout += OnAutosaveTimeout;
+		GetTree().AutoAcceptQuit = false;
+		GetTree().Root.CloseRequested += QuitGame;
 		LoadSettingsFromDisk();
 	}
 
 	public override void _ExitTree()
 	{
+		GetTree().Root.CloseRequested -= QuitGame;
 		if (_windowModePending) StopWaitingForWindowMode(GetTree().Root);
 		if (_instance == this) _instance = null;
 	}
@@ -143,16 +150,32 @@ public partial class GameManager : Node
 		_isInSession = true;
 		ActiveWorld = world;
 		world.BindToGameManager(true);
+		RestartAutosaveTimer();
 		PlayTimeChanged?.Invoke(_playTimeTicks);
 	}
 
 	public void EndSession()
 	{
+		_autosaveTimer.Stop();
 		IsPaused = false;
 		_isInSession = false;
 		TutorialManager.Instance.EndSession();
 		ActiveWorld?.BindToGameManager(false);
 		ActiveWorld = null;
+	}
+
+	private void RestartAutosaveTimer() => _autosaveTimer.Start(Settings.AutoSaveIntervalMinutes * 60.0);
+	private void OnAutosaveTimeout() => SaveManager.Instance.AutosaveCurrentGame();
+
+	internal void QuitGame()
+	{
+		if (ActiveWorld != null && !SaveManager.Instance.SaveCurrentGame())
+		{
+			OS.Alert(L10n.Text("ui.save_failed_check_disk_space_and_write_permissions"), L10n.Text("ui.quit_game"));
+			return;
+		}
+		_autosaveTimer.Stop();
+		GetTree().Quit();
 	}
 
 	public bool OpenMainMenu()
@@ -180,6 +203,8 @@ public partial class GameManager : Node
 	{
 		Settings = updated;
 		Settings.Locale = updated.Locale == L10n.English ? L10n.English : L10n.Chinese;
+		Settings.AutoSaveIntervalMinutes = Math.Clamp(Settings.AutoSaveIntervalMinutes, 1, 60);
+		if (IsInSession && _autosaveTimer.WaitTime != Settings.AutoSaveIntervalMinutes * 60.0) RestartAutosaveTimer();
 		if (TranslationServer.GetLocale() != Settings.Locale)
 			TranslationServer.SetLocale(Settings.Locale);
 		ApplyAudioSettings();

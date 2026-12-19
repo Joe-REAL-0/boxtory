@@ -87,9 +87,6 @@ msgstr "背包尚未解锁。"
 msgid "ui.the_credit_balance_must_be_a_whole_number"
 msgstr "信用点余额必须是整数。"
 
-#: scripts/debug/DebugManager.GameCommands.cs:74
-msgid "ui.the_two_folding_engine_tiers_share_a_limit_of_engines"
-msgstr "两级折叠引擎合计不能超过 {0} 台。"
 
 #: scripts/debug/ResearchManager.Debug.cs:26
 msgid "ui.this_research_jump_would_lock_backpack_slot_empty_that_slot_first"

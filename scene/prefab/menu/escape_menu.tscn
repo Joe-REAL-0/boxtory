@@ -186,6 +186,12 @@ Accent = 0
 ShortcutTag = ""
 size_flags_horizontal = 3
 
+[node name="Quit" type="Button" parent="Pause/Center/Card/Padding/Body"]
+unique_name_in_owner = true
+script = ExtResource("BlueprintActionButton")
+custom_minimum_size = Vector2(0, 36)
+text = "ui.quit_game"
+
 [node name="StatusWell" type="PanelContainer" parent="Pause/Center/Card/Padding/Body"]
 script = ExtResource("RecessedSlotContainer")
 

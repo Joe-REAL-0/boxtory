@@ -129,7 +129,6 @@ internal sealed class ProcessOption
 	internal readonly int FundsYield;
 	internal Credits FundsYieldAt(int packingLevel) => RecipeManager.Instance.ScalePacked(FundsYield, packingLevel);
 	internal double DisplayFundsYield => FundsYield * Math.Pow(RecipeManager.Instance.UnitsPerPack, Active ? PackingLevel : 0);
-	internal readonly int EngineDelta;
 	internal readonly bool LooseOnly;
 
 	internal ProcessOption(ProcessingStage stage, Recipe recipe, Claim[] inputs, Claim[] outputs, int fundsCost, int fundsYield)
@@ -144,13 +143,12 @@ internal sealed class ProcessOption
 		FundsYield = fundsYield;
 		foreach (var input in recipe.Inputs)
 		{
-			if (FoldingEngines.LevelOf(input.ResourceId) != 0) EngineDelta -= input.Amount;
 			// Physical inputs share one packing level. Reject packs at admission, before they can block a slot.
 			for (int i = 0; i < input.WildcardIds.Count; i++)
 				if (input.WildcardIds[i] == RecipeManager.PackingLevelZeroWildcard) { LooseOnly = true; break; }
 		}
 		foreach (var output in recipe.Outputs)
-			if (FoldingEngines.LevelOf(output.ResourceId) != 0) { EngineDelta += output.Amount; LooseOnly = true; }
+			if (FoldingEngines.LevelOf(output.ResourceId) != 0) LooseOnly = true;
 	}
 }
 
@@ -214,17 +212,6 @@ internal sealed class ProcessingStage
 	internal int InputSlotCount => _inputs.Length;
 	internal int OutputSlotCount => _outputs.Length;
 
-	internal int CountFoldingEngines()
-	{
-		int total = 0;
-		foreach (ref readonly var slot in _inputs.AsSpan())
-			if (FoldingEngines.Count(slot.Item) != 0)
-				// Studies retain their engine until the last tick; uploads move their engine without consuming it.
-				total += Definition.Kind is BuildingKind.ResearchLab or BuildingKind.Uploader ? slot.Count : slot.Count - slot.Occupied;
-		foreach (ref readonly var slot in _outputs.AsSpan())
-			total += slot.Count * FoldingEngines.Count(slot.Item) + slot.Occupied * FoldingEngines.Count(slot.ClaimedItem);
-		return total;
-	}
 	private int InputStackLimit => Definition.InputStackLimit;
 	private int OutputStackLimit => Definition.OutputStackLimit;
 	internal int InputCapacity => InputSlotCount * InputStackLimit;
@@ -705,7 +692,7 @@ internal sealed class ProcessingStage
 		{
 			while (option.Enabled && !option.Active &&
 				(IsPreview || option.FundsCost == 0 || option.FundsCost <= funds) &&
-				InputsReady(option, world: world) && (option.EngineDelta == 0 || world?.CanStartEngineJob(option.EngineDelta) == true) &&
+				InputsReady(option, world: world) &&
 				PrepareClaims(option, out int duration) &&
 				(Definition.Kind != BuildingKind.Buyer || option.ActiveOutputCount > 0))
 			{

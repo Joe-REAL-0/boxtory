@@ -546,6 +546,20 @@ public partial class ResearchSystem : Node
 		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies]);
 		Require(!MachineManager.Instance.IsUnlocked(BuildingKind.Uploader), "Engine assembly granted the optional logistics uploader");
 		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "L02", "L06"]);
+		// A full legacy backpack cannot spend pending cargo, but freeing a slot must recover it once.
+		var fullSlots = Enumerable.Range(0, research.BackpackSlotCount)
+			.Select(_ => new BufferSlotSaveData { ItemId = ItemManager.IronOreId, Count = research.BackpackStackCapacity }).ToArray();
+		var legacy = FactoryWorld.Deserialize(new FactoryWorldSaveData { UploadedEnginesLv1 = 12, UploadedEnginesLv2 = 2,
+			Inventory = new() { Slots = fullSlots } });
+		legacy = FactoryWorld.Deserialize(legacy.Serialize());
+		Require(legacy.Inventory.HasDeferredEngines && legacy.AvailableParts.Engines == default && legacy.Inventory.TakeFromBag(0, bulk: true),
+			"Deferred engines became spendable without backpack space");
+		Require(legacy.Inventory.Slot(0) is { Count: 10, Item.Id: first } && legacy.Inventory.HasDeferredEngines,
+			"Clearing one backpack slot failed to recover a physical stack of legacy engines");
+		legacy = FactoryWorld.Deserialize(legacy.Serialize());
+		var deferred = legacy.Serialize().Inventory!.DeferredEngines!;
+		Require(deferred.Length == 2 && deferred[0] is { ItemId: first, Count: 2 } && deferred[1] is { ItemId: second, Count: 2 },
+			"Reload lost or duplicated the remaining legacy engines");
 		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 9 });
 		var a = Place(world, BuildingKind.Assembler, Vector2I.Zero);
 		var b = Place(world, BuildingKind.Assembler, new Vector2I(0, 2));
@@ -564,32 +578,30 @@ public partial class ResearchSystem : Node
 			Stock(machine, "box_housing", 1);
 		}
 		world.AdvanceTicks(1);
-		Require(!a.IsProducing && !b.IsProducing && world.EngineUsage == 9, "Engine assembly started with only one housing");
+		Require(!a.IsProducing && !b.IsProducing, "Engine assembly started with only one housing");
 		Stock(a, "box_housing", 1);
 		Stock(b, "box_housing", 1);
 		world.AdvanceTicks(1);
-		Require(a.IsProducing && a.ProcessingDurationTicks == 120 && !b.IsProducing && world.EngineUsage == 10 && b.InputCount == 4,
-			"Two assemblers claimed the last slot or the waiting assembler used materials");
+		Require(a.IsProducing && a.ProcessingDurationTicks == 120 && b.IsProducing && b.ProcessingDurationTicks == 120,
+			"Both fully stocked assemblers must run concurrently");
 		world = FactoryWorld.Deserialize(world.Serialize());
-		Require(world.EngineUsage == 10 && world.At(a.Cell)!.IsProducing, "Restoring a job lost its engine reservation");
+		Require(world.At(a.Cell)!.IsProducing && world.At(b.Cell)!.IsProducing, "Reload lost a concurrent assembly job");
 		for (int i = 0; i < 200 && !world.TryGetDelivery(world.At(belt.Cell)!, 0, out _, out _); i++) world.AdvanceTicks(1);
-		Require(world.TryGetDelivery(world.At(belt.Cell)!, 0, out var engine, out _) && engine.Id == first && world.EngineUsage == 10,
+		Require(world.TryGetDelivery(world.At(belt.Cell)!, 0, out var engine, out _) && engine.Id == first,
 			"The engine was lost, duplicated, or not shipped by the belt");
 		world = FactoryWorld.Deserialize(world.Serialize());
 		world.AdvanceTicks(20);
-		Require(world.Inventory.Slot(0) is { Count: 1, Item.Id: first } && world.AvailableEngines == new EngineStock(10, 0) &&
-			world.EngineUsage == 10 && !world.At(b.Cell)!.IsProducing, "The shipped engine did not reach the backpack exactly once");
+		Require(world.Inventory.Slot(0) is { Count: 10, Item.Id: first } && world.Inventory.BagEngines == new EngineStock(10, 0) &&
+			world.At(b.Cell)!.GetOutputSlot(0) is { Count: 1, Item.Id: first }, "The shipped engine did not reach the backpack exactly once");
 		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04", "L02", "L06"]);
-		Require(!Place(world, BuildingKind.BoxLv1, new(4, 4)).PendingPurchase, "Could not deploy an engine to release a production slot");
-		world.AdvanceTicks(1);
-		Require(world.At(b.Cell)!.IsProducing && world.EngineUsage == 10, "Using an engine did not unblock the waiting assembler");
+		Require(!Place(world, BuildingKind.BoxLv1, new(4, 4)).PendingPurchase, "Could not deploy an engine");
 
 		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04", "M23", "M24", "M30", "P07", "M19", "P06", "L02", "L06"]);
-		world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 10 });
+		world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 10, UploadedEnginesLv2 = 2 });
 		var preassembly = Place(world, BuildingKind.Assembler, Vector2I.Zero);
 		var finalAssembly = Place(world, BuildingKind.Assembler, Vector2I.Right);
 		uploader = Place(world, BuildingKind.Uploader, new Vector2I(2, 0));
-		uploader.Machine!.UploadTargetSlot = 0;
+		uploader.Machine!.UploadTargetSlot = 2;
 		var pairing = Place(world, BuildingKind.Assembler, new(0, 2));
 		var drive = Place(world, BuildingKind.Assembler, new(1, 2));
 		Require(pairing.TrySelectRecipe("opposed_crystal_core") && drive.TrySelectRecipe("small_folding_engine") &&
@@ -602,12 +614,12 @@ public partial class ResearchSystem : Node
 		Require(!pairing.IsProducing && !drive.IsProducing, "Cargo assembly started without the second wafer or the paired core");
 		Stock(pairing, "singularity_wafer", 1);
 		world.AdvanceTicks(1);
-		Require(pairing.IsProducing && pairing.ProcessingDurationTicks == 60, "Pairing did not start at the shared engine cap");
+		Require(pairing.IsProducing && pairing.ProcessingDurationTicks == 60, "Pairing did not start");
 		for (int tick = 0; !drive.IsProducing && tick < 80; tick++) world.AdvanceTicks(1);
 		Require(drive.IsProducing && drive.ProcessingDurationTicks == 80, "The cargo drive did not accept the paired core");
 		world.AdvanceTicks(80);
-		Require(drive.GetOutputSlot(0) is { Count: 1, Item.Id: "small_folding_engine" } && world.EngineUsage == 10,
-			"Cargo drive assembly depended on an available factory-box engine slot");
+		Require(drive.GetOutputSlot(0) is { Count: 1, Item.Id: "small_folding_engine" },
+			"Cargo drive assembly failed to produce one part");
 		Require(preassembly.TrySelectRecipe("folding_iris") && finalAssembly.TrySelectRecipe("folding_engine_iris"), "Missing P06 assembly route");
 		Require(uploader.CanAcceptAt(0, ItemManager.Instance.Create("folding_iris")) &&
 			!finalAssembly.CanAcceptAt(0, ItemManager.Instance.Create("box_core")) &&
@@ -616,15 +628,12 @@ public partial class ResearchSystem : Node
 		Stock(preassembly, "singularity_wafer", 2);
 		Stock(finalAssembly, "electric_motor", 1);
 		world.AdvanceTicks(1);
-		Require(preassembly.IsProducing && preassembly.ProcessingDurationTicks == 60, "A full engine stock blocked non-engine preassembly");
+		Require(preassembly.IsProducing && preassembly.ProcessingDurationTicks == 60, "Iris preassembly did not start");
 		world.AdvanceTicks(65);
-		Require(finalAssembly.InputCount == 2 && !finalAssembly.IsProducing && world.EngineUsage == 10, "The iris route bypassed the shared engine cap");
-		Require(!Place(world, BuildingKind.BoxLv1, new(4, 4)).PendingPurchase, "Deploying a box did not consume an engine");
-		world.AdvanceTicks(1);
-		Require(finalAssembly.IsProducing && finalAssembly.ProcessingDurationTicks == 80 && world.EngineUsage == 10, "Iris assembly did not reserve the last slot");
+		Require(finalAssembly.IsProducing && finalAssembly.ProcessingDurationTicks == 80, "Iris assembly did not start with its ingredients");
 		world = FactoryWorld.Deserialize(world.Serialize());
 		world.AdvanceTicks(85);
-		Require(world.Inventory.Slot(0) is { Count: 1, Item.Id: first } && world.AvailableEngines == new EngineStock(10, 0),
+		Require(world.Inventory.Slot(2) is { Count: 1, Item.Id: first } && world.Inventory.BagEngines == new EngineStock(11, 2),
 			"The restored iris recipe did not deliver one level-one engine to the backpack");
 
 		research.Reset();
@@ -653,22 +662,22 @@ public partial class ResearchSystem : Node
 		Require(tuner.IsProducing && tuner.ProcessingDurationTicks == 400, "Tuner did not use the new batch duration");
 		var engineSlot = new StockLocation(mk2, mk2, StockArea.Input, 0);
 		var inventory = world.Inventory;
-		Require(inventory.TakeStock(world, engineSlot, first, 0) && world.EngineUsage == 10 &&
+		Require(inventory.TakeStock(world, engineSlot, first, 0) &&
 			inventory.SaleValue == ItemManager.Instance.GetInfo(first).LiquidationValue,
-			"Taking an engine freed capacity or misquoted its sale value");
-		Require(inventory.StoreInBag(world, 2) && inventory.Slot(2).Count == 1 && world.EngineUsage == 10 &&
-			inventory.TakeFromBag(2) && inventory.PutStock(world, engineSlot) && world.EngineUsage == 10,
-			"Storing or returning an engine changed the shared cap");
+			"Taking an engine misquoted its sale value");
+		Require(inventory.StoreInBag(world, 2) && inventory.Slot(2).Count == 1 &&
+			inventory.TakeFromBag(2) && inventory.PutStock(world, engineSlot),
+			"Could not move the engine through the backpack and return it");
 		Require(!MachineManager.Instance.GetInfo(BuildingKind.Packer).Accepts(ItemManager.Instance.Create(first)), "Engine could be packed");
 		for (int i = 0; i < 450 && !mk2.IsProducing; i++) world.AdvanceTicks(1);
-		Require(mk2.IsProducing && world.EngineUsage == 9, "A full factory could not convert two engines into one reserved Mk.II");
+		Require(mk2.IsProducing, "Mk.II assembly did not start");
 		world = FactoryWorld.Deserialize(world.Serialize());
 		world.AdvanceTicks(150);
-		Require(world.Inventory.Slot(1) is { Count: 1, Item.Id: second } && world.AvailableEngines == new EngineStock(8, 1) && world.EngineUsage == 9,
+		Require(world.Inventory.Slot(1) is { Count: 1, Item.Id: second } && world.Inventory.BagEngines == new EngineStock(8, 1),
 			"The resumed Mk.II job did not settle at the same uploader without K06");
 		research.ImportUnlocks(AllMachineTechnologies);
 		Place(world, BuildingKind.BoxLv2, new(0, 2));
-		Require(world.Inventory.Slot(1).Item == null && world.EngineUsage == 8, "Deployment did not spend the uploaded Mk.II backpack item");
+		Require(world.Inventory.Slot(1).Item == null, "Deployment did not spend the uploaded Mk.II backpack item");
 
 		// A backpack destination may accept one level and block the other. Reloading or freeing
 		// the selected slot must resume exactly those uploads, never overflow to another destination.
@@ -686,12 +695,12 @@ public partial class ResearchSystem : Node
 		uploader = world.At(Vector2I.Zero)!;
 		world.AdvanceTicks(1);
 		Require(world.Inventory.Slot(2) is { Count: 2, Item.Id: first } && world.Inventory.Slot(0) is { Count: 1, Item.Id: second } &&
-			uploader.InputCount == 1 && uploader.Machine!.IsOutputBlocked && world.Inventory.BagEngines.Total == 3 && world.EngineUsage == 4,
+			uploader.InputCount == 1 && uploader.Machine!.IsOutputBlocked && world.Inventory.BagEngines.Total == 3,
 			"A targeted upload overwrote, spilled, or lost stock on reload");
 		Require(world.Inventory.TakeFromBag(2, bulk: true), "Could not clear the targeted slot");
 		world.AdvanceTicks(2);
 		Require(world.Inventory.Slot(2) is { Count: 1, Item.Id: second } && world.Inventory.Hand is { Count: 2, Item.Id: first } &&
-			uploader.InputCount == 0 && world.EngineUsage == 4, "Clearing the target did not resume the blocked upload exactly once");
+			uploader.InputCount == 0, "Clearing the target did not resume the blocked upload exactly once");
 
 		world = FactoryWorld.Deserialize(new FactoryWorldSaveData
 		{
@@ -1191,7 +1200,7 @@ public partial class ResearchSystem : Node
 				"Could not save the buyer blueprint");
 			buyerId = (buyer ?? throw new InvalidOperationException("The saved buyer blueprint is missing")).Id;
 			RecipeManager.Instance.SetUnlocked(purchase, false);
-			research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04"]);
+			research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04", "L02"]);
 			var trading = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 300, UploadedEnginesLv1 = 1 });
 			manager.AttachSession(1, "blueprint technology gate", 0, trading);
 			var trader = Place(trading, BuildingKind.BoxLv1, new Vector2I(0, 0));
@@ -1296,7 +1305,13 @@ public partial class ResearchSystem : Node
 					throw new InvalidOperationException("The blueprint browser did not offer the saved blueprint");
 			}
 			var option = await OpenBoxBrowser();
-			Require(option.Disabled && box.Box == null, "The factory offered a blueprint with locked buildings");
+			var library = hud.GetNode<BlueprintLibraryWindow>("BrowserLayer/BoxBlueprintBrowser");
+			Require(library.GetNode<Button>("%NewBlueprintFolder").IsVisibleInTree() && library.GetNode<Button>("%PasteBlueprint").IsVisibleInTree(),
+				"Box selection hid the library's folder and organization tools");
+			Require(hud.FindChild("Workbench", true, false) == null, "Box inspector still offered a redundant workbench shortcut");
+			Click(viewport, option);
+			Require(library.GetNode<LineEdit>("%LibraryBlueprintName").Text == blueprint.Name && !library.GetNode<Button>("%CutBlueprint").Disabled,
+				"Locked blueprints cannot be organized from the box library");
 			Click(viewport, option, doubleClick: true);
 			Require(box.Box == null && hud.IsPickerOpen, "Double-clicking a locked blueprint started the box or closed the browser");
 			viewport.PushInput(new InputEventKey { Keycode = Key.Escape, Pressed = true }, inLocalCoords: true);
@@ -1310,8 +1325,6 @@ public partial class ResearchSystem : Node
 			Require(ResearchSystem.CompleteCredit("P02"), "Could not buy processor technology");
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			option = await OpenBoxBrowser();
-			Require(!option.Disabled,
-				"Unlocking the technology did not offer the blueprint");
 			Click(viewport, option);
 			Require(box.Box == null && hud.IsPickerOpen && ((LineEdit)hud.FindChild("LibraryBlueprintName", true, false)).Text == blueprint.Name,
 				"Single-clicking an unlocked blueprint must preview it without installing");

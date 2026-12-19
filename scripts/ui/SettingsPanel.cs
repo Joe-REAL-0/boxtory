@@ -15,7 +15,7 @@ public sealed partial class SettingsPanel : Control
 	private HSlider _volumeSlider = null!;
 	private Label _volumeValueLabel = null!;
 	private SquareToggle _fullscreenToggle = null!;
-	private SquareToggle _autoSaveToggle = null!;
+	private SpinBox _autosaveInterval = null!;
 	private SquareToggle _productionLightsToggle = null!;
 	private Label _statusFeedbackLabel = null!;
 
@@ -34,7 +34,7 @@ public sealed partial class SettingsPanel : Control
 			_resolution.AddItem($"{size.X} × {size.Y}");
 		_fullscreenToggle.Toggled += fullscreen => _resolution.Disabled = fullscreen;
 		_productionLightsToggle = GetNode<SquareToggle>("%ProductionLights");
-		_autoSaveToggle = GetNode<SquareToggle>("%AutoSave");
+		_autosaveInterval = GetNode<SpinBox>("%AutosaveInterval");
 		_statusFeedbackLabel = GetNode<Label>("%Status");
 		_volumeSlider.ValueChanged += val => _volumeValueLabel.Text = $"{Mathf.RoundToInt((float)val * 100f)}%";
 		GetNode<Button>("%Back").Pressed += Close;
@@ -72,7 +72,7 @@ public sealed partial class SettingsPanel : Control
 		_fullscreenToggle.SetPressedNoSignal(settings.Fullscreen);
 		_resolution.Select(Array.IndexOf(GameSettingsData.WindowSizes, new Vector2I(settings.WindowWidth, settings.WindowHeight)));
 		_resolution.Disabled = settings.Fullscreen;
-		_autoSaveToggle.SetPressedNoSignal(settings.AutoSaveOnExit);
+		_autosaveInterval.Value = settings.AutoSaveIntervalMinutes;
 		_productionLightsToggle.SetPressedNoSignal(settings.ShowProductionLights);
 	}
 
@@ -92,7 +92,7 @@ public sealed partial class SettingsPanel : Control
 			Fullscreen = _fullscreenToggle.ButtonPressed,
 			WindowWidth = size.X,
 			WindowHeight = size.Y,
-			AutoSaveOnExit = _autoSaveToggle.ButtonPressed,
+			AutoSaveIntervalMinutes = (int)_autosaveInterval.Value,
 			ShowProductionLights = _productionLightsToggle.ButtonPressed
 		};
 		GameManager.Instance.ApplySettings(data, persist: true);

@@ -21,7 +21,7 @@ public sealed partial class MainMenu : Control
 		var settingsBtn = GetNode<Button>("%Settings");
 		startBtn.Pressed += OpenSaveSelection;
 		settingsBtn.Pressed += OpenSettings;
-		GetNode<Button>("%Quit").Pressed += () => GetTree().Quit();
+		GetNode<Button>("%Quit").Pressed += GameManager.Instance.QuitGame;
 		_saveSelectPanel.Closed += () =>
 		{
 			_heroAnchor.Visible = true;

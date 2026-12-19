@@ -278,3 +278,9 @@ msgstr "未知位置"
 #: scripts/game/FactoryWorld.Land.cs:13
 msgid "game.west"
 msgstr "西"
+
+msgid "game.nesting_depth_exceeded"
+msgstr "此处加载「{0}」后嵌套深度为 {1}，超过 Lv.{2} 蓝图的上限 {3}。"
+
+msgid "game.dependent_nesting_depth_exceeded"
+msgstr "未保存：这次改动会使「{0}」的嵌套深度达到 {1}，超过它的上限 {2}。"

@@ -231,7 +231,7 @@ public static class BlueprintCompiler
 	{
 		var diagnostics = new List<BlueprintDiagnostic>();
 		var context = new BlueprintDiagnosticContext(world, boxLevel, blueprintResolver);
-		var compiled = Scan(world, boxLevel, blueprintResolver, selfBlueprintId, admissionOverrides, diagnostics, context, out var quote);
+		var compiled = Scan(world, boxLevel, blueprintResolver, selfBlueprintId, admissionOverrides, diagnostics, context, out var quote, out int nestingDepth);
 		context.Compiled = compiled;
 		diagnostics.AddRange(BlueprintDiagnostics.Evaluate(context));
 		var error = diagnostics.FirstOrDefault(diagnostic => diagnostic.Severity == BlueprintDiagnosticSeverity.Error);
@@ -239,14 +239,16 @@ public static class BlueprintCompiler
 		return new(false, error.Message, new()
 		{
 			TotalBuildingCount = world.Buildings.Count,
+			NestingDepth = nestingDepth,
 		}, diagnostics) { InstallationQuote = quote };
 	}
 
 	private static CompiledBoxData? Scan(FactoryWorld world, int boxLevel, Func<string, BoxBlueprint?>? blueprintResolver,
 		string? selfBlueprintId, IReadOnlyDictionary<int, string[]>? admissionOverrides, List<BlueprintDiagnostic> diagnostics, BlueprintDiagnosticContext context,
-		out (Credits Cost, InstallationParts Parts) quote)
+		out (Credits Cost, InstallationParts Parts) quote, out int nestingDepth)
 	{
 		quote = default;
+		nestingDepth = 0;
 		int expectedSize = BoxGeometry.InteriorSize(boxLevel);
 		if (boxLevel is not (1 or 2)) return Fail(L10n.Format("game.lv_blueprints_are_not_supported", boxLevel));
 		if (world.Width != expectedSize || world.Height != expectedSize)
@@ -278,6 +280,13 @@ public static class BlueprintCompiler
 				continue;
 			}
 			int before = diagnostics.Count;
+			int depth = child.Compiled.NestingDepth + 1;
+			nestingDepth = Math.Max(nestingDepth, depth);
+			if (depth > BoxGeometry.MaxNestingDepth(boxLevel))
+			{
+				Fail(L10n.Format("game.nesting_depth_exceeded", child.Name, depth, boxLevel, BoxGeometry.MaxNestingDepth(boxLevel)), building.Cell);
+				continue;
+			}
 			string location = world.MapCoordinate(building.Cell).ToString();
 			CheckChildReferences(child, location, building.Cell, blueprintResolver, selfBlueprintId,
 				new HashSet<string>(StringComparer.Ordinal), checkedReferences, blueprintResolver?.Invoke(child.Id) != null, diagnostics);
@@ -406,6 +415,7 @@ public static class BlueprintCompiler
 			ActiveOutputPorts = outputs.Select(binding => binding.PortIndex).ToList(),
 			ConnectedBuildingCount = connected,
 			TotalBuildingCount = total,
+			NestingDepth = nestingDepth,
 			InstallationCost = quote.Cost,
 			ChildLevel1Engines = quote.Parts.Engines.Level1,
 			ChildLevel2Engines = quote.Parts.Engines.Level2,

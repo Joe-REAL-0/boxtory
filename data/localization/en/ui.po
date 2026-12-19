@@ -74,9 +74,9 @@ msgstr "Any item (clear filter)"
 msgid "ui.auto"
 msgstr "Auto"
 
-#: scene/prefab/menu/settings_panel.tscn:271
-msgid "ui.autosave_on_exit"
-msgstr "Autosave on exit"
+#: scene/prefab/menu/settings_panel.tscn:287
+msgid "ui.autosave_interval_minutes"
+msgstr "Autosave interval (minutes)"
 
 #: scene/prefab/inspector/production_recipe_catalog.tscn:16
 msgid "ui.available_recipes"
@@ -742,8 +742,11 @@ msgid "ui.filter"
 msgstr "Filter"
 
 #: scripts/ui/ResearchTree.cs:327
-msgid "ui.fits_lower_level_factory_boxes"
-msgstr "Fits lower-level factory boxes"
+msgid "ui.maximum_nesting_depth"
+msgstr "Maximum nesting depth: {0}"
+
+msgid "ui.nesting_depth"
+msgstr "Nesting depth: {0} / {1}"
 
 #: scene/prefab/blueprint/blueprint_library_card.tscn:105
 msgid "ui.folder"
@@ -760,9 +763,6 @@ msgstr "Folder name"
 #: scene/prefab/blueprint/blueprint_library_window.tscn:350
 msgid "ui.folders_blueprints"
 msgstr "Folders: {0}  ·  Blueprints: {1}"
-
-msgid "ui.folding_engines"
-msgstr "Folding engines {0}/{1}"
 
 msgid "ui.for_sale"
 msgstr "For sale"
@@ -1004,7 +1004,7 @@ msgstr "Lv.{0} blueprint · {1}×{1}"
 
 #: scene/prefab/blueprint/blueprint_library_window.tscn:338
 msgid "ui.lv_buildings_cores_inlets_outlets"
-msgstr "Lv.{0}  ·  {1}\n\nBuildings {2}  ·  Cores {3}\nInlets {4}  ·  Outlets {5}\n{6}"
+msgstr "Lv.{0}  ·  {1}\n\nNesting depth: {7} / {8}\nBuildings {2}  ·  Cores {3}\nInlets {4}  ·  Outlets {5}\n{6}"
 
 #: scene/prefab/hud/workshop_hud.tscn:124
 msgid "ui.machine_catalog"
@@ -1192,10 +1192,6 @@ msgstr "One of each, with starter supplies: {0} credits"
 #: scene/prefab/blueprint/blueprint_panel.tscn:223
 msgid "ui.open_blueprint_library"
 msgstr "Open blueprint library"
-
-#: scene/prefab/hud/hud_box_configuration.tscn:28
-msgid "ui.open_blueprint_workbench_g"
-msgstr "Open blueprint workbench [G]"
 
 #: scripts/ui/ResearchTree.cs:478
 msgid "ui.open_the_details_to_add_this_project_to_the_queue"
@@ -2187,8 +2183,8 @@ msgid "ui.unpacked_items"
 msgstr "Unpacked items"
 
 #: scripts/ui/RecipeInfo.cs:87
-msgid "ui.unpacked_items_only_duration_combined_limit_engines_across_both_levels"
-msgstr "Unpacked items only. Duration: {0}. Combined limit: {1} engines across both levels."
+msgid "ui.unpacked_items_only_duration"
+msgstr "Unpacked items only. Duration: {0}."
 
 #: scripts/ui/SaveSelectPanel.cs:175
 msgid "ui.unreadable_save"
@@ -2301,19 +2297,19 @@ msgstr "Yellow block"
 
 #: scene/prefab/menu/emergency_loan_dialog.tscn:34
 msgid "ui.emergency_loan_offer"
-msgstr "Emergency loan"
+msgstr "Oh no! You're bankrupt!"
 
 #: scripts/ui/EmergencyLoanDialog.cs
 msgid "ui.emergency_loan_terms"
-msgstr "Borrow {0} credits. Research pauses until a sale brings your balance to {1} or more. You then repay {2} credits automatically and research resumes."
+msgstr "Luckily, we can help you get a loan for {0} credits.\nResearch is on hold until your balance reaches {1} credits and you've paid back {2} credits, including interest."
 
 #: scripts/ui/EmergencyLoanDialog.cs
 msgid "ui.emergency_loan_cooldown"
-msgstr "Decline to hide this offer for {0} minutes of simulation time."
+msgstr "If you decline, we promise not to bother you again for {0} minutes."
 
 #: scene/prefab/menu/emergency_loan_dialog.tscn:59
 msgid "ui.accept_loan"
-msgstr "Accept loan"
+msgstr "Accept"
 
 msgid "ui.central_plot_expansion"
 msgstr "Starting floor: 3×3 → 5×5"

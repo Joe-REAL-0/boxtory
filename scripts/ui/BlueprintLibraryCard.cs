@@ -55,11 +55,10 @@ internal sealed partial class BlueprintLibraryCard : Button
 		if (Engine.IsEditorHint() || (_blueprint == null && _folder == null)) return;
 		var style = StyleManager.Instance;
 		string missing = _showPrice && _blueprint is { } bp ? ResearchManager.Instance.MissingBlueprintResearch(bp) : "";
-		Disabled = missing.Length != 0;
-		MouseDefaultCursorShape = Disabled ? CursorShape.Arrow : CursorShape.PointingHand;
+		bool locked = missing.Length != 0;
 		if (_blueprint is { } blueprint)
 		{
-			string description = Disabled ? L10n.Format(GetMeta("locked").AsString(), missing) : _showPrice
+			string description = locked ? L10n.Format(GetMeta("locked").AsString(), missing) : _showPrice
 				? _installed ? L10n.Text(GetMeta("installed").AsString()) : L10n.Format(GetMeta("price").AsString(), WorkshopHud.PlacementCostText(blueprint.Compiled.InstallationCost, _parts))
 				: blueprint.Compiled.Summary;
 			InfoManager.Instance.Register(this, $"{blueprint.Name} (Lv.{blueprint.Level})", description);
@@ -87,7 +86,7 @@ internal sealed partial class BlueprintLibraryCard : Button
 		if (_showPrice) caption.AddThemeColorOverride("font_color", style.SignalAmber);
 		parts.Visible = _showPrice && !_parts.IsEmpty;
 		if (parts.Visible) parts.Text = WorkshopHud.PartsCostText(_parts);
-		if (Disabled)
+		if (locked)
 		{
 			title.AddThemeColorOverride("font_color", style.InkMuted);
 			caption.AddThemeColorOverride("font_color", style.InkMuted);

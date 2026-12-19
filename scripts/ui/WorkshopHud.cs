@@ -19,7 +19,8 @@ public partial class WorkshopHud : Control
 	internal event Action<BoxBlueprint>? FavoriteBlueprintSelected;
 	public event Action<HudMode>? ModeRequested;
 	public event Action? CancelRequested;
-	public event Action? WorkbenchRequested;
+	internal event Action<string, string, string>? LibraryBlueprintRenamed;
+	internal event Action<BlueprintDeletion>? LibraryDeletionRequested;
 	public event Action<PlacedBuilding, BoxBlueprint?>? BoxBlueprintSelected;
 	public event Action? MenuRequested;
 	public event Action? PauseToggleRequested;
@@ -820,9 +821,6 @@ public partial class WorkshopHud : Control
 		var clear = selector.GetNode<Button>("ClearBoxBlueprint");
 		clear.Visible = building.Blueprint != null;
 		clear.Pressed += () => BoxBlueprintSelected?.Invoke(building, null);
-		var workbench = selector.GetNode<Button>("Workbench");
-		workbench.Visible = !_freeBuildMode;
-		workbench.Pressed += () => WorkbenchRequested?.Invoke();
 		_inspectorBody.AddChild(selector);
 		_inspectorDynamic.Add(selector);
 	}
@@ -837,7 +835,9 @@ public partial class WorkshopHud : Control
 				if (_inspected is { } target)
 					BoxBlueprintSelected?.Invoke(target, candidate);
 			}, candidate => _inspected is { } target && target.Definition.BoxLevel == candidate.Level &&
-				(BlueprintFilter?.Invoke(candidate) ?? true), showPrice: !_freeBuildMode);
+				(BlueprintFilter?.Invoke(candidate) ?? true), showPrice: !_freeBuildMode,
+				(id, oldName, newName) => LibraryBlueprintRenamed?.Invoke(id, oldName, newName),
+				deletion => LibraryDeletionRequested?.Invoke(deletion));
 			GetNode<CanvasLayer>("BrowserLayer").AddChild(_boxBrowser);
 			VisibilityChanged += () => { if (!IsVisibleInTree()) _boxBrowser.Close(); };
 		}

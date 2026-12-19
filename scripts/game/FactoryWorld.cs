@@ -567,7 +567,7 @@ public sealed partial class FactoryWorld
 		Credits sale = FreeBuild ? 0 : InventorySaleValue(box);
 		Credits installationCost = FreeBuild ? 0 : next?.Definition.InstallationCost ?? 0;
 		var parts = BlueprintRebindParts(box.Box?.Definition, next?.Definition);
-		if (!CanAffordPlacement(Money, installationCost - sale) || !TryPayParts(parts, out _)) return false;
+		if (!CanAffordPlacement(Money, installationCost - sale) || !TryPayParts(parts)) return false;
 		CancelDeliveriesFor(box);
 		SettleRemovedProcessCargo(box);
 		_sounds?.Forget(box);
@@ -1148,8 +1148,6 @@ public sealed partial class FactoryWorld
 			TicksWithoutReceipts = _ticksWithoutReceipts,
 			AidCooldownTicksRemaining = _aidCooldownTicksRemaining,
 			RecentCashFlow = SaveCashFlow(),
-			UploadedEnginesLv1 = UploadedEngines.Level1,
-			UploadedEnginesLv2 = UploadedEngines.Level2,
 			Inventory = Inventory.Serialize(),
 			WorldTick = CurrentTick,
 			Buildings = _buildings.ConvertAll(b => b.Serialize()),
@@ -1217,8 +1215,7 @@ public sealed partial class FactoryWorld
 			_purchasedPlots = data.PurchasedPlots,
 			Earned = data.Earned,
 		};
-		world.RestoreUploadedEngines(data);
-		world.Inventory.Restore(data.Inventory);
+		world.Inventory.Restore(data.Inventory, new(data.UploadedEnginesLv1, data.UploadedEnginesLv2));
 		if (world.Inventory.HasDeferredEngines)
 			world._loadWarnings.Add("game.some_folding_engines_from_this_save_could_not_fit_in_the_backpack_unlock");
 		world._buildingManager.CurrentTick = Math.Max(0L, data.WorldTick ?? checked((long)Math.Floor(data.WorldTime * BuildingManager.TicksPerSecond)));
