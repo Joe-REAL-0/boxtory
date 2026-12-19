@@ -23,10 +23,34 @@ msgid "tutorial.box_deploy.2"
 msgstr "The machines inside follow the blueprint's recipes and connections. It's still your job to hook up any supplies and outlets the line needs, and to keep its machines switched on."
 
 msgid "tutorial.box_unlocked.1"
-msgstr "Factory boxes unlocked! This technology saves you enormous space: use a Factory Box and you can fit an entire production line inside a single building."
+msgstr "Allow me to proudly introduce the Factory Box! This technology saves you enormous space: with a Factory Box you can fit an entire production line inside a single building—and you can even put a Factory Box inside another Factory Box!"
 
 msgid "tutorial.box_unlocked.2"
-msgstr "Press G to open the Blueprint Workbench, design the layout inside the box, scan and save it as a blueprint, then place a Factory Box and install that blueprint."
+msgstr "Press G to open the Blueprint Workbench, then click Open Blueprint Library to view and manage every blueprint."
+
+msgid "tutorial.box_unlocked.3"
+msgstr "In the library, click a blueprint to select it, then click ☆ in its details to favorite it; favorited blueprints appear under the Blueprints category in the build bar."
+
+msgid "tutorial.box_unlocked.4"
+msgstr "Double-click a blueprint to load it into the workbench for editing. The system already includes a blueprint: once, let's preview it."
+
+msgid "tutorial.box_unlocked.5"
+msgstr "Put a box inside a blueprint and assign it a blueprint to tuck a production line inside another blueprint. But boxes can't nest forever(our folding engines have precision limits); a basic Factory Box blueprint can only reach a nesting depth of 2."
+
+msgid "tutorial.packing_unlocked.1"
+msgstr "You can now pack items."
+
+msgid "tutorial.packing_unlocked.2"
+msgstr "Once a Packer collects 100 items of the same type and packing level, it combines them into 1 item with packing level +1; the Unpacker does the exact opposite."
+
+msgid "tutorial.packing_unlocked.3"
+msgstr "When packed items are processed, the processing time is only multiplied by 80, saving you 20% of the time."
+
+msgid "tutorial.packing_unlocked.4"
+msgstr "Items keep their packing level after processing, and recipes with multiple ingredients require all ingredients to share the same packing level."
+
+msgid "tutorial.packing_unlocked.5"
+msgstr "It's worth noting that packing Gravity Wave Transceivers does not give a Research Station 2000/s research speed; it only multiplies the research duration by 100."
 
 msgid "tutorial.first_income.1"
 msgstr "Credits just came in. Enough for another box of ore yet?"

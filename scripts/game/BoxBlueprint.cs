@@ -359,6 +359,9 @@ public sealed class BoxBlueprint
 	public bool IsFavorite { get; set; }
 	[JsonIgnore]
 	internal BuildingKind BoxKind => Level == 2 ? BuildingKind.BoxLv2 : BuildingKind.BoxLv1;
+	/// <summary>Localized display name; built-in blueprints store a translation key in Name.</summary>
+	[JsonIgnore]
+	internal string DisplayName => L10n.Text(Name);
 	[JsonIgnore]
 	internal bool CanInstall => Level is 1 or 2 && Compiled.Version == CompiledBoxData.CurrentVersion &&
 		Compiled.NestingDepth <= BoxGeometry.MaxNestingDepth(Level) && Compiled.ActiveInputPorts.Count + Compiled.ActiveOutputPorts.Count > 0;

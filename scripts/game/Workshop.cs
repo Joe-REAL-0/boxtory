@@ -544,7 +544,6 @@ public partial class Workshop : Node2D
 				TutorialGoal.PlaceIronSource => BuildingKind.IronSource,
 				TutorialGoal.PlaceResearchStation => BuildingKind.ResearchLab,
 				TutorialGoal.PlaceBeltOnExpansion => BuildingKind.Belt,
-				TutorialGoal.PlaceBox => TutorialBlueprint?.BoxKind ?? BuildingKind.BoxLv1,
 				_ => null
 			};
 			if (requested is { } kind) _hud.ShowTutorialBuildCategory(kind);
@@ -659,7 +658,6 @@ public partial class Workshop : Node2D
 		BuildingKind.IronSource => TutorialGoal.PlaceIronSource,
 		BuildingKind.Belt => TutorialGoal.PlaceBeltOnExpansion,
 		BuildingKind.ResearchLab => TutorialGoal.PlaceResearchStation,
-		BuildingKind.BoxLv1 or BuildingKind.BoxLv2 => TutorialGoal.PlaceBox,
 		_ => null
 	};
 
@@ -693,7 +691,6 @@ public partial class Workshop : Node2D
 				return LineBuilding(BuildingKind.Furnace) is { } furnace && (!NeedsLineRecipe || furnace.SelectedRecipeId == RecipeManager.IronSmeltingId) &&
 					(building.Kind == BuildingKind.Market ? Connected(furnace, building) : Connected(building, furnace));
 			case BuildingKind.Belt: return TutorialExpansion(building.Cell);
-			case BuildingKind.BoxLv1 or BuildingKind.BoxLv2: return building.Blueprint == null && (TutorialBlueprint is not { } saved || saved.BoxKind == building.Kind);
 			default: return true;
 		}
 	}
@@ -749,6 +746,18 @@ public partial class Workshop : Node2D
 	internal Rect2? TutorialTarget(TutorialGoal goal)
 	{
 		if (_escapeMenu == null || _escapeMenu.Visible || goal == TutorialGoal.Read) return null;
+		if (goal == TutorialGoal.PlaceBox)
+		{
+			if (_workspace != WorkspaceKind.Blueprints) return WorkshopHud.TutorialRect(_sessionUi.TutorialTab(WorkspaceKind.Blueprints));
+			return _blueprints.TutorialPlaceBoxTarget();
+		}
+		if (_workspace == WorkspaceKind.Blueprints && goal == TutorialGoal.OpenBlueprintLibrary)
+			return _blueprints.IsLibraryOpen ? null : _blueprints.TutorialOpenLibraryTarget();
+		if (goal == TutorialGoal.FavoriteBlueprint)
+		{
+			if (_workspace != WorkspaceKind.Blueprints) return WorkshopHud.TutorialRect(_sessionUi.TutorialTab(WorkspaceKind.Blueprints));
+			return _blueprints.IsLibraryOpen ? _blueprints.TutorialFavoriteTarget() : _blueprints.TutorialOpenLibraryTarget();
+		}
 		if (_workspace == WorkspaceKind.Blueprints && goal == TutorialGoal.SaveBlueprint) return _blueprints.TutorialSaveTarget();
 		if (_blueprints.IsLibraryOpen || _workspace != WorkspaceKind.Research && ActiveHud.IsPickerOpen)
 		{
@@ -763,7 +772,8 @@ public partial class Workshop : Node2D
 			return null;
 		}
 		if (goal == TutorialGoal.OpenResearch) return WorkshopHud.TutorialRect(_sessionUi.TutorialTab(WorkspaceKind.Research));
-		if (goal is TutorialGoal.OpenBlueprints or TutorialGoal.SaveBlueprint) return WorkshopHud.TutorialRect(_sessionUi.TutorialTab(WorkspaceKind.Blueprints));
+		if (goal == TutorialGoal.OpenBlueprints) return WorkshopHud.TutorialRect(_sessionUi.TutorialTab(WorkspaceKind.Blueprints));
+		if (goal == TutorialGoal.SaveBlueprint) return WorkshopHud.TutorialRect(_sessionUi.TutorialTab(WorkspaceKind.Blueprints));
 		if (_workspace != WorkspaceKind.Factory) return WorkshopHud.TutorialRect(_sessionUi.TutorialTab(WorkspaceKind.Factory));
 		if (_world.Inventory.Hand.Item != null && goal is not (TutorialGoal.EarnIncome or TutorialGoal.PickUpStock or TutorialGoal.StoreInBag or TutorialGoal.SellHeld) &&
 			!(_tutorialSite is { } pending && pending.Goal == goal && pending.Building.PendingPurchase && _world.At(pending.Building.Cell) == pending.Building))
@@ -798,7 +808,6 @@ public partial class Workshop : Node2D
 			case TutorialGoal.PickUpStock:
 			case TutorialGoal.StoreInBag:
 			case TutorialGoal.SellHeld: return TutorialInventoryTarget(goal);
-			case TutorialGoal.PlaceBox: return PlacementTarget(TutorialBlueprint?.BoxKind ?? BuildingKind.BoxLv1);
 			case TutorialGoal.InstallBlueprint:
 			{
 				var kind = TutorialBlueprint?.BoxKind ?? (FocusBuilding is { Definition.IsBox: true } focus ? focus.Kind : BuildingKind.BoxLv1);

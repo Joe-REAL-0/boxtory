@@ -48,6 +48,7 @@ public partial class BlueprintWorkbench : Node2D
 	private TactileTabButton _lv2Btn = null!;
 	private LineEdit _nameInput = null!;
 	private BlueprintMosaicEditor _mosaicEditor = null!;
+	private TactileTabButton _openLibrary = null!;
 	private Label _compileStatusLabel = null!;
 	private Label _nestingDepth = null!;
 	private Label _installationQuote = null!;
@@ -171,8 +172,8 @@ public partial class BlueprintWorkbench : Node2D
 		_library = GetNode<BlueprintLibraryWindow>("LibraryLayer/BlueprintLibraryWindow");
 		_library.BindLibrary(LoadBlueprint, SyncRenamedBlueprint, DeleteLibraryEntries, bp => CanEditTier(bp.Level));
 		BindBoxLibrary(_hud);
-		var openLibrary = _panel.GetNode<TactileTabButton>("%OpenBlueprintLibrary");
-		openLibrary.Pressed += () =>
+		_openLibrary = _panel.GetNode<TactileTabButton>("%OpenBlueprintLibrary");
+		_openLibrary.Pressed += () =>
 		{
 			_nameInput.ReleaseFocus();
 			_editor.Clear();
@@ -206,7 +207,7 @@ public partial class BlueprintWorkbench : Node2D
 		if (blueprint.AdmissionOverrides != null)
 			foreach (var (port, items) in blueprint.AdmissionOverrides) _admissionOverrides[port] = items;
 		_world = BlueprintManager.Instance.InstantiateBlueprintWorld(blueprint);
-		_nameInput.Text = blueprint.Name;
+		_nameInput.Text = blueprint.DisplayName;
 		_mosaicEditor.Mosaic = blueprint.Mosaic;
 		_deleteBtn.Visible = true;
 		ApplyWorldToBoard();
@@ -249,6 +250,59 @@ public partial class BlueprintWorkbench : Node2D
 		_lv1Btn.Active = _boxLevel == 1;
 		_lv2Btn.Active = _boxLevel == 2;
 	}
+
+	internal Rect2? TutorialOpenLibraryTarget()
+	{
+		if (!_interactive || !IsVisibleInTree() || IsLocked || IsLibraryOpen) return null;
+		if (_hud.IsPickerOpen) return null;
+		if (_mode == Mode.Build) return _hud.TutorialModeTarget(HudMode.Inspect);
+		return WorkshopHud.TutorialRect(_openLibrary);
+	}
+
+	internal Rect2? TutorialFavoriteTarget() =>
+		IsVisibleInTree() && IsLibraryOpen ? _library.TutorialFavoriteTarget(BlueprintManager.BuiltInTripleFurnaceId) : null;
+
+	internal Rect2? TutorialCloseLibraryTarget() => IsVisibleInTree() && IsLibraryOpen ? _library.TutorialCloseTarget() : null;
+
+	internal Rect2? TutorialPlaceBoxTarget()
+	{
+		if (!_interactive || !IsVisibleInTree() || IsLocked) return null;
+		if (IsLibraryOpen) return _library.TutorialCloseTarget();
+		if (_hud.IsPickerOpen) return null;
+		if (_mode != Mode.Build) return _hud.TutorialModeTarget(HudMode.Build);
+		if (_selected is BuildingKind kind)
+		{
+			if (kind is not (BuildingKind.BoxLv1 or BuildingKind.BoxLv2)) return _hud.TutorialReselectTarget;
+			return PlacementTarget();
+		}
+		return _hud.TutorialBuildTarget(BuildingKind.BoxLv1);
+	}
+
+	private Rect2? PlacementTarget()
+	{
+		if (_board.PlacementDefinition is not { } definition) return null;
+		var blueprint = _board.PlacementBlueprint;
+		var size = definition.RotatedSize(_rotation);
+		var center = new Vector2I(_world.Width / 2, _world.Height / 2);
+		if (Available(center)) return CellTarget(center, size);
+		Vector2I? best = null;
+		int distance = int.MaxValue;
+		for (int y = 0; y < _world.Height; y++)
+			for (int x = 0; x < _world.Width; x++)
+			{
+				var cell = new Vector2I(x, y);
+				int d = (cell - center).LengthSquared();
+				if (d >= distance || !Available(cell)) continue;
+				best = cell;
+				distance = d;
+			}
+		return best is { } tile ? CellTarget(tile, size) : null;
+
+		bool Available(Vector2I cell) => _world.At(cell) == null && _world.CanEditPlace(definition, cell, _rotation, blueprint);
+	}
+
+	private Rect2 CellTarget(Vector2I cell, Vector2I size) => _board.GetGlobalTransformWithCanvas() *
+		new Rect2((Vector2)(cell * FactoryBoard.CellSize), (Vector2)(size * FactoryBoard.CellSize));
 
 	internal Rect2? TutorialSaveTarget()
 	{
@@ -299,9 +353,9 @@ public partial class BlueprintWorkbench : Node2D
 
 		_editingBlueprintId = saved.Id;
 		_hud.RefreshFavoriteCards();
-		_nameInput.Text = saved.Name;
+		_nameInput.Text = saved.DisplayName;
 		_deleteBtn.Visible = true;
-		SetStatusMessage(L10n.Format(_compileStatusLabel.GetMeta("saved").AsString(), saved.Name, saved.Compiled.Summary), StyleManager.Instance.SignalCyan);
+		SetStatusMessage(L10n.Format(_compileStatusLabel.GetMeta("saved").AsString(), saved.DisplayName, saved.Compiled.Summary), StyleManager.Instance.SignalCyan);
 		if (!ResearchManager.Instance.IsBlueprintLocked(saved))
 			TutorialManager.Instance.Report(TutorialGoal.SaveBlueprint, blueprintId: saved.Id);
 	}
@@ -779,6 +833,7 @@ public partial class BlueprintWorkbench : Node2D
 
 	private void SetMode(Mode mode)
 	{
+		bool enteringBuild = mode == Mode.Build && _mode != mode;
 		_editor.Clear();
 		_mode = mode;
 		_panel.Visible = mode != Mode.Build && !IsLocked;
@@ -796,6 +851,8 @@ public partial class BlueprintWorkbench : Node2D
 			Mode.Power => HudMode.Power,
 			_ => HudMode.Inspect
 		});
+		if (enteringBuild && TutorialManager.Instance.CurrentGoal == TutorialGoal.PlaceBox)
+			_hud.ShowTutorialBuildCategory(BuildingKind.BoxLv1);
 	}
 
 	private void Inspect(PlacedBuilding? building)
@@ -813,6 +870,8 @@ public partial class BlueprintWorkbench : Node2D
 			Variant = _board.PlacementVariant, Mirrored = _board.PlacementMirrored, BlueprintId = _board.PlacementBlueprintId };
 		if (!_world.EditPlace(layout, cell)) return false;
 		RefreshLayout();
+		if (_world.At(cell) is { Definition.IsBox: true })
+			TutorialManager.Instance.Report(TutorialGoal.PlaceBox, cell);
 		return true;
 	}
 

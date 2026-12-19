@@ -9,7 +9,7 @@ msgstr ""
 
 #: data/research/k00.tres:9
 msgid "research.k00.description"
-msgstr "你接手了一间小工坊，不过这年头实空间可是很珍惜的资源，你想尽办法也只得到25平的实空间，好在这已经足够你开始置办产业了，加油吧"
+msgstr "你接手了一间小工坊，不过这年头实空间可是很珍惜的资源，你想尽办法也只得到9平的实空间，好在这已经足够你开始置办产业了，加油吧"
 
 #: data/research/k00.tres:8
 msgid "research.k00.name"
@@ -65,7 +65,7 @@ msgstr "敬请期待"
 
 #: data/research/l01.tres:9
 msgid "research.l01.description"
-msgstr "以前有人问，既然空间都能折，为什么还得铺传送带？开玩笑，高精度的空间操纵哪有传送带便宜"
+msgstr "以前有人问，既然空间都可以被折叠，为什么还得铺传送带？开玩笑，高精度的空间操纵哪有传送带便宜"
 
 #: data/research/l01.tres:8
 msgid "research.l01.name"
@@ -97,7 +97,7 @@ msgstr "物料缓冲"
 
 #: data/research/l05.tres:9
 msgid "research.l05.description"
-msgstr "虽然按照周期订购矿石的套餐远辰集团原则上是不提供的，不过你可以写个脚本自动下单嘛"
+msgstr "虽然按照这种小批量周期性订购矿石的套餐，远辰集团原则上是不提供的，不过你可以写个脚本自动下单嘛"
 
 #: data/research/l05.tres:8
 msgid "research.l05.name"
@@ -121,15 +121,15 @@ msgstr "线路交错"
 
 #: data/research/l09.tres:9
 msgid "research.l09.description"
-msgstr "增加四个背包格，背包共可存放八组物品。"
+msgstr "为你的im.OS增加额外的4个槽位"
 
 #: data/research/l09.tres:8
 msgid "research.l09.name"
-msgstr "背包扩容"
+msgstr "云存储扩容"
 
 #: data/research/l10.tres:9
 msgid "research.l10.description"
-msgstr "每个背包格可堆叠二十件同类物品。手持上限仍为十件。"
+msgstr "你的im.OS中现在每个槽位里可以存放20个物品。"
 
 #: data/research/l10.tres:8
 msgid "research.l10.name"

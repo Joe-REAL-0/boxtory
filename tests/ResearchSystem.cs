@@ -1085,11 +1085,16 @@ public partial class ResearchSystem : Node
 			var lab = BuildStation(world, Vector2I.Zero);
 			const string oreId = ItemManager.CopperOreId;
 			var packed = ItemManager.Instance.Create(oreId, 1);
-			Require(research.GetSampleYield(oreId, 1, 2) == 10_000,
-				"Packed stream duration may exceed the bank capacity");
+			Require(packed.ProcessingDifficulty == ItemManager.Instance.GetInfo(oreId).ProcessingDifficulty &&
+				packed.Value == ItemManager.Instance.GetInfo(oreId).Value * 100 &&
+				packed.ResearchValue == ItemManager.Instance.GetInfo(oreId).ResearchValue * 100,
+				"Packing must preserve processing difficulty and multiply item and research values by 100");
+			Require(research.GetSampleYield(oreId, 1, 2) == packed.ResearchValue * 2,
+				"Packed sample duration must use packed research value and recipe multiplier");
 			Feed(lab, packed);
 			AdvanceUntilStudying(world, lab);
-			Require(lab.ProcessingDurationTicks == 10_000, "Packed duration must use value times units times the recipe coefficient");
+			Require(lab.ProcessingDurationTicks == packed.ResearchValue * 2,
+				"Packed study duration must be computed directly from packed research value");
 			world.AdvanceTicks(7);
 			research.SetResearchValue(oreId, 30);
 			var restored = FactoryWorld.Deserialize(world.Serialize());
@@ -1105,15 +1110,17 @@ public partial class ResearchSystem : Node
 			Require(Unlocked("M29") && research.StoredDataCapacity == 3000 && lab.IsProducing, "Packed stream did not resume as the queue consumed data");
 			Require(research.TryGetStudyDurationTicks(oreId, 2, 2, out int duration) && duration == 600_000 &&
 				research.TryGetStudyDurationTicks(ResearchManager.TransceiverId, 1, 2, out int fuelDuration) && fuelDuration == 40_000,
-				"Sample durations must use current value and packed fuel must use 400 ticks per unit");
+				"Study duration must use packed sample value and packed fuel must use 400 ticks per unit");
+			int baseAcceleration = research.SpeedPerTick;
 			var accelerator = BuildStation(restored, Vector2I.Down);
 			Feed(accelerator, ItemManager.Instance.Create(ResearchManager.TransceiverId, 1));
 			Require(research.TryEnqueue("L04"), "Could not queue research for packed acceleration");
 			AdvanceUntilStudying(restored, accelerator);
 			restored.AdvanceTicks(400);
-			Require(accelerator.Machine!.IsAccelerating && accelerator.ProcessingDurationTicks == 40_000 && accelerator.ProcessingElapsedTicks == 400,
-				"Packed fuel must retain 400 ticks for each contained loose transceiver");
-			var oversized = ItemManager.Instance.Create(oreId, packed.MaxPackingLevel);
+			Require(accelerator.Machine!.IsAccelerating && accelerator.ProcessingDurationTicks == 40_000 && accelerator.ProcessingElapsedTicks == 400 &&
+				restored.ResearchSpeedPerTick == baseAcceleration + 1,
+				"Packed fuel must add only the station's fixed acceleration while extending duration");
+			var oversized = ItemManager.Instance.Create(oreId, 5);
 			Require(!research.TryGetStudyDurationTicks(oreId, oversized.PackingLevel, 2, out _),
 				"Unrepresentable work duration must be rejected");
 		}
