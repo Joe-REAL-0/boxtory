@@ -11,10 +11,10 @@ msgid "tutorial.backpack_unlocked.1"
 msgstr "im.OS已经接入工厂的管理系统啦！现在你可以把物品拿在手上，放进im.OS提供的云端空间了。"
 
 msgid "tutorial.backpack_unlocked.2"
-msgstr "空手时左键点击工厂缓存拿起 1 件物品，Shift + 左键最多拿 10 件。按 E 打开背包，左键点击背包格，放入该格能容纳的手持物品。空手时也可以用同样的方式从背包格取物。"
+msgstr "空手时左键点击工厂缓存拿起 1 件物品，Shift + 左键可以拿取 10 件。按 E 打开云端存储，左键点击槽位，就能将手持物品放入。"
 
 msgid "tutorial.backpack_unlocked.3"
-msgstr "槽位已满或不能接收时，放不下的物品会留在手中。右键点击缓存、背包格或工厂地面，即可出售整叠手持物品。"
+msgstr "槽位已满或不能接收时，放不下的物品会留在手中。右键即可快捷出售手持物品。"
 
 msgid "tutorial.box_deploy.1"
 msgstr "蓝图装进工厂盒了。虽然从外面看还是这么小一个盒子，里面可多了一整条产线。"
