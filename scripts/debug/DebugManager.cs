@@ -17,6 +17,8 @@ public sealed partial class DebugManager : Node
 	{
 		ProcessMode = ProcessModeEnum.Always;
 		Instance = this;
+		TranslationServer.AddTranslation(GD.Load<Translation>("res://data/localization/zh/debug.po"));
+		TranslationServer.AddTranslation(GD.Load<Translation>("res://data/localization/en/debug.po"));
 		OS.AddLogger(_log);
 		RegisterCommand("help", "ui.list_commands_or_show_help_for_a_command", ShowHelp, Argument.Command);
 		RegisterCommand("clear", "ui.clear_the_console_log", args =>

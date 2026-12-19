@@ -337,7 +337,9 @@ dotnet build boxtory.sln
 
 在项目目录运行 `godot --path . -- --debug-mode`。使用调试导出的游戏时，在可执行文件名后加 `-- --debug-mode`。`--` 是 Godot 引擎参数和游戏参数的分隔符。
 
-`Debug` 和 `ExportDebug` 构建支持此模式，需要显式传入参数才能启用。正式导出 `ExportRelease` 会在编译时排除调试管理器、控制台和调试规则。
+`Debug` 和 `ExportDebug` 支持此模式，需要显式传入参数才能启用。正式导出 `ExportRelease` 不编译调试系统或测试代码，也不打包 `scripts/debug/`、控制台场景、控制台专用翻译或 `tests/`。调试导出和正式导出都不附带游戏程序集的 `.pdb`。
+
+发布时取消勾选 **Export With Debug**。例如，创建名为 `Windows Desktop` 的 Windows 导出预设后，运行 `godot --headless --path . --export-release "Windows Desktop" ../release/boxtory.exe`。先创建空的输出目录，避免混入上次调试导出留下的文件。
 
 调试模式默认解锁所有科技。使用 `/research` 跳转并保存后，读档会保留新的科研状态。放置建筑免费，拆除返还为零，采购仍按配方扣款。三个存档槽位于 `user://debug/saves/`，盒子蓝图库位于 `user://debug/box_blueprints.json`。音量和窗口等全局设置由两种模式共用。
 
