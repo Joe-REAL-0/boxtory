@@ -1,19 +1,11 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/EmergencyLoanDialog.cs" id="Loan"]
+[ext_resource type="Script" path="res://scripts/ui/ChamferPanelContainer.cs" id="Frame"]
 [ext_resource type="Script" path="res://scripts/ui/TactileTabButton.cs" id="Button"]
 [ext_resource type="Font" path="res://assets/ui/ui_bold_font.tres" id="Bold"]
 
-[sub_resource type="StyleBoxFlat" id="AidPanel"]
-bg_color = Color(0.0667, 0.0941, 0.1294, 0.98)
-border_color = Color(0.961, 0.725, 0.259, 1)
-border_width_left = 3
-content_margin_left = 12.0
-content_margin_top = 8.0
-content_margin_right = 12.0
-content_margin_bottom = 8.0
-
-[node name="EmergencyLoanDialog" type="PanelContainer"]
+[node name="EmergencyLoanDialog" type="VBoxContainer"]
 visible = false
 anchor_top = 1.0
 anchor_bottom = 1.0
@@ -23,35 +15,50 @@ offset_right = 308.0
 offset_bottom = -64.0
 grow_vertical = 0
 mouse_filter = 0
-theme_override_styles/panel = SubResource("AidPanel")
 script = ExtResource("Loan")
 
-[node name="Content" type="VBoxContainer" parent="."]
+[node name="Frame" type="PanelContainer" parent="."]
+mouse_filter = 2
+script = ExtResource("Frame")
+AllCorners = true
+
+[node name="Padding" type="MarginContainer" parent="Frame"]
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 8
+
+[node name="Content" type="VBoxContainer" parent="Frame/Padding"]
+; 292 px panel minus the two 12 px margins. Wrapped labels need this width before the first container layout.
+custom_minimum_size = Vector2(268, 0)
+custom_maximum_size = Vector2(268, -1)
+propagate_maximum_size = true
 mouse_filter = 2
 theme_override_constants/separation = 5
 
-[node name="Heading" type="Label" parent="Content"]
+[node name="Heading" type="Label" parent="Frame/Padding/Content"]
 text = "ui.emergency_loan_offer"
 theme_override_fonts/font = ExtResource("Bold")
 theme_override_font_sizes/font_size = 14
 theme_override_colors/font_color = Color(0.961, 0.725, 0.259, 1)
 
-[node name="Terms" type="Label" parent="Content"]
+[node name="Terms" type="Label" parent="Frame/Padding/Content"]
 unique_name_in_owner = true
 theme_override_font_sizes/font_size = 13
 autowrap_mode = 3
 
-[node name="Cooldown" type="Label" parent="Content"]
+[node name="Cooldown" type="Label" parent="Frame/Padding/Content"]
 unique_name_in_owner = true
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.72, 0.78, 0.84, 1)
 autowrap_mode = 3
 
-[node name="Actions" type="HBoxContainer" parent="Content"]
+[node name="Actions" type="HBoxContainer" parent="Frame/Padding/Content"]
 mouse_filter = 2
 theme_override_constants/separation = 8
 
-[node name="AcceptLoan" type="Button" parent="Content/Actions"]
+[node name="AcceptLoan" type="Button" parent="Frame/Padding/Content/Actions"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(100, 28)
 size_flags_horizontal = 3
@@ -59,7 +66,7 @@ focus_mode = 0
 text = "ui.accept_loan"
 script = ExtResource("Button")
 
-[node name="DeclineLoan" type="Button" parent="Content/Actions"]
+[node name="DeclineLoan" type="Button" parent="Frame/Padding/Content/Actions"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(100, 28)
 size_flags_horizontal = 3

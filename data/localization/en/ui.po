@@ -2297,19 +2297,19 @@ msgstr "Yellow block"
 
 #: scene/prefab/menu/emergency_loan_dialog.tscn:34
 msgid "ui.emergency_loan_offer"
-msgstr "Emergency loan"
+msgstr "Oh no! You're bankrupt!"
 
 #: scripts/ui/EmergencyLoanDialog.cs
 msgid "ui.emergency_loan_terms"
-msgstr "Borrow {0} credits. Research pauses until a sale brings your balance to {1} or more. You then repay {2} credits automatically and research resumes."
+msgstr "Luckily, we can help you get a loan for {0} credits.\nResearch is on hold until your balance reaches {1} credits and you've paid back {2} credits, including interest."
 
 #: scripts/ui/EmergencyLoanDialog.cs
 msgid "ui.emergency_loan_cooldown"
-msgstr "Decline to hide this offer for {0} minutes of simulation time."
+msgstr "If you decline, we promise not to bother you again for {0} minutes."
 
 #: scene/prefab/menu/emergency_loan_dialog.tscn:59
 msgid "ui.accept_loan"
-msgstr "Accept loan"
+msgstr "Accept"
 
 msgid "ui.central_plot_expansion"
 msgstr "Starting floor: 3×3 → 5×5"

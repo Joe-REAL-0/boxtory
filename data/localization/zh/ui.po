@@ -2297,19 +2297,19 @@ msgstr "黄色方块"
 
 #: scene/prefab/menu/emergency_loan_dialog.tscn:34
 msgid "ui.emergency_loan_offer"
-msgstr "应急贷款"
+msgstr "哦不！你破产了！"
 
 #: scripts/ui/EmergencyLoanDialog.cs
 msgid "ui.emergency_loan_terms"
-msgstr "可借 {0} 信用点。借款后科研暂停；出售物品后余额达到或超过 {1} 信用点时，自动扣还 {2} 信用点并恢复科研。"
+msgstr "不过好在我们可以为你申请一份 {0} 信用点的贷款\n但是在你重新赚到 {1} 信用点，并连本带利还上 {2} 信用点前，你将不能再进行任何科研活动。"
 
 #: scripts/ui/EmergencyLoanDialog.cs
 msgid "ui.emergency_loan_cooldown"
-msgstr "拒绝后，工坊再运行 {0} 分钟才会再次提示。"
+msgstr "如果你拒绝，我们在未来的 {0} 分钟内承诺不再打扰你"
 
 #: scene/prefab/menu/emergency_loan_dialog.tscn:59
 msgid "ui.accept_loan"
-msgstr "接受贷款"
+msgstr "同意"
 
 msgid "ui.central_plot_expansion"
 msgstr "初始厂区：3×3 → 5×5"

@@ -282,6 +282,25 @@ public partial class EmergencyFinance : Node
             var choice = (Button)dialog.FindChild(name, true, false);
             Require(choice.IsVisibleInTree() && !choice.Disabled && panel.Encloses(choice.GetGlobalRect()), $"HUD offer clips or disables {name}");
         }
+        // A hidden wrapped label can initially measure as a single narrow column. The first offer,
+        // and subsequent language/mode changes, must hug their contents instead of retaining that height.
+        foreach (var locale in new[] { L10n.Chinese, L10n.English, L10n.Chinese })
+        {
+            TranslationServer.SetLocale(locale);
+            foreach (var mode in new[] { HudMode.Build, HudMode.Inspect })
+            {
+                workshop.SetMode((int)mode);
+                await Layout();
+                panel = dialog.GetGlobalRect();
+                var terms = dialog.GetNode<Label>("%Terms");
+                var cooldown = dialog.GetNode<Label>("%Cooldown");
+                var actions = dialog.GetNode<Button>("%AcceptLoan").GetGlobalRect().Merge(dialog.GetNode<Button>("%DeclineLoan").GetGlobalRect());
+                Require(bounds.Encloses(panel) && panel.Encloses(terms.GetGlobalRect()) && panel.Encloses(cooldown.GetGlobalRect()) &&
+                    panel.Encloses(actions) && terms.GetLineCount() > 1 && terms.Size.Y >= terms.GetLineCount() * terms.GetLineHeight() &&
+                    panel.End.Y - actions.End.Y <= 16 && Mathf.IsEqualApprox(panel.End.Y, bounds.End.Y - (mode == HudMode.Build ? 324 : 64)),
+                    $"Loan text or actions escaped the compact {locale} {mode} offer: {panel}, actions {actions}");
+            }
+        }
         long tick = world.CurrentTick, playTime = game.PlayTimeTicks;
         workshop._PhysicsProcess(BuildingManager.TickSeconds);
         Require(!game.IsPaused && world.CurrentTick == tick + 1 && game.PlayTimeTicks == playTime + 1 && !world.HasEmergencyLoan,
