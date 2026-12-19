@@ -38,19 +38,19 @@ msgid "tutorial.box_unlocked.5"
 msgstr "Put a box inside a blueprint and assign it a blueprint to tuck a production line inside another blueprint. But boxes can't nest forever(our folding engines have precision limits); a basic Factory Box blueprint can only reach a nesting depth of 2."
 
 msgid "tutorial.packing_unlocked.1"
-msgstr "Item packing unlocked. The Logistics category in the build bar now offers Packers and Unpackers. Both are 1×2 and can be rotated and mirrored. A Packer has two inputs on each long side and one output on its short side; an Unpacker has one input on its short side and two outputs on each long side."
+msgstr "You can now pack items."
 
 msgid "tutorial.packing_unlocked.2"
-msgstr "Once a Packer holds 100 items of the same type and packing level, it spends 40 ticks turning them into one item with packing level +1. An Unpacker spends 40 ticks turning one packed item back into 100 items of the same type at one packing level lower; its output buffer holds 100."
+msgstr "Once a Packer collects 100 items of the same type and packing level, it combines them into 1 item with packing level +1; the Unpacker does the exact opposite."
 
 msgid "tutorial.packing_unlocked.3"
-msgstr "Each completed Packer costs 30 credits and 1 loose Small Folding Engine; Packers inside boxes are charged per machine too. If credits or parts are short, a ghost is placed first. Rotating or running it costs nothing more, and dismantling a completed Packer does not refund its parts. Small Folding Engines cannot deploy Factory Boxes. An Unpacker costs only 30 credits."
+msgstr "When packed items are processed, the processing time is only multiplied by 80, saving you 20% of the time."
 
 msgid "tutorial.packing_unlocked.4"
-msgstr "Raising an item's packing level by one also raises its processing level by one. Normal recipes require all ingredients to share the same packing level and pass that level to their outputs. Each packing level multiplies non-zero recipe duration by 80; zero-duration recipes still settle instantly."
+msgstr "Items keep their packing level after processing, and recipes with multiple ingredients require all ingredients to share the same packing level."
 
 msgid "tutorial.packing_unlocked.5"
-msgstr "Packed cargo can be sold for 100× its price per packing level, or sent straight into a Research Station: total research yield and work time both scale by 100 per packing level. Packed Gravity Wave Transceivers only extend acceleration time, not its strength. Before dismantling, undoing placement, replacing a belt, or swapping a box blueprint, move or unpack any packed cargo first."
+msgstr "It's worth noting that packing Gravity Wave Transceivers does not give a Research Station 2000/s research speed; it only multiplies the research duration by 100."
 
 msgid "tutorial.first_income.1"
 msgstr "Credits just came in. Enough for another box of ore yet?"

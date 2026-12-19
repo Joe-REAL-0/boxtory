@@ -101,7 +101,7 @@ public partial class PackingSystem : Node
         restored.Restore(stage.Serialize());
         restored.AdvanceTicks(1);
         var product = restored.GetOutputSlot(0);
-        Require(product.Count == 1 && product.Item is { PackingLevel: 1, ProcessingDifficulty: 2 } && restored.InputCount == 0,
+        Require(product.Count == 1 && product.Item is { PackingLevel: 1, ProcessingDifficulty: 1 } && restored.InputCount == 0,
             "Packing/reload failed to convert exactly 100 copper ore into one P1 copper ore");
         Require(ItemManager.Instance.GetInfo(ItemManager.CopperOreId).PackingLevel == 0,
             "Packing mutated the item prototype");
@@ -123,8 +123,8 @@ public partial class PackingSystem : Node
         Require(stage.OutputCount == 0, "Unpacker completed early");
         stage.AdvanceTicks(1);
         var product = stage.GetOutputSlot(0).Item!;
-        Require(stage.OutputCount == 100 && product.PackingLevel == 1 && product.ProcessingDifficulty == 2,
-            "Unpacker did not lower both levels and produce 100");
+        Require(stage.OutputCount == 100 && product.PackingLevel == 1 && product.ProcessingDifficulty == 1,
+            "Unpacker did not lower the packing level or produce 100");
         Require(stage.Accept(Ore(2)), "Unpacker rejected its next input");
         Start(stage);
         Require(stage.FirstActive == null, "Unpacker started with a full output buffer");

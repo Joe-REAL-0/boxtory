@@ -316,29 +316,25 @@ public partial class ResearchManager : Node
 		return true;
 	}
 
-	// Research streams one data point per tick for the sample's captured total value.
-	internal long? GetSampleYield(string itemId, int packingLevel, int outputMultiplier) =>
-		itemId == TransceiverId ? 0 : ScalePackedAmount((long)GetResearchValue(itemId) * outputMultiplier, packingLevel);
-
-	private static long? ScalePackedAmount(long amount, int packingLevel)
+	// Samples carry their effective research value; only transceiver fuel has a duration-only effect.
+	internal Credits? GetSampleYield(string itemId, int packingLevel, int outputMultiplier)
 	{
-		if (amount == 0 || packingLevel == 0) return amount;
-		int units = RecipeManager.Instance.UnitsPerPack;
-		if (units == 1) return amount;
-		for (int i = 0; i < packingLevel; i++)
-		{
-			if (amount > long.MaxValue / units) return null;
-			amount *= units;
-		}
-		return amount;
+		if (itemId == TransceiverId) return 0;
+		if (packingLevel > 4) return null;
+		return ItemManager.Instance.Create(itemId, packingLevel).ResearchValue * outputMultiplier;
 	}
 
 	internal bool TryGetStudyDurationTicks(string itemId, int packingLevel, int outputMultiplier, out int duration)
 	{
-		long? ticks = itemId == TransceiverId ? ScalePackedAmount(AccelerationDurationTicks, packingLevel)
+		Credits? ticks = itemId == TransceiverId ? RecipeManager.Instance.ScalePacked(AccelerationDurationTicks, packingLevel)
 			: GetSampleYield(itemId, packingLevel, outputMultiplier);
-		duration = ticks is > 0 and <= int.MaxValue ? (int)ticks.Value : 0;
-		return duration != 0;
+		if (ticks is Credits value && value > 0 && value <= int.MaxValue)
+		{
+			duration = value.ToInt32Checked();
+			return true;
+		}
+		duration = 0;
+		return false;
 	}
 
 	internal int ApplyData(int amount)
