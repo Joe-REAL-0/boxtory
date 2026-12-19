@@ -1,81 +1,76 @@
 #nullable enable
 using Godot;
 
+internal static class ResearchIcon
+{
+	internal static (BuildingKind? Machine, Texture2D? Texture) Resolve(ResearchNode node, Texture2D fallback)
+	{
+		if (node.Buildings.Count > 0) return (node.Buildings[0], null);
+		return (null, node.Items.Count > 0 ? FactoryBoard.GetItemTexture(node.Items[0]) : fallback);
+	}
+}
+
 internal sealed partial class QueueEntry : Control
 {
 	[Export] public Color PerimeterColor { get; set; } = Colors.White;
 	private NinePatchRect _frame = null!;
-	private HBoxContainer _consumption = null!;
-	private Label _amount = null!;
-	private TextureRect _unitIcon = null!;
-	private MachineThumbControl _activeMachine = null!, _waitingMachine = null!;
-	private TextureRect _activeItem = null!, _waitingItem = null!;
+	private MachineThumbControl _machine = null!;
+	private TextureRect _item = null!;
+	private Label _progress = null!;
 	private Texture2D _fallbackIcon = null!;
-	private bool _active, _machine;
+	private int _percent;
 	private float _fraction;
-	private long? _shownConsumption;
-	private bool? _shownFunds;
-	public Label ProgressLabel { get; private set; } = null!;
+	public ResearchNode Project { get; private set; } = null!;
 
 	public override void _Ready()
 	{
 		_frame = GetNode<NinePatchRect>("%ActiveFrame");
-		ProgressLabel = GetNode<Label>("%Progress");
-		_consumption = GetNode<HBoxContainer>("%Consumption");
-		_amount = GetNode<Label>("%Amount");
-		_unitIcon = _consumption.GetNode<TextureRect>("Icon");
-		_activeMachine = GetNode<MachineThumbControl>("%ActiveMachine");
-		_waitingMachine = GetNode<MachineThumbControl>("%Icon");
-		_activeItem = GetNode<TextureRect>("%ActiveItem");
-		_waitingItem = GetNode<TextureRect>("%WaitingItem");
-		_fallbackIcon = _activeItem.Texture;
+		_progress = GetNode<Label>("%Progress");
+		_machine = GetNode<MachineThumbControl>("%Icon");
+		_item = GetNode<TextureRect>("%Item");
+		_fallbackIcon = _item.Texture;
 		_frame.Draw += DrawProgress;
 	}
 
-	public void SetNode(ResearchNode node)
+	public override void _Draw()
 	{
-		_machine = node.Buildings.Count > 0;
-		if (_machine)
-		{
-			_activeMachine.Configure(node.Buildings[0], 0);
-			_waitingMachine.Configure(node.Buildings[0], 0);
-		}
-		else _activeItem.Texture = _waitingItem.Texture = node.Items.Count == 0
-			? _fallbackIcon : FactoryBoard.GetItemTexture(node.Items[0]);
-		ShowIcons();
+		if (!_frame.Visible) StyleManager.Instance.DrawRecessedWell(this, new Rect2(Vector2.Zero, Size));
 	}
 
 	public void SetActive(bool active)
 	{
-		_active = active;
-		ProgressLabel.Visible = _consumption.Visible = _frame.Visible = active;
-		ShowIcons();
+		CustomMinimumSize = Vector2.One * (active ? 56 : 40);
+		_progress.Visible = _frame.Visible = active;
+		QueueRedraw();
 	}
 
-	private void ShowIcons()
+	public void SetNode(ResearchNode node)
 	{
-		_activeMachine.Visible = _active && _machine;
-		_waitingMachine.Visible = !_active && _machine;
-		_activeItem.Visible = _active && !_machine;
-		_waitingItem.Visible = !_active && !_machine;
+		Project = node;
+		var (machine, texture) = ResearchIcon.Resolve(node, _fallbackIcon);
+		_machine.Visible = machine.HasValue;
+		_item.Visible = !machine.HasValue;
+		if (machine is BuildingKind kind) _machine.Configure(kind, 0);
+		else _item.Texture = texture;
 	}
 
-	public void SetConsumption(ResearchNode node, FactoryWorld? world)
+	public void RefreshHint(string? waitReason)
 	{
-		bool funds = node.RequiredFunds > 0;
-		long amount = funds ? world?.ResearchCreditsPerSecond ?? 0 : world?.ResearchDataPerSecond ?? 0;
-		if (_shownConsumption == amount && _shownFunds == funds) return;
-		if (_shownFunds != funds)
-			_unitIcon.Texture = funds ? GD.Load<Texture2D>("res://assets/funds.svg") : _fallbackIcon;
-		_shownFunds = funds;
-		_shownConsumption = amount;
-		_amount.Text = ((Credits)amount).ToString();
+		string label = L10n.Text(Project.RequiredFunds > 0 ? "ui.total_credit_cost" : "ui.data_required");
+		string cost = $"{label}  {Project.RequiredProgress}";
+		InfoManager.Instance.Register(this, Project.Name, waitReason == null ? cost : $"{cost}\n{waitReason}");
 	}
 
 	public void SetProgress(float fraction)
 	{
 		if (_fraction == fraction) return;
 		_fraction = fraction;
+		int percent = Mathf.Min(99, Mathf.RoundToInt(fraction * 100f));
+		if (percent != _percent)
+		{
+			_percent = percent;
+			_progress.Text = $"{percent}%";
+		}
 		_frame.QueueRedraw();
 	}
 
