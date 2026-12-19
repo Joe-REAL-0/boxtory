@@ -159,6 +159,8 @@ offset_top = 168
 
 [node name="SaveSelectPanel"  parent="." instance=ExtResource("save_select_panel")]
 visible = false
+layout_mode = 1
 
 [node name="SettingsPanel"  parent="." instance=ExtResource("settings_panel")]
 visible = false
+layout_mode = 1
