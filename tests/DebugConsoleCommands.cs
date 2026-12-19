@@ -38,6 +38,11 @@ public partial class DebugConsoleCommands : Node
 			}
 			void Run(string line) { Type(line); Press(Key.Enter); }
 			await Frame();
+			Press(Key.Slash);
+			Check(console.Visible && GetTree().Paused && input.HasFocus() && input.Text == "/" && choices.IsVisibleInTree() && choices.ItemCount > 0,
+				"/ did not open the paused console with the slash prefix and command suggestions");
+			Press(Key.Escape);
+			Check(!console.Visible && !GetTree().Paused, "Esc did not close the slash-opened console");
 			Press(Key.F2);
 			Check(console.Visible && GetTree().Paused && input.HasFocus(), "F2 did not focus the paused console");
 			Run("/resource credit 900");
@@ -52,6 +57,15 @@ public partial class DebugConsoleCommands : Node
 
 			Type("/re"); Press(Key.Down); Press(Key.Tab);
 			Check(input.Text == "/resource ", "Could not select and insert the second command match");
+			Type("/reso");
+			await Frame();
+			Check(choices.IsVisibleInTree() && choices.ItemCount == 1 && choices.GetItemText(0) == "/resource", "Click completion candidate was missing");
+			Vector2 choice = choices.GetGlobalTransformWithCanvas() * choices.GetItemRect(0, true).GetCenter();
+			GetViewport().PushInput(new InputEventMouseMotion { Position = choice, GlobalPosition = choice }, true);
+			GetViewport().PushInput(new InputEventMouseButton { Position = choice, GlobalPosition = choice, ButtonIndex = MouseButton.Left, Pressed = true }, true);
+			GetViewport().PushInput(new InputEventMouseButton { Position = choice, GlobalPosition = choice, ButtonIndex = MouseButton.Left }, true);
+			await Frame();
+			Check(input.Text == "/resource " && input.HasFocus(), $"Clicking a candidate did not complete and refocus the input: '{input.Text}'");
 			Type("/resource cr"); Press(Key.Tab); input.InsertTextAtCaret("123456789012345678901"); Press(Key.Enter);
 			Check(world.Money.ToExactString() == "123456789012345678901" && game.Funds == world.Money && world.Earned == 0, "Balance was rounded or credited as earnings");
 			Run("/resource data 27"); Run($"/resource data {research.StoredDataCapacity + 1}");

@@ -156,6 +156,13 @@ public sealed partial class DebugManager : Node
 			if (_console.Visible) _console.Close();
 			else _console.Open();
 		}
+		else if (!_console.Visible && key is { Pressed: true, Echo: false } &&
+			(key.Keycode == Key.Slash || key.PhysicalKeycode == Key.Slash) &&
+			!key.CtrlPressed && !key.AltPressed && !key.MetaPressed)
+		{
+			GetViewport().SetInputAsHandled();
+			_console.Open("/");
+		}
 		else if (_console.Visible && key is { Keycode: Key.Escape, Pressed: true, Echo: false })
 		{
 			GetViewport().SetInputAsHandled();

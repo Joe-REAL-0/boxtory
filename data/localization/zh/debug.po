@@ -33,7 +33,7 @@ msgstr "信用点余额已设为 {0}。"
 
 #: scene/prefab/menu/debug_console.tscn:42
 msgid "ui.debug_console_select_tab_complete_enter_run_f2_esc_close"
-msgstr "DEBUG // 调试控制台　·　↑ ↓ 选择　·　Tab 补全　·　Enter 执行　·　F2 / Esc 关闭"
+msgstr "DEBUG // 调试控制台　·　↑ ↓ 选择　·　Tab / 点击 补全　·　Enter 执行　·　F2 / Esc 关闭"
 
 #: scripts/debug/DebugManager.cs:28
 msgid "ui.item_bag_slot_item_id_amount_add_items_to_a_specific_backpack_slot"
