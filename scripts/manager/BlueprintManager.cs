@@ -17,6 +17,9 @@ public partial class BlueprintManager : Node
 	private const int WildcardStudyLibraryVersion = 1;
 	private const int CargoDriveLibraryVersion = 2;
 	private const int TargetedUploadLibraryVersion = 3;
+	private const int BuiltInBlueprintsLibraryVersion = 4;
+	internal const string BuiltInTripleFurnaceId = "builtin_triple_furnace";
+	private const string BuiltInTripleFurnaceName = "ui.builtin_triple_furnace_blueprint";
 	private sealed record LibraryData(IReadOnlyList<BoxBlueprint> Blueprints, IReadOnlyCollection<BlueprintFolder> Folders, int Version);
 
 	private static readonly JsonSerializerOptions JsonOptions = new()
@@ -109,7 +112,7 @@ public partial class BlueprintManager : Node
 			{
 				int limit = BoxGeometry.MaxNestingDepth(parent.Level), depth = parent.Compiled.NestingDepth;
 				if (depth <= limit || depth <= old.NestingDepth) continue;
-				failure = L10n.Format("game.dependent_nesting_depth_exceeded", parent.Name, depth, limit);
+				failure = L10n.Format("game.dependent_nesting_depth_exceeded", parent.DisplayName, depth, limit);
 				break;
 			}
 		if (failure == null && !string.IsNullOrEmpty(savePath) && !TrySaveToFile(savePath))
@@ -182,7 +185,7 @@ public partial class BlueprintManager : Node
 			var copy = new BoxBlueprint
 			{
 				Id = Guid.NewGuid().ToString("N")[..12],
-				Name = L10n.Format("ui.copy", source.Name),
+				Name = L10n.Format("ui.copy", source.DisplayName),
 				FolderId = folderId,
 				Level = source.Level,
 				Mosaic = source.Mosaic,
@@ -205,7 +208,7 @@ public partial class BlueprintManager : Node
 	internal bool RenameBlueprint(string id, string name)
 	{
 		name = name.Trim();
-		if (name.Length == 0 || Get(id) is not { } blueprint || blueprint.Name == name) return false;
+		if (name.Length == 0 || Get(id) is not { } blueprint || blueprint.DisplayName == name) return false;
 		blueprint.Name = name;
 		SaveToFile();
 		BlueprintsChanged?.Invoke();
@@ -368,15 +371,17 @@ public partial class BlueprintManager : Node
 	public string SerializeToJson()
 	{
 		// Compiled graphs are derived from the layout, not trusted as save input.
-		return JsonSerializer.Serialize(new LibraryData(GetAll(), Folders, TargetedUploadLibraryVersion), JsonOptions);
+		return JsonSerializer.Serialize(new LibraryData(GetAll(), Folders, BuiltInBlueprintsLibraryVersion), JsonOptions);
 	}
 
-	public void DeserializeFromJson(string json)
+	public void DeserializeFromJson(string json) => DeserializeFromJsonCore(json);
+
+	private bool DeserializeFromJsonCore(string json)
 	{
 		_blueprints.Clear();
 		_order.Clear();
 		_folders.Clear();
-		if (string.IsNullOrWhiteSpace(json)) return;
+		if (string.IsNullOrWhiteSpace(json)) return SeedBuiltInBlueprints();
 		// Older libraries were a bare array and had no folders.
 		IReadOnlyList<BoxBlueprint>? list;
 		int version = 0;
@@ -385,13 +390,13 @@ public partial class BlueprintManager : Node
 		else
 		{
 			var library = JsonSerializer.Deserialize<LibraryData>(json, JsonOptions);
-			if (library == null) return;
+			if (library == null) return false;
 			foreach (var folder in library.Folders)
 				_folders.TryAdd(folder.Id, folder);
 			list = library.Blueprints;
 			version = library.Version;
 		}
-		if (list == null) return;
+		if (list == null) return false;
 		foreach (var bp in list)
 		{
 			if (bp.Level is not (1 or 2) || bp.Buildings.Any(b =>
@@ -404,8 +409,47 @@ public partial class BlueprintManager : Node
 			if (_blueprints.TryAdd(bp.Id, bp)) _order.Add(bp.Id);
 		}
 
+		bool upgraded = version < BuiltInBlueprintsLibraryVersion;
+		if (upgraded) SeedBuiltInBlueprints();
 		RecompileLayouts(_order, loadingLibrary: true, preWildcardStudy: version < WildcardStudyLibraryVersion,
 			preCargoDrive: version < CargoDriveLibraryVersion, preTargetedUpload: version < TargetedUploadLibraryVersion);
+		return upgraded;
+	}
+
+	private bool SeedBuiltInBlueprints()
+	{
+		if (_blueprints.ContainsKey(BuiltInTripleFurnaceId)) return false;
+		var world = new FactoryWorld(BoxGeometry.InteriorSize(1), BoxGeometry.InteriorSize(1), freeBuild: true);
+		if (!world.TryPlace(BuildingKind.Belt, new Vector2I(0, 1), 0) ||
+			!world.TryPlace(BuildingKind.Splitter, new Vector2I(1, 1), 0) ||
+			!world.TryPlace(BuildingKind.Furnace, new Vector2I(2, 1), 0) ||
+			!world.TryPlace(BuildingKind.Furnace, new Vector2I(1, 0), 3) ||
+			!world.TryPlace(BuildingKind.Furnace, new Vector2I(1, 2), 1) ||
+			world.At(new Vector2I(2, 1))?.TrySelectRecipe(RecipeManager.IronSmeltingId) != true ||
+			world.At(new Vector2I(1, 0))?.TrySelectRecipe(RecipeManager.IronSmeltingId) != true ||
+			world.At(new Vector2I(1, 2))?.TrySelectRecipe(RecipeManager.IronSmeltingId) != true)
+		{
+			GD.PushWarning("BlueprintManager: could not build the bundled triple furnace layout.");
+			return false;
+		}
+		var result = BlueprintCompiler.Compile(world, 1, _ => null, selfBlueprintId: BuiltInTripleFurnaceId);
+		if (!result.Ok)
+		{
+			GD.PushWarning($"BlueprintManager: bundled triple furnace blueprint failed to compile: {result.Message}");
+			return false;
+		}
+		var blueprint = new BoxBlueprint
+		{
+			Id = BuiltInTripleFurnaceId,
+			Name = BuiltInTripleFurnaceName,
+			Level = 1,
+			Mosaic = new BlueprintMosaic($"machine:{BuildingKind.Furnace}:0", "3", $"machine:{BuildingKind.Furnace}:0", $"machine:{BuildingKind.Furnace}:0"),
+			Buildings = ExportWorldBuildings(world),
+			Compiled = result.Compiled
+		};
+		_blueprints.Add(blueprint.Id, blueprint);
+		_order.Insert(0, blueprint.Id);
+		return true;
 	}
 
 	public void SaveToFile(string? path = null) => TrySaveToFile(path ?? GameDataPaths.Blueprints);
@@ -422,7 +466,7 @@ public partial class BlueprintManager : Node
 			using (var stream = new System.IO.FileStream(temporary, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write, System.IO.FileShare.None))
 			{
 				ownedTemp = temporary;
-				JsonSerializer.Serialize(stream, new LibraryData(GetAll(), Folders, TargetedUploadLibraryVersion), JsonOptions);
+				JsonSerializer.Serialize(stream, new LibraryData(GetAll(), Folders, BuiltInBlueprintsLibraryVersion), JsonOptions);
 			}
 			System.IO.File.Move(temporary, destination, overwrite: true);
 			ownedTemp = null;
@@ -448,10 +492,17 @@ public partial class BlueprintManager : Node
 		path ??= GameDataPaths.Blueprints;
 		try
 		{
-			if (!FileAccess.FileExists(path)) return;
+			if (!FileAccess.FileExists(path))
+			{
+				_blueprints.Clear();
+				_order.Clear();
+				_folders.Clear();
+				if (SeedBuiltInBlueprints()) TrySaveToFile(path);
+				return;
+			}
 			using var file = FileAccess.Open(path, FileAccess.ModeFlags.Read);
 			if (file == null) return;
-			DeserializeFromJson(file.GetAsText());
+			if (DeserializeFromJsonCore(file.GetAsText())) TrySaveToFile(path);
 		}
 		catch (Exception ex)
 		{

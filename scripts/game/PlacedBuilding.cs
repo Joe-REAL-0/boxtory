@@ -1218,7 +1218,7 @@ public sealed class PlacedBuilding
 			if ((building.PendingPurchase || blueprint == null) && data.Box?.Definition is { } planned &&
 				planned.Revision == data.Box.Revision && blueprint?.Compiled.Revision != planned.Revision &&
 				(blueprint == null || !BlueprintCompiler.MatchesPreviousRevision(blueprint.Compiled, planned.Revision)))
-				blueprint = new BoxBlueprint { Id = data.BlueprintId, Name = blueprint?.Name ?? data.BlueprintId, Level = definition.BoxLevel, Compiled = planned };
+				blueprint = new BoxBlueprint { Id = data.BlueprintId, Name = blueprint?.DisplayName ?? data.BlueprintId, Level = definition.BoxLevel, Compiled = planned };
 			if (blueprint != null && blueprint.Level == definition.BoxLevel)
 			{
 				bool locked = ResearchManager.Instance.IsBlueprintLocked(blueprint);

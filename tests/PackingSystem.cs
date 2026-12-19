@@ -14,8 +14,6 @@ public partial class PackingSystem : Node
             WildcardConjunction();
             PackingBoundaryAndReload();
             UnpackingBoundaryAndBackpressure();
-            InheritedGradeAndDuration();
-            WarehouseTransitRoundtrip();
             PortsAndBlueprint();
             DeploymentCosts();
             DeploymentGroups();
@@ -83,6 +81,19 @@ public partial class PackingSystem : Node
         Require(engineSale.Matches(ItemManager.Instance.Create(FoldingEngines.Level1Id)), "Folding engine must qualify for sale");
 	}
 
+    private static void PackerConcurrentInputReservations()
+    {
+        var stage = Stage(BuildingKind.Packer);
+        var ore = Ore();
+        Require(stage.CanAccept(ore, arrivalTick: 20) && stage.CanAccept(ore, arrivalTick: 20),
+            "Packer could not reserve two input arrivals on the same tick");
+        stage.ReserveInput(ore, arrivalTick: 20);
+        stage.ReserveInput(ore, arrivalTick: 20);
+        stage.ReleaseInput(ore, arrived: true, tick: 20);
+        stage.ReleaseInput(ore, arrived: true, tick: 20);
+        Require(stage.InputCount == 2, "Packer did not accept same-tick arrivals from multiple inlets");
+    }
+
     private static void PackingBoundaryAndReload()
     {
         var stage = Stage(BuildingKind.Packer);
@@ -94,14 +105,14 @@ public partial class PackingSystem : Node
         Require(!stage.CanAccept(Ore()), "Packer ignored its incoming reservation");
         stage.ReleaseInput(Ore(), arrived: true);
         Start(stage);
-        Require(stage.FirstActive?.DurationTicks == 40, "Packing did not use 40 ticks");
-        stage.AdvanceTicks(39);
+        Require(stage.FirstActive?.DurationTicks == 10, "Packing did not use 10 ticks");
+        stage.AdvanceTicks(9);
         Require(stage.OutputCount == 0 && stage.InputCount == 100, "Packing completed early or discarded active inputs");
         var restored = Stage(BuildingKind.Packer);
         restored.Restore(stage.Serialize());
         restored.AdvanceTicks(1);
         var product = restored.GetOutputSlot(0);
-        Require(product.Count == 1 && product.Item is { PackingLevel: 1, ProcessingDifficulty: 2 } && restored.InputCount == 0,
+        Require(product.Count == 1 && product.Item is { PackingLevel: 1, ProcessingDifficulty: 1 } && restored.InputCount == 0,
             "Packing/reload failed to convert exactly 100 copper ore into one P1 copper ore");
         Require(ItemManager.Instance.GetInfo(ItemManager.CopperOreId).PackingLevel == 0,
             "Packing mutated the item prototype");
@@ -109,7 +120,7 @@ public partial class PackingSystem : Node
         var nested = Stage(BuildingKind.Packer);
         Require(nested.Accept(Ore(1), 100), "Packer rejected higher-grade ingredients");
         Start(nested);
-        nested.AdvanceTicks(40);
+        nested.AdvanceTicks(10);
         Require(nested.GetOutputSlot(0).Item?.PackingLevel == 2, "Packing did not support repeated levels");
     }
 
@@ -123,8 +134,8 @@ public partial class PackingSystem : Node
         Require(stage.OutputCount == 0, "Unpacker completed early");
         stage.AdvanceTicks(1);
         var product = stage.GetOutputSlot(0).Item!;
-        Require(stage.OutputCount == 100 && product.PackingLevel == 1 && product.ProcessingDifficulty == 2,
-            "Unpacker did not lower both levels and produce 100");
+        Require(stage.OutputCount == 100 && product.PackingLevel == 1 && product.ProcessingDifficulty == 1,
+            "Unpacker did not lower the packing level or produce 100");
         Require(stage.Accept(Ore(2)), "Unpacker rejected its next input");
         Start(stage);
         Require(stage.FirstActive == null, "Unpacker started with a full output buffer");

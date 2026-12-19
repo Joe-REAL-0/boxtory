@@ -284,7 +284,7 @@ public static class BlueprintCompiler
 			nestingDepth = Math.Max(nestingDepth, depth);
 			if (depth > BoxGeometry.MaxNestingDepth(boxLevel))
 			{
-				Fail(L10n.Format("game.nesting_depth_exceeded", child.Name, depth, boxLevel, BoxGeometry.MaxNestingDepth(boxLevel)), building.Cell);
+				Fail(L10n.Format("game.nesting_depth_exceeded", child.DisplayName, depth, boxLevel, BoxGeometry.MaxNestingDepth(boxLevel)), building.Cell);
 				continue;
 			}
 			string location = world.MapCoordinate(building.Cell).ToString();
@@ -294,8 +294,8 @@ public static class BlueprintCompiler
 			if (child.Level != building.Definition.BoxLevel || !TryLoadChild(child, out var devices))
 			{
 				Fail(child.Level != building.Definition.BoxLevel
-					? L10n.Format("game.box_at_needs_lv_is_lv", location, building.Definition.BoxLevel, child.Name, child.Level)
-					: L10n.Format("game.box_at_cannot_use_open_and_save_that_blueprint_again", location, child.Name), building.Cell);
+					? L10n.Format("game.box_at_needs_lv_is_lv", location, building.Definition.BoxLevel, child.DisplayName, child.Level)
+					: L10n.Format("game.box_at_cannot_use_open_and_save_that_blueprint_again", location, child.DisplayName), building.Cell);
 				continue;
 			}
 			graph.AddChild(id, building, child.Compiled, devices);
@@ -535,7 +535,7 @@ public static class BlueprintCompiler
 	{
 		if (child.Id == selfId || !stack.Add(child.Id))
 		{
-			Error(location, L10n.Format("game.cannot_contain_itself_choose_a_different_blueprint_for_the_box", child.Name));
+			Error(location, L10n.Format("game.cannot_contain_itself_choose_a_different_blueprint_for_the_box", child.DisplayName));
 			return;
 		}
 		if (!validated.Contains(child.Id))
@@ -569,8 +569,8 @@ public static class BlueprintCompiler
 				if (next.Id != id) Error(path, L10n.Text("game.box_blueprint_no_longer_matches_the_selection_select_it_again"));
 				else if (next.Level != (building.Kind == BuildingKind.BoxLv1 ? 1 : 2) || next.Compiled.Version != CompiledBoxData.CurrentVersion)
 					Error(path, next.Level != definition.BoxLevel
-						? L10n.Format("game.box_needs_lv_is_lv", definition.BoxLevel, next.Name, next.Level)
-						: L10n.Format("game.is_unusable_open_and_save_it_again", next.Name));
+						? L10n.Format("game.box_needs_lv_is_lv", definition.BoxLevel, next.DisplayName, next.Level)
+						: L10n.Format("game.is_unusable_open_and_save_it_again", next.DisplayName));
 				else CheckChildReferences(next, path, boardCell, resolver, selfId, stack, validated, checkMissing: true, diagnostics);
 			}
 			if (checkMissing && diagnostics.Count == before) validated.Add(child.Id);

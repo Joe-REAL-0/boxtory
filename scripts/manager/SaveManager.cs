@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -518,6 +519,9 @@ public partial class SaveManager : Node
 					ResearchSaveMigration.Apply(doc, PrototypeCatalog.Capture());
 				}
 				var catalog = CatalogLoader.Load();
+				// Update the former default for future batches; active jobs keep their saved duration.
+				if (doc.Prototypes.Recipes.Find(r => r.Id == RecipeManager.PackId) is { DurationTicks: 40 } pack)
+					pack.DurationTicks = catalog.Recipes.Single(r => r.Id == RecipeManager.PackId).DurationTicks;
 				if (doc.Version < SampleValueSaveVersion)
 					ResearchSaveMigration.UpgradeSampleValues(doc.Prototypes.Items, catalog);
 				PrototypeCatalog.RestoreFactory(doc.Prototypes, catalog);

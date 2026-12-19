@@ -11,22 +11,46 @@ msgid "tutorial.backpack_unlocked.1"
 msgstr "im.OS已经接入工厂的管理系统啦！现在你可以把物品拿在手上，放进im.OS提供的云端空间了。"
 
 msgid "tutorial.backpack_unlocked.2"
-msgstr "空手时左键点击工厂缓存拿起 1 件物品，Shift + 左键最多拿 10 件。按 E 打开背包，左键点击背包格，放入该格能容纳的手持物品。空手时也可以用同样的方式从背包格取物。"
+msgstr "空手时左键点击工厂缓存拿起 1 件物品，Shift + 左键可以拿取 10 件。按 E 打开云端存储，左键点击槽位，就能将手持物品放入。"
 
 msgid "tutorial.backpack_unlocked.3"
-msgstr "槽位已满或不能接收时，放不下的物品会留在手中。右键点击缓存、背包格或工厂地面，即可出售整叠手持物品。"
+msgstr "槽位已满或不能接收时，放不下的物品会留在手中。右键即可快捷出售手持物品。"
 
 msgid "tutorial.box_deploy.1"
-msgstr "蓝图装进工厂盒了。虽然从外面看还是这么小一个盒子，里面可多了一条产线。"
+msgstr "蓝图装进工厂盒了。虽然从外面看还是这么小一个盒子，里面可多了一整条产线。"
 
 msgid "tutorial.box_deploy.2"
 msgstr "盒里的设备会照蓝图上的配方和线路工作"
 
 msgid "tutorial.box_unlocked.1"
-msgstr "允许我向你隆重介绍工厂盒子!这个科技可以极大程度帮你节省空间,使用工厂盒子,你能将一条产线装进一个建筑里"
+msgstr "允许我向你隆重介绍工厂盒子!这个科技可以极大程度帮你节省空间,使用工厂盒子,你能将一条产线装进一个建筑里，甚至可以将工厂盒子装进工厂盒子里！"
 
 msgid "tutorial.box_unlocked.2"
-msgstr "按 G 进入蓝图工作台,设计盒内布局，扫描并保存为蓝图，之后摆放工厂盒子并安装这张蓝图即可"
+msgstr "按 G 打开蓝图工作台，再点击「打开蓝图库」，就能查看和管理所有蓝图。"
+
+msgid "tutorial.box_unlocked.3"
+msgstr "在蓝图库里单击选中蓝图，点击详情里的 ☆ 就能收藏，收藏的蓝图会出现在建筑栏的「蓝图」分类中。"
+
+msgid "tutorial.box_unlocked.4"
+msgstr "双击蓝图可以把它载入工作台编辑。系统里已经有了一张蓝图，我们可以直接点击并预览它。"
+
+msgid "tutorial.box_unlocked.5"
+msgstr "在蓝图里放入一个盒子并给它选择蓝图，就能把一条产线装进另一个蓝图。不过盒子不能无限嵌套下去，毕竟我们的折叠引擎也是有精度限制的，初级的工厂盒子的嵌套深度只能达到2。"
+
+msgid "tutorial.packing_unlocked.1"
+msgstr "你现在可以给物品打包了。"
+
+msgid "tutorial.packing_unlocked.2"
+msgstr "打包机集齐 100 件同种且同打包等级的物品后，将会把它们合成 1 件打包等级 +1 的货物；解包机的作用则恰恰相反"
+
+msgid "tutorial.packing_unlocked.3"
+msgstr "被打包后的物品在进行加工时，加工的用时仅变为80倍，帮你节省20%的时间"
+
+msgid "tutorial.packing_unlocked.4"
+msgstr "物品被加工后打包等级将会被保留，如果执行的是多物品配方，则要求所有原料的打包等级相同"
+
+msgid "tutorial.packing_unlocked.5"
+msgstr "值得一提的是，如果你打包了引力波收发器，那么它并不能为研究站提供2000/s的研究速率，它只是研究时长翻了100倍"
 
 msgid "tutorial.first_income.1"
 msgstr "你成功通过出售金属获取到第一桶金了"
