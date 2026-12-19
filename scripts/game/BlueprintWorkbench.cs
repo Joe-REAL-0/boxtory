@@ -166,6 +166,7 @@ public partial class BlueprintWorkbench : Node2D
 		_hud.TrackPicker(_mosaicEditor.Picker);
 		_library = GetNode<BlueprintLibraryWindow>("LibraryLayer/BlueprintLibraryWindow");
 		_library.BindLibrary(LoadBlueprint, SyncRenamedBlueprint, DeleteLibraryEntries, bp => CanEditTier(bp.Level));
+		BindBoxLibrary(_hud);
 		var openLibrary = _panel.GetNode<TactileTabButton>("%OpenBlueprintLibrary");
 		openLibrary.Pressed += () =>
 		{
@@ -208,6 +209,12 @@ public partial class BlueprintWorkbench : Node2D
 		UpdateTierButtons();
 		UpdateCompilePreview();
 		_hud.RefreshFavoriteCards();
+	}
+
+	internal void BindBoxLibrary(WorkshopHud hud)
+	{
+		hud.LibraryBlueprintRenamed += SyncRenamedBlueprint;
+		hud.LibraryDeletionRequested += DeleteLibraryEntries;
 	}
 
 	private void SyncRenamedBlueprint(string id, string oldName, string newName)

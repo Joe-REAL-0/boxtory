@@ -1190,10 +1190,6 @@ msgstr "One of each, with starter supplies: {0} credits"
 msgid "ui.open_blueprint_library"
 msgstr "Open blueprint library"
 
-#: scene/prefab/hud/hud_box_configuration.tscn:28
-msgid "ui.open_blueprint_workbench_g"
-msgstr "Open blueprint workbench [G]"
-
 #: scripts/ui/ResearchTree.cs:478
 msgid "ui.open_the_details_to_add_this_project_to_the_queue"
 msgstr "Open the details to add this project to the queue."

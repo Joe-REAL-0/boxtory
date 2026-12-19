@@ -12,9 +12,8 @@ internal sealed partial class BlueprintLibraryWindow : Control
 	private Action<BlueprintDeletion>? _delete;
 	private Func<BoxBlueprint, bool>? _filter;
 	private bool _showPrice;
-	private bool _selectionBrowser;
 	private PlacedBuilding? _shell;
-	private bool CanManage => !_selectionBrowser && !_showAll;
+	private bool CanManage => !_showAll;
 	private ScrollContainer _scroll = null!;
 	private GridContainer _grid = null!;
 	private Label _location = null!, _count = null!, _empty = null!, _detailsHint = null!, _metadata = null!;
@@ -33,16 +32,6 @@ internal sealed partial class BlueprintLibraryWindow : Control
 	private (HashSet<string> Ids, bool Cut)? _clipboard;
 	internal string? FolderId => _folderId;
 
-	private static BlueprintLibraryWindow Instantiate() =>
-		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/blueprint/blueprint_library_window.tscn")).Instantiate<BlueprintLibraryWindow>();
-
-	internal static BlueprintLibraryWindow Create(Action<BoxBlueprint> open, Action<string, string, string> renamed, Action<BlueprintDeletion> delete)
-	{
-		var window = Instantiate();
-		window.BindLibrary(open, renamed, delete);
-		return window;
-	}
-
 	internal void BindLibrary(Action<BoxBlueprint> open, Action<string, string, string> renamed, Action<BlueprintDeletion> delete, Func<BoxBlueprint, bool>? filter = null)
 	{
 		_open = open;
@@ -51,14 +40,13 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		_filter = filter;
 	}
 
-	internal static BlueprintLibraryWindow Create(Action<BoxBlueprint> choose, Func<BoxBlueprint, bool> filter, bool showPrice)
+	internal static BlueprintLibraryWindow Create(Action<BoxBlueprint> choose, Func<BoxBlueprint, bool> filter, bool showPrice,
+		Action<string, string, string> renamed, Action<BlueprintDeletion> delete)
 	{
-		var window = Instantiate();
+		var window = (_prefab ??= GD.Load<PackedScene>("res://scene/prefab/blueprint/blueprint_library_window.tscn")).Instantiate<BlueprintLibraryWindow>();
 		window.Name = "BoxBlueprintBrowser";
-		window._open = choose;
-		window._filter = filter;
+		window.BindLibrary(choose, renamed, delete, filter);
 		window._showPrice = showPrice;
-		window._selectionBrowser = true;
 		return window;
 	}
 
@@ -129,6 +117,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 	internal void Open(PlacedBuilding? shell = null)
 	{
 		_shell = shell;
+		if (shell != null) _clipboard = null;
 		Show();
 		_showAll = false;
 		var selected = BlueprintManager.Instance.Get(shell?.BlueprintId);
@@ -148,7 +137,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 
 	internal Rect2? TutorialInstallTarget(string? blueprintId)
 	{
-		if (!IsVisibleInTree() || !_selectionBrowser) return null;
+		if (!IsVisibleInTree() || _shell == null) return null;
 		var manager = BlueprintManager.Instance;
 		for (int i = 0, n = _grid.GetChildCount(); i < n; i++)
 		{
@@ -258,7 +247,8 @@ internal sealed partial class BlueprintLibraryWindow : Control
 			if (CanManage) card.ModifiedClick += range => SelectModified(blueprint.Id, range);
 			card.Opened += () =>
 			{
-				if (manager.Get(blueprint.Id) is not { } bp || _filter?.Invoke(bp) == false || (_showPrice && ResearchManager.Instance.IsBlueprintLocked(bp))) return;
+				if (manager.Get(blueprint.Id) is not { } bp || _filter?.Invoke(bp) == false ||
+					_shell != null && (!bp.CanInstall || _showPrice && ResearchManager.Instance.IsBlueprintLocked(bp))) return;
 				bool alreadyInstalled = IsInstalled(bp);
 				Close();
 				if (!alreadyInstalled) _open(bp);
@@ -273,7 +263,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		_empty.Visible = count == 0;
 		_count.Text = _showAll ? L10n.Format(_count.GetMeta("all").AsString(), blueprints)
 			: L10n.Format(_count.GetMeta("directory").AsString(), folders, blueprints);
-		_heading.Text = _selectionBrowser ? L10n.Text(_heading.GetMeta("select").AsString()) : _showAll ? L10n.Text(_heading.GetMeta("preview").AsString()) : _libraryTitle;
+		_heading.Text = _showAll ? L10n.Text(_heading.GetMeta("preview").AsString()) : _shell != null ? L10n.Text(_heading.GetMeta("select").AsString()) : _libraryTitle;
 		_preview.Text = _showAll ? _preview.GetMeta("back").AsString() : _previewCaption;
 		_location.AutoTranslateMode = !_showAll && _folderId != null ? AutoTranslateModeEnum.Disabled : AutoTranslateModeEnum.Inherit;
 		_location.Text = _showAll ? _location.GetMeta("all").AsString() : _folderId == null ? _root.Text : FolderPath(_folderId);
@@ -295,7 +285,6 @@ internal sealed partial class BlueprintLibraryWindow : Control
 
 	private void EnableDrop(Control target, Func<string?> destination, Func<bool>? enabled = null)
 	{
-		if (_selectionBrowser) return;
 		target.SetDragForwarding(default,
 			Callable.From<Vector2, Variant, bool>((_, data) =>
 				(enabled?.Invoke() ?? true) && destination() != _folderId && DragIds(data).VariantType == Variant.Type.PackedStringArray),

@@ -1305,7 +1305,13 @@ public partial class ResearchSystem : Node
 					throw new InvalidOperationException("The blueprint browser did not offer the saved blueprint");
 			}
 			var option = await OpenBoxBrowser();
-			Require(option.Disabled && box.Box == null, "The factory offered a blueprint with locked buildings");
+			var library = hud.GetNode<BlueprintLibraryWindow>("BrowserLayer/BoxBlueprintBrowser");
+			Require(library.GetNode<Button>("%NewBlueprintFolder").IsVisibleInTree() && library.GetNode<Button>("%PasteBlueprint").IsVisibleInTree(),
+				"Box selection hid the library's folder and organization tools");
+			Require(hud.FindChild("Workbench", true, false) == null, "Box inspector still offered a redundant workbench shortcut");
+			Click(viewport, option);
+			Require(library.GetNode<LineEdit>("%LibraryBlueprintName").Text == blueprint.Name && !library.GetNode<Button>("%CutBlueprint").Disabled,
+				"Locked blueprints cannot be organized from the box library");
 			Click(viewport, option, doubleClick: true);
 			Require(box.Box == null && hud.IsPickerOpen, "Double-clicking a locked blueprint started the box or closed the browser");
 			viewport.PushInput(new InputEventKey { Keycode = Key.Escape, Pressed = true }, inLocalCoords: true);
@@ -1319,8 +1325,6 @@ public partial class ResearchSystem : Node
 			Require(ResearchSystem.CompleteCredit("P02"), "Could not buy processor technology");
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			option = await OpenBoxBrowser();
-			Require(!option.Disabled,
-				"Unlocking the technology did not offer the blueprint");
 			Click(viewport, option);
 			Require(box.Box == null && hud.IsPickerOpen && ((LineEdit)hud.FindChild("LibraryBlueprintName", true, false)).Text == blueprint.Name,
 				"Single-clicking an unlocked blueprint must preview it without installing");

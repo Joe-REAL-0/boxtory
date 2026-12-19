@@ -22,8 +22,3 @@ Accent = 1
 script = ExtResource("TactileTabButton")
 text = "ui.clear_blueprint"
 custom_minimum_size = Vector2(236,28)
-
-[node name="Workbench" type="Button" parent="."]
-script = ExtResource("TactileTabButton")
-text = "ui.open_blueprint_workbench_g"
-custom_minimum_size = Vector2(236,28)

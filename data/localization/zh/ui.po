@@ -1190,10 +1190,6 @@ msgstr "各部署一座新设备（含初始供料）：{0} 信用点"
 msgid "ui.open_blueprint_library"
 msgstr "打开蓝图库"
 
-#: scene/prefab/hud/hud_box_configuration.tscn:28
-msgid "ui.open_blueprint_workbench_g"
-msgstr "打开蓝图工作台 [G]"
-
 #: scripts/ui/ResearchTree.cs:478
 msgid "ui.open_the_details_to_add_this_project_to_the_queue"
 msgstr "查看详情后点击入队"

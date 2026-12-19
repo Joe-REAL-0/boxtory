@@ -107,7 +107,7 @@ public partial class Workshop : Node2D
 			_ => Mode.Inspect
 		});
 		_hud.CancelRequested += HandleCancelAction;
-		_hud.WorkbenchRequested += () => ShowWorkspace(WorkspaceKind.Blueprints);
+		_blueprints.BindBoxLibrary(_hud);
 		_hud.BoxBlueprintSelected += OnBoxBlueprintSelected;
 		_hud.MenuRequested += OpenEscapeMenu;
 		_hud.PauseToggleRequested += ToggleTimePause;
