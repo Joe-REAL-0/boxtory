@@ -323,6 +323,8 @@ dotnet build boxtory.sln
 
 从终端运行前，先用 Godot .NET 执行 `godot --headless --path . --import`。`dotnet build` 不会生成纹理导入产物；新工作树或清理 `.godot` 后需重新导入。
 
+Linux 使用原生子窗口，绕开 Godot 4.7.2 正式导出关闭下拉菜单或悬浮提示时的 [`focus_entered` / `tree_exited` 断连错误](https://github.com/godotengine/godot/issues/87626)。其他平台保持默认行为。升级到包含[上游修复](https://github.com/godotengine/godot/pull/123998)的引擎和导出模板后，可移除 `project.godot` 中的 `embed_subwindows.linux` 覆盖，再用 Linux 正式包验证语言菜单和悬浮提示。
+
 要验证援助条件、还款、速率读数、左下角提示和拒绝后的存档冷却，可运行 `godot --path . res://tests/emergency_finance.tscn`。场景使用独立的临时存档目录。
 
 界面翻译回归场景：`godot --path . res://tests/button_localization.tscn`。它逐字检查随包字体能否显示所有翻译文案，对比中英文按钮渲染，并检查科研节点标题；截图在 `.godot/button-localization/`。发布游戏时请附上 `assets/fonts/` 下的字体许可证。
