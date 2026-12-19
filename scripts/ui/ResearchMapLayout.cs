@@ -8,9 +8,9 @@ using Godot;
 // the runs before drawing the wires: obstacles move down, not the wire up or down.
 internal sealed class ResearchMapLayout
 {
-	internal static readonly Vector2 CardSize = new(192, 72);
-	internal const float ColumnStep = 252;
-	internal const float RowStep = 92;
+	internal static readonly Vector2 CardSize = new(242, 84);
+	internal const float ColumnStep = 302;
+	internal const float RowStep = 124;
 	internal readonly Dictionary<string, Vector2> Positions = new(StringComparer.Ordinal);
 	internal readonly List<(string Source, string Target, Vector2[] Points, bool Main)> Routes = new();
 	internal readonly float[] LaneBounds;
@@ -37,6 +37,7 @@ internal sealed class ResearchMapLayout
 		var cardSize = authoredCardSize ?? CardSize;
 		float columnStep = cardSize.X + ColumnStep - CardSize.X;
 		float rowStep = cardSize.Y + RowStep - CardSize.Y;
+		float rowGap = rowStep - cardSize.Y;
 		var runs = nodes.ToDictionary(n => n.Id, n => new Run(n, lanes[n.Category]), StringComparer.Ordinal);
 		Func<string, int> prerequisiteColumn = null!;
 		prerequisiteColumn = id => Depth(runs[id]);
@@ -109,12 +110,13 @@ internal sealed class ResearchMapLayout
 		{
 			laneStarts[lane] = rowsBefore;
 			rowsBefore += Math.Max(1, rowEnds[lane].Count);
-			LaneBounds[lane + 1] = rowsBefore * rowStep;
+			LaneBounds[lane + 1] = rowsBefore * rowStep + (lane + 1) * rowGap;
 		}
 		foreach (var run in ordered)
 		{
+			Positions.Add(run.Node.Id, new(run.Column * columnStep,
+				LaneBounds[run.Lane] + rowGap + run.Row * rowStep));
 			run.Row += laneStarts[run.Lane];
-			Positions.Add(run.Node.Id, new(run.Column * columnStep, run.Row * rowStep + (rowStep - cardSize.Y) / 2));
 		}
 		Size = new(Math.Max(0, columnCount - 1) * columnStep + cardSize.X, LaneBounds[^1]);
 

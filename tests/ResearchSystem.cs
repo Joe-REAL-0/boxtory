@@ -126,9 +126,11 @@ public partial class ResearchSystem : Node
 		var layout = new ResearchMapLayout(ResearchManager.Nodes, lanes);
 		var size = ResearchMapLayout.CardSize;
 		const float rowStep = ResearchMapLayout.RowStep, columnStep = ResearchMapLayout.ColumnStep;
-		bool OnCenterline(float y) => y % rowStep == rowStep / 2;
+		bool OnCenterline(float y) => layout.Positions.Values.Any(pos => Mathf.IsEqualApprox(pos.Y + size.Y / 2, y));
 		foreach (var (id, pos) in layout.Positions)
-			Require(pos.X % columnStep == 0 && OnCenterline(pos.Y + size.Y / 2), $"{id} is off the research grid.");
+			Require(pos.X % columnStep == 0 && Mathf.IsEqualApprox(
+				(pos.Y - layout.LaneBounds[lanes[ResearchManager.GetNode(id).Category]] - (rowStep - size.Y)) % rowStep, 0),
+				$"{id} is off its category research grid.");
 		foreach (var (source, target, points, _) in layout.Routes)
 		{
 			var start = layout.Positions[source] + new Vector2(size.X, size.Y / 2);
@@ -1542,6 +1544,10 @@ public partial class ResearchSystem : Node
 				lanes.Select(label => label.Atr(label.Text)).SequenceEqual(new[] { "ui.main", "ui.industry", "ui.resources", "ui.logistics", "ui.trade" }.Select(L10n.Text)),
 				"Technology cards overlapped or did not preserve progression and category order");
 			float previousBottom = float.NegativeInfinity;
+			float nodeGap = ResearchManager.Nodes.GroupBy(node => node.Category)
+				.Select(group => group.Select(node => Frame(node.Id).GetGlobalRect())
+					.GroupBy(rect => rect.Position.Y).OrderBy(row => row.Key).Select(row => row.First()).ToArray())
+				.Where(rows => rows.Length > 1).Select(rows => rows[1].Position.Y - rows[0].End.Y).First();
 			foreach (var label in lanes)
 			{
 				var category = Enum.Parse<ResearchCategory>(label.Name.ToString());
@@ -1552,9 +1558,18 @@ public partial class ResearchSystem : Node
 				float labelY = label.GetGlobalRect().GetCenter().Y;
 				Require(top >= previousBottom && labelY >= top && labelY <= bottom,
 					$"Technology cards configured as {category} did not occupy their labeled band");
+				if (category != ResearchCategory.Main)
+				{
+					var divider = tree.GetNode<Control>($"%{category}Divider").GetGlobalRect();
+					float above = divider.GetCenter().Y - previousBottom, below = top - divider.GetCenter().Y;
+					Require(Mathf.Abs(above - nodeGap) <= 1 && Mathf.Abs(below - nodeGap) <= 1,
+						$"{category} divider clearance differs from node spacing {nodeGap}px: {above}px above, {below}px below");
+				}
 				previousBottom = bottom;
 			}
 			var mapZoom = map.Scale;
+			Require(mapZoom.IsEqualApprox(Vector2.One * 0.65f) && tree.GetNode<Label>("%ZoomReadout").Text == "65%",
+				"Research did not open at 65% zoom");
 			var pointer = mapViewport.GetGlobalRect().GetCenter();
 			void Scroll(MouseButton button) => viewport.PushInput(new InputEventMouseButton
 				{ Position = pointer, ButtonIndex = button, Pressed = true }, inLocalCoords: true);
@@ -1585,12 +1600,32 @@ public partial class ResearchSystem : Node
 				Require(frame.HasPoint(control.GetGlobalRect().GetCenter()), "Research target is clipped by the map viewport");
 				Click(viewport, control, doubleClick);
 			}
+			void RequireHighlight(string id)
+			{
+				var selected = ResearchManager.GetNode(id);
+				string state = research.IsUnlocked(selected) ? "Unlocked" : research.CurrentProject?.Id == id ? "Running" :
+					research.Queue.Contains(id) ? "Queued" : research.IsRevealed(selected) &&
+					(selected.RequiredData == 0 || research.HasResearchStation) ? "Ready" : "Locked";
+				Color selectedColor = tree.GetNode<Label>($"ResearchChart/Inset/Body/Legend/{state}/Caption").GetThemeColor("font_color");
+				foreach (var node in ResearchManager.Nodes)
+				{
+					var panel = (ChamferPanelContainer)Frame(node.Id);
+					Color? solid = node.Id == id ? selectedColor : null;
+					Color gradient = node.Id == id ? selectedColor.Lightened(0.2f)
+						: selected.Prerequisites.Contains(node.Id) ? selectedColor : StyleManager.Instance.BevelLight;
+					Require(panel.HighlightBorder.HasValue == solid.HasValue &&
+						(!solid.HasValue || panel.HighlightBorder.GetValueOrDefault().IsEqualApprox(solid.Value)) &&
+						panel.GradientBorder.HasValue && panel.GradientBorder.Value.IsEqualApprox(gradient),
+						$"Selecting {id} gave {node.Id} incorrect solid or gradient border colors");
+				}
+			}
 			async System.Threading.Tasks.Task Pick(string id)
 			{
 				ClickMap(Card(id));
 				await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 				Require(detailTitle.IsVisibleInTree() && detailTitle.Text == L10n.Text(ResearchManager.GetNode(id).Name) &&
 					(enqueue.IsVisibleInTree() || withdraw.IsVisibleInTree()), $"Clicking {id} did not open its research details");
+				RequireHighlight(id);
 			}
 			var features = (Label)tree.FindChild("UnlockedFeatures", true, false);
 			string plots = L10n.Format("ui.buy_more_plots_allowances_stack_land_costs_extra", 2);
@@ -1623,14 +1658,27 @@ public partial class ResearchSystem : Node
 				"Building hover did not show in info_canvas");
 			Require(body.Size.Y >= body.GetContentHeight() && body.Size.Y <= body.GetContentHeight() + 1 && body.GetRect().End.Y <= tip.Size.Y,
 				"Hover kept the height for a previous width or clipped the wrapped body");
+			var progressBar = Frame("P02").GetNode<ProgressBar>("%Progress");
+			Require(!progressBar.IsVisibleInTree(), "An idle, unstarted technology showed a progress bar");
 			Click(viewport, enqueue);
 			Require(research.CurrentProject?.Id == "P02" && !Unlocked("P02") && world.Money == 8000, "Funding must enqueue without debiting credits");
-			SpendBank(FundsCost("P02"));
+			Require(progressBar.IsVisibleInTree() && progressBar.Ratio == 0, "Enqueue did not immediately show an empty progress track");
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			RequireHighlight("P02");
+			int firstPayment = FundsCost("P02") / 2;
+			SpendBank(firstPayment);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Require(progressBar.IsVisibleInTree() && Mathf.IsEqualApprox(progressBar.Ratio, (double)firstPayment / FundsCost("P02")),
+				"Card progress did not advance while the same project stayed at the head");
+			SpendBank(FundsCost("P02") - firstPayment);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Credits afterP02 = 8000 - FundsCost("P02");
 			Require(Unlocked("P02") && !Unlocked("P03") && enqueue.Disabled && world.Money == afterP02 && research.Queue.Count == 0,
 				"P02 did not finish and debit its exact funding over research ticks");
+			Require(!progressBar.IsVisibleInTree(), "Completed technology retained a progress bar");
 			Require(funds.Text == afterP02.ToString(), "Research spending did not update the shared funds balance");
+			RequireHighlight("P02");
 			Click(viewport, enqueue);
 			Require(world.Money == afterP02, "Repeated click charged an already-owned technology");
 			var sampleLock = map.GetNode<Control>("LockM25");
@@ -1757,10 +1805,12 @@ public partial class ResearchSystem : Node
 			Require(research.Queue.Count == 1 && !enqueue.Disabled, "Selecting an available branch changed the queue");
 			var activeRect = overlayQueue.GetNode<Control>("Entry0").GetGlobalRect();
 			ClickMap(Card("L05"), doubleClick: true);
+			Require(Frame("L05").GetNode<ProgressBar>("%Progress").IsVisibleInTree(), "Double-click did not show the waiting project's progress track");
 			ClickMap(Card("L05"), doubleClick: true);
 			Require(enqueue.Disabled && research.Queue.SequenceEqual(new[] { "K05", "L05" }), "Native double-click did not append exactly one branch project");
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			RequireHighlight("L05");
 			var waitingRect = overlayQueue.GetNode<Control>("Entry1").GetGlobalRect();
 			Require(overlayQueue.IsVisibleInTree() && overlayQueue.GetNode<Control>("Entry0").GetGlobalRect() == activeRect &&
 				Mathf.IsEqualApprox(activeRect.End.X, overlay.GetGlobalRect().End.X - 16f) && waitingRect.End.X < activeRect.Position.X &&
@@ -1823,6 +1873,16 @@ public partial class ResearchSystem : Node
 			{
 				var from = mapViewport.GetGlobalRect().GetCenter();
 				viewport.PushInput(new InputEventMagnifyGesture { Position = from, Factor = factor }, true);
+				Require(Mathf.IsEqualApprox(map.Scale.X, factor < 1 ? 0.25f : 1.8f),
+					$"Research zoom did not reach its limit: {map.Scale.X}");
+				foreach (var category in new[] { "Industry", "Resource", "Logistics", "Trade" })
+				{
+					var divider = tree.GetNode<Control>($"%{category}Divider");
+					var transform = viewport.GetFinalTransform() * divider.GetGlobalTransformWithCanvas();
+					Require(Mathf.Abs(divider.Size.Y * transform.Y.Length() - 2f) < 0.001f &&
+						Mathf.Abs(transform.Origin.Y - Mathf.Round(transform.Origin.Y)) < 0.001f,
+						$"{category} divider changed pixel thickness or lost pixel alignment at {map.Scale.X:P0}");
+				}
 				var to = from - Vector2.Right * (map.Size.X * map.Scale.X + mapViewport.Size.X);
 				viewport.PushInput(new InputEventMouseButton { Position = from, ButtonIndex = MouseButton.Left, Pressed = true }, true);
 				viewport.PushInput(new InputEventMouseMotion { Position = to, Relative = to - from, ButtonMask = MouseButtonMask.Left }, true);
@@ -1856,6 +1916,8 @@ public partial class ResearchSystem : Node
 			viewport.PushInput(new InputEventKey { Keycode = Key.Y, Pressed = true }, inLocalCoords: true);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Require(tree.IsVisibleInTree(), "Y did not open research while placing a building");
+			Require(map.Scale.IsEqualApprox(Vector2.One * 0.65f) && tree.GetNode<Label>("%ZoomReadout").Text == "65%",
+				"Reopening research retained the previous zoom instead of restoring 65%");
 			long playTime = manager.PlayTimeTicks, worldTick = world.CurrentTick;
 			await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
 			await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
