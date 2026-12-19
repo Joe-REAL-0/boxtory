@@ -87,9 +87,6 @@ msgstr "The backpack is not unlocked yet."
 msgid "ui.the_credit_balance_must_be_a_whole_number"
 msgstr "The credit balance must be a whole number."
 
-#: scripts/debug/DebugManager.GameCommands.cs:74
-msgid "ui.the_two_folding_engine_tiers_share_a_limit_of_engines"
-msgstr "The two folding-engine tiers share a limit of {0} engines."
 
 #: scripts/debug/ResearchManager.Debug.cs:26
 msgid "ui.this_research_jump_would_lock_backpack_slot_empty_that_slot_first"

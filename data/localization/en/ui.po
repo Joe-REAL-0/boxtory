@@ -761,9 +761,6 @@ msgstr "Folder name"
 msgid "ui.folders_blueprints"
 msgstr "Folders: {0}  ·  Blueprints: {1}"
 
-msgid "ui.folding_engines"
-msgstr "Folding engines {0}/{1}"
-
 msgid "ui.for_sale"
 msgstr "For sale"
 
@@ -2187,8 +2184,8 @@ msgid "ui.unpacked_items"
 msgstr "Unpacked items"
 
 #: scripts/ui/RecipeInfo.cs:87
-msgid "ui.unpacked_items_only_duration_combined_limit_engines_across_both_levels"
-msgstr "Unpacked items only. Duration: {0}. Combined limit: {1} engines across both levels."
+msgid "ui.unpacked_items_only_duration"
+msgstr "Unpacked items only. Duration: {0}."
 
 #: scripts/ui/SaveSelectPanel.cs:175
 msgid "ui.unreadable_save"

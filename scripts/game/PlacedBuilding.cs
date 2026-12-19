@@ -280,30 +280,6 @@ public sealed class PlacedBuilding
 		if (!enabled && Kind == BuildingKind.Warehouse && _warehouseOutputs[portIndex].Count != 0)
 			ReleaseWarehouseOutput(portIndex, returnItem: true);
 	}
-	internal int CountFoldingEngines()
-	{
-		int total = DeliveredParts.Engines.Total;
-		if (_box is { } box)
-		{
-			foreach (var device in box.Devices.Values) total += device.CountFoldingEngines();
-			return total;
-		}
-		if (_machine is { } machine) return total + machine.CountFoldingEngines();
-		foreach (var item in _input) total += FoldingEngines.Count(item);
-		foreach (var item in _output) total += FoldingEngines.Count(item);
-		if (_beltState is { } belt)
-		{
-			foreach (var item in belt.Inputs) total += FoldingEngines.Count(item);
-			total += FoldingEngines.Count(belt.MovingItem) + FoldingEngines.Count(belt.Output);
-		}
-		foreach (var item in _crossingInputs) total += FoldingEngines.Count(item);
-		foreach (var item in _junctionOutputs) total += FoldingEngines.Count(item);
-		foreach (var motion in _junctionMotions) total += FoldingEngines.Count(motion.Item);
-		foreach (var slot in _warehouseStock) total += slot.Count * FoldingEngines.Count(slot.Item);
-		foreach (var slot in _warehouseOutputs) total += slot.Count * FoldingEngines.Count(slot.Item);
-		return total;
-	}
-
 	internal bool HasPackedStock
 	{
 		get
@@ -1250,7 +1226,7 @@ public sealed class PlacedBuilding
 			}
 		}
 		var delivered = building.DeliveredParts;
-		if (!delivered.Covers(default) || (long)delivered.Engines.Level1 + delivered.Engines.Level2 > FoldingEngines.Capacity ||
+		if (!delivered.Covers(default) ||
 			!(building.PendingPurchase ? building.ConstructionParts : default).Covers(delivered))
 			throw new ArgumentException("Invalid materials deposited at a construction plan.");
 		return building;

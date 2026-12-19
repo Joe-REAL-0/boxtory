@@ -184,7 +184,7 @@ public sealed class FactoryWorldSaveData
 	public int AidCooldownTicksRemaining { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public CashFlowTick[]? RecentCashFlow { get; set; }
-	// Pre-backpack construction stock remains spendable without taking inventory slots.
+	// Legacy input only: inventory restore converts these balances into physical engines.
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public int UploadedEnginesLv1 { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

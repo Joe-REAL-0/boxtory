@@ -761,9 +761,6 @@ msgstr "文件夹名称"
 msgid "ui.folders_blueprints"
 msgstr "{0} 个文件夹  ·  {1} 张蓝图"
 
-msgid "ui.folding_engines"
-msgstr "折叠引擎 {0}/{1}"
-
 msgid "ui.for_sale"
 msgstr "可购买"
 
@@ -2187,8 +2184,8 @@ msgid "ui.unpacked_items"
 msgstr "散件"
 
 #: scripts/ui/RecipeInfo.cs:87
-msgid "ui.unpacked_items_only_duration_combined_limit_engines_across_both_levels"
-msgstr "只收散件，耗时 {0}。两级引擎合计上限 {1} 台。"
+msgid "ui.unpacked_items_only_duration"
+msgstr "只收散件，耗时 {0}。"
 
 #: scripts/ui/SaveSelectPanel.cs:175
 msgid "ui.unreadable_save"

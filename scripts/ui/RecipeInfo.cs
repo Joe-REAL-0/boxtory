@@ -84,7 +84,7 @@ public partial class RecipeInfo : PanelContainer
 			_ when recipe.ResearchOutputMultiplier > 0 => L10n.Format("ui.a_sample_produces_research_data_per_second_its_research_value_at_the_sta",
 				(Credits)BuildingManager.TicksPerSecond, GameManager.FormatDuration(ResearchManager.AccelerationDurationTicks)),
 			_ when recipe.Outputs.Count == 1 && FoldingEngines.LevelOf(recipe.Outputs[0].ResourceId) != 0 =>
-				L10n.Format("ui.unpacked_items_only_duration_combined_limit_engines_across_both_levels", duration, FoldingEngines.Capacity),
+				L10n.Format("ui.unpacked_items_only_duration", duration),
 			_ when recipe.DurationTicks == 0 => L10n.Text("ui.completes_instantly"),
 			_ when recipe.Inputs.Count > 1 => L10n.Format("ui.ingredients_must_share_a_packing_level_unpacked_duration", duration),
 			_ => L10n.Format("ui.base_duration", duration)

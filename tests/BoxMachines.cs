@@ -769,7 +769,7 @@ public partial class BoxMachines : Node
         var loaded = FactoryWorld.Deserialize(saved, blueprintResolver: _ => current);
         var restored = loaded.At(box.Cell)!.Box!;
         Require(loaded.LoadWarnings.Count == 0 && restored.Definition.Revision == current.Compiled.Revision &&
-            restored.Devices["2,1"].InputCount == 37 && loaded.UploadedEngines.Total == 0 && loaded.Money == world.Money,
+            restored.Devices["2,1"].InputCount == 37 && loaded.Inventory.BagEngines.Total == 0 && loaded.Money == world.Money,
             "Catalog upgrade lost legacy packer state, left stale admissions or charged for reinstallation");
     }
 
