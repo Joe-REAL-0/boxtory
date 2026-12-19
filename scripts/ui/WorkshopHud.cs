@@ -82,6 +82,8 @@ public partial class WorkshopHud : Control
 	private ChamferPanelContainer _placementStrip = null!;
 	private KeycapActionChip _variantChip = null!;
 	private KeycapActionChip _reselectChip = null!, _rotateChip = null!;
+	private BuildingVariantStrip _variantStrip = null!;
+	private HBoxContainer _operationHints = null!;
 	private PanelContainer _placementCostPanel = null!;
 	private Label _placementFunds = null!, _placementFacing = null!;
 	private ConstructionMaterials _placementMaterials = null!;
@@ -214,6 +216,8 @@ public partial class WorkshopHud : Control
 		_variantChip = GetNode<KeycapActionChip>("PlacementStripAnchor/PlacementStrip/Margin/Hints/Variant");
 		_rotateChip = GetNode<KeycapActionChip>("PlacementStripAnchor/PlacementStrip/Margin/Hints/Rotate");
 		_reselectChip = GetNode<KeycapActionChip>("PlacementStripAnchor/PlacementStrip/Margin/Hints/Reselect");
+		_variantStrip = GetNode<BuildingVariantStrip>("VariantStripAnchor/VariantStrip");
+		_operationHints = GetNode<HBoxContainer>("OperationHints");
 		_placementCostPanel = GetNode<PanelContainer>("PlacementCost");
 		_placementFunds = GetNode<Label>("PlacementCost/Quote/PlacementFunds");
 		_placementFacing = GetNode<Label>("PlacementFacing");
@@ -301,6 +305,7 @@ public partial class WorkshopHud : Control
 		_demolishKeyChip.ActiveAccent = mode == HudMode.Demolish ? StyleManager.Instance.SignalCoral : null;
 		_powerKeyChip.ActiveAccent = mode == HudMode.Power ? StyleManager.Instance.SignalCyan : null;
 		_returnKeyChip.Visible = mode is HudMode.Demolish or HudMode.Power;
+		_operationHints.Visible = mode != HudMode.Build;
 		UpdateBottomModules(animate && changed, userInitiated: animate && changed);
 		if (changed) HudModeChanged?.Invoke();
 	}
@@ -321,8 +326,11 @@ public partial class WorkshopHud : Control
 		if (definition != null)
 		{
 			bool cornerLayout = BuildingDefinition.HasCornerLayout(definition.Kind);
-			_variantChip.Visible = MachineManager.Instance.DemoVariantCount(definition.Kind) > 1;
+			int variantCount = MachineManager.Instance.DemoVariantCount(definition.Kind);
+			_variantChip.Visible = variantCount > 1;
 			_variantChip.ActionText = cornerLayout ? "ui.change_bend" : definition.Kind == BuildingKind.Crossing ? "ui.switch_route" : "ui.change_type";
+			if (variantCount > 1) _variantStrip.ShowVariants(definition.Kind, definition.Variant, variantCount);
+			else _variantStrip.HideVariants();
 			string facing;
 			if (cornerLayout && definition.InputPorts.Count == 1 && definition.OutputPorts.Count == 1)
 			{
@@ -336,7 +344,11 @@ public partial class WorkshopHud : Control
 				? L10n.Format("ui.items", definition.InitialItems[0].Amount, facing) : facing;
 			_placementFacing.ResetSize();
 		}
-		else HidePlacementCursor();
+		else
+		{
+			HidePlacementCursor();
+			_variantStrip.HideVariants();
+		}
 
 		UpdateBottomModules(animate: changed, userInitiated: userInitiated);
 	}
@@ -352,6 +364,7 @@ public partial class WorkshopHud : Control
 	internal void SetGroupRotation(int? steps)
 	{
 		_groupRotation = steps;
+		_variantStrip.HideVariants();
 		if (!steps.HasValue) { HidePlacementCursor(); return; }
 		_placementFacing.Text = L10n.Format("ui.building_group_r_rotate", steps.Value * 90);
 		_placementFacing.ResetSize();

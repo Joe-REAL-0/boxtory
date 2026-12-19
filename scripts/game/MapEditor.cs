@@ -14,6 +14,9 @@ internal sealed class MapEditor(FactoryBoard board, Func<Vector2, Vector2I> cell
 	internal int? GroupRotationSteps => _activeStamp?.Rotation;
 	internal event Action<int?>? GroupRotationChanged;
 	internal bool Active => _dragStart.HasValue || board.GroupSelection.Count != 0 || board.PlacementGroup != null;
+	internal event Action<int>? SelectionChanged;
+	internal event Action<int>? ClipboardCaptured;
+	internal event Action? LayoutPasted;
 
 	internal void Clear()
 	{
@@ -100,6 +103,7 @@ internal sealed class MapEditor(FactoryBoard board, Func<Vector2, Vector2I> cell
 				board.GroupSelection = selection;
 				_dragStart = null;
 				board.SelectionBox = null;
+				SelectionChanged?.Invoke(selection.Count);
 				if (board.PowerMode && box.Size != Vector2I.One && selection.Count != 0)
 					SetSelectionPower(selection.Any(building => !building.PoweredOn));
 				if (board.DeleteMode && box.Size != Vector2I.One) DeleteSelection();
@@ -126,6 +130,7 @@ internal sealed class MapEditor(FactoryBoard board, Func<Vector2, Vector2I> cell
 				{
 					_lastPlaced = _activeStamp;
 					changed();
+					LayoutPasted?.Invoke();
 					if (!click.ShiftPressed) Clear();
 				}
 				return true;
@@ -238,5 +243,6 @@ internal sealed class MapEditor(FactoryBoard board, Func<Vector2, Vector2I> cell
 		enterInspect();
 		SetPlacementGroup((_clipboard, 0));
 		if (cut) changed();
+		ClipboardCaptured?.Invoke(stamp.Length);
 	}
 }

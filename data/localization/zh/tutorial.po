@@ -52,6 +52,21 @@ msgstr "物品被加工后打包等级将会被保留，如果执行的是多物
 msgid "tutorial.packing_unlocked.5"
 msgstr "值得一提的是，如果你打包了引力波收发器，那么它并不能为研究站提供2000/s的研究速率，它只是研究时长翻了100倍"
 
+msgid "tutorial.production_line_copy.1"
+msgstr "产线也可以直接复制：按住 Shift 拖动框选，或按住 Shift 左键依次点选整条产线（资源箱、冶炼炉和出售站）。"
+
+msgid "tutorial.production_line_copy.2"
+msgstr "按 Ctrl+C 复制选中的产线；复制后会自动进入粘贴预览（按 Ctrl+V 也可以再次调出上一次粘贴的结构）。"
+
+msgid "tutorial.production_line_copy.3"
+msgstr "把光标移到空地上高亮的位置，左键点击放下副本，就能直接多建一条同样的产线。"
+
+msgid "tutorial.building_variants.1"
+msgstr "分流器也有变体，其他建筑同样有自己的变体：资源箱有 10、100、1000 件装三种规格，冶炼炉和加工机有直通与转角两种走向，交叉器有三种线路。"
+
+msgid "tutorial.building_variants.2"
+msgstr "选中带有可切换变体的建筑准备放置时，放置栏会显示 Tab 提示，按 Tab 即可切换；R 旋转、F 镜像可以调整朝向和接口。"
+
 msgid "tutorial.first_income.1"
 msgstr "你成功通过出售金属获取到第一桶金了"
 

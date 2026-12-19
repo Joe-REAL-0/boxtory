@@ -872,6 +872,8 @@ public partial class BlueprintWorkbench : Node2D
 		RefreshLayout();
 		if (_world.At(cell) is { Definition.IsBox: true })
 			TutorialManager.Instance.Report(TutorialGoal.PlaceBox, cell);
+		else if (_world.At(cell) is { Kind: BuildingKind.Splitter })
+			TutorialManager.Instance.Trigger(TutorialManager.BuildingVariants);
 		return true;
 	}
 
