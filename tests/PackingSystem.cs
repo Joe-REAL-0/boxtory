@@ -15,6 +15,7 @@ public partial class PackingSystem : Node
             PackingBoundaryAndReload();
             UnpackingBoundaryAndBackpressure();
             InheritedGradeAndDuration();
+            DemolishActiveRecipes();
             WarehouseTransitRoundtrip();
             PortsAndBlueprint();
             DeploymentCosts();
@@ -157,6 +158,39 @@ public partial class PackingSystem : Node
             Require(resumed.GetOutputSlot(0) is { Count: 1, Item: { Id: "graphite" } item } && item.PackingLevel == level,
                 "Recipe output or saved active work lost its inherited grade");
         }
+    }
+
+    private static void DemolishActiveRecipes()
+    {
+        var world = Funded(60, small: 2, level1: 1);
+        var cell = new Vector2I(2, 0);
+        Require(world.TryPlace(BuildingKind.Packer, cell, 0) &&
+            world.EditPlace(BoxStamp(PackerBlueprint("demolition-packer")), Vector2I.Zero),
+            "Cannot set up standalone and boxed packers");
+        var packer = world.At(cell)!;
+        var box = world.At(Vector2I.Zero)!;
+        var stage = box.Box!.Devices.Values.Single().Machine!;
+        Require(packer.Machine!.Accept(Ore(), 100) && stage.Accept(Ore(1), 100), "Cannot load both packers");
+        world.AdvanceTicks(40);
+        Require(packer.IsProducing && box.IsProducing, "Both packers should be one tick from completion");
+        Credits sales = (Ore().LiquidationValue + Ore(1).LiquidationValue) * 100;
+        Credits proceeds = sales + packer.BodyRefund + box.BodyRefund;
+        Credits before = world.Money;
+        Require(world.RemovalRefund(packer) + world.RemovalRefund(box) == proceeds &&
+            world.EditRemove([packer, box]) && world.Buildings.Count == 0 &&
+            world.Money == before + proceeds && world.Earned == sales,
+            "Demolition must sell the claimed inputs once, not the unfinished packs");
+        world.AdvanceTicks(41);
+        Require(world.UndoEdit() && world.Money == before && world.Earned == 0 &&
+            packer.Machine.InputCount == 100 && stage.InputCount == 100 &&
+            packer.Machine.OutputCount == 0 && stage.OutputCount == 0,
+            "Removed jobs advanced off-map or undo failed to reverse their sale");
+        Require(world.TryRemove(cell) && world.Earned == Ore().LiquidationValue * 100,
+            "Direct removal rejected an unfinished pack or credited its output");
+        world.AdvanceTicks(1);
+        Require(stage.InputCount == 0 && stage.GetOutputSlot(0) is { Count: 1, Item.PackingLevel: 2 },
+            "Undo did not resume the boxed recipe at its original progress");
+        Require(!world.TryRemove(box.Cell), "Idle packed stock lost its demolition protection");
     }
 
     private static void WarehouseTransitRoundtrip()

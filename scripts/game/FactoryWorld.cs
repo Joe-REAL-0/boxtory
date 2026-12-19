@@ -461,10 +461,20 @@ public sealed partial class FactoryWorld
 		return true;
 	}
 
+	private bool CanDemolish(PlacedBuilding building)
+	{
+		// An unfinished job still owns its inputs, not its claimed outputs. Removing
+		// the owner stops every stage; keep the jobs intact off the map for undo.
+		foreach (var core in building.ProcessingCores)
+			foreach (var (_, stage) in core.Stages)
+				if (stage.HasActiveJobs) return true;
+		return !HasPackedCargo(building);
+	}
+
 	public bool TryRemove(Vector2I cell)
 	{
 		var building = At(cell);
-		if (building == null || HasPackedCargo(building) || !Inventory.TryChangeBagParts(building.DeliveredParts))
+		if (building == null || !CanDemolish(building) || !Inventory.TryChangeBagParts(building.DeliveredParts))
 			return false;
 		SettleBeltIntakesForDemolition(building);
 		Credits sale = FreeBuild || building.PendingPurchase ? 0 : InventorySaleValue(building);

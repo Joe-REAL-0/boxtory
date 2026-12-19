@@ -216,6 +216,7 @@ internal sealed class ProcessingStage
 	private int OutputStackLimit => Definition.OutputStackLimit;
 	internal int InputCapacity => InputSlotCount * InputStackLimit;
 	internal int OutputCapacity => OutputSlotCount * OutputStackLimit;
+	internal bool HasActiveJobs => _activeJobs != 0;
 	internal bool IsProducing => PoweredOn && _runningJobs != 0 && !StudyPausedForStorage && !AccelerationPaused;
 	internal bool IsOutputBlocked => _blockedOnStart || _activeJobs > _runningJobs;
 	internal bool HasCommittedStock
