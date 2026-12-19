@@ -326,7 +326,7 @@ public sealed partial class ResearchTree : Control
 				{
 					int size = BoxGeometry.InteriorSize(definition.BoxLevel);
 					hint += "\n" + L10n.Format("ui.lv_blueprint_d86f82", definition.BoxLevel, size);
-					if (definition.BoxLevel > 1) hint += "\n" + L10n.Text("ui.fits_lower_level_factory_boxes");
+					hint += "\n" + L10n.Format("ui.maximum_nesting_depth", BoxGeometry.MaxNestingDepth(definition.BoxLevel));
 				}
 				else if (kind == BuildingKind.Market) hint += "\n" + L10n.Text("ui.sells_loose_items");
 				else if (kind == BuildingKind.Buyer) hint += "\n" + L10n.Text("ui.buys_unlocked_materials_individually");

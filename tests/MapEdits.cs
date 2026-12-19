@@ -207,8 +207,9 @@ public partial class MapEdits : Node
 			Check(lv2.IsVisibleInTree() && library.FindChild(cardName, true, false) != null, "Unlock did not refresh the open library and tier selector");
 			library.Close();
 			lv2.EmitSignal(BaseButton.SignalName.Pressed);
-			Check(board.World.Width == 5, "Advanced compression did not permit a 5×5 draft");
+			Check(board.World.Width == 5 && panel.GetNode<Label>("%NestingDepth").Text == "嵌套深度：0 / 5", "Advanced draft did not show its nesting budget");
 			panel.GetNode<Button>("%TierLv1").EmitSignal(BaseButton.SignalName.Pressed);
+			Check(panel.GetNode<Label>("%NestingDepth").Text == "嵌套深度：0 / 2", "Switching to a basic draft kept the advanced nesting budget");
 			manager.Delete(large.Id, savePath: null);
 			var draft = board.World;
 			var beforeDraft = draft.Money;

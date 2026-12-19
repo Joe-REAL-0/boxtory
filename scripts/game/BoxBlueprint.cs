@@ -13,6 +13,7 @@ public static class BoxGeometry
 {
 	public static int InteriorSize(int level) => level * 2 + 1;
 	public static int ExteriorSize(int level) => level;
+	internal static int MaxNestingDepth(int level) => level switch { 1 => 2, 2 => 5, _ => 0 };
 
 	// The interior is (2 * level + 1) cells across on both axes.
 	internal static Vector2I MapCoordinate(Vector2I cell, int level) => FactoryWorld.MapCoordinate(cell, new(level, level));
@@ -281,6 +282,9 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 	public List<MachinePortBinding> Outputs { get; set; } = new();
 	public int ConnectedBuildingCount { get; set; }
 	public int TotalBuildingCount { get; set; }
+	// Counts loaded child boxes along the longest branch; the blueprint itself is not a nesting step.
+	[JsonIgnore]
+	public int NestingDepth { get; internal set; }
 	public Credits InstallationCost { get; set; }
 	public int ChildLevel1Engines { get; set; }
 	public int ChildLevel2Engines { get; set; }
@@ -310,7 +314,12 @@ public sealed class CompiledBoxData : IJsonOnDeserialized
 	{
 		// A save's prototypes may not be installed yet while its blueprints are decoded.
 		var layouts = new Dictionary<string, BlueprintBuildingData>(Devices.Count, StringComparer.Ordinal);
-		foreach (var device in Devices) layouts.Add(device.Id, device.Layout);
+		foreach (var device in Devices)
+		{
+			layouts.Add(device.Id, device.Layout);
+			// Standalone installed definitions may have no library layout. Each slash is a box boundary.
+			NestingDepth = Math.Max(NestingDepth, device.Id.AsSpan().Count('/'));
+		}
 		RestoreDelays(EntryRoutes, input: true);
 		RestoreDelays(ExitRoutes, input: false);
 
@@ -351,7 +360,8 @@ public sealed class BoxBlueprint
 	[JsonIgnore]
 	internal BuildingKind BoxKind => Level == 2 ? BuildingKind.BoxLv2 : BuildingKind.BoxLv1;
 	[JsonIgnore]
-	internal bool CanInstall => Level is 1 or 2 && Compiled.Version == CompiledBoxData.CurrentVersion && Compiled.ActiveInputPorts.Count + Compiled.ActiveOutputPorts.Count > 0;
+	internal bool CanInstall => Level is 1 or 2 && Compiled.Version == CompiledBoxData.CurrentVersion &&
+		Compiled.NestingDepth <= BoxGeometry.MaxNestingDepth(Level) && Compiled.ActiveInputPorts.Count + Compiled.ActiveOutputPorts.Count > 0;
 	public int Level { get; set; } = 1; // 1 => 3x3 -> 1x1; 2 => 5x5 -> 2x2
 	public List<BlueprintBuildingData> Buildings { get; set; } = new();
 

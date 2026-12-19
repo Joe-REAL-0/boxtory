@@ -49,6 +49,7 @@ public partial class BlueprintWorkbench : Node2D
 	private LineEdit _nameInput = null!;
 	private BlueprintMosaicEditor _mosaicEditor = null!;
 	private Label _compileStatusLabel = null!;
+	private Label _nestingDepth = null!;
 	private Label _installationQuote = null!;
 	private TactileTabButton _saveBtn = null!;
 	private Control? _firstScanError;
@@ -118,6 +119,7 @@ public partial class BlueprintWorkbench : Node2D
 	public override void _EnterTree()
 	{
 		BlueprintDiagnostics.RulesChanged += UpdateCompilePreview;
+		BlueprintManager.Instance.BlueprintsChanged += RefreshDraftBoxes;
 		PrototypeCatalog.Changed += RefreshResearchAccess;
 		if (_panel != null) RefreshResearchAccess();
 	}
@@ -125,6 +127,7 @@ public partial class BlueprintWorkbench : Node2D
 	public override void _ExitTree()
 	{
 		BlueprintDiagnostics.RulesChanged -= UpdateCompilePreview;
+		BlueprintManager.Instance.BlueprintsChanged -= RefreshDraftBoxes;
 		PrototypeCatalog.Changed -= RefreshResearchAccess;
 	}
 
@@ -154,6 +157,7 @@ public partial class BlueprintWorkbench : Node2D
 		_nameInput = _panel.GetNode<LineEdit>("%BlueprintNameInput");
 		_mosaicEditor = _panel.GetNode<BlueprintMosaicEditor>("%BlueprintMosaicEditor");
 		_compileStatusLabel = _panel.GetNode<Label>("%CompileStatus");
+		_nestingDepth = _panel.GetNode<Label>("%NestingDepth");
 		_installationQuote = _panel.GetNode<Label>("%InstallationQuote");
 		_diagnosticsHeading = _panel.GetNode<Label>("%DiagnosticsHeading");
 		_diagnosticsScroll = _panel.GetNode<ScrollContainer>("%BlueprintDiagnosticsScroll");
@@ -319,12 +323,34 @@ public partial class BlueprintWorkbench : Node2D
 		SetStatusMessage(_compileStatusLabel.GetMeta("deleted").AsString(), StyleManager.Instance.SignalAmber);
 	}
 
+	private void RefreshDraftBoxes()
+	{
+		if (_world == null) return;
+		bool changed = false;
+		foreach (var box in _world.Buildings)
+		{
+			if (box.BlueprintId is not { } id) continue;
+			var current = BlueprintManager.Instance.Get(id);
+			if (box.Blueprint == current && box.Box?.Definition == (current?.CanInstall == true ? current.Compiled : null)) continue;
+			if (!changed) _preview.Stop();
+			_world.AssignBoxBlueprint(box, current);
+			changed = true;
+		}
+		if (changed) RefreshLayout();
+	}
+
+	public override void _Notification(int what)
+	{
+		if (what == NotificationTranslationChanged && IsNodeReady()) UpdateCompilePreview();
+	}
+
 	private void UpdateCompilePreview()
 	{
 		if (_world == null) return;
 		RefreshInlets();
 		var preview = BlueprintCompiler.Compile(_world, _boxLevel, id => BlueprintManager.Instance?.Get(id), _editingBlueprintId, _admissionOverrides);
 		_compiledPreview = preview.Ok ? preview.Compiled : null;
+		_nestingDepth.Text = L10n.Format("ui.nesting_depth", preview.Compiled.NestingDepth, BoxGeometry.MaxNestingDepth(_boxLevel));
 		var (cost, parts) = preview.InstallationQuote;
 		_installationQuote.Text = L10n.Format(_installationQuote.GetMeta("format").AsString(), WorkshopHud.PlacementCostText(cost, parts));
 		ShowDiagnostics(preview);

@@ -100,21 +100,28 @@ public partial class BlueprintManager : Node
 		_blueprints[id] = bp;
 
 		var affected = FindDependents([id]);
-		if (!string.IsNullOrEmpty(savePath))
-		{
-			// Recompiling updates dependent graphs in place. Keep their old references until
-			// the complete new library is durable; never rebind running machines on a failed save.
-			var originals = new List<(BoxBlueprint, CompiledBoxData, CompiledBoxData?)>();
-			RecompileLayouts(affected, alreadyCompiled: id, originals: originals);
-			if (!TrySaveToFile(savePath))
+		// Publish child edits only if enclosing layouts still meet their depth limits and the save succeeds.
+		var originals = affected.Count > 1 ? new List<(BoxBlueprint Blueprint, CompiledBoxData Compiled, CompiledBoxData? Legacy)>() : null;
+		RecompileLayouts(affected, alreadyCompiled: id, originals: originals);
+		string? failure = null;
+		if (originals != null)
+			foreach (var (parent, old, _) in originals)
 			{
-				foreach (var (child, compiled, legacy) in originals) (child.Compiled, child.LegacyUploaderDefinition) = (compiled, legacy);
-				if (previous != null) _blueprints[id] = previous;
-				else { _blueprints.Remove(id); _order.Remove(id); }
-				return result with { Ok = false, Message = L10n.Text("ui.save_failed_check_disk_space_and_write_permissions") };
+				int limit = BoxGeometry.MaxNestingDepth(parent.Level), depth = parent.Compiled.NestingDepth;
+				if (depth <= limit || depth <= old.NestingDepth) continue;
+				failure = L10n.Format("game.dependent_nesting_depth_exceeded", parent.Name, depth, limit);
+				break;
 			}
+		if (failure == null && !string.IsNullOrEmpty(savePath) && !TrySaveToFile(savePath))
+			failure = L10n.Text("ui.save_failed_check_disk_space_and_write_permissions");
+		if (failure != null)
+		{
+			if (originals != null)
+				foreach (var (parent, compiled, legacy) in originals) (parent.Compiled, parent.LegacyUploaderDefinition) = (compiled, legacy);
+			if (previous != null) _blueprints[id] = previous;
+			else { _blueprints.Remove(id); _order.Remove(id); }
+			return result with { Ok = false, Message = failure };
 		}
-		else RecompileLayouts(affected, alreadyCompiled: id);
 		RefreshWorldBoxes(GameManager.Instance.ActiveWorld, affected);
 		BlueprintsChanged?.Invoke();
 		savedBlueprint = bp;

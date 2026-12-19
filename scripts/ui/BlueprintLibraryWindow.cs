@@ -414,7 +414,8 @@ internal sealed partial class BlueprintLibraryWindow : Control
 			: L10n.Format(_metadata.GetMeta("cost").AsString(), WorkshopHud.PlacementCostText(bp.Compiled.InstallationCost, InstallParts(bp)));
 		string location = bp.FolderId == null ? _root.Atr(_root.Text) : FolderPath(bp.FolderId);
 		_metadata.Text = L10n.Format(_metadata.GetMeta("details").AsString(), bp.Level, location,
-			bp.Buildings.Count, bp.Compiled.Cores.Count, bp.Compiled.ActiveInputPorts.Count, bp.Compiled.ActiveOutputPorts.Count, price);
+			bp.Buildings.Count, bp.Compiled.Cores.Count, bp.Compiled.ActiveInputPorts.Count, bp.Compiled.ActiveOutputPorts.Count, price,
+			bp.Compiled.NestingDepth, BoxGeometry.MaxNestingDepth(bp.Level));
 	}
 
 	private void UpdateActions()

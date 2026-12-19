@@ -742,8 +742,11 @@ msgid "ui.filter"
 msgstr "Filter"
 
 #: scripts/ui/ResearchTree.cs:327
-msgid "ui.fits_lower_level_factory_boxes"
-msgstr "Fits lower-level factory boxes"
+msgid "ui.maximum_nesting_depth"
+msgstr "Maximum nesting depth: {0}"
+
+msgid "ui.nesting_depth"
+msgstr "Nesting depth: {0} / {1}"
 
 #: scene/prefab/blueprint/blueprint_library_card.tscn:105
 msgid "ui.folder"
@@ -1001,7 +1004,7 @@ msgstr "Lv.{0} blueprint · {1}×{1}"
 
 #: scene/prefab/blueprint/blueprint_library_window.tscn:338
 msgid "ui.lv_buildings_cores_inlets_outlets"
-msgstr "Lv.{0}  ·  {1}\n\nBuildings {2}  ·  Cores {3}\nInlets {4}  ·  Outlets {5}\n{6}"
+msgstr "Lv.{0}  ·  {1}\n\nNesting depth: {7} / {8}\nBuildings {2}  ·  Cores {3}\nInlets {4}  ·  Outlets {5}\n{6}"
 
 #: scene/prefab/hud/workshop_hud.tscn:124
 msgid "ui.machine_catalog"

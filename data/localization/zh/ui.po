@@ -742,8 +742,11 @@ msgid "ui.filter"
 msgstr "筛选"
 
 #: scripts/ui/ResearchTree.cs:327
-msgid "ui.fits_lower_level_factory_boxes"
-msgstr "可嵌套低级工厂盒"
+msgid "ui.maximum_nesting_depth"
+msgstr "最大嵌套深度：{0}"
+
+msgid "ui.nesting_depth"
+msgstr "嵌套深度：{0} / {1}"
 
 #: scene/prefab/blueprint/blueprint_library_card.tscn:105
 msgid "ui.folder"
@@ -1001,7 +1004,7 @@ msgstr "Lv.{0} 蓝图 · {1}×{1}"
 
 #: scene/prefab/blueprint/blueprint_library_window.tscn:338
 msgid "ui.lv_buildings_cores_inlets_outlets"
-msgstr "Lv.{0}  ·  {1}\n\n建筑 {2}  ·  加工核心 {3}\n入口 {4}  ·  出口 {5}\n{6}"
+msgstr "Lv.{0}  ·  {1}\n\n嵌套深度：{7} / {8}\n建筑 {2}  ·  加工核心 {3}\n入口 {4}  ·  出口 {5}\n{6}"
 
 #: scene/prefab/hud/workshop_hud.tscn:124
 msgid "ui.machine_catalog"
