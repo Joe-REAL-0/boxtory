@@ -145,7 +145,6 @@ public partial class PrototypePersistence : Node
             main.InitialScene = GD.Load<PackedScene>("res://scene/workbench.tscn");
             AddChild(main);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            gm.ApplySettings(new GameSettingsData { AutoSaveOnExit = false }, persist: false);
             ItemManager.Instance.SetValue(ItemManager.CopperOreId, 23);
             string originalSlot = saves.GetSlotFilePath(1);
             File.Move(originalSlot, originalSlot + ".backup");
@@ -161,7 +160,7 @@ public partial class PrototypePersistence : Node
                 "Return did not detach world and display main menu");
             var menuSave = saves.ReadSaveDocument(1)!;
             Require(menuSave.Prototypes!.Items.Single(i => i.Id == ItemManager.CopperOreId).Value == 23,
-                "Returning to menu skipped autosave when AutoSaveOnExit was disabled");
+                "Returning to menu lost the latest prototype change");
             Require(ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value == baseline.Items.Single(i => i.Id == ItemManager.CopperOreId).Value &&
                 RecipeManager.Instance.Create(RecipeManager.CopperSmeltingId).DurationTicks == baseline.Recipes.Single(r => r.Id == RecipeManager.CopperSmeltingId).DurationTicks &&
                 MachineManager.Instance.Create(BuildingKind.Buyer).Locked,

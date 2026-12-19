@@ -74,9 +74,9 @@ msgstr "不限物品（清除筛选）"
 msgid "ui.auto"
 msgstr "自动"
 
-#: scene/prefab/menu/settings_panel.tscn:271
-msgid "ui.autosave_on_exit"
-msgstr "退出时自动保存"
+#: scene/prefab/menu/settings_panel.tscn:287
+msgid "ui.autosave_interval_minutes"
+msgstr "自动存档间隔（分钟）"
 
 #: scene/prefab/inspector/production_recipe_catalog.tscn:16
 msgid "ui.available_recipes"

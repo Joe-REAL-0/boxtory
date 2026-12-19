@@ -74,9 +74,9 @@ msgstr "Any item (clear filter)"
 msgid "ui.auto"
 msgstr "Auto"
 
-#: scene/prefab/menu/settings_panel.tscn:271
-msgid "ui.autosave_on_exit"
-msgstr "Autosave on exit"
+#: scene/prefab/menu/settings_panel.tscn:287
+msgid "ui.autosave_interval_minutes"
+msgstr "Autosave interval (minutes)"
 
 #: scene/prefab/inspector/production_recipe_catalog.tscn:16
 msgid "ui.available_recipes"

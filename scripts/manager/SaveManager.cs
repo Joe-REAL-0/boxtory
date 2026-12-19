@@ -5,6 +5,7 @@ using System.IO;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading.Tasks;
 using Godot;
 
 /// <summary>JSON DTO for an item instance.</summary>
@@ -277,6 +278,8 @@ public partial class SaveManager : Node
 	public event Action<int>? SlotDeleted;
 
 	private string _customSaveDirectory = string.Empty;
+	// Only the main thread starts or joins writes. The worker owns a captured document, never the live world.
+	private Task? _autosave;
 
 	/// <summary>Allows tests to redirect saves to an isolated directory.</summary>
 	public string SaveDirectoryPath
@@ -298,6 +301,7 @@ public partial class SaveManager : Node
 
 	public override void _ExitTree()
 	{
+		FinishAutosave();
 		if (_instance == this) _instance = null;
 	}
 
@@ -381,9 +385,33 @@ public partial class SaveManager : Node
 		return true;
 	}
 
+	internal void AutosaveCurrentGame()
+	{
+		var game = GameManager.Instance;
+		if (game.ActiveWorld is not { } world || _autosave is { IsCompleted: false }) return;
+		FinishAutosave();
+		int slot = game.CurrentSaveSlot;
+		var document = CaptureWorld(slot, world, game.CurrentSaveName, game.PlayTimeTicks);
+		string path = GetSlotFilePath(slot);
+		_autosave = Task.Run(() => TryWriteDocument(path, document));
+	}
+
+	// An older periodic snapshot must never overwrite a later manual/exit save or recreate a deleted slot.
+	private void FinishAutosave()
+	{
+		if (_autosave == null) return;
+		_autosave.GetAwaiter().GetResult();
+		_autosave = null;
+	}
+
 	private bool TryWriteWorld(int slotIndex, FactoryWorld world, string? saveName, long playTimeTicks)
 	{
-		ValidateSlot(slotIndex);
+		FinishAutosave();
+		return TryWriteDocument(GetSlotFilePath(slotIndex), CaptureWorld(slotIndex, world, saveName, playTimeTicks));
+	}
+
+	private static GameSaveDocument CaptureWorld(int slotIndex, FactoryWorld world, string? saveName, long playTimeTicks)
+	{
 		if (world == null) throw new ArgumentNullException(nameof(world));
 		var research = ResearchState.Capture(ResearchManager.Instance);
 
@@ -404,11 +432,14 @@ public partial class SaveManager : Node
 #if BOXTORY_DEBUG
 		doc.DebugResearchOverride = world.DebugResearchOverride;
 #endif
+		return doc;
+	}
 
+	private static bool TryWriteDocument(string path, GameSaveDocument doc)
+	{
 		string? ownedTempPath = null;
 		try
 		{
-			string path = GetSlotFilePath(slotIndex);
 			Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 			string tempPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
 			using (var stream = new FileStream(tempPath, FileMode.CreateNew, System.IO.FileAccess.Write, FileShare.None))
@@ -422,7 +453,7 @@ public partial class SaveManager : Node
 		}
 		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 		{
-			GD.PushWarning($"Failed to save slot {slotIndex}: {ex.Message}");
+			GD.PushWarning($"Failed to save slot {doc.SlotIndex}: {ex.Message}");
 			return false;
 		}
 		finally
@@ -442,6 +473,7 @@ public partial class SaveManager : Node
 	public GameSaveDocument? ReadSaveDocument(int slotIndex)
 	{
 		ValidateSlot(slotIndex);
+		FinishAutosave();
 		string path = GetSlotFilePath(slotIndex);
 		if (!File.Exists(path)) return null;
 		using var stream = File.OpenRead(path);
@@ -551,6 +583,7 @@ public partial class SaveManager : Node
 	public bool DeleteSave(int slotIndex)
 	{
 		ValidateSlot(slotIndex);
+		FinishAutosave();
 		string path = GetSlotFilePath(slotIndex);
 		if (!File.Exists(path)) return false;
 		try { File.Delete(path); }
