@@ -383,3 +383,16 @@ DebugManager.Instance?.RegisterCommand("funds", "显示当前资金", _ =>
 	DebugManager.Instance?.Print($"资金 {GameManager.Instance.Funds}"));
 #endif
 ```
+
+### 美术预览包
+
+`export_presets.cfg` 提供两个调试预览预设：`Artist Preview (Windows)` 与 `Artist Preview (macOS)`。预设以 `ExportDebug` 导出，包含调试管理器和控制台，并带有自定义特性 `boxtory-debug-mode`；`DebugMode` 检测到该特性后自动启用调试模式，美术同学双击运行即可，无需追加 `-- --debug-mode`。调试模式默认解锁全部科技、建筑免费放置，按 `F2` 或 `/` 可打开控制台（`/help`、`/item`、`/research`、`/tutorial`、`/bgm`、`/sfx` 等），存档和蓝图库位于单独的 `user://debug/` 目录。
+
+```sh
+godot --headless --path . --import
+mkdir -p ~/Godot/builds/boxtory/artist-preview/{windows,macos}
+godot --headless --path . --export-debug "Artist Preview (Windows)" ~/Godot/builds/boxtory/artist-preview/windows/boxtory.exe
+godot --headless --path . --export-debug "Artist Preview (macOS)" ~/Godot/builds/boxtory/artist-preview/macos/boxtory.zip
+```
+
+构建输出统一放在 `~/Godot/builds/boxtory/artist-preview/`，不写入项目目录。Windows 分发包压缩整个 `~/Godot/builds/boxtory/artist-preview/windows/` 目录（`boxtory.exe`、`boxtory.pck` 和 `data_boxtory_windows_x86_64/`）；macOS 分发包为 `~/Godot/builds/boxtory/artist-preview/macos/boxtory.zip`。分包未做代码签名或公证：Windows 首次运行选择「更多信息 → 仍要运行」，macOS 右键应用选择「打开」。正式 `ExportRelease` 不定义 `BOXTORY_DEBUG`，不会带上该特性或调试内容。预设中的 `Export Path` 为绝对路径，其他机器按需在导出窗口调整。
