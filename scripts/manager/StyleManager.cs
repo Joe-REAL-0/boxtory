@@ -102,7 +102,8 @@ public sealed class StyleManager
 		Color? topBevel = null,
 		Color? bottomShadow = null,
 		bool allCorners = false,
-		Color? outline = null)
+		Color? outline = null,
+		Color? highlightBorder = null)
 	{
 		if (rect.Size.X <= 2 || rect.Size.Y <= 2) return;
 
@@ -142,6 +143,7 @@ public sealed class StyleManager
 		strokePts.CopyTo(closed, 0);
 		closed[^1] = strokePts[0];
 		canvas.DrawPolyline(closed, border, 1f, false);
+		if (highlightBorder.HasValue) canvas.DrawPolyline(closed, highlightBorder.Value, 2f, false);
 	}
 
 	/// <summary>

@@ -165,54 +165,50 @@ mouse_filter = 2
 anchor_right = 1.0
 offset_left = 0.0
 offset_top = 92.0
-offset_right = 0.0
-offset_bottom = 93.0
-color = Color(0.560784, 0.639216, 0.721569, 0.35)
+offset_bottom = 94.0
+color = Color(0.560784, 0.639216, 0.721569, 1)
 
 [node name="ResourceDivider" type="ColorRect" parent="ResearchChart/Inset/Body/Chart/MapViewport"]
 unique_name_in_owner = true
 mouse_filter = 2
 anchor_right = 1.0
 offset_left = 0.0
-offset_top = 184.0
-offset_right = 0.0
-offset_bottom = 185.0
-color = Color(0.560784, 0.639216, 0.721569, 0.35)
+offset_top = 196.0
+offset_bottom = 198.0
+color = Color(0.560784, 0.639216, 0.721569, 1)
 
 [node name="LogisticsDivider" type="ColorRect" parent="ResearchChart/Inset/Body/Chart/MapViewport"]
 unique_name_in_owner = true
 mouse_filter = 2
 anchor_right = 1.0
 offset_left = 0.0
-offset_top = 276.0
-offset_right = 0.0
-offset_bottom = 277.0
-color = Color(0.560784, 0.639216, 0.721569, 0.35)
+offset_top = 300.0
+offset_bottom = 302.0
+color = Color(0.560784, 0.639216, 0.721569, 1)
 
 [node name="TradeDivider" type="ColorRect" parent="ResearchChart/Inset/Body/Chart/MapViewport"]
 unique_name_in_owner = true
 mouse_filter = 2
 anchor_right = 1.0
 offset_left = 0.0
-offset_top = 368.0
-offset_right = 0.0
-offset_bottom = 369.0
-color = Color(0.560784, 0.639216, 0.721569, 0.35)
+offset_top = 404.0
+offset_bottom = 406.0
+color = Color(0.560784, 0.639216, 0.721569, 1)
 
 [node name="ResearchMap" type="Control" parent="ResearchChart/Inset/Body/Chart/MapViewport"]
 unique_name_in_owner = true
 mouse_filter = 2
 offset_left = 0.0
 offset_top = 0.0
-offset_right = 192.0
+offset_right = 242.0
 offset_bottom = 460.0
 
 [node name="FirstCard" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchMap" instance=ExtResource("research_card")]
 unique_name_in_owner = true
 offset_left = 0.0
 offset_top = 10.0
-offset_right = 192.0
-offset_bottom = 82.0
+offset_right = 242.0
+offset_bottom = 94.0
 
 [node name="Legend" type="HBoxContainer" parent="ResearchChart/Inset/Body"]
 mouse_filter = 2
@@ -244,7 +240,7 @@ color = Color(0.235294, 0.886275, 0.752941, 1)
 [node name="Caption" type="Label" parent="ResearchChart/Inset/Body/Legend/Unlocked"]
 mouse_filter = 2
 theme_override_font_sizes/font_size = 12
-theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+theme_override_colors/font_color = Color(0.235294, 0.886275, 0.752941, 1)
 text = "ui.unlocked_59c3ed"
 
 [node name="Ready" type="HBoxContainer" parent="ResearchChart/Inset/Body/Legend"]
@@ -268,12 +264,12 @@ offset_left = 1.0
 offset_top = 1.0
 offset_right = -1.0
 offset_bottom = -1.0
-color = Color(0.92549, 0.94902, 0.972549, 1)
+color = Color(0.65098, 0.858824, 1, 1)
 
 [node name="Caption" type="Label" parent="ResearchChart/Inset/Body/Legend/Ready"]
 mouse_filter = 2
 theme_override_font_sizes/font_size = 12
-theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+theme_override_colors/font_color = Color(0.65098, 0.858824, 1, 1)
 text = "ui.ready"
 
 [node name="Queued" type="HBoxContainer" parent="ResearchChart/Inset/Body/Legend"]
@@ -297,12 +293,12 @@ offset_left = 1.0
 offset_top = 1.0
 offset_right = -1.0
 offset_bottom = -1.0
-color = Color(0.223529, 0.305882, 0.4, 1)
+color = Color(0.286275, 0.615686, 1, 1)
 
 [node name="Caption" type="Label" parent="ResearchChart/Inset/Body/Legend/Queued"]
 mouse_filter = 2
 theme_override_font_sizes/font_size = 12
-theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+theme_override_colors/font_color = Color(0.286275, 0.615686, 1, 1)
 text = "ui.queued"
 
 [node name="Running" type="HBoxContainer" parent="ResearchChart/Inset/Body/Legend"]
@@ -326,12 +322,12 @@ offset_left = 1.0
 offset_top = 1.0
 offset_right = -1.0
 offset_bottom = -1.0
-color = Color(0.960784, 0.72549, 0.258824, 1)
+color = Color(0.705882, 0.666667, 0.870588, 1)
 
 [node name="Caption" type="Label" parent="ResearchChart/Inset/Body/Legend/Running"]
 mouse_filter = 2
 theme_override_font_sizes/font_size = 12
-theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
+theme_override_colors/font_color = Color(0.705882, 0.666667, 0.870588, 1)
 text = "ui.researching"
 
 [node name="Locked" type="HBoxContainer" parent="ResearchChart/Inset/Body/Legend"]
@@ -379,7 +375,6 @@ offset_right = -10.0
 offset_bottom = 10.0
 grow_horizontal = 0
 script = ExtResource("ChamferPanelContainer")
-SpineColor = Color(0.235294, 0.886275, 0.752941, 1)
 
 [node name="Inset" type="MarginContainer" parent="ResearchChart/Inset/Body/Chart/MapViewport/ResearchDetail"]
 mouse_filter = 2

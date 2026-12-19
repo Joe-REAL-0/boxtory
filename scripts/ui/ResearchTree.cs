@@ -8,23 +8,29 @@ using static ResearchMapLayout;
 public sealed partial class ResearchTree : Control
 {
 	private const float PanThreshold = 6f; // Viewport pixels, independent of map zoom.
-	private const float MinZoom = 0.45f;
-	private const float MaxZoom = 2.5f;
+	private const float MinZoom = 0.25f;
+	private const float DefaultZoom = 0.65f;
+	private const float MaxZoom = 1.8f;
 	private const float FramePadding = 10;
+	private const float DividerThickness = 2f; // Render pixels, independent of map zoom.
 	private const string WelcomeTechnology = "K00";
 	private static readonly ResearchCategory[] Lanes = [ResearchCategory.Main, ResearchCategory.Industry, ResearchCategory.Resource, ResearchCategory.Logistics, ResearchCategory.Trade];
+	private static readonly Color DefaultRouteColor = new("394149");
+	private static readonly Color ReadyColor = new("A6DBFF");
+	private static readonly Color RunningColor = new("B4AADE");
 	private static PackedScene? _cardScene, _lockScene, _buildingScene;
-	private static readonly Dictionary<ResearchCategory, int> LaneByCategory = Lanes
-		.Select((category, index) => (category, index)).ToDictionary(lane => lane.category, lane => lane.index);
 	private enum NodeState { Locked, Unavailable, Ready, Queued, Running, Unlocked }
-	private sealed record Card(ResearchNode Node, ChamferPanelContainer Panel, Control Content, Button Button, Control Lock, Control Selection, Control Hover, Label Status, Label Data, StatusDotControl Lamp)
+	private sealed record Card(ResearchNode Node, ChamferPanelContainer Panel, Control Content, Button Button, Control Lock, Label Status, Label Data, StatusDotControl Lamp, ProgressBar Progress)
 	{
 		internal NodeState State = NodeState.Locked;
 	}
 	private sealed record Route(Card Source, Card Target, Vector2[] Points, bool Main);
-	private readonly Dictionary<string, Card> _cards = new(StringComparer.Ordinal);
 	private readonly List<Route> _routes = new();
+	private static readonly IReadOnlyDictionary<ResearchCategory, int> LaneByCategory = Lanes.Select((category, index) => (category, index)).ToDictionary(x => x.category, x => x.index);
+	private readonly Dictionary<string, Card> _cards = new(StringComparer.Ordinal);
 	private readonly List<string> _shownQueue = new();
+	private readonly StyleBoxFlat _progressTrack = new() { BgColor = StyleManager.Instance.BorderStruct };
+	private readonly StyleBoxFlat _progressFill = new() { BgColor = StateColor(NodeState.Running) };
 	internal GlobalSessionUI? SessionUI { private get; set; }
 	private ResearchNode? _selected;
 	private IReadOnlyList<ResearchNode> _nodes = Array.Empty<ResearchNode>();
@@ -170,7 +176,6 @@ public sealed partial class ResearchTree : Control
 		var layout = new ResearchMapLayout(_nodes, LaneByCategory, _cardSize);
 		_laneBounds = layout.LaneBounds;
 		_map.Size = layout.Size;
-		first.Visible = _nodes.Count != 0;
 		for (int i = 0; i < _nodes.Count; i++)
 		{
 			var node = _nodes[i];
@@ -188,11 +193,21 @@ public sealed partial class ResearchTree : Control
 	{
 		var lockIcon = (_lockScene ??= GD.Load<PackedScene>("res://scene/prefab/research/research_lock.tscn")).Instantiate<Control>();
 		lockIcon.Name = $"Lock{node.Id}";
-		_map.AddChild(lockIcon);
 		lockIcon.Position = panel.Position + (panel.Size - lockIcon.Size) / 2;
+		_map.AddChild(lockIcon);
 
 		bool welcome = node.Id == WelcomeTechnology;
-		var text = panel.GetNode<Control>("%Content");
+		var content = panel.GetNode<Control>("%Content");
+		var (machine, texture) = ResearchIcon.Resolve(node, _dataIcon);
+		var itemIcon = panel.GetNode<TextureRect>("%ItemIcon");
+		if (machine is BuildingKind kind)
+		{
+			var machineIcon = panel.GetNode<MachineThumbControl>("%MachineIcon");
+			machineIcon.Configure(kind, 0);
+			machineIcon.Show();
+			itemIcon.Hide();
+		}
+		else itemIcon.Texture = texture;
 		var title = panel.GetNode<Label>("%Title");
 		title.Text = node.Name;
 		// Keep the original title row height so shrinking text doesn't move the reward or progress.
@@ -208,15 +223,14 @@ public sealed partial class ResearchTree : Control
 		icon.Visible = data.Visible = !node.IsStartingTechnology;
 		var button = panel.GetNode<Button>("%Select");
 		button.Name = node.Id;
-		var card = new Card(node, panel, text, button, lockIcon, panel.GetNode<Control>("%Selection"),
-			panel.GetNode<Control>("%Hover"), panel.GetNode<Label>("%Status"), data, panel.GetNode<StatusDotControl>("%Lamp"));
+		var card = new Card(node, panel, content, button, lockIcon, panel.GetNode<Label>("%Status"), data, panel.GetNode<StatusDotControl>("%Lamp"), panel.GetNode<ProgressBar>("%Progress"));
+		card.Progress.AddThemeStyleboxOverride("background", _progressTrack);
+		card.Progress.AddThemeStyleboxOverride("fill", _progressFill);
 		panel.BlackOutline = true;
 		button.Hide();
 		button.Disabled = true;
 		button.MouseFilter = MouseFilterEnum.Ignore;
-		text.Hide();
-		button.MouseEntered += () => card.Hover.Visible = _selected != node;
-		button.MouseExited += card.Hover.Hide;
+		content.Hide();
 		button.GuiInput += e => HandleMapPointer(e, button, node);
 		_cards.Add(node.Id, card);
 	}
@@ -281,18 +295,10 @@ public sealed partial class ResearchTree : Control
 	{
 		if (node != null && !ResearchManager.Instance.IsRevealed(node)) return;
 		if (node == _selected && !refreshLanguage) { RefreshMap(); return; }
-		if (_selected != null)
-		{
-			var old = _cards[_selected.Id];
-			old.Selection.Hide();
-			old.Hover.Visible = old.Button.IsHovered();
-		}
 		_selected = node;
 		SetDetailOpen(node != null);
 		if (node != null)
 		{
-			_cards[node.Id].Selection.Show();
-			_cards[node.Id].Hover.Hide();
 			bool welcome = node.Id == WelcomeTechnology;
 			_detailTitle.Text = L10n.Text(node.Name);
 			_description.Text = L10n.Text(node.Description);
@@ -481,8 +487,6 @@ public sealed partial class ResearchTree : Control
 			}
 			Color color = StateColor(card.State);
 			card.Panel.Modulate = card.State == NodeState.Unavailable ? new Color(0.65f, 0.65f, 0.65f) : Colors.White;
-			card.Panel.SpineColor = card.State is NodeState.Unlocked or NodeState.Running ? color : Colors.Transparent;
-			card.Panel.QueueRedraw();
 			if (!revealed) continue;
 			if (node.Id == WelcomeTechnology)
 			{
@@ -492,7 +496,17 @@ public sealed partial class ResearchTree : Control
 			card.Lamp.StatusColor = LampColor(card.State);
 			card.Status.Text = unavailable ?? (card.State == NodeState.Running ? _queueWaitReason : null) ?? StateText(card.State, position);
 			card.Status.AddThemeColorOverride("font_color", color);
-			if (card.Data.Visible) card.Data.Text = DataText(card);
+			UpdateCardProgress(card, research.GetProgress(node));
+		}
+		Color? selectedColor = _selected == null ? null : LampColor(_cards[_selected.Id].State);
+		foreach (var card in _cards.Values)
+		{
+			bool isSelected = card.Node == _selected;
+			bool prerequisite = _selected?.Prerequisites.Contains(card.Node.Id) ?? false;
+			card.Panel.HighlightBorder = isSelected ? selectedColor : null;
+			card.Panel.GradientBorder = isSelected ? selectedColor!.Value.Lightened(0.2f)
+				: prerequisite ? selectedColor : StyleManager.Instance.BevelLight;
+			card.Panel.QueueRedraw();
 		}
 		_map.QueueRedraw();
 
@@ -537,20 +551,27 @@ public sealed partial class ResearchTree : Control
 		return state switch
 		{
 			NodeState.Unlocked => style.SignalCyan,
-			NodeState.Running => style.SignalAmber,
-			NodeState.Ready => style.InkPrimary,
+			NodeState.Running => RunningColor,
+			NodeState.Queued => style.ToggleBlue,
+			NodeState.Ready => ReadyColor,
 			_ => style.InkSecondary
 		};
 	}
 
 	private static Color LampColor(NodeState state) => state switch
 	{
-		NodeState.Queued => StyleManager.Instance.BevelLight,
 		NodeState.Locked => StyleManager.Instance.InkMuted,
 		_ => StateColor(state)
 	};
 
-	private static string DataText(Card card) => $"{(Credits)ResearchManager.Instance.GetProgress(card.Node)}/{(Credits)card.Node.RequiredProgress}";
+	private static void UpdateCardProgress(Card card, int progress)
+	{
+		int required = card.Node.RequiredProgress;
+		if (card.Data.Visible) card.Data.Text = $"{(Credits)progress}/{(Credits)required}";
+		bool visible = card.State is NodeState.Running or NodeState.Queued || (progress > 0 && progress < required);
+		if (visible) card.Progress.Ratio = required > 0 ? (double)progress / required : 0;
+		card.Progress.Visible = visible;
+	}
 
 	private void ShowProgress(ResearchNode node, int progress) => _nodeProgress.Text =
 		L10n.Format(_progressFormat, (Credits)progress, (Credits)node.RequiredProgress);
@@ -584,7 +605,7 @@ public sealed partial class ResearchTree : Control
 		{
 			_shownProgress = research.CurrentProgress;
 			var running = _cards[_shownQueue[0]];
-			if (running.Data.Visible) running.Data.Text = DataText(running);
+			UpdateCardProgress(running, _shownProgress);
 			if (_selected?.Id == running.Node.Id) ShowProgress(running.Node, _shownProgress);
 		}
 		if (MapInputBlocked) { _lastPointer = null; return; }
@@ -646,6 +667,11 @@ public sealed partial class ResearchTree : Control
 		{
 			_lastPointer = null;
 			_refreshOnShow = true;
+			if (IsNodeReady() && IsVisibleInTree())
+			{
+				_camera.Reset(_camera.Center, DefaultZoom);
+				ApplyCamera();
+			}
 		}
 		else if (what == NotificationTranslationChanged && IsNodeReady())
 		{
@@ -689,11 +715,8 @@ public sealed partial class ResearchTree : Control
 	{
 		if (!_cameraMoved && _mapViewport.Size.X > 48 && _mapViewport.Size.Y > 32)
 		{
-			float openingWidth = Mathf.Min(_map.Size.X, 2 * _cardSize.X + ColumnStep - CardSize.X);
-			var available = _mapViewport.Size - Vector2.One * (2 * FramePadding);
-			float zoom = Mathf.Clamp(Mathf.Min(available.X / openingWidth, available.Y / _map.Size.Y), MinZoom, 1);
 			float focusX = _focus == null ? 0 : _cards[_focus.Id].Panel.Position.X + _cardSize.X / 2;
-			_camera.Reset(new Vector2(focusX, _map.Size.Y / 2), zoom);
+			_camera.Reset(new Vector2(focusX, _map.Size.Y / 2), DefaultZoom);
 		}
 		ApplyCamera();
 	}
@@ -706,6 +729,8 @@ public sealed partial class ResearchTree : Control
 		float zoom = _camera.Zoom;
 		_map.Scale = Vector2.One * zoom;
 		_map.Position = CameraOrigin() - center * zoom;
+		var viewportToPixels = GetViewport().GetFinalTransform() * _mapViewport.GetGlobalTransformWithCanvas();
+		float pixelsPerUnit = viewportToPixels.Y.Y;
 		for (int i = 0; i < _laneLabels.Length; i++)
 		{
 			var label = _laneLabels[i];
@@ -715,7 +740,11 @@ public sealed partial class ResearchTree : Control
 			if (i != 0)
 			{
 				var divider = _laneDividers[i - 1];
-				divider.Position = new Vector2(divider.Position.X, _map.Position.Y + _laneBounds[i] * zoom);
+				float centerY = _map.Position.Y + _laneBounds[i] * zoom;
+				float topPixel = Mathf.Round(viewportToPixels.Origin.Y + centerY * pixelsPerUnit - DividerThickness / 2);
+				float top = (topPixel - viewportToPixels.Origin.Y) / pixelsPerUnit;
+				divider.OffsetTop = top;
+				divider.OffsetBottom = top + DividerThickness / pixelsPerUnit;
 			}
 		}
 		int percent = Mathf.RoundToInt(zoom * 100);
@@ -725,10 +754,7 @@ public sealed partial class ResearchTree : Control
 			_zoomReadout.Text = $"{percent}%";
 		}
 	}
-
-	// Reserve room to pan past the final column, even before the inspector opens.
 	private Vector2 MapExtent(float zoom) => _map.Size + Vector2.Right * ((_detail.Size.X - _detail.OffsetRight) / zoom);
-
 	private Rect2 CameraBounds()
 	{
 		var inset = (CameraOrigin() - Vector2.One * FramePadding) / _camera.Zoom;
@@ -736,34 +762,19 @@ public sealed partial class ResearchTree : Control
 		var min = inset.Min(extent / 2);
 		return new Rect2(min, extent - min * 2);
 	}
-
 	private void DrawRoutes()
 	{
-		var style = StyleManager.Instance;
 		DrawPass(false);
 		DrawPass(true);
-
-		void DrawPass(bool highlighted)
+		void DrawPass(bool highlightedPass)
 		{
 			foreach (var route in _routes)
 			{
-				if ((route.Target.Node == _selected) != highlighted) continue;
-				bool satisfied = route.Source.State == NodeState.Unlocked;
-				Color color = highlighted ? (satisfied ? style.SignalCyan : style.SignalAmber)
-					: new Color(style.InkSecondary, satisfied ? 0.65f : 0.35f);
-				float width = route.Main ? 4 : 1.5f;
-				if (highlighted) width += 1.5f;
-				if (route.Main)
-				{
-					_map.DrawLine(route.Points[0], route.Points[^1], color, width);
-					continue;
-				}
+				bool highlighted = route.Target.Node == _selected;
+				if (highlighted != highlightedPass) continue;
+				Color color = highlighted ? LampColor(route.Target.State) : DefaultRouteColor;
+				float width = route.Main ? 6 : 1.5f;
 				_map.DrawPolyline(route.Points, color, width);
-				var end = route.Points[^1];
-				var tail = end - Vector2.Right * 6;
-				var fin = Vector2.Down * 3;
-				_map.DrawLine(tail - fin, end, color, width * 0.65f);
-				_map.DrawLine(tail + fin, end, color, width * 0.65f);
 			}
 		}
 	}

@@ -231,7 +231,7 @@ public sealed partial class FactoryWorld
 		InstallationParts deposits = default;
 		foreach (var building in group)
 		{
-			if (At(building.Cell) != building || edit.Removed.Contains(building) || HasPackedCargo(building)) return false;
+			if (At(building.Cell) != building || edit.Removed.Contains(building) || !CanDemolish(building)) return false;
 			edit.Removed.Add(building);
 			deposits += building.DeliveredParts;
 		}

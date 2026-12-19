@@ -33,7 +33,7 @@ msgstr "Credit balance set to {0}."
 
 #: scene/prefab/menu/debug_console.tscn:42
 msgid "ui.debug_console_select_tab_complete_enter_run_f2_esc_close"
-msgstr "DEBUG // Console · ↑ ↓ select · Tab complete · Enter run · F2 / Esc close"
+msgstr "DEBUG // Console · ↑ ↓ select · Tab / click complete · Enter run · F2 / Esc close"
 
 #: scripts/debug/DebugManager.cs:28
 msgid "ui.item_bag_slot_item_id_amount_add_items_to_a_specific_backpack_slot"

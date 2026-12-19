@@ -5,7 +5,7 @@
 [ext_resource type="Script" path="res://scripts/ui/StatusDotControl.cs" id="StatusDotControl"]
 [ext_resource type="Texture2D" path="res://assets/research_data.svg" id="research_data"]
 [ext_resource type="Font" path="res://assets/ui/mono_font.tres" id="mono"]
-[ext_resource type="Texture2D" path="res://assets/ui/research_selection.svg" id="research_selection"]
+[ext_resource type="Script" path="res://scripts/ui/MachineThumbControl.cs" id="MachineThumbControl"]
 
 [sub_resource type="StyleBoxEmpty" id="Invisible"]
 
@@ -13,26 +13,50 @@
 mouse_filter = 2
 offset_left = 0.0
 offset_top = 0.0
-offset_right = 192.0
-offset_bottom = 72.0
-custom_minimum_size = Vector2(192, 72)
+offset_right = 242.0
+offset_bottom = 84.0
+custom_minimum_size = Vector2(242, 84)
 script = ExtResource("ChamferPanelContainer")
 Cut = 7.0
 
 [node name="Inset" type="MarginContainer" parent="."]
 mouse_filter = 2
-theme_override_constants/margin_left = 10
-theme_override_constants/margin_right = 10
-theme_override_constants/margin_top = 4
-theme_override_constants/margin_bottom = 4
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_bottom = 6
 
-[node name="Content" type="VBoxContainer" parent="Inset"]
+[node name="Content" type="HBoxContainer" parent="Inset"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="MachineIcon" type="Control" parent="Inset/Content"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(40, 40)
+size_flags_vertical = 4
+mouse_filter = 2
+texture_filter = 1
+script = ExtResource("MachineThumbControl")
+
+[node name="ItemIcon" type="TextureRect" parent="Inset/Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(40, 40)
+size_flags_vertical = 4
+mouse_filter = 2
+texture_filter = 1
+expand_mode = 1
+stretch_mode = 5
+texture = ExtResource("research_data")
+
+[node name="Text" type="VBoxContainer" parent="Inset/Content"]
 mouse_filter = 2
 theme_override_constants/separation = 1
-unique_name_in_owner = true
+size_flags_horizontal = 3
 alignment = 1
 
-[node name="Title" type="Label" parent="Inset/Content"]
+[node name="Title" type="Label" parent="Inset/Content/Text"]
 unique_name_in_owner = true
 mouse_filter = 2
 theme_override_font_sizes/font_size = 16
@@ -41,7 +65,7 @@ theme_override_fonts/font = ExtResource("ui_bold")
 text = "ui.research_project"
 text_overrun_behavior = 3
 
-[node name="Summary" type="Label" parent="Inset/Content"]
+[node name="Summary" type="Label" parent="Inset/Content/Text"]
 unique_name_in_owner = true
 mouse_filter = 2
 theme_override_font_sizes/font_size = 13
@@ -49,18 +73,18 @@ theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
 text = "ui.unlocks"
 text_overrun_behavior = 3
 
-[node name="Indicator" type="HBoxContainer" parent="Inset/Content"]
+[node name="Indicator" type="HBoxContainer" parent="Inset/Content/Text"]
 mouse_filter = 2
 theme_override_constants/separation = 4
 unique_name_in_owner = true
 
-[node name="Lamp" type="Control" parent="Inset/Content/Indicator"]
+[node name="Lamp" type="Control" parent="Inset/Content/Text/Indicator"]
 unique_name_in_owner = true
 mouse_filter = 2
 custom_minimum_size = Vector2(12, 16)
 script = ExtResource("StatusDotControl")
 
-[node name="Status" type="Label" parent="Inset/Content/Indicator"]
+[node name="Status" type="Label" parent="Inset/Content/Text/Indicator"]
 unique_name_in_owner = true
 mouse_filter = 2
 theme_override_font_sizes/font_size = 12
@@ -68,7 +92,7 @@ theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
 text = "ui.ready"
 size_flags_horizontal = 3
 
-[node name="CostIcon" type="TextureRect" parent="Inset/Content/Indicator"]
+[node name="CostIcon" type="TextureRect" parent="Inset/Content/Text/Indicator"]
 unique_name_in_owner = true
 mouse_filter = 2
 custom_minimum_size = Vector2(12, 12)
@@ -77,13 +101,21 @@ expand_mode = 1
 stretch_mode = 5
 texture = ExtResource("research_data")
 
-[node name="Data" type="Label" parent="Inset/Content/Indicator"]
+[node name="Data" type="Label" parent="Inset/Content/Text/Indicator"]
 unique_name_in_owner = true
 mouse_filter = 2
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
 theme_override_fonts/font = ExtResource("mono")
 text = "0"
+
+[node name="Progress" type="ProgressBar" parent="Inset/Content/Text"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 2)
+step = 0.0
+mouse_filter = 2
+show_percentage = false
+visible = false
 
 [node name="Select" type="Button" parent="."]
 anchor_right = 1.0
@@ -97,37 +129,3 @@ theme_override_styles/hover = SubResource("Invisible")
 theme_override_styles/pressed = SubResource("Invisible")
 theme_override_styles/focus = SubResource("Invisible")
 theme_override_styles/disabled = SubResource("Invisible")
-
-[node name="Selection" type="NinePatchRect" parent="Select"]
-mouse_filter = 2
-texture = ExtResource("research_selection")
-patch_margin_left = 13
-patch_margin_right = 13
-patch_margin_top = 13
-patch_margin_bottom = 13
-unique_name_in_owner = true
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -2.0
-offset_top = -2.0
-offset_right = 2.0
-offset_bottom = 2.0
-visible = false
-self_modulate = Color(0.235294, 0.886275, 0.752941, 1)
-
-[node name="Hover" type="NinePatchRect" parent="Select"]
-mouse_filter = 2
-texture = ExtResource("research_selection")
-patch_margin_left = 13
-patch_margin_right = 13
-patch_margin_top = 13
-patch_margin_bottom = 13
-unique_name_in_owner = true
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -2.0
-offset_top = -2.0
-offset_right = 2.0
-offset_bottom = 2.0
-visible = false
-self_modulate = Color(0.223529, 0.305882, 0.4, 1)

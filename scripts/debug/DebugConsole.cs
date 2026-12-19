@@ -28,6 +28,10 @@ internal sealed partial class DebugConsole : CanvasLayer
 		_input = GetNode<LineEdit>("Backdrop/Panel/Column/Command");
 		_choices = GetNode<ItemList>("Backdrop/Panel/Column/Choices");
 		_choices.ItemSelected += index => _selection = (int)index;
+		_choices.ItemClicked += (index, _, button) =>
+		{
+			if (button == (long)MouseButton.Left) ApplyCompletion((int)index);
+		};
 		_input.TextChanged += _ => _textChanged = true;
 		_input.TextSubmitted += text =>
 		{
@@ -38,7 +42,7 @@ internal sealed partial class DebugConsole : CanvasLayer
 		};
 	}
 
-	internal void Open()
+	internal void Open(string initialText = "")
 	{
 		_previousFocus = GetViewport().GuiGetFocusOwner();
 		_previousPaused = GetTree().Paused;
@@ -47,6 +51,11 @@ internal sealed partial class DebugConsole : CanvasLayer
 		Visible = true;
 		FlushLog();
 		_input.Edit();
+		if (initialText.Length != 0)
+		{
+			_input.Text = initialText;
+			_input.CaretColumn = initialText.Length;
+		}
 		_textChanged = true;
 		RefreshChoices();
 		SetProcessInput(true);
@@ -88,20 +97,27 @@ internal sealed partial class DebugConsole : CanvasLayer
 		if (key.Keycode == Key.Tab)
 		{
 			if (key.Echo) return;
-			var completion = _matches[_selection];
-			string text = completion.Insert(_input.Text, out int caret);
-			_input.Text = text;
-			_input.Deselect();
-			int column = 0;
-			foreach (var _ in text.AsSpan(0, caret).EnumerateRunes()) column++;
-			_input.CaretColumn = column;
-			_textChanged = true;
-			RefreshChoices();
+			ApplyCompletion(_selection);
 			return;
 		}
 		_selection = (_selection + (key.Keycode == Key.Down ? 1 : _matches.Count - 1)) % _matches.Count;
 		_choices.Select(_selection);
 		_choices.EnsureCurrentIsVisible();
+	}
+
+	private void ApplyCompletion(int index)
+	{
+		if (index < 0 || index >= _matches.Count) return;
+		var completion = _matches[index];
+		string text = completion.Insert(_input.Text, out int caret);
+		_input.Text = text;
+		_input.Deselect();
+		int column = 0;
+		foreach (var _ in text.AsSpan(0, caret).EnumerateRunes()) column++;
+		_input.CaretColumn = column;
+		_input.GrabFocus();
+		_textChanged = true;
+		RefreshChoices();
 	}
 
 	private void RefreshChoices()
