@@ -8,8 +8,16 @@ public sealed class GameSettingsData
 	public string Locale { get; set; } = L10n.Chinese;
 	public double MasterVolume { get; set; } = 0.8;
 	public bool Fullscreen { get; set; }
+	public int WindowWidth { get; set; } = 1080;
+	public int WindowHeight { get; set; } = 720;
 	public bool AutoSaveOnExit { get; set; } = true;
 	public bool ShowProductionLights { get; set; } = true;
+
+	internal static readonly Vector2I[] WindowSizes =
+	[
+		new(800, 600), new(960, 640), new(1080, 720), new(1280, 720), new(1366, 768),
+		new(1600, 900), new(1920, 1080), new(2560, 1440), new(3840, 2160)
+	];
 
 	internal bool ShowsProductionLight(PlacedBuilding building) => ShowProductionLights &&
 		(building.Definition.RequiresRecipeSelection || !building.ProcessingCores.IsEmpty);
@@ -24,6 +32,7 @@ public partial class GameManager : Node
 	public const int DefaultStartingFunds = FactoryWorld.StartingMoney;
 
 	private static GameManager? _instance;
+	private bool _windowModePending;
 	public static GameManager Instance => _instance ??= CreateFallbackInstance();
 
 	public event Action<Credits, Credits>? EconomyChanged;
@@ -86,6 +95,7 @@ public partial class GameManager : Node
 
 	public override void _ExitTree()
 	{
+		if (_windowModePending) StopWaitingForWindowMode(GetTree().Root);
 		if (_instance == this) _instance = null;
 	}
 
@@ -172,14 +182,15 @@ public partial class GameManager : Node
 		Settings.Locale = updated.Locale == L10n.English ? L10n.English : L10n.Chinese;
 		if (TranslationServer.GetLocale() != Settings.Locale)
 			TranslationServer.SetLocale(Settings.Locale);
-		ApplyAudioAndWindowSettings();
+		ApplyAudioSettings();
+		ApplyWindowSettings();
 		SettingsChanged?.Invoke();
 
 		if (persist)
 			SaveSettingsToDisk();
 	}
 
-	private void ApplyAudioAndWindowSettings()
+	private void ApplyAudioSettings()
 	{
 		Settings.MasterVolume = Math.Clamp(Settings.MasterVolume, 0.0, 1.0);
 		int masterBus = AudioServer.GetBusIndex("Master");
@@ -190,13 +201,78 @@ public partial class GameManager : Node
 			if (!mute)
 				AudioServer.SetBusVolumeDb(masterBus, (float)Mathf.LinearToDb((float)Settings.MasterVolume));
 		}
+	}
 
-		if (IsInsideTree() && DisplayServer.GetName() != "headless")
+	private void ApplyWindowSettings()
+	{
+		var requested = new Vector2I(Settings.WindowWidth, Settings.WindowHeight);
+		if (Array.IndexOf(GameSettingsData.WindowSizes, requested) < 0)
 		{
-			var targetMode = Settings.Fullscreen ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed;
-			if (DisplayServer.WindowGetMode() != targetMode)
-				DisplayServer.WindowSetMode(targetMode);
+			requested = new Vector2I(1080, 720);
+			Settings.WindowWidth = requested.X;
+			Settings.WindowHeight = requested.Y;
 		}
+		if (!IsInsideTree() || DisplayServer.GetName() == "headless") return;
+
+		var window = GetTree().Root;
+		var mode = Settings.Fullscreen ? Window.ModeEnum.Fullscreen : Window.ModeEnum.Windowed;
+		if (window.Mode != mode)
+		{
+			if (!_windowModePending)
+			{
+				_windowModePending = true;
+				window.SizeChanged += FinishWindowModeChange;
+				window.TitlebarChanged += FinishWindowModeChange;
+			}
+			window.Mode = mode;
+			Callable.From(FinishWindowModeChange).CallDeferred();
+		}
+		else if (!Settings.Fullscreen) ApplyWindowSize(window, requested);
+	}
+
+	private void FinishWindowModeChange()
+	{
+		if (!_windowModePending || !IsInsideTree()) return;
+		var window = GetTree().Root;
+		var mode = Settings.Fullscreen ? Window.ModeEnum.Fullscreen : Window.ModeEnum.Windowed;
+		// Native fullscreen transitions can restore the old window frame asynchronously.
+		if (window.Mode != mode)
+		{
+			Callable.From(RequestWindowMode).CallDeferred();
+			return;
+		}
+		StopWaitingForWindowMode(window);
+		if (!Settings.Fullscreen) ApplyWindowSize(window, new Vector2I(Settings.WindowWidth, Settings.WindowHeight));
+	}
+
+	private void RequestWindowMode()
+	{
+		if (!_windowModePending || !IsInsideTree()) return;
+		var window = GetTree().Root;
+		var mode = Settings.Fullscreen ? Window.ModeEnum.Fullscreen : Window.ModeEnum.Windowed;
+		if (window.Mode != mode) window.Mode = mode;
+		if (window.Mode == mode) FinishWindowModeChange();
+	}
+
+	private void StopWaitingForWindowMode(Window window)
+	{
+		_windowModePending = false;
+		window.SizeChanged -= FinishWindowModeChange;
+		window.TitlebarChanged -= FinishWindowModeChange;
+	}
+
+	private static void ApplyWindowSize(Window window, Vector2I requested)
+	{
+		var workArea = DisplayServer.ScreenGetUsableRect(window.CurrentScreen);
+		var frame = window.GetSizeWithDecorations() - window.Size;
+		var available = (workArea.Size - frame).Max(1);
+		float scale = Math.Min(1f, Math.Min((float)available.X / requested.X, (float)available.Y / requested.Y));
+		var size = new Vector2I((int)(requested.X * scale), (int)(requested.Y * scale)).Max(1);
+		if (window.Size == size) return;
+		var inset = window.Position - window.GetPositionWithDecorations();
+		var position = window.Position.Clamp(workArea.Position + inset, workArea.End - frame - size + inset);
+		window.Size = size;
+		if (window.Position != position) window.Position = position;
 	}
 
 	private const string SettingsPath = "user://settings.json";

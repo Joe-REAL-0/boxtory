@@ -121,6 +121,7 @@
 
 - **UI 正文与标题**：随游戏分发[缝合像素字体 12px 简体中文版](https://github.com/TakWolf/fusion-pixel-font/releases/tag/2026.11.10)，使用比例版；标题通过 Godot `FontVariation` 加粗。
 - **数值与键帽**：使用同字体的等宽版，资金、计时、库存、坐标和快捷键的数字宽度固定。主字体没有的符号（如 `⌫`、`∞`、`−`）由随包的 [DejaVu Sans Mono 2.37](https://github.com/dejavu-fonts/dejavu-fonts/releases/tag/version_2_37) 补齐。字体文件与原始许可证位于 `assets/fonts/`。
+- **缩放**：沿用 `canvas_items` 与动态字体的自动过采样，让字形按窗口的实际像素密度绘制。2D 画布默认使用最近邻采样，两套像素字体禁用亚像素定位；小字号保留灰度抗锯齿，以免非整数缩放时细笔画消失。
 
 | 层级代号 | 字号 / 字重 | 颜色 Token | 适用范围 |
 | :--- | :--- | :--- | :--- |

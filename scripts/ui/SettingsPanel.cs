@@ -11,6 +11,7 @@ public sealed partial class SettingsPanel : Control
 	public event Action? Closed;
 
 	private OptionButton _language = null!;
+	private OptionButton _resolution = null!;
 	private HSlider _volumeSlider = null!;
 	private Label _volumeValueLabel = null!;
 	private SquareToggle _fullscreenToggle = null!;
@@ -28,6 +29,10 @@ public sealed partial class SettingsPanel : Control
 		_language.SetItemMetadata(1, L10n.English);
 		_volumeValueLabel = GetNode<Label>("%VolumeValue");
 		_fullscreenToggle = GetNode<SquareToggle>("%Fullscreen");
+		_resolution = GetNode<OptionButton>("%Resolution");
+		foreach (var size in GameSettingsData.WindowSizes)
+			_resolution.AddItem($"{size.X} × {size.Y}");
+		_fullscreenToggle.Toggled += fullscreen => _resolution.Disabled = fullscreen;
 		_productionLightsToggle = GetNode<SquareToggle>("%ProductionLights");
 		_autoSaveToggle = GetNode<SquareToggle>("%AutoSave");
 		_statusFeedbackLabel = GetNode<Label>("%Status");
@@ -65,6 +70,8 @@ public sealed partial class SettingsPanel : Control
 		_volumeSlider.Value = settings.MasterVolume;
 		_volumeValueLabel.Text = $"{Mathf.RoundToInt((float)settings.MasterVolume * 100f)}%";
 		_fullscreenToggle.SetPressedNoSignal(settings.Fullscreen);
+		_resolution.Select(Array.IndexOf(GameSettingsData.WindowSizes, new Vector2I(settings.WindowWidth, settings.WindowHeight)));
+		_resolution.Disabled = settings.Fullscreen;
 		_autoSaveToggle.SetPressedNoSignal(settings.AutoSaveOnExit);
 		_productionLightsToggle.SetPressedNoSignal(settings.ShowProductionLights);
 	}
@@ -77,11 +84,14 @@ public sealed partial class SettingsPanel : Control
 
 	private void ApplyAndSave()
 	{
+		var size = GameSettingsData.WindowSizes[_resolution.Selected];
 		var data = new GameSettingsData
 		{
 			Locale = _language.GetItemMetadata(_language.Selected).AsString(),
 			MasterVolume = Math.Round(_volumeSlider.Value, 2),
 			Fullscreen = _fullscreenToggle.ButtonPressed,
+			WindowWidth = size.X,
+			WindowHeight = size.Y,
 			AutoSaveOnExit = _autoSaveToggle.ButtonPressed,
 			ShowProductionLights = _productionLightsToggle.ButtonPressed
 		};

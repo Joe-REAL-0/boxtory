@@ -446,3 +446,4 @@ visible = false
 
 [node name="EscapeMenu" parent="SessionOverlay" instance=ExtResource("escape_menu")]
 visible = false
+layout_mode = 1

@@ -2271,6 +2271,10 @@ msgstr "White square"
 msgid "ui.white_triangle"
 msgstr "White triangle"
 
+#: scene/prefab/menu/settings_panel.tscn
+msgid "ui.window_resolution"
+msgstr "Window resolution"
+
 #: scene/research_tree.tscn:652
 msgid "ui.withdraw_research"
 msgstr "Withdraw research"

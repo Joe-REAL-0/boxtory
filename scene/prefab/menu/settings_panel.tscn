@@ -90,6 +90,8 @@ border_width_bottom = 1
 content_margin_bottom = 4
 
 [node name="SettingsPanel" type="Control"]
+layout_mode = 3
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
@@ -242,6 +244,20 @@ theme_override_styles/pressed = SubResource("Normal")
 theme_override_styles/hover = SubResource("Hover")
 theme_override_styles/hover_pressed = SubResource("Hover")
 theme_override_styles/focus = SubResource("Focus")
+
+[node name="ResolutionRow" type="HBoxContainer" parent="Settings/Center/Card/Padding/Body/SwitchesWell/Padding/Switches"]
+custom_minimum_size = Vector2(0, 34)
+
+[node name="Caption" type="Label" parent="Settings/Center/Card/Padding/Body/SwitchesWell/Padding/Switches/ResolutionRow"]
+text = "ui.window_resolution"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+size_flags_horizontal = 3
+
+[node name="Resolution" type="OptionButton" parent="Settings/Center/Card/Padding/Body/SwitchesWell/Padding/Switches/ResolutionRow"]
+unique_name_in_owner = true
+auto_translate_mode = 2
 
 [node name="Divider1" type="ColorRect" parent="Settings/Center/Card/Padding/Body/SwitchesWell/Padding/Switches"]
 custom_minimum_size = Vector2(0, 2)
