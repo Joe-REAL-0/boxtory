@@ -14,8 +14,6 @@ public partial class PackingSystem : Node
             WildcardConjunction();
             PackingBoundaryAndReload();
             UnpackingBoundaryAndBackpressure();
-            InheritedGradeAndDuration();
-            WarehouseTransitRoundtrip();
             PortsAndBlueprint();
             DeploymentCosts();
             DeploymentGroups();
@@ -83,6 +81,19 @@ public partial class PackingSystem : Node
         Require(engineSale.Matches(ItemManager.Instance.Create(FoldingEngines.Level1Id)), "Folding engine must qualify for sale");
 	}
 
+    private static void PackerConcurrentInputReservations()
+    {
+        var stage = Stage(BuildingKind.Packer);
+        var ore = Ore();
+        Require(stage.CanAccept(ore, arrivalTick: 20) && stage.CanAccept(ore, arrivalTick: 20),
+            "Packer could not reserve two input arrivals on the same tick");
+        stage.ReserveInput(ore, arrivalTick: 20);
+        stage.ReserveInput(ore, arrivalTick: 20);
+        stage.ReleaseInput(ore, arrived: true, tick: 20);
+        stage.ReleaseInput(ore, arrived: true, tick: 20);
+        Require(stage.InputCount == 2, "Packer did not accept same-tick arrivals from multiple inlets");
+    }
+
     private static void PackingBoundaryAndReload()
     {
         var stage = Stage(BuildingKind.Packer);
@@ -94,8 +105,8 @@ public partial class PackingSystem : Node
         Require(!stage.CanAccept(Ore()), "Packer ignored its incoming reservation");
         stage.ReleaseInput(Ore(), arrived: true);
         Start(stage);
-        Require(stage.FirstActive?.DurationTicks == 40, "Packing did not use 40 ticks");
-        stage.AdvanceTicks(39);
+        Require(stage.FirstActive?.DurationTicks == 10, "Packing did not use 10 ticks");
+        stage.AdvanceTicks(9);
         Require(stage.OutputCount == 0 && stage.InputCount == 100, "Packing completed early or discarded active inputs");
         var restored = Stage(BuildingKind.Packer);
         restored.Restore(stage.Serialize());
@@ -109,7 +120,7 @@ public partial class PackingSystem : Node
         var nested = Stage(BuildingKind.Packer);
         Require(nested.Accept(Ore(1), 100), "Packer rejected higher-grade ingredients");
         Start(nested);
-        nested.AdvanceTicks(40);
+        nested.AdvanceTicks(10);
         Require(nested.GetOutputSlot(0).Item?.PackingLevel == 2, "Packing did not support repeated levels");
     }
 

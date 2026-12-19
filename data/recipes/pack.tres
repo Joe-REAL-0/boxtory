@@ -18,5 +18,5 @@ script = ExtResource("Recipe")
 Id = "pack"
 Inputs = Array[ExtResource("Amount")]([SubResource("Input")])
 Outputs = Array[ExtResource("Amount")]([SubResource("Output")])
-DurationTicks = 40
+DurationTicks = 10
 PackingLevelDelta = 1

@@ -999,8 +999,7 @@ public sealed partial class FactoryWorld
 			if (!_incoming.TryGetValue(new Inlet(receiver, input), out var link) || !link.Outlet.Sender.PoweredOn) continue;
 			if (link.ProcessTicks != 0)
 			{
-				if (TryDispatchProcess(link) && !receiver.Definition.AllowsConcurrentInputs) break;
-				continue;
+				if (TryDispatchProcess(link) && !receiver.Definition.AllowsConcurrentInputs && receiver.Kind != BuildingKind.Packer) break;
 			}
 			if (!CanReceive(link)) continue;
 			var outlet = link.Outlet;
