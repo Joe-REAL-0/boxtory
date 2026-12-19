@@ -164,6 +164,7 @@
 | `ui_research_data` | 研究数据图标 | 16×16 | 替换 `assets/research_data.svg` | P2 |
 | `ui_technode_<id>` | 科技树节点图标 ×10 | 32×32 | F0–F3 + R1/R-B1/R-B2/R-B3/R-B4/R2；优先复用建筑缩略图，只给 F0–F3、R-B4 单独出图 | P2 |
 | `ui_badge_demo_complete` | Demo 结束徽记 | 64×64 | 设计稿 §5 收尾反馈 | P3 |
+| `Logo.png` | BLUE GIANT 启动标志 | 128×160 | 保留四色与透明背景；启动时居中以最近邻放大两倍，闪动两次后进入主菜单 | 已实现 |
 | `ui_logo_wordmark` | 字标 | 328×72 | 主菜单 BOXTORY 像素字标（`assets/ui/ui_logo_wordmark.svg`）；下方左侧为本地化副标题，右侧版本号读取 `project.godot` 的 `application/config/version` | 已实现 |
 | `ui_menu_background` | 主菜单背景 | 1080×720 基准 | 代码绘制实验舱和约束台网格；`scene/prefab/menu/menu_singularity.tscn` 叠加旋转立方体 | 已实现 |
 | `ui_app_icon` | 应用图标 | 256×256（导出 128/64/32） | 替换 `icon.svg`：黑盒 + 双腔观察窗 + 一点青 | P1 |

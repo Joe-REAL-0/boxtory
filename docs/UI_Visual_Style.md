@@ -261,7 +261,7 @@
 - `ItemInfo.Create()` 实例化物品格，`SetItem(itemId, quantity)` 更新库存。加工缓存空槽用 `SetSlotFilter` 指定准入物品，显示它的半透明虚影，不显示数量；不限品种的空槽不显示虚影。有库存时优先显示实际物品。物流端口的多选准入规则独立于加工缓存。
 - `RecipeInfo.Create(recipe)` 实例化 `scene/prefab/common/recipe_info.tscn`；`SetRecipe(recipe)` 可替换配方。配方条按「原料 »» 产物」排列。箭头下方居中显示执行用时，以游戏刻 `t` 为单位（如 `30t`；即时配方为 `0t`）。有研究样品时按样品的打包等级显示实际用时。两侧物品复用 `ItemInfo` 的图标、数量和悬停详情。全局资金 `funds` 在任一侧均用 `¥` 金额表示，悬停可查看说明，不占仓储或物流槽位。
 - 仓库和采购站共用 `scene/prefab/common/search_dropdown.tscn`。打开后搜索框获得焦点：仓库按物品名称或 ID 筛选，采购站还支持完整配方 ID（如 `purchase:singularity_ore`）。无匹配时仍可清空仓库选择或停用采购。按 Esc 或点击面板外取消，不改动当前选择。
-- 游戏从 `scene/main.tscn` 启动，`SceneManager.Instance.SwitchScene(PackedScene)` 替换主场景内容，不替换 `UI/info_canvas`。用 `InfoManager.Instance.Register(control, title, body)` 登记或更新提示，传空标题取消登记。提示框四角为 `6px` 直线切角，粗体标题与可换行正文之间有 `1px` 分割线。信息层绘制在下拉框上方，不拦截指针。
+- 游戏先播放 `scene/startup_logo.tscn` 的启动标志，再进入 `scene/main.tscn`。返回主菜单不重播标志。`SceneManager.Instance.SwitchScene(PackedScene)` 替换主场景内容，不替换 `UI/info_canvas`。用 `InfoManager.Instance.Register(control, title, body)` 登记或更新提示，传空标题取消登记。提示框四角为 `6px` 直线切角，粗体标题与可换行正文之间有 `1px` 分割线。信息层绘制在下拉框上方，不拦截指针。
 
 ### 7.3 棋盘世界与 UI 的视觉呼应（World-HUD Cohesion）
 为了让屏幕 HUD 与中间的 `FactoryBoard` 像同一套系统产出的作品：

@@ -1,0 +1,282 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: boxtory\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: scripts/debug/DebugManager.GameCommands.cs:78
+msgid "ui.added_to_backpack_slot"
+msgstr "Added {1} × {2} to backpack slot {0}."
+
+#: scripts/debug/DebugManager.Completion.cs:49
+msgid "ui.ambiguous_name_use_the_internal_id"
+msgstr "Ambiguous name: {0}. Use the internal ID."
+
+#: scripts/debug/DebugManager.GameCommands.cs:69
+msgid "ui.backpack_slot_cannot_hold_this_stack_no_items_were_added"
+msgstr "Backpack slot {0} cannot hold this stack. No items were added."
+
+#: scripts/debug/DebugManager.GameCommands.cs:57
+msgid "ui.backpack_slots_are_numbered_from_1_to"
+msgstr "Backpack slots are numbered from 1 to {0}."
+
+#: scripts/debug/DebugManager.cs:22
+msgid "ui.clear_the_console_log"
+msgstr "Clear the console log."
+
+#: scripts/debug/DebugManager.GameCommands.cs:28
+msgid "ui.credit_balance_set_to"
+msgstr "Credit balance set to {0}."
+
+#: scene/prefab/menu/debug_console.tscn:42
+msgid "ui.debug_console_select_tab_complete_enter_run_f2_esc_close"
+msgstr "DEBUG // Console · ↑ ↓ select · Tab complete · Enter run · F2 / Esc close"
+
+#: scripts/debug/DebugManager.cs:28
+msgid "ui.item_bag_slot_item_id_amount_add_items_to_a_specific_backpack_slot"
+msgstr "/item <bag-slot> <item-id> <amount>: add items to a specific backpack slot."
+
+#: scripts/debug/DebugManager.GameCommands.cs:62
+msgid "ui.item_quantity_must_be_a_positive_whole_number"
+msgstr "Item quantity must be a positive whole number."
+
+#: scripts/debug/DebugManager.cs:21
+msgid "ui.list_commands_or_show_help_for_a_command"
+msgstr "List commands or show help for a command."
+
+#: scripts/debug/DebugManager.cs:30
+msgid "ui.logs_replay_recently_captured_godot_log_messages"
+msgstr "/logs: replay recently captured Godot log messages."
+
+#: scripts/debug/DebugManager.cs:107
+msgid "ui.no_godot_log_messages_captured_yet"
+msgstr "No Godot log messages captured yet."
+
+#: scripts/debug/DebugManager.cs:100
+msgid "ui.relocked_the_column_containing_and_all_later_columns"
+msgstr "Relocked the column containing {0} and all later columns."
+
+#: scripts/debug/DebugManager.GameCommands.cs:34
+msgid "ui.research_data_must_be_a_whole_number_from_0_to"
+msgstr "Research data must be a whole number from 0 to {0}."
+
+#: scripts/debug/DebugManager.GameCommands.cs:37
+msgid "ui.research_data_set_to"
+msgstr "Research data set to {0}."
+
+#: scripts/debug/DebugManager.cs:29
+msgid "ui.research_lock_unlock_node_id_jump_to_just_before_or_after_the_target_res"
+msgstr "/research <lock|unlock> <node-id>: jump to just before or after the target research column."
+
+#: scripts/debug/DebugManager.cs:27
+msgid "ui.resource_credit_data_amount_set_the_current_credit_balance_or_stored_res"
+msgstr "/resource <credit|data> <amount>: set the current credit balance or stored research data."
+
+#: scripts/debug/DebugManager.cs:86
+msgid "ui.start_a_workshop_session_first"
+msgstr "Start a workshop session first."
+
+#: scripts/debug/DebugManager.GameCommands.cs:52
+msgid "ui.the_backpack_is_not_unlocked_yet"
+msgstr "The backpack is not unlocked yet."
+
+#: scripts/debug/DebugManager.GameCommands.cs:24
+msgid "ui.the_credit_balance_must_be_a_whole_number"
+msgstr "The credit balance must be a whole number."
+
+#: scripts/debug/DebugManager.GameCommands.cs:74
+msgid "ui.the_two_folding_engine_tiers_share_a_limit_of_engines"
+msgstr "The two folding-engine tiers share a limit of {0} engines."
+
+#: scripts/debug/ResearchManager.Debug.cs:26
+msgid "ui.this_research_jump_would_lock_backpack_slot_empty_that_slot_first"
+msgstr "This research jump would lock backpack slot {0}. Empty that slot first."
+
+#: scripts/debug/ResearchManager.Debug.cs:49
+msgid "ui.this_research_jump_would_lock_the_blueprint_in_box_remove_the_blueprint"
+msgstr "This research jump would lock the blueprint in box {0}. Remove the blueprint or dismantle the box first."
+
+#: scripts/debug/ResearchManager.Debug.cs:27
+msgid "ui.this_research_jump_would_lower_the_stack_limit_reduce_backpack_slot_to_i"
+msgstr "This research jump would lower the stack limit. Reduce backpack slot {0} to {1} items or fewer first."
+
+#: scene/prefab/menu/debug_console.tscn:68
+msgid "ui.type_help_for_commands_press_enter_to_run"
+msgstr "Type help for commands. Press Enter to run."
+
+#: scripts/debug/DebugManager.cs:115
+msgid "ui.unclosed_double_quote"
+msgstr "Unclosed double quote."
+
+msgid "ui.debug_tutorial_help"
+msgstr "/tutorial <id> · Play immediately from page one; use Tab to complete the ID."
+
+msgid "ui.debug_tutorial_unavailable"
+msgstr "Cannot play {0}. In the workshop, use one of these tutorial IDs: {1}."
+
+#: scripts/debug/DebugManager.cs:74
+msgid "ui.unknown_command"
+msgstr "Unknown command: {0}"
+
+#: scripts/debug/DebugManager.cs:119
+msgid "ui.unknown_command_type_help_for_a_list_of_commands"
+msgstr "Unknown command: {0}. Type help for a list of commands."
+
+#: scripts/debug/DebugManager.Completion.cs:49
+msgid "ui.unknown_item"
+msgstr "Unknown item: {0}."
+
+#: scripts/debug/DebugManager.Completion.cs:49
+msgid "ui.unknown_research_node"
+msgstr "Unknown research node: {0}."
+
+#: scripts/debug/DebugManager.cs:100
+msgid "ui.unlocked_through_the_column_containing_inclusive"
+msgstr "Unlocked through the column containing {0}, inclusive."
+
+#: scripts/debug/DebugManager.cs:25
+msgid "ui.usage_clear"
+msgstr "Usage: clear"
+
+#: scripts/debug/DebugManager.cs:72
+msgid "ui.usage_help_command"
+msgstr "Usage: help [command]"
+
+#: scripts/debug/DebugManager.GameCommands.cs:44
+msgid "ui.usage_item_bag_slot_item_id_or_name_amount"
+msgstr "Usage: /item <bag-slot> <item ID or name> <amount>"
+
+#: scripts/debug/DebugManager.cs:106
+msgid "ui.usage_logs"
+msgstr "Usage: /logs"
+
+#: scripts/debug/DebugManager.cs:95
+msgid "ui.usage_research_lock_unlock_node_id"
+msgstr "Usage: /research <lock|unlock> <node-id>"
+
+#: scripts/debug/DebugManager.GameCommands.cs:14
+msgid "ui.usage_resource_credit_data_amount"
+msgstr "Usage: /resource <credit|data> <amount>"
+
+msgid "ui.clear_central_plot_before_relocking"
+msgstr "This would shrink the factory floor under the building at {0}. Remove it first."
+
+msgid "ui.bgm_help"
+msgstr "/bgm list shows track numbers and IDs. /bgm play <number or ID> loops a track; /bgm auto resumes the game soundtrack. /bgm stop silences music; /bgm volume <0–100> sets its volume."
+
+msgid "ui.bgm_stopped"
+msgstr "Music stopped."
+
+msgid "ui.bgm_invalid_track"
+msgstr "Choose a track number from 1 to {0} or a track ID. Use /bgm list to see both."
+
+msgid "ui.bgm_load_failed"
+msgstr "Could not load music: {0}"
+
+msgid "ui.bgm_playing"
+msgstr "Looping track {0}: {1}"
+
+msgid "ui.bgm_invalid_volume"
+msgstr "Music volume must be a whole number from 0 to 100."
+
+msgid "ui.bgm_volume_set"
+msgstr "Music volume: {0}%"
+
+msgid "ui.bgm_automatic"
+msgstr "Automatic music resumed."
+
+msgid "ui.sfx_help"
+msgstr "/sfx list lists available sounds. /sfx play <id> [id ...] plays them together; loops continue until stopped. /sfx stop [id] stops one sound or all manual sounds without affecting the game."
+
+msgid "ui.sfx_loop"
+msgstr "loop"
+
+msgid "ui.sfx_one_shot"
+msgstr "one-shot"
+
+msgid "ui.sfx_stopped_all"
+msgstr "Stopped all manual sound effects."
+
+msgid "ui.sfx_stopped"
+msgstr "Stopped manual sound: {0}"
+
+msgid "ui.sfx_unknown"
+msgstr "Unknown sound ID: {0}. Use /sfx list to see available IDs."
+
+msgid "ui.sfx_missing"
+msgstr "Sound asset unavailable: {0}. Use /sfx list to see available sounds."
+
+msgid "ui.sfx_capacity"
+msgstr "No sounds started. Up to {0} one-shots can play at once. Let some finish or use /sfx stop."
+
+msgid "ui.sfx_playing"
+msgstr "Playing manual sounds: {0}"
+
+msgid "ui.sfx_cue_industrial_work"
+msgstr "Industrial machine running"
+
+msgid "ui.sfx_cue_service_work"
+msgstr "Service machine running"
+
+msgid "ui.sfx_cue_machine_place"
+msgstr "Place a machine"
+
+msgid "ui.sfx_cue_belt_place"
+msgstr "Place a conveyor belt"
+
+msgid "ui.sfx_cue_ghost_place"
+msgstr "Place a blueprint ghost"
+
+msgid "ui.sfx_cue_box_deploy"
+msgstr "Deploy a box"
+
+msgid "ui.sfx_cue_rotate"
+msgstr "Rotate"
+
+msgid "ui.sfx_cue_mirror"
+msgstr "Mirror"
+
+msgid "ui.sfx_cue_variant"
+msgstr "Change variant"
+
+msgid "ui.sfx_cue_rejected"
+msgstr "Action rejected"
+
+msgid "ui.sfx_cue_item_take"
+msgstr "Take an item"
+
+msgid "ui.sfx_cue_item_put"
+msgstr "Put an item away"
+
+msgid "ui.sfx_cue_income"
+msgstr "Receive income"
+
+msgid "ui.sfx_cue_land_purchase"
+msgstr "Purchase land"
+
+msgid "ui.sfx_cue_panel_open"
+msgstr "Open a panel"
+
+msgid "ui.sfx_cue_configure"
+msgstr "Change configuration"
+
+msgid "ui.sfx_cue_research_queued"
+msgstr "Queue research"
+
+msgid "ui.sfx_cue_research_complete"
+msgstr "Complete research"
+
+msgid "ui.sfx_cue_milestone_complete"
+msgstr "Reach a milestone"
+
+msgid "ui.sfx_cue_save_success"
+msgstr "Save successful"
+
+msgid "ui.sfx_cue_save_failure"
+msgstr "Save failed"
+
+msgid "ui.sfx_cue_research_data_flow"
+msgstr "Research data flowing"
