@@ -33,7 +33,7 @@ public partial class LocalizationCatalog : Node
 			var progress = dialog.GetNode<Label>("Margin/Rows/Header/Progress");
 			var chinese = ResourceLoader.Load<Translation>("res://data/localization/zh/tutorial.po");
 			var english = ResourceLoader.Load<Translation>("res://data/localization/en/tutorial.po");
-			const string line = TutorialManager.FirstProductionLine, income = "first_income";
+			const string line = TutorialManager.FirstProductionLine, income = TutorialManager.FirstIncome, copy = TutorialManager.ProductionLineCopy;
 			static string Paragraph(Translation catalog, string id, int paragraph)
 			{
 				string key = $"tutorial.{id}.{paragraph}";
@@ -220,9 +220,14 @@ public partial class LocalizationCatalog : Node
 				await ClickAt(Cell(market));
 				ExpectPage(income, 3, 3, TutorialGoal.Read, Paragraph(catalog, income, 3));
 				await Click(body);
+				ExpectPage(copy, 1, 3, TutorialGoal.SelectProductionLine, Paragraph(catalog, copy, 1));
+				Require(ui.TutorialHighlightRect != null, $"{locale}: the copy tutorial did not highlight the production line.");
+				tutorial.SkipAll();
+				await Frame();
 				ExpectIdle();
 				using var state = JsonDocument.Parse(File.ReadAllText(tutorial.StatePath));
-				Require(state.RootElement.GetProperty("played").GetArrayLength() == 2 && tutorial.IsPlayed(income), $"{locale}: both completed tutorials were not persisted.");
+				Require(state.RootElement.GetProperty("played").GetArrayLength() == 3 && tutorial.IsPlayed(income) && tutorial.IsPlayed(copy),
+					$"{locale}: completed tutorials were not persisted.");
 			}
 			ui.Menu.OpenMenu();
 			ui.Menu.GetNode<Button>("%Settings").EmitSignal(BaseButton.SignalName.Pressed);

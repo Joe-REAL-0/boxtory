@@ -11,7 +11,7 @@ internal enum TutorialGoal
 	Read, PlaceFurnace, InspectFurnace, ChooseIronRecipe, PlaceMarket, PlaceIronSource, EarnIncome,
 	OpenResearch, InspectMarket, PlaceBeltOnExpansion, PlaceResearchStation, InspectResearchStation,
 	PickUpStock, StoreInBag, SellHeld, OpenBlueprints, SaveBlueprint, PlaceBox, InstallBlueprint, InspectInstalledBox,
-	OpenBlueprintLibrary, FavoriteBlueprint
+	OpenBlueprintLibrary, FavoriteBlueprint, SelectProductionLine, CopyProductionLine, PasteProductionLine
 }
 
 /// <summary>
@@ -67,6 +67,8 @@ public sealed partial class TutorialManager : Node
 	internal const string BoxUnlocked = "box_unlocked";
 	internal const string ResearchStationUnlocked = "research_unlocked";
 	internal const string PackingUnlocked = "packing_unlocked";
+	internal const string FirstIncome = "first_income";
+	internal const string ProductionLineCopy = "production_line_copy";
 
 	private static readonly TutorialDefinition[] Definitions =
 	[
@@ -76,14 +78,16 @@ public sealed partial class TutorialManager : Node
 			 PageWith(4, TutorialGoal.PlaceMarket), PageWith(5, TutorialGoal.PlaceIronSource), PageWith(6, TutorialGoal.EarnIncome), PageWith(7, TutorialGoal.OpenResearch)],
 			[ReadPage(1), PageWith(2, TutorialGoal.PlaceIronSource), PageWith(3, TutorialGoal.PlaceFurnace, TutorialGoal.PlaceMarket),
 			 PageWith(4, TutorialGoal.InspectFurnace, TutorialGoal.ChooseIronRecipe), PageWith(5, TutorialGoal.EarnIncome), ReadPage(6), PageWith(7, TutorialGoal.OpenResearch)]),
-		new("first_income", [ReadPage(1), PageWith(2, TutorialGoal.InspectMarket), ReadPage(3)]),
+		new(FirstIncome, [ReadPage(1), PageWith(2, TutorialGoal.InspectMarket), ReadPage(3)]),
 		new("land_purchase", [ReadPage(1), PageWith(2, TutorialGoal.PlaceBeltOnExpansion)]),
 		new("box_deploy", [PageWith(1, TutorialGoal.InspectInstalledBox), ReadPage(2)]),
 		new(BackpackUnlocked, [ReadPage(1), PageWith(2, TutorialGoal.PickUpStock, TutorialGoal.StoreInBag), PageWith(3, TutorialGoal.SellHeld)]),
 		new(BoxUnlocked, [ReadPage(1), PageWith(2, TutorialGoal.OpenBlueprints, TutorialGoal.OpenBlueprintLibrary),
 			PageWith(3, TutorialGoal.FavoriteBlueprint), ReadPage(4), PageWith(5, TutorialGoal.PlaceBox)]),
 		new(ResearchStationUnlocked, [PageWith(1, TutorialGoal.PlaceResearchStation), PageWith(2, TutorialGoal.InspectResearchStation), ReadPage(3)]),
-		new(PackingUnlocked, [ReadPage(1), ReadPage(2), ReadPage(3), ReadPage(4), ReadPage(5)])
+		new(PackingUnlocked, [ReadPage(1), ReadPage(2), ReadPage(3), ReadPage(4), ReadPage(5)]),
+		new(ProductionLineCopy, [PageWith(1, TutorialGoal.SelectProductionLine), PageWith(2, TutorialGoal.CopyProductionLine),
+			PageWith(3, TutorialGoal.PasteProductionLine)])
 	];
 
 	private sealed class TutorialStateSave
@@ -271,6 +275,11 @@ public sealed partial class TutorialManager : Node
 	{
 		_active = null;
 		if (_played.Add(run.Definition.Id)) SaveState();
+		if (run.Definition.Id == FirstIncome)
+		{
+			Trigger(ProductionLineCopy);
+			if (_active != null) return;
+		}
 		if (!TryStartNext()) StateChanged?.Invoke();
 	}
 

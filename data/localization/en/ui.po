@@ -2337,3 +2337,15 @@ msgstr "Before Shift"
 
 msgid "ui.builtin_triple_furnace_blueprint"
 msgstr "Triple Furnace"
+
+msgid "ui.multi_select"
+msgstr "Box select"
+
+msgid "ui.variant_straight"
+msgstr "Straight"
+
+msgid "ui.variant_corner"
+msgstr "Corner"
+
+msgid "ui.variant_route"
+msgstr "Route {0}"

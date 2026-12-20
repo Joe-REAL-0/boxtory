@@ -52,6 +52,15 @@ msgstr "物品被加工后打包等级将会被保留，如果执行的是多物
 msgid "tutorial.packing_unlocked.5"
 msgstr "值得一提的是，如果你打包了引力波收发器，那么它并不能为研究站提供2000/s的研究速率，它只是研究时长翻了100倍"
 
+msgid "tutorial.production_line_copy.1"
+msgstr "产线也可以直接复制：按住 Shift 拖动框选，或按住 Shift 左键依次点选整条产线。"
+
+msgid "tutorial.production_line_copy.2"
+msgstr "按 Ctrl+C 复制选中的产线；按 Ctrl+V 也可以再次调出上一次粘贴的结构。"
+
+msgid "tutorial.production_line_copy.3"
+msgstr "把光标移到空地上高亮的位置，左键点击放下副本，就能直接多建一条同样的产线。"
+
 msgid "tutorial.first_income.1"
 msgstr "你成功通过出售金属获取到第一桶金了"
 
@@ -80,7 +89,7 @@ msgid "tutorial.first_production_line.6"
 msgstr "按默认价，一箱铁矿石炼出的 10 块铁锭可以出售得到 30 信用点,借助这个产线,你每购买一箱铁矿石可以赚到10信用点"
 
 msgid "tutorial.first_production_line.7"
-msgstr "你可以多搭建几条产线,赚到信用点后别忘了去看看我们的科技树系统,你可以花费信用点在里面解锁一些新东西"
+msgstr "赚到信用点后别忘了去看看我们的科技树系统,你可以花费信用点在里面解锁一些新东西"
 
 msgid "tutorial.land_purchase.1"
 msgstr "买下这个新的地块之后，总算不用让所有设备挤在一起了"

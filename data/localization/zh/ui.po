@@ -2337,3 +2337,15 @@ msgstr "开工之前"
 
 msgid "ui.builtin_triple_furnace_blueprint"
 msgstr "三联熔炉"
+
+msgid "ui.multi_select"
+msgstr "框选/多选"
+
+msgid "ui.variant_straight"
+msgstr "直通"
+
+msgid "ui.variant_corner"
+msgstr "转角"
+
+msgid "ui.variant_route"
+msgstr "线路 {0}"
