@@ -25,6 +25,7 @@ public sealed partial class EscapeMenu : Control
 
 	public override void _Ready()
 	{
+		SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 		_mainCardAnchor = GetNode<Control>("%Pause");
 		_slotInfoLabel = GetNode<Label>("%Slot");
 		_fundsLabel = GetNode<Label>("%Funds");

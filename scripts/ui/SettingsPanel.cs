@@ -21,6 +21,7 @@ public sealed partial class SettingsPanel : Control
 
 	public override void _Ready()
 	{
+		SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 		_volumeSlider = GetNode<HSlider>("%Volume");
 		_language = GetNode<OptionButton>("%Language");
 		_language.AddItem("简体中文");

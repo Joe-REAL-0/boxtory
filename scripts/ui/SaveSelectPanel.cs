@@ -45,6 +45,7 @@ public sealed partial class SaveSelectPanel : Control
 
 	public override void _Ready()
 	{
+		SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 		_archive = GetNode<Control>("%Archive");
 		_confirmation = GetNode<Control>("%Confirmation");
 		_headerTitleLabel = GetNode<Label>("%Title");
