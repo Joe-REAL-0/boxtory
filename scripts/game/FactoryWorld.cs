@@ -461,10 +461,20 @@ public sealed partial class FactoryWorld
 		return true;
 	}
 
+	private bool CanDemolish(PlacedBuilding building)
+	{
+		// An unfinished job still owns its inputs, not its claimed outputs. Removing
+		// the owner stops every stage; keep the jobs intact off the map for undo.
+		foreach (var core in building.ProcessingCores)
+			foreach (var (_, stage) in core.Stages)
+				if (stage.HasActiveJobs) return true;
+		return !HasPackedCargo(building);
+	}
+
 	public bool TryRemove(Vector2I cell)
 	{
 		var building = At(cell);
-		if (building == null || HasPackedCargo(building) || !Inventory.TryChangeBagParts(building.DeliveredParts))
+		if (building == null || !CanDemolish(building) || !Inventory.TryChangeBagParts(building.DeliveredParts))
 			return false;
 		SettleBeltIntakesForDemolition(building);
 		Credits sale = FreeBuild || building.PendingPurchase ? 0 : InventorySaleValue(building);
@@ -567,7 +577,7 @@ public sealed partial class FactoryWorld
 		Credits sale = FreeBuild ? 0 : InventorySaleValue(box);
 		Credits installationCost = FreeBuild ? 0 : next?.Definition.InstallationCost ?? 0;
 		var parts = BlueprintRebindParts(box.Box?.Definition, next?.Definition);
-		if (!CanAffordPlacement(Money, installationCost - sale) || !TryPayParts(parts, out _)) return false;
+		if (!CanAffordPlacement(Money, installationCost - sale) || !TryPayParts(parts)) return false;
 		CancelDeliveriesFor(box);
 		SettleRemovedProcessCargo(box);
 		_sounds?.Forget(box);
@@ -999,8 +1009,7 @@ public sealed partial class FactoryWorld
 			if (!_incoming.TryGetValue(new Inlet(receiver, input), out var link) || !link.Outlet.Sender.PoweredOn) continue;
 			if (link.ProcessTicks != 0)
 			{
-				if (TryDispatchProcess(link) && !receiver.Definition.AllowsConcurrentInputs) break;
-				continue;
+				if (TryDispatchProcess(link) && !receiver.Definition.AllowsConcurrentInputs && receiver.Kind != BuildingKind.Packer) break;
 			}
 			if (!CanReceive(link)) continue;
 			var outlet = link.Outlet;
@@ -1148,8 +1157,6 @@ public sealed partial class FactoryWorld
 			TicksWithoutReceipts = _ticksWithoutReceipts,
 			AidCooldownTicksRemaining = _aidCooldownTicksRemaining,
 			RecentCashFlow = SaveCashFlow(),
-			UploadedEnginesLv1 = UploadedEngines.Level1,
-			UploadedEnginesLv2 = UploadedEngines.Level2,
 			Inventory = Inventory.Serialize(),
 			WorldTick = CurrentTick,
 			Buildings = _buildings.ConvertAll(b => b.Serialize()),
@@ -1217,8 +1224,7 @@ public sealed partial class FactoryWorld
 			_purchasedPlots = data.PurchasedPlots,
 			Earned = data.Earned,
 		};
-		world.RestoreUploadedEngines(data);
-		world.Inventory.Restore(data.Inventory);
+		world.Inventory.Restore(data.Inventory, new(data.UploadedEnginesLv1, data.UploadedEnginesLv2));
 		if (world.Inventory.HasDeferredEngines)
 			world._loadWarnings.Add("game.some_folding_engines_from_this_save_could_not_fit_in_the_backpack_unlock");
 		world._buildingManager.CurrentTick = Math.Max(0L, data.WorldTick ?? checked((long)Math.Floor(data.WorldTime * BuildingManager.TicksPerSecond)));

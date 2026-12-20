@@ -6,8 +6,12 @@ public partial class MapEdits : Node
 	public override async void _Ready()
 	{
 		TranslationServer.SetLocale(L10n.Chinese); // Assertions match the zh source copy regardless of user settings.
+		var tutorials = TutorialManager.Instance;
+		string previousPath = tutorials.StatePath;
+		string tutorialState = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"boxtory-map-edits-{Guid.NewGuid():N}.json");
 		try
 		{
+			tutorials.StatePath = tutorialState;
 			ResearchManager.Instance.ImportUnlocks(ResearchSystem.AllMachineTechnologies);
 			var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 100 });
 			GameManager.Instance.AttachSession(1, "map editor test", 0, world);
@@ -96,13 +100,18 @@ public partial class MapEdits : Node
 			Check(!board.PowerMode && board.GroupSelection.Count == 0, "P kept the old power selection active");
 			InspectUpperCorner(cutter);
 			KeyPress(Key.X);
-			Click(4, 1, shift: true); Click(3, 1, shift: true); Click(4, 1, shift: true);
-			Check(world.Buildings.Count == 4 && board.GroupSelection.Count == 1 && board.GroupSelection[0].Cell == new Vector2I(3, 1), "Shift-click did not toggle demolition targets");
 			Click(4, 1, shift: true);
-			KeyPress(Key.Delete);
-			Check(world.Buildings.Count == 2 && world.At(new(1, 1)) != null && world.At(new(2, 1)) != null, "Demolition removed the wrong selection");
+			Check(board.DeleteMode && world.Buildings.Count == 3 && world.At(new(4, 1)) == null && board.GroupSelection.Count == 0,
+				"Shift-click did not immediately demolish its target and clear the selection");
+			Click(3, 1, shift: true);
+			Check(board.DeleteMode && world.Buildings.Count == 2 && world.At(new(3, 1)) == null &&
+				world.At(new(1, 1)) != null && world.At(new(2, 1)) != null && board.GroupSelection.Count == 0,
+				"Repeated Shift-clicks selected buildings or demolished the wrong target");
 			KeyPress(Key.Z, true);
-			Check(world.Buildings.Count == 4 && world.Money == 25, "Point-selected demolition was not a single undo");
+			Check(world.Buildings.Count == 3 && world.At(new(3, 1)) != null && world.At(new(4, 1)) == null,
+				"Undo of a Shift-click demolition changed another target");
+			KeyPress(Key.Z, true);
+			Check(world.Buildings.Count == 4 && world.Money == 25, "Shift-click demolition did not restore the building and funds");
 			Button(4, 1, true, true);
 			Push(new InputEventMouseMotion { Position = Point(3, 1), ShiftPressed = true });
 			Check(board.DeleteMode && board.SelectionBox == new Rect2I(3, 1, 2, 1) && world.Buildings.Count == 4, "Drag demolished buildings before release");
@@ -147,7 +156,8 @@ public partial class MapEdits : Node
 			KeyPress(Key.Z, true);
 			SelectPair();
 			KeyPress(Key.X, true);
-			Check(world.Buildings.Count == 0 && world.Money == 77, "Cut did not remove/refund the selection");
+			Check(world.Buildings.Count == 0 && world.Money == 77 && board.GroupSelection.Count == 0 &&
+				!board.DeleteMode && board.PlacementGroup?.Count == 2, "Ctrl+X did not cut the selection into a placement preview");
 			KeyPress(Key.Z, true);
 			Check(world.Buildings.Count == 2 && world.Money == 55, "Undo cut lost layout or refunded twice");
 			KeyPress(Key.V, true);
@@ -207,8 +217,9 @@ public partial class MapEdits : Node
 			Check(lv2.IsVisibleInTree() && library.FindChild(cardName, true, false) != null, "Unlock did not refresh the open library and tier selector");
 			library.Close();
 			lv2.EmitSignal(BaseButton.SignalName.Pressed);
-			Check(board.World.Width == 5, "Advanced compression did not permit a 5×5 draft");
+			Check(board.World.Width == 5 && panel.GetNode<Label>("%NestingDepth").Text == "嵌套深度：0 / 5", "Advanced draft did not show its nesting budget");
 			panel.GetNode<Button>("%TierLv1").EmitSignal(BaseButton.SignalName.Pressed);
+			Check(panel.GetNode<Label>("%NestingDepth").Text == "嵌套深度：0 / 2", "Switching to a basic draft kept the advanced nesting budget");
 			manager.Delete(large.Id, savePath: null);
 			var draft = board.World;
 			var beforeDraft = draft.Money;
@@ -246,6 +257,31 @@ public partial class MapEdits : Node
 			Check(draft.Buildings.Count == 2 && draft.At(Vector2I.One)?.Kind == BuildingKind.Processor, "Blueprint stamp failed");
 			KeyPress(Key.Z, true);
 			Check(draft.Buildings.Count == 1 && world.Money == 2, "Draft undo leaked into factory");
+			Check(draft.TryPlace(BuildingKind.Market, Vector2I.Right, 0), "Could not seed a second draft building");
+			Click(0, 0, shift: true); Click(1, 0, shift: true);
+			Check(board.GroupSelection.Count == 2, "Draft Shift-click did not retain both cut targets");
+			KeyPress(Key.X, true);
+			Check(draft.Buildings.Count == 0 && !board.DeleteMode && board.PlacementGroup?.Count == 2 && world.Money == 2,
+				"Draft Ctrl+X did not cut both buildings into a placement preview");
+			Click(0, 1);
+			Check(draft.At(new(0, 1))?.Kind == BuildingKind.Processor && draft.At(new(1, 1))?.Kind == BuildingKind.Market,
+				"Pasting a cut draft group lost its relative layout");
+			KeyPress(Key.Z, true); KeyPress(Key.Z, true);
+			Click(0, 0, shift: true); Click(1, 0, shift: true);
+			Push(new InputEventKey { Keycode = Key.X, Pressed = true, MetaPressed = true });
+			Check(draft.Buildings.Count == 0 && !board.DeleteMode && board.PlacementGroup?.Count == 2,
+				"Command+X fell through to demolition mode instead of cutting the group");
+			KeyPress(Key.Z, true);
+			KeyPress(Key.X);
+			Click(0, 0, shift: true);
+			Check(board.DeleteMode && draft.At(Vector2I.Zero) == null && draft.At(Vector2I.Right) != null && board.GroupSelection.Count == 0,
+				"Draft Shift-click selected a building instead of demolishing it");
+			KeyPress(Key.Z, true);
+			Button(1, 0, true, true); Button(0, 0, false);
+			Check(board.DeleteMode && draft.Buildings.Count == 0 && board.SelectionBox == null && board.GroupSelection.Count == 0,
+				"Draft Shift-drag did not demolish the group on release");
+			KeyPress(Key.Z, true);
+			Check(draft.Buildings.Count == 2 && world.Money == 2, "Draft demolition undo changed the factory");
 			world.AdvanceTicks(2);
 			workshop.ShowWorkspace(WorkspaceKind.Factory);
 			KeyPress(Key.Z, true);
@@ -266,6 +302,7 @@ public partial class MapEdits : Node
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Check(!engine.IsVisibleInTree() && site.GetNode<Label>("Funds").IsVisibleInTree(), "A part available in the bag was still listed as missing");
+			tutorials.SkipAll(); // First-run guidance covers the backpack. Exercise the actual slot after dismissing it.
 			KeyPress(Key.E);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			var bagSlot = (ItemInfo)workshop.GetNode("UI/Backpack").FindChild("BagSlot0", true, false);
@@ -342,6 +379,7 @@ public partial class MapEdits : Node
 			GetTree().Quit();
 		}
 		catch (Exception error) { GD.PushError(error.ToString()); GetTree().Quit(1); }
+		finally { tutorials.StatePath = previousPath; System.IO.File.Delete(tutorialState); }
 	}
 
 	private static void ConfiguredStampOverlap()

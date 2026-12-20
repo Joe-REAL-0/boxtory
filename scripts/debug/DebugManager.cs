@@ -17,6 +17,8 @@ public sealed partial class DebugManager : Node
 	{
 		ProcessMode = ProcessModeEnum.Always;
 		Instance = this;
+		TranslationServer.AddTranslation(GD.Load<Translation>("res://data/localization/zh/debug.po"));
+		TranslationServer.AddTranslation(GD.Load<Translation>("res://data/localization/en/debug.po"));
 		OS.AddLogger(_log);
 		RegisterCommand("help", "ui.list_commands_or_show_help_for_a_command", ShowHelp, Argument.Command);
 		RegisterCommand("clear", "ui.clear_the_console_log", args =>
@@ -153,6 +155,13 @@ public sealed partial class DebugManager : Node
 			if (!key.Pressed || key.Echo) return;
 			if (_console.Visible) _console.Close();
 			else _console.Open();
+		}
+		else if (!_console.Visible && key is { Pressed: true, Echo: false } &&
+			(key.Keycode == Key.Slash || key.PhysicalKeycode == Key.Slash) &&
+			!key.CtrlPressed && !key.AltPressed && !key.MetaPressed)
+		{
+			GetViewport().SetInputAsHandled();
+			_console.Open("/");
 		}
 		else if (_console.Visible && key is { Keycode: Key.Escape, Pressed: true, Echo: false })
 		{

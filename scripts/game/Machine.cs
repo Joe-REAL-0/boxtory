@@ -129,7 +129,6 @@ internal sealed class ProcessOption
 	internal readonly int FundsYield;
 	internal Credits FundsYieldAt(int packingLevel) => RecipeManager.Instance.ScalePacked(FundsYield, packingLevel);
 	internal double DisplayFundsYield => FundsYield * Math.Pow(RecipeManager.Instance.UnitsPerPack, Active ? PackingLevel : 0);
-	internal readonly int EngineDelta;
 	internal readonly bool LooseOnly;
 
 	internal ProcessOption(ProcessingStage stage, Recipe recipe, Claim[] inputs, Claim[] outputs, int fundsCost, int fundsYield)
@@ -144,13 +143,12 @@ internal sealed class ProcessOption
 		FundsYield = fundsYield;
 		foreach (var input in recipe.Inputs)
 		{
-			if (FoldingEngines.LevelOf(input.ResourceId) != 0) EngineDelta -= input.Amount;
 			// Physical inputs share one packing level. Reject packs at admission, before they can block a slot.
 			for (int i = 0; i < input.WildcardIds.Count; i++)
 				if (input.WildcardIds[i] == RecipeManager.PackingLevelZeroWildcard) { LooseOnly = true; break; }
 		}
 		foreach (var output in recipe.Outputs)
-			if (FoldingEngines.LevelOf(output.ResourceId) != 0) { EngineDelta += output.Amount; LooseOnly = true; }
+			if (FoldingEngines.LevelOf(output.ResourceId) != 0) LooseOnly = true;
 	}
 }
 
@@ -214,21 +212,11 @@ internal sealed class ProcessingStage
 	internal int InputSlotCount => _inputs.Length;
 	internal int OutputSlotCount => _outputs.Length;
 
-	internal int CountFoldingEngines()
-	{
-		int total = 0;
-		foreach (ref readonly var slot in _inputs.AsSpan())
-			if (FoldingEngines.Count(slot.Item) != 0)
-				// Studies retain their engine until the last tick; uploads move their engine without consuming it.
-				total += Definition.Kind is BuildingKind.ResearchLab or BuildingKind.Uploader ? slot.Count : slot.Count - slot.Occupied;
-		foreach (ref readonly var slot in _outputs.AsSpan())
-			total += slot.Count * FoldingEngines.Count(slot.Item) + slot.Occupied * FoldingEngines.Count(slot.ClaimedItem);
-		return total;
-	}
 	private int InputStackLimit => Definition.InputStackLimit;
 	private int OutputStackLimit => Definition.OutputStackLimit;
 	internal int InputCapacity => InputSlotCount * InputStackLimit;
 	internal int OutputCapacity => OutputSlotCount * OutputStackLimit;
+	internal bool HasActiveJobs => _activeJobs != 0;
 	internal bool IsProducing => PoweredOn && _runningJobs != 0 && !StudyPausedForStorage && !AccelerationPaused;
 	internal bool IsOutputBlocked => _blockedOnStart || _activeJobs > _runningJobs;
 	internal bool HasCommittedStock
@@ -435,10 +423,11 @@ internal sealed class ProcessingStage
 		}
 		return true;
 	}
-	internal BufferSlot GetOutputSlot(int index) => _outputs[index].ForDisplay;
-	internal ItemDefinition? GetBufferedOutput(int index) => _outputs[index].Count != 0 ? _outputs[index].Item : null;
-	internal ItemDefinition? GetDispatchableOutput(int index, long tick) =>
-		_outputs[index].LogisticsReadyTick <= tick ? GetBufferedOutput(index) : null;
+internal BufferSlot GetOutputSlot(int index) => _outputs[index].ForDisplay;
+internal ItemDefinition? GetBufferedOutput(int index) => _outputs[index].Count != 0 ? _outputs[index].Item : null;
+internal ItemDefinition? GetDispatchableOutput(int index, long tick) =>
+    (Definition.Kind is BuildingKind.Packer or BuildingKind.Unpacker || _outputs[index].LogisticsReadyTick <= tick)
+        ? GetBufferedOutput(index) : null;
 
 	internal void TakeStock(bool input, int index, int count)
 	{
@@ -495,7 +484,7 @@ internal sealed class ProcessingStage
 		int index = destinationSlot ?? ReceivingSlot(item, 1, arrivalTick);
 		if ((uint)index >= _inputs.Length || !AcceptsInputItem(index, item)) return false;
 		ref readonly var slot = ref _inputs[index];
-		return (arrivalTick is not long tick || IsTradeStation || CanSchedulePhysicalInput(in slot, tick)) &&
+		return (arrivalTick is not long tick || IsTradeStation || Definition.Kind == BuildingKind.Packer || CanSchedulePhysicalInput(in slot, tick)) &&
 			CanFitInput(in slot, item, 1);
 	}
 	internal bool Accept(ItemDefinition item, int amount = 1)
@@ -512,17 +501,39 @@ internal sealed class ProcessingStage
 		slot.Reserved == (slot.ProcessArrivalTicks?.Count ?? 0) && ProcessArrivalGap(in slot, arrivalTick) >= 0;
 
 	// Keep deadlines ordered so a shorter route can deliver before a longer one already in flight.
-	private static int ProcessArrivalGap(in Slot slot, long arrivalTick)
-	{
-		if (arrivalTick < slot.LogisticsReadyTick) return -1;
-		if (slot.ProcessArrivalTicks is not { Count: > 0 } arrivals) return 0;
-		int index = arrivals.BinarySearch(arrivalTick);
-		if (index >= 0) return -1;
-		index = ~index;
-		if (index > 0 && arrivalTick - arrivals[index - 1] < LogisticsIntervalTicks ||
-			index < arrivals.Count && arrivals[index] - arrivalTick < LogisticsIntervalTicks) return -1;
-		return index;
-	}
+private static int ProcessArrivalGap(in Slot slot, long arrivalTick)
+{
+    if (arrivalTick < slot.LogisticsReadyTick) return -1;
+    if (slot.ProcessArrivalTicks is not { Count: > 0 } arrivals) return 0;
+    int index = arrivals.BinarySearch(arrivalTick);
+    if (index >= 0) return -1;
+    index = ~index;
+    if (index > 0 && arrivalTick - arrivals[index - 1] < LogisticsIntervalTicks ||
+        index < arrivals.Count && arrivals[index] - arrivalTick < LogisticsIntervalTicks) return -1;
+    return index;
+}
+
+private bool HasInputCooldown => Definition.Kind is not BuildingKind.Packer;
+
+private int ProcessGap(in Slot slot, long arrivalTick)
+{
+    if (!HasInputCooldown)
+    {
+        int insertion = slot.ProcessArrivalTicks?.BinarySearch(arrivalTick) ?? -1;
+        return insertion < 0 ? ~insertion : -1;
+    }
+    if (IsTradeStation)
+    {
+        int insertion = slot.ProcessArrivalTicks?.BinarySearch(arrivalTick) ?? -1;
+        return insertion < 0 ? ~insertion : -1;
+    }
+    int gap = ProcessArrivalGap(in slot, arrivalTick);
+    if (gap < 0) return -1;
+    int physicalCount = slot.Reserved - (slot.ProcessArrivalTicks?.Count ?? 0);
+    if (physicalCount != 0 && (physicalCount != 1 || slot.PhysicalArrivalTick is not long physicalTick ||
+        physicalTick < 0 || Math.Abs(arrivalTick - physicalTick) < LogisticsIntervalTicks)) return -1;
+    return gap;
+}
 
 	private int FindProcessInputGap(ItemDefinition item, long arrivalTick, out int index, int? destinationSlot = null)
 	{
@@ -533,20 +544,6 @@ internal sealed class ProcessingStage
 		return ProcessGap(in slot, arrivalTick);
 	}
 
-	private int ProcessGap(in Slot slot, long arrivalTick)
-	{
-		if (IsTradeStation)
-		{
-			int insertion = slot.ProcessArrivalTicks?.BinarySearch(arrivalTick) ?? -1;
-			return insertion < 0 ? ~insertion : insertion;
-		}
-		int gap = ProcessArrivalGap(in slot, arrivalTick);
-		if (gap < 0) return -1;
-		int physicalCount = slot.Reserved - (slot.ProcessArrivalTicks?.Count ?? 0);
-		if (physicalCount != 0 && (physicalCount != 1 || slot.PhysicalArrivalTick is not long physicalTick ||
-			physicalTick < 0 || Math.Abs(arrivalTick - physicalTick) < LogisticsIntervalTicks)) return -1;
-		return gap;
-	}
 
 	internal bool CanReserveProcessInput(ItemDefinition item, long arrivalTick) =>
 		FindProcessInputGap(item, arrivalTick, out _) >= 0;
@@ -569,11 +566,10 @@ internal sealed class ProcessingStage
 		ref var slot = ref _inputs[index];
 		var arrivals = slot.ProcessArrivalTicks;
 		int arrival = arrivals?.BinarySearch(tick) ?? -1;
-		if (arrival < 0 || !SameItem(slot.Item, item))
-			throw new InvalidOperationException("Processing link input reservation is missing.");
-		if (arrived && !settleEarly && (arrivals![0] != tick || tick < slot.LogisticsReadyTick))
-			throw new InvalidOperationException("Processing link cargo arrived out of order or during its input cooldown.");
-		arrivals!.RemoveAt(arrival);
+        if (arrival < 0 || !SameItem(slot.Item, item))
+            throw new InvalidOperationException("Processing link input reservation is missing.");
+        if (arrived && !settleEarly && HasInputCooldown && (arrivals![0] != tick || tick < slot.LogisticsReadyTick))
+            throw new InvalidOperationException("Processing link cargo arrived out of order or during its input cooldown.");
 		slot.Reserved--;
 		if (arrived) ArriveInput(ref slot, item, settleEarly ? null : tick);
 		else if (slot.Count == 0 && slot.Reserved == 0) slot.Item = null;
@@ -603,21 +599,38 @@ internal sealed class ProcessingStage
 	internal void ReserveInput(ItemDefinition item, long? arrivalTick = null, int? destinationSlot = null)
 	{
 		int index = destinationSlot ?? ReceivingSlot(item, 1, arrivalTick);
-		if ((uint)index >= _inputs.Length || !AcceptsInputItem(index, item) || !CanFitInput(in _inputs[index], item, 1))
-			throw new InvalidOperationException("Processing input reservation no longer fits.");
 		ref var slot = ref _inputs[index];
 		int processCount = slot.ProcessArrivalTicks?.Count ?? 0;
-		if (!IsTradeStation && processCount != 0 && (arrivalTick is not long tick || !CanSchedulePhysicalInput(in slot, tick)))
+		if (Definition.Kind != BuildingKind.Packer && !IsTradeStation && processCount != 0 &&
+			(arrivalTick is not long tick || !CanSchedulePhysicalInput(in slot, tick)))
 			throw new InvalidOperationException("Processing input reservation conflicts with a pending arrival.");
-		// Untimed and legacy physical claims remain restorable, but cannot promise a process delivery gap.
-		slot.PhysicalArrivalTick = slot.Reserved == processCount ? arrivalTick : null;
+		if (Definition.Kind == BuildingKind.Packer && !IsTradeStation && arrivalTick is long due)
+		{
+			(slot.ProcessArrivalTicks ??= new(Math.Min(InputStackLimit, 4))).Add(due);
+			slot.ProcessArrivalTicks.Sort();
+			slot.Reserved++;
+		}
+		else
+		{
+			slot.PhysicalArrivalTick = slot.Reserved == processCount ? arrivalTick : null;
+			slot.Reserved++;
+		}
 		slot.Item = ItemManager.Instance.Copy(item);
-		slot.Reserved++;
 	}
 
 	internal void ReleaseInput(ItemDefinition item, bool arrived, long? tick = null)
 	{
 		ref var slot = ref _inputs[ReservedInputSlot(item, processArrival: null)];
+		if (Definition.Kind == BuildingKind.Packer && slot.ProcessArrivalTicks is { } arrivals && tick is long arrivalTick)
+		{
+			int index = arrivals.BinarySearch(arrivalTick);
+			if (index < 0) throw new InvalidOperationException("Packer input reservation is missing.");
+			arrivals.RemoveAt(index);
+			slot.Reserved--;
+			if (arrived) ArriveInput(ref slot, ItemManager.Instance.Copy(item), tick);
+			else if (slot.Count == 0 && slot.Reserved == 0) slot.Item = null;
+			return;
+		}
 		if (slot.Reserved == (slot.ProcessArrivalTicks?.Count ?? 0))
 			throw new InvalidOperationException("Physical processing input reservation is missing.");
 		slot.PhysicalArrivalTick = null;
@@ -629,10 +642,9 @@ internal sealed class ProcessingStage
 	{
 		slot.Item = item;
 		slot.Count++;
-		if (tick is long now && !IsTradeStation) slot.LogisticsReadyTick = checked(now + LogisticsIntervalTicks);
+		if (tick is long now && !IsTradeStation && Definition.Kind != BuildingKind.Packer) slot.LogisticsReadyTick = checked(now + LogisticsIntervalTicks);
 		InputCount++;
 	}
-
 	internal ItemDefinition? DisplayInput()
 	{
 		if (FirstActive is { ActiveInputCount: > 0 } active) return _inputs[active.ActiveInputs[0].Slot].Item;
@@ -641,25 +653,27 @@ internal sealed class ProcessingStage
 		return null;
 	}
 
-	internal void TakeOutput(ItemDefinition item, long? tick = null)
-	{
-		ref var slot = ref _outputs[OutputSlotFor(item)];
-		if (tick is long now && !IsTradeStation) slot.LogisticsReadyTick = checked(now + LogisticsIntervalTicks);
-		slot.Count--;
-		slot.Reserved++;
-		OutputCount--;
-	}
+internal void TakeOutput(ItemDefinition item, long? tick = null)
+{
+    ref var slot = ref _outputs[OutputSlotFor(item)];
+    if (tick is long now && !IsTradeStation && Definition.Kind is not (BuildingKind.Packer or BuildingKind.Unpacker))
+        slot.LogisticsReadyTick = checked(now + LogisticsIntervalTicks);
+    slot.Count--;
+    slot.Reserved++;
+    OutputCount--;
+}
 
-	internal void TakeProcessOutput(ItemDefinition item, long tick)
-	{
-		int index = OutputSlotFor(item);
-		if (index < 0 || !SameItem(GetDispatchableOutput(index, tick), item))
-			throw new InvalidOperationException("Processing link output is not ready for dispatch.");
-		ref var slot = ref _outputs[index];
-		if (!IsTradeStation) slot.LogisticsReadyTick = checked(tick + LogisticsIntervalTicks);
-		slot.Count--;
-		OutputCount--;
-	}
+internal void TakeProcessOutput(ItemDefinition item, long tick)
+{
+    int index = OutputSlotFor(item);
+    if (index < 0 || !SameItem(GetDispatchableOutput(index, tick), item))
+        throw new InvalidOperationException("Processing link output is not ready for dispatch.");
+    ref var slot = ref _outputs[index];
+    if (!IsTradeStation && Definition.Kind is not (BuildingKind.Packer or BuildingKind.Unpacker))
+        slot.LogisticsReadyTick = checked(tick + LogisticsIntervalTicks);
+    slot.Count--;
+    OutputCount--;
+}
 
 	internal int ReservedShipmentCount(ItemDefinition item)
 	{
@@ -705,7 +719,7 @@ internal sealed class ProcessingStage
 		{
 			while (option.Enabled && !option.Active &&
 				(IsPreview || option.FundsCost == 0 || option.FundsCost <= funds) &&
-				InputsReady(option, world: world) && (option.EngineDelta == 0 || world?.CanStartEngineJob(option.EngineDelta) == true) &&
+				InputsReady(option, world: world) &&
 				PrepareClaims(option, out int duration) &&
 				(Definition.Kind != BuildingKind.Buyer || option.ActiveOutputCount > 0))
 			{

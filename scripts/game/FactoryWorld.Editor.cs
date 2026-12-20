@@ -7,7 +7,7 @@ using Godot;
 public sealed partial class FactoryWorld
 {
 	private sealed record Addition(PlacedBuilding Building, Credits Price, BoxRuntime? InstalledBox);
-	private sealed record Settlement(PlacedBuilding Building, Credits Price, InstallationParts FromBag, EngineStock FromLegacy, InstallationParts Delivered, string State);
+	private sealed record Settlement(PlacedBuilding Building, Credits Price, InstallationParts FromBag, InstallationParts Delivered, string State);
 	private sealed class LayoutEdit
 	{
 		internal readonly List<Addition> Added = new();
@@ -141,7 +141,7 @@ public sealed partial class FactoryWorld
 			}
 		}
 		var parts = building.ConstructionParts;
-		bool pending = !FreeBuild && (!CanAffordPlacement(Money, cost) || !TryPayParts(parts, out _));
+		bool pending = !FreeBuild && (!CanAffordPlacement(Money, cost) || !TryPayParts(parts));
 		building.PendingPurchasePrice = pending ? cost : null;
 		if (pending && building.Box is { } plannedBox) plannedBox.PreserveInstalledDefinition = true;
 		if (!pending) Money -= cost;
@@ -176,7 +176,7 @@ public sealed partial class FactoryWorld
 				var building = _buildings[i];
 				if (building.PendingPurchasePrice is not Credits cost || building.BlueprintLocked || !CanAffordPlacement(Money, cost)) continue;
 				var demand = building.PendingPartsDemand;
-				if (!TryPayParts(demand, out var legacy))
+				if (!TryPayParts(demand))
 				{
 					// Before the backpack unlocks, the commissioning part can come from the line
 					// facing the station. Take it only when this purchase can settle in full.
@@ -190,7 +190,7 @@ public sealed partial class FactoryWorld
 				Money -= cost;
 				_topologyDirty = changed = true;
 				if (edit != null && !ContainsAddition(edit, building))
-					edit.Settled.Add(new(building, cost, demand - new InstallationParts(legacy, 0), legacy, delivered, JsonSerializer.Serialize(building.Serialize())));
+					edit.Settled.Add(new(building, cost, demand, delivered, JsonSerializer.Serialize(building.Serialize())));
 				if (!demand.IsEmpty) Inventory.BagChanged();
 				PurchaseCompleted?.Invoke(building);
 			}
@@ -231,7 +231,7 @@ public sealed partial class FactoryWorld
 		InstallationParts deposits = default;
 		foreach (var building in group)
 		{
-			if (At(building.Cell) != building || edit.Removed.Contains(building) || HasPackedCargo(building)) return false;
+			if (At(building.Cell) != building || edit.Removed.Contains(building) || !CanDemolish(building)) return false;
 			edit.Removed.Add(building);
 			deposits += building.DeliveredParts;
 		}
@@ -310,27 +310,12 @@ public sealed partial class FactoryWorld
 		// Reverse deposits and indirect purchases in one backpack transfer: refunds can
 		// fund restored deposits even when there is no empty slot between the two.
 		InstallationParts bagChange = default;
-		EngineStock legacyRefund = default;
-		int usageChange = 0;
 		foreach (var added in edit.Added)
 			if (At(added.Building.Cell) == added.Building)
-			{
 				bagChange += added.Building.DeliveredParts;
-				usageChange -= added.Building.CountFoldingEngines() - added.Building.DeliveredParts.Engines.Total;
-			}
-		foreach (var settlement in reversals)
-		{
-			bagChange += settlement.FromBag;
-			legacyRefund += settlement.FromLegacy;
-			usageChange += settlement.FromBag.Engines.Total + settlement.FromLegacy.Total + settlement.Delivered.Engines.Total;
-		}
-		foreach (var removed in edit.Removed)
-		{
-			bagChange -= removed.DeliveredParts;
-			usageChange += removed.CountFoldingEngines() - removed.DeliveredParts.Engines.Total;
-		}
-		if (!CanStartEngineJob(usageChange) || !Inventory.TryChangeBagParts(bagChange)) return false;
-		UploadedEngines += legacyRefund;
+		foreach (var settlement in reversals) bagChange += settlement.FromBag;
+		foreach (var removed in edit.Removed) bagChange -= removed.DeliveredParts;
+		if (!Inventory.TryChangeBagParts(bagChange)) return false;
 		foreach (var added in edit.Added) if (At(added.Building.Cell) == added.Building) Remove(added.Building);
 		foreach (var building in edit.Removed) AddBuilding(building);
 		foreach (var settlement in reversals)
@@ -343,7 +328,7 @@ public sealed partial class FactoryWorld
 		Earned -= edit.Sales;
 		_topologyDirty = true;
 		_editHistory.Pop();
-		if (!bagChange.IsEmpty || legacyRefund != default) Inventory.BagChanged();
+		if (!bagChange.IsEmpty) Inventory.BagChanged();
 		SettlePendingPurchases(silent: true);
 		return true;
 	}

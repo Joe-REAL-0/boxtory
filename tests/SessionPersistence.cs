@@ -38,6 +38,7 @@ public partial class SessionPersistence : Node
             CheckBackpackPersistence();
             CheckSampleValueMigration(saves);
 
+            CheckAutosaveOrdering(saves, gm);
             gm.StartingFunds = 8000;
             Require(saves.TryStartNewSavedSession(1, "Original"), "Could not start saved session");
             var world = gm.ActiveWorld!;
@@ -200,9 +201,29 @@ public partial class SessionPersistence : Node
         }
         finally
         {
+            GameManager.Instance.EndSession();
             saves.SaveDirectoryPath = originalDirectory;
             directory.Delete(recursive: true);
         }
+    }
+
+    private static void CheckAutosaveOrdering(SaveManager saves, GameManager game)
+    {
+        Require(saves.TryStartNewSavedSession(1, "Autosave"), "Could not start autosave fixture");
+        game.AdvancePlayTime(40);
+        saves.AutosaveCurrentGame();
+        game.AdvancePlayTime(20);
+        Require(saves.TrySaveCurrentGameAs(2, "Second slot") &&
+            saves.ReadSaveDocument(1)!.PlayTimeTicks == 40 && saves.ReadSaveDocument(2)!.PlayTimeTicks == 60,
+            "An in-flight autosave followed the session into the new slot");
+
+        saves.AutosaveCurrentGame();
+        game.AdvancePlayTime(20);
+        Require(saves.SaveCurrentGame() && saves.ReadSaveDocument(2)!.PlayTimeTicks == 80,
+            "An older autosave overwrote the final save");
+        saves.AutosaveCurrentGame();
+        game.EndSession();
+        Require(saves.DeleteSave(2) && saves.ReadSaveDocument(2) == null, "An in-flight autosave recreated a deleted slot");
     }
 
     private static void CheckSampleValueMigration(SaveManager saves)

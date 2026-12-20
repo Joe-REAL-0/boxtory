@@ -12,6 +12,7 @@
 [ext_resource type="Font" path="res://assets/ui/ui_font.tres" id="ui_font"]
 [ext_resource type="Script" uid="uid://cmc7j6ifof2eo" path="res://scripts/ui/WorkshopHud.cs" id="WorkshopHud"]
 [ext_resource type="Script" path="res://scripts/ui/BuildingPowerButton.cs" id="building_power_button"]
+[ext_resource type="Script" path="res://scripts/ui/BuildingVariantStrip.cs" id="variant_strip"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_14o67"]
 
@@ -284,6 +285,58 @@ script = ExtResource("KeycapActionChip")
 KeyText = "RMB"
 Clickable = true
 ActionText = "ui.reselect"
+
+[node name="VariantStripAnchor" type="HBoxContainer" parent="." unique_id=1552691447]
+layout_mode = 0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -112.0
+offset_bottom = -64.0
+grow_vertical = 0
+mouse_filter = 2
+alignment = 1
+
+[node name="VariantStrip" type="Control" parent="VariantStripAnchor" unique_id=907282314]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("variant_strip")
+
+[node name="OperationHints" type="HBoxContainer" parent="." unique_id=1483926581]
+layout_mode = 0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -42.0
+offset_right = -16.0
+offset_bottom = -16.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 0
+
+[node name="MultiSelect" type="Control" parent="OperationHints" unique_id=1417002331]
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("KeycapActionChip")
+KeyText = "Shift"
+ActionText = "ui.multi_select"
+
+[node name="Copy" type="Control" parent="OperationHints" unique_id=2045110587]
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("KeycapActionChip")
+KeyText = "Ctrl+C"
+ActionText = "ui.copy"
+
+[node name="Paste" type="Control" parent="OperationHints" unique_id=1187069922]
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("KeycapActionChip")
+KeyText = "Ctrl+V"
+ActionText = "ui.paste"
 
 [node name="BuildingInspectorAnchor" type="HBoxContainer" parent="." unique_id=426945888]
 visible = false

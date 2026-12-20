@@ -246,26 +246,51 @@ public partial class EmergencyFinance : Node
             researchRate.GetGlobalRect().Position.Y >= dataBalance.GetGlobalRect().End.Y &&
             Mathf.IsEqualApprox(researchRate.GetGlobalRect().Position.Y, net.GetGlobalRect().Position.Y),
             "Global research speed must be in points per second beneath research data, aligned with net income");
-        Require(queue.GetNode<Control>("Entry0").GetGlobalRect().Position.X > queue.GetNode<Control>("Entry1").GetGlobalRect().Position.X &&
-            !queue.GetNode<Control>("Entry1/Consumption").IsVisibleInTree(), "Research consumption appeared on a waiting tile or the head was not rightmost");
-        CheckHead(queue, "0", "research_data");
+        var head = queue.GetNode<Control>("Entry0").GetGlobalRect();
+        var waiting = queue.GetNode<Control>("Entry1").GetGlobalRect();
+        Require(head.Size.X == head.Size.Y && head.Size.X > waiting.Size.X && waiting.End.X < head.Position.X,
+            "The rightmost research project must be a larger square");
+        for (int i = 1; i < queue.GetChildCount(); i++)
+        {
+            var tile = queue.GetNode<Control>($"Entry{i}");
+            Require(tile.Size.X == tile.Size.Y && !tile.GetNode<Label>("Progress").IsVisibleInTree(),
+                "A waiting tile was not square or showed the head's progress");
+        }
+        var tip = main.GetNode<Control>("UI/info_canvas/HoverInfo");
+        async Task HoverProject(Rect2 tile, string id)
+        {
+            GetViewport().PushInput(new InputEventMouseMotion { Position = tile.GetCenter() }, inLocalCoords: true);
+            await Layout();
+            var project = ResearchManager.GetNode(id);
+            var body = tip.GetNode<RichTextLabel>("Body").Text;
+            Require(tip.IsVisibleInTree() && tip.GetNode<Label>("Title").Text == L10n.Text(project.Name) &&
+                body.Contains(project.RequiredFunds > 0 ? "信用点" : "数据") && body.Contains(project.RequiredProgress.ToString()),
+                $"Wrong name or total resource cost on hover for {id}: {body}");
+        }
+        await HoverProject(waiting, "L02");
+        await HoverProject(head, "M08");
+        CheckHead(queue, "99%");
         research.ApplyData(1);
         world.AdvanceTicks(1);
         await Layout();
-        CheckHead(queue, "1", "research_data");
+        CheckHead(queue, "99%");
         research.ApplyData(1);
         world.AdvanceTicks(1);
         await Layout();
         Require(research.CurrentProject?.Id == "L02" && world.ResearchDataPerSecond == 2, "The last two banked data points did not finish the head");
-        Require(research.Queue.Count == 4 && queue.GetChildCount() == 4 && queue.GetNode<Control>("Entry3/Icon") is MachineThumbControl,
+        Require(research.Queue.Count == 4 && queue.GetChildCount() == 4 && queue.GetNode<Control>("Entry3/Icon").IsVisibleInTree(),
             "The previously hidden buyer project did not enter the fourth visible slot after the head finished");
-        CheckHead(queue, "0", "funds");
+        CheckHead(queue, "0%");
+        // InfoManager reads the queue's updated registration on the next frame.
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        Require(tip.GetNode<Label>("Title").Text == L10n.Text(ResearchManager.GetNode("L02").Name),
+            "The tooltip kept the completed project under a stationary pointer");
         Require(world.TrySpend(world.Money - 3), "Could not stage depleted credit research");
         world.AdvanceTicks(5);
         await Layout();
         Require(world.Money == 0 && research.CurrentProgress == 3 && world.ResearchCreditsPerSecond == 3 && world.ResearchDataPerSecond == 2 &&
             net.Text == "-205 / s", "Depleted research did not spend down to zero or continued at nominal speed");
-        CheckHead(queue, "3", "funds");
+        CheckHead(queue, "1%");
 
         var dialog = overlay.GetNode<Control>("EmergencyLoanDialog");
         world.AdvanceTicks(112); // Seven ticks since the last receipt above.
@@ -281,6 +306,25 @@ public partial class EmergencyFinance : Node
         {
             var choice = (Button)dialog.FindChild(name, true, false);
             Require(choice.IsVisibleInTree() && !choice.Disabled && panel.Encloses(choice.GetGlobalRect()), $"HUD offer clips or disables {name}");
+        }
+        // A hidden wrapped label can initially measure as a single narrow column. The first offer,
+        // and subsequent language/mode changes, must hug their contents instead of retaining that height.
+        foreach (var locale in new[] { L10n.Chinese, L10n.English, L10n.Chinese })
+        {
+            TranslationServer.SetLocale(locale);
+            foreach (var mode in new[] { HudMode.Build, HudMode.Inspect })
+            {
+                workshop.SetMode((int)mode);
+                await Layout();
+                panel = dialog.GetGlobalRect();
+                var terms = dialog.GetNode<Label>("%Terms");
+                var cooldown = dialog.GetNode<Label>("%Cooldown");
+                var actions = dialog.GetNode<Button>("%AcceptLoan").GetGlobalRect().Merge(dialog.GetNode<Button>("%DeclineLoan").GetGlobalRect());
+                Require(bounds.Encloses(panel) && panel.Encloses(terms.GetGlobalRect()) && panel.Encloses(cooldown.GetGlobalRect()) &&
+                    panel.Encloses(actions) && terms.GetLineCount() > 1 && terms.Size.Y >= terms.GetLineCount() * terms.GetLineHeight() &&
+                    panel.End.Y - actions.End.Y <= 16 && Mathf.IsEqualApprox(panel.End.Y, bounds.End.Y - (mode == HudMode.Build ? 324 : 64)),
+                    $"Loan text or actions escaped the compact {locale} {mode} offer: {panel}, actions {actions}");
+            }
         }
         long tick = world.CurrentTick, playTime = game.PlayTimeTicks;
         workshop._PhysicsProcess(BuildingManager.TickSeconds);
@@ -305,14 +349,16 @@ public partial class EmergencyFinance : Node
             $"Accept did not settle: dialog={dialog.Visible}, funds={world.Money}, debt={world.HasEmergencyLoan}, tick={world.CurrentTick}");
         for (int i = 0; i < 20; i++) workshop._PhysicsProcess(BuildingManager.TickSeconds);
         await Layout();
+        await HoverProject(head, "L02");
         Require(world.Money == 100 && research.CurrentProgress == 3 && world.ResearchCreditsPerSecond == 0 &&
-            queue.GetNode<Label>("Entry0/Progress").Text == "等待还款", "Credit research spent loan proceeds or did not show the repayment wait");
+            tip.GetNode<RichTextLabel>("Body").Text.Contains("等待还款"), "Credit research spent loan proceeds or did not show the repayment wait");
+        CheckHead(queue, "1%");
         world.CreditPlayerSale(201);
         Require(world.Money == 181 && !world.HasEmergencyLoan, "A sale crossing 300 did not settle the loan for 120");
         Require(world.TrySpend(180), "Could not stage the next credit research tick with one credit left");
         for (int i = 0; i < 20; i++) workshop._PhysicsProcess(BuildingManager.TickSeconds);
         await Layout();
-        CheckHead(queue, "1", "funds");
+        CheckHead(queue, "2%");
         Require(research.CurrentProgress == 4 && world.Money == 0, "Credit research did not resume at its saved progress after repayment");
         Require(!dialog.IsVisibleInTree() && !world.ShouldOfferEmergencyLoan && net.Text == "-1 / s", "A one-second gap after repayment was mistaken for a factory outage");
         // Twenty ticks since repayment; 99 more should still leave the HUD quiet.
@@ -363,16 +409,15 @@ public partial class EmergencyFinance : Node
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     }
 
-    private static void CheckHead(Control queue, string amount, string asset)
+    private static void CheckHead(Control queue, string percent)
     {
-        var row = queue.GetNode<Control>("Entry0/Consumption");
-        var number = row.GetNode<Label>("Amount");
-        var icon = row.GetNode<TextureRect>("Icon");
-        var unit = row.GetNode<Label>("Unit");
-        Require(number.IsVisibleInTree() && icon.IsVisibleInTree() && unit.IsVisibleInTree() && number.Text == amount && unit.Text == "/ s" &&
-            icon.Texture?.ResourcePath == $"res://assets/{asset}.svg" && number.GetGlobalRect().End.X <= icon.GetGlobalRect().Position.X &&
-            icon.GetGlobalRect().End.X <= unit.GetGlobalRect().Position.X && row.GetGlobalRect().Position.Y >= queue.GetNode<Control>("Entry0/Progress").GetGlobalRect().End.Y,
-            $"Head did not display {amount} [{asset}] / s under progress");
+        var tile = queue.GetNode<Control>("Entry0");
+        var badge = tile.GetNode<Label>("Progress");
+        var rect = badge.GetGlobalRect();
+        var head = tile.GetGlobalRect();
+        Require(badge.IsVisibleInTree() && badge.Text == percent && head.Encloses(rect) &&
+            rect.GetCenter().X > head.GetCenter().X && rect.GetCenter().Y > head.GetCenter().Y &&
+            !tile.HasNode("Consumption"), $"Expected only a bottom-right {percent} progress badge on the active project");
     }
 
     private static void PressKey(Viewport viewport, Key key)

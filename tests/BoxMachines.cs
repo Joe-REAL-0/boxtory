@@ -29,6 +29,7 @@ public partial class BoxMachines : Node
             SplitterBackpressure();
             CrossingAndEmptyLoop();
             NestedRoundTrip();
+            NestingDepthLimits();
             LegacyBoxMigration();
             RevisionRebind();
             PreEngineTransportRevision();
@@ -417,6 +418,64 @@ public partial class BoxMachines : Node
         }
     }
 
+    private static void NestingDepthLimits()
+    {
+        var library = new BlueprintManager(); // Isolated library; never writes a file or replaces the autoload.
+        try
+        {
+            var leafWorld = new FactoryWorld(3, 3, freeBuild: true);
+            Place(leafWorld, BuildingKind.Belt, 0, 1);
+            var leaf = Save(leafWorld, 1);
+            Require(leaf.Compiled.NestingDepth == 0, "A blueprint with no loaded child box must have depth zero");
+            var branch = Save(Wrap(1, leaf), 1);
+            var siblings = Wrap(1, branch);
+            siblings.AssignBoxBlueprint(Place(siblings, BuildingKind.BoxLv1, 2, 2), leaf);
+            var basic = Save(siblings, 1);
+            Require(basic.Compiled.NestingDepth == 2, "The basic limit should admit the deepest branch without adding sibling depths");
+            Reject(Wrap(1, basic), 1, 3);
+
+            var replacement = Save(leafWorld, 1);
+            var edit = library.SaveFromWorld(leaf.Id, "deepen leaf", 1, Wrap(1, replacement), out _, savePath: null);
+            Require(!edit.Ok && library.Get(leaf.Id) == leaf && basic.CanInstall && basic.Compiled.NestingDepth == 2 && branch.Compiled.NestingDepth == 1,
+                "Editing a shared child bypassed its grandparent's limit or damaged the previous library");
+
+            var advanced = basic;
+            for (int depth = 3; depth <= 5; depth++)
+            {
+                advanced = Save(Wrap(2, advanced), 2);
+                Require(advanced.Compiled.NestingDepth == depth, $"Wrong advanced depth at {depth}");
+            }
+            library.DeserializeFromJson(library.SerializeToJson());
+            advanced = library.Get(advanced.Id)!;
+            Require(advanced.CanInstall && advanced.Compiled.NestingDepth == 5, "Reload lost the maximum-depth blueprint");
+            Reject(Wrap(2, advanced), 2, 6);
+        }
+        finally { library.Free(); }
+
+        static FactoryWorld Wrap(int level, BoxBlueprint child)
+        {
+            int size = BoxGeometry.InteriorSize(level);
+            var world = new FactoryWorld(size, size, freeBuild: true);
+            Require(world.AssignBoxBlueprint(Place(world, child.BoxKind, 0, 1), child), "Could not load nested blueprint");
+            return world;
+        }
+
+        BoxBlueprint Save(FactoryWorld world, int tier)
+        {
+            var result = library.SaveFromWorld(null, "nest", tier, world, out var saved, savePath: null);
+            Require(result.Ok, result.Message);
+            return saved!;
+        }
+
+        void Reject(FactoryWorld world, int tier, int depth)
+        {
+            var result = library.SaveFromWorld(null, "too deep", tier, world, out var saved, savePath: null);
+            Require(!result.Ok && saved == null && result.Compiled.NestingDepth == depth &&
+                result.Diagnostics.Any(d => d.Severity == BlueprintDiagnosticSeverity.Error && d.Cells.Contains(new Vector2I(0, 1))),
+                $"Lv.{tier} did not report and reject depth {depth} at the responsible box");
+        }
+    }
+
     private static void DiagnosticRegistration()
     {
         var layout = new FactoryWorld(3, 3, freeBuild: true);
@@ -769,7 +828,7 @@ public partial class BoxMachines : Node
         var loaded = FactoryWorld.Deserialize(saved, blueprintResolver: _ => current);
         var restored = loaded.At(box.Cell)!.Box!;
         Require(loaded.LoadWarnings.Count == 0 && restored.Definition.Revision == current.Compiled.Revision &&
-            restored.Devices["2,1"].InputCount == 37 && loaded.UploadedEngines.Total == 0 && loaded.Money == world.Money,
+            restored.Devices["2,1"].InputCount == 37 && loaded.Inventory.BagEngines.Total == 0 && loaded.Money == world.Money,
             "Catalog upgrade lost legacy packer state, left stale admissions or charged for reinstallation");
     }
 

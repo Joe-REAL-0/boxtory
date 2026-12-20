@@ -11,15 +11,17 @@ public sealed partial class SettingsPanel : Control
 	public event Action? Closed;
 
 	private OptionButton _language = null!;
+	private OptionButton _resolution = null!;
 	private HSlider _volumeSlider = null!;
 	private Label _volumeValueLabel = null!;
 	private SquareToggle _fullscreenToggle = null!;
-	private SquareToggle _autoSaveToggle = null!;
+	private SpinBox _autosaveInterval = null!;
 	private SquareToggle _productionLightsToggle = null!;
 	private Label _statusFeedbackLabel = null!;
 
 	public override void _Ready()
 	{
+		SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 		_volumeSlider = GetNode<HSlider>("%Volume");
 		_language = GetNode<OptionButton>("%Language");
 		_language.AddItem("简体中文");
@@ -28,8 +30,12 @@ public sealed partial class SettingsPanel : Control
 		_language.SetItemMetadata(1, L10n.English);
 		_volumeValueLabel = GetNode<Label>("%VolumeValue");
 		_fullscreenToggle = GetNode<SquareToggle>("%Fullscreen");
+		_resolution = GetNode<OptionButton>("%Resolution");
+		foreach (var size in GameSettingsData.WindowSizes)
+			_resolution.AddItem($"{size.X} × {size.Y}");
+		_fullscreenToggle.Toggled += fullscreen => _resolution.Disabled = fullscreen;
 		_productionLightsToggle = GetNode<SquareToggle>("%ProductionLights");
-		_autoSaveToggle = GetNode<SquareToggle>("%AutoSave");
+		_autosaveInterval = GetNode<SpinBox>("%AutosaveInterval");
 		_statusFeedbackLabel = GetNode<Label>("%Status");
 		_volumeSlider.ValueChanged += val => _volumeValueLabel.Text = $"{Mathf.RoundToInt((float)val * 100f)}%";
 		GetNode<Button>("%Back").Pressed += Close;
@@ -65,7 +71,9 @@ public sealed partial class SettingsPanel : Control
 		_volumeSlider.Value = settings.MasterVolume;
 		_volumeValueLabel.Text = $"{Mathf.RoundToInt((float)settings.MasterVolume * 100f)}%";
 		_fullscreenToggle.SetPressedNoSignal(settings.Fullscreen);
-		_autoSaveToggle.SetPressedNoSignal(settings.AutoSaveOnExit);
+		_resolution.Select(Array.IndexOf(GameSettingsData.WindowSizes, new Vector2I(settings.WindowWidth, settings.WindowHeight)));
+		_resolution.Disabled = settings.Fullscreen;
+		_autosaveInterval.Value = settings.AutoSaveIntervalMinutes;
 		_productionLightsToggle.SetPressedNoSignal(settings.ShowProductionLights);
 	}
 
@@ -77,12 +85,15 @@ public sealed partial class SettingsPanel : Control
 
 	private void ApplyAndSave()
 	{
+		var size = GameSettingsData.WindowSizes[_resolution.Selected];
 		var data = new GameSettingsData
 		{
 			Locale = _language.GetItemMetadata(_language.Selected).AsString(),
 			MasterVolume = Math.Round(_volumeSlider.Value, 2),
 			Fullscreen = _fullscreenToggle.ButtonPressed,
-			AutoSaveOnExit = _autoSaveToggle.ButtonPressed,
+			WindowWidth = size.X,
+			WindowHeight = size.Y,
+			AutoSaveIntervalMinutes = (int)_autosaveInterval.Value,
 			ShowProductionLights = _productionLightsToggle.ButtonPressed
 		};
 		GameManager.Instance.ApplySettings(data, persist: true);

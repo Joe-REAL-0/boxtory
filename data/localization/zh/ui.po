@@ -54,10 +54,6 @@ msgstr "送入样品，获得科研数据。"
 msgid "ui.active_slot"
 msgstr "当前槽位"
 
-#: scripts/debug/DebugManager.GameCommands.cs:78
-msgid "ui.added_to_backpack_slot"
-msgstr "已向背包格 {0} 添加 {1} 件{2}。"
-
 #: scene/prefab/blueprint/blueprint_library_window.tscn:150
 msgid "ui.all_blueprints"
 msgstr "全部蓝图"
@@ -65,10 +61,6 @@ msgstr "全部蓝图"
 #: scene/prefab/blueprint/blueprint_library_window.tscn:101
 msgid "ui.all_blueprints_preview"
 msgstr "全部蓝图预览"
-
-#: scripts/debug/DebugManager.Completion.cs:49
-msgid "ui.ambiguous_name_use_the_internal_id"
-msgstr "名称不唯一：{0}。请使用内部 ID。"
 
 #: scripts/ui/ItemInfo.cs:175 scripts/ui/RecipeInfo.cs:26 scripts/ui/RecipeInfo.cs:205
 msgid "ui.any_item"
@@ -82,9 +74,9 @@ msgstr "不限物品（清除筛选）"
 msgid "ui.auto"
 msgstr "自动"
 
-#: scene/prefab/menu/settings_panel.tscn:271
-msgid "ui.autosave_on_exit"
-msgstr "退出时自动保存"
+#: scene/prefab/menu/settings_panel.tscn:287
+msgid "ui.autosave_interval_minutes"
+msgstr "自动存档间隔（分钟）"
 
 #: scene/prefab/inspector/production_recipe_catalog.tscn:16
 msgid "ui.available_recipes"
@@ -135,17 +127,9 @@ msgstr "背包未解锁：请先购买物流科技 L02"
 msgid "ui.backpack_locked_tech_l02"
 msgstr "背包未解锁 · 科技 L02"
 
-#: scripts/debug/DebugManager.GameCommands.cs:69
-msgid "ui.backpack_slot_cannot_hold_this_stack_no_items_were_added"
-msgstr "背包格 {0} 无法容纳这批物品；未添加任何物品。"
-
 #: scripts/ui/ResearchTree.cs:384
 msgid "ui.backpack_slots"
 msgstr "背包格数：{0} → {1} 格"
-
-#: scripts/debug/DebugManager.GameCommands.cs:57
-msgid "ui.backpack_slots_are_numbered_from_1_to"
-msgstr "背包格编号必须在 1 至 {0} 之间。"
 
 msgid "ui.balance_after_purchase_reserve_required"
 msgstr "当前余额：{0}\n购买后余额：{1}\n最低周转金：{2}"
@@ -409,10 +393,6 @@ msgstr "清除加工配方"
 msgid "ui.clear_selection"
 msgstr "清除选中项目"
 
-#: scripts/debug/DebugManager.cs:22
-msgid "ui.clear_the_console_log"
-msgstr "清空控制台日志。"
-
 #: scripts/ui/FilterSlot.cs:47
 msgid "ui.clear_this_output_filter"
 msgstr "清除该方向的输出物品"
@@ -510,10 +490,6 @@ msgstr "保存到槽位 {0:00} 失败，当前存档未更改。"
 msgid "ui.create"
 msgstr "创建"
 
-#: scripts/debug/DebugManager.GameCommands.cs:28
-msgid "ui.credit_balance_set_to"
-msgstr "信用点余额已设为 {0}。"
-
 #: scene/global_ui.tscn:186
 msgid "ui.credits"
 msgstr "信用点"
@@ -570,10 +546,6 @@ msgstr "\n研究数据已存满，工厂研究暂停。请将科研项目加入�
 
 msgid "ui.data_storage_is_full_queue_a_project_to_resume_factory_research"
 msgstr "库存已满，工厂研究暂停。请将科研项目加入队列。"
-
-#: scene/prefab/menu/debug_console.tscn:42
-msgid "ui.debug_console_select_tab_complete_enter_run_f2_esc_close"
-msgstr "DEBUG // 调试控制台　·　↑ ↓ 选择　·　Tab 补全　·　Enter 执行　·　F2 / Esc 关闭"
 
 #: scene/prefab/menu/emergency_loan_dialog.tscn:67
 msgid "ui.decline"
@@ -770,8 +742,11 @@ msgid "ui.filter"
 msgstr "筛选"
 
 #: scripts/ui/ResearchTree.cs:327
-msgid "ui.fits_lower_level_factory_boxes"
-msgstr "可嵌套低级工厂盒"
+msgid "ui.maximum_nesting_depth"
+msgstr "最大嵌套深度：{0}"
+
+msgid "ui.nesting_depth"
+msgstr "嵌套深度：{0} / {1}"
 
 #: scene/prefab/blueprint/blueprint_library_card.tscn:105
 msgid "ui.folder"
@@ -788,9 +763,6 @@ msgstr "文件夹名称"
 #: scene/prefab/blueprint/blueprint_library_window.tscn:350
 msgid "ui.folders_blueprints"
 msgstr "{0} 个文件夹  ·  {1} 张蓝图"
-
-msgid "ui.folding_engines"
-msgstr "折叠引擎 {0}/{1}"
 
 msgid "ui.for_sale"
 msgstr "可购买"
@@ -967,14 +939,6 @@ msgstr "{0}（光圈总装）"
 msgid "ui.item"
 msgstr "件"
 
-#: scripts/debug/DebugManager.cs:28
-msgid "ui.item_bag_slot_item_id_amount_add_items_to_a_specific_backpack_slot"
-msgstr "/item <bag-slot> <item-id> <amount>：向指定背包槽位添加物品。"
-
-#: scripts/debug/DebugManager.GameCommands.cs:62
-msgid "ui.item_quantity_must_be_a_positive_whole_number"
-msgstr "物品数量必须是正整数。"
-
 #: scripts/ui/WorkshopHud.cs:327
 msgid "ui.items"
 msgstr "（{0} 件） · {1}"
@@ -1003,10 +967,6 @@ msgstr "朝左 ←"
 msgid "ui.level_1_package"
 msgstr "一级包"
 
-#: scripts/debug/DebugManager.cs:21
-msgid "ui.list_commands_or_show_help_for_a_command"
-msgstr "列出命令，或查看指定命令的帮助。"
-
 #: scripts/ui/SaveSelectPanel.cs:206
 msgid "ui.load_game"
 msgstr "读取存档"
@@ -1034,10 +994,6 @@ msgstr "仅接收物流设备输入"
 msgid "ui.logistics_limit_items_min"
 msgstr "物流上限：{0:G4}物品/min"
 
-#: scripts/debug/DebugManager.cs:30
-msgid "ui.logs_replay_recently_captured_godot_log_messages"
-msgstr "/logs：输出最近捕获的 Godot 日志。"
-
 #: scripts/manager/BlueprintManager.cs:78
 msgid "ui.lv_blueprint"
 msgstr "Lv.{0} 蓝图 {1}"
@@ -1048,7 +1004,7 @@ msgstr "Lv.{0} 蓝图 · {1}×{1}"
 
 #: scene/prefab/blueprint/blueprint_library_window.tscn:338
 msgid "ui.lv_buildings_cores_inlets_outlets"
-msgstr "Lv.{0}  ·  {1}\n\n建筑 {2}  ·  加工核心 {3}\n入口 {4}  ·  出口 {5}\n{6}"
+msgstr "Lv.{0}  ·  {1}\n\n嵌套深度：{7} / {8}\n建筑 {2}  ·  加工核心 {3}\n入口 {4}  ·  出口 {5}\n{6}"
 
 #: scene/prefab/hud/workshop_hud.tscn:124
 msgid "ui.machine_catalog"
@@ -1160,10 +1116,6 @@ msgstr "无外部路线"
 msgid "ui.no_factory_loaded"
 msgstr "未加载工厂"
 
-#: scripts/debug/DebugManager.cs:107
-msgid "ui.no_godot_log_messages_captured_yet"
-msgstr "尚未捕获 Godot 日志。"
-
 #: scene/prefab/blueprint/blueprint_mosaic_editor.tscn:60 scene/prefab/blueprint/blueprint_mosaic_editor.tscn:72 scene/prefab/blueprint/blueprint_mosaic_editor.tscn:84 scene/prefab/blueprint/blueprint_mosaic_editor.tscn:96
 msgid "ui.no_image_selected"
 msgstr "未选图像"
@@ -1240,10 +1192,6 @@ msgstr "各部署一座新设备（含初始供料）：{0} 信用点"
 #: scene/prefab/blueprint/blueprint_panel.tscn:223
 msgid "ui.open_blueprint_library"
 msgstr "打开蓝图库"
-
-#: scene/prefab/hud/hud_box_configuration.tscn:28
-msgid "ui.open_blueprint_workbench_g"
-msgstr "打开蓝图工作台 [G]"
 
 #: scripts/ui/ResearchTree.cs:478
 msgid "ui.open_the_details_to_add_this_project_to_the_queue"
@@ -1556,10 +1504,6 @@ msgstr "红色方块"
 msgid "ui.reject_all_items"
 msgstr "拒绝所有物品"
 
-#: scripts/debug/DebugManager.cs:100
-msgid "ui.relocked_the_column_containing_and_all_later_columns"
-msgstr "已从 {0} 所在列起重新锁定。"
-
 #: scene/prefab/blueprint/blueprint_library_window.tscn:322
 msgid "ui.remove_favorite"
 msgstr "取消收藏"
@@ -1603,17 +1547,9 @@ msgstr "科研数据"
 msgid "ui.research_data_instant"
 msgstr "研究数据 · 瞬时加工"
 
-#: scripts/debug/DebugManager.GameCommands.cs:34
-msgid "ui.research_data_must_be_a_whole_number_from_0_to"
-msgstr "研究数据必须是 0 至 {0} 之间的整数。"
-
 #: scripts/ui/ProductionStockView.cs:407
 msgid "ui.research_data_s"
 msgstr "研究数据 +{0} /秒"
-
-#: scripts/debug/DebugManager.GameCommands.cs:37
-msgid "ui.research_data_set_to"
-msgstr "研究数据已设为 {0}。"
 
 #: scene/global_ui.tscn:247
 msgid "ui.research_data_stored_capacity"
@@ -1622,10 +1558,6 @@ msgstr "研究数据（库存 / 容量）"
 #: scripts/ui/GlobalSessionUI.cs:120
 msgid "ui.research_data_stored_capacity_research_speed"
 msgstr "研究数据（库存 / 容量）· 科研速度"
-
-#: scripts/debug/DebugManager.cs:29
-msgid "ui.research_lock_unlock_node_id_jump_to_just_before_or_after_the_target_res"
-msgstr "/research <lock|unlock> <node-id>：跳转到科研图中目标列之前或之后。"
 
 #: scripts/ui/ProductionStockView.cs:692
 msgid "ui.research_process"
@@ -1710,10 +1642,6 @@ msgstr "恢复按需收料"
 #: scene/prefab/menu/settings_panel.tscn:301
 msgid "ui.reset_tutorial_tips"
 msgstr "重置提示播放状态"
-
-#: scripts/debug/DebugManager.cs:27
-msgid "ui.resource_credit_data_amount_set_the_current_credit_balance_or_stored_res"
-msgstr "/resource <credit|data> <amount>：设置当前信用点或研究数据。"
 
 #: scene/research_tree.tscn:114 scene/prefab/hud/workshop_hud.tscn:162
 msgid "ui.resources"
@@ -2021,10 +1949,6 @@ msgstr "指定物品"
 msgid "ui.spending_s"
 msgstr "资金消耗 ¥{0}/秒"
 
-#: scripts/debug/DebugManager.cs:86
-msgid "ui.start_a_workshop_session_first"
-msgstr "请先进入车间。"
-
 #: scripts/ui/SaveSelectPanel.cs:206 scripts/ui/SaveSelectPanel.cs:244 scripts/ui/SaveSelectPanel.cs:286 scene/prefab/menu/save_slot_card.tscn:196
 msgid "ui.start_over"
 msgstr "覆盖新开"
@@ -2111,14 +2035,6 @@ msgstr "{0} 座"
 msgid "ui.text_734a78"
 msgstr "EN"
 
-#: scripts/debug/DebugManager.GameCommands.cs:52
-msgid "ui.the_backpack_is_not_unlocked_yet"
-msgstr "背包尚未解锁。"
-
-#: scripts/debug/DebugManager.GameCommands.cs:24
-msgid "ui.the_credit_balance_must_be_a_whole_number"
-msgstr "信用点余额必须是整数。"
-
 #: scripts/ui/GlobalSessionUI.cs:117
 msgid "ui.the_queue_advances_at_up_to_points_per_second_each_point_costs_1_researc"
 msgstr "研究队列每秒最多推进 {0} 点；每点消耗 1 数据或 1 信用点。信用点余额为零时等待收入。基础速度为每秒 {1} 点，每座正在使用引力波收发器的研究站额外增加每秒 {2} 点。"
@@ -2127,25 +2043,9 @@ msgstr "研究队列每秒最多推进 {0} 点；每点消耗 1 数据或 1 信�
 msgid "ui.the_save_in_this_slot_will_be_permanently_deleted"
 msgstr "此槽位的存档将永久删除，无法恢复。"
 
-#: scripts/debug/DebugManager.GameCommands.cs:74
-msgid "ui.the_two_folding_engine_tiers_share_a_limit_of_engines"
-msgstr "两级折叠引擎合计不能超过 {0} 台。"
-
 #: scene/prefab/inspector/production_stock_view.tscn:69
 msgid "ui.theoretical_rates"
 msgstr "理论速率"
-
-#: scripts/debug/ResearchManager.Debug.cs:26
-msgid "ui.this_research_jump_would_lock_backpack_slot_empty_that_slot_first"
-msgstr "科技跳转将锁定背包第 {0} 格，请先清空该格。"
-
-#: scripts/debug/ResearchManager.Debug.cs:49
-msgid "ui.this_research_jump_would_lock_the_blueprint_in_box_remove_the_blueprint"
-msgstr "科技跳转将锁定盒子 {0} 的蓝图，请先移除蓝图或拆除盒子。"
-
-#: scripts/debug/ResearchManager.Debug.cs:27
-msgid "ui.this_research_jump_would_lower_the_stack_limit_reduce_backpack_slot_to_i"
-msgstr "科技跳转将降低堆叠上限，请先将背包第 {0} 格减至 {1} 件或更少。"
 
 msgid "ui.this_sample_no_longer_yields_research_data_try_another"
 msgstr "这类样品已不能产出研究数据，请换一种样品。"
@@ -2209,20 +2109,12 @@ msgstr "已重置教程提示，再次触发对应事件时将重新播放。"
 msgid "ui.two_way_port"
 msgstr "双向端口"
 
-#: scene/prefab/menu/debug_console.tscn:68
-msgid "ui.type_help_for_commands_press_enter_to_run"
-msgstr "输入 help 查看命令，Enter 执行"
-
 msgid "ui.unallocated_data"
 msgstr "未分配数据：{0} / {1}"
 
 #: scripts/ui/ProductionStockView.cs:628
 msgid "ui.unallocated_data_9889ba"
 msgstr "未分配数据：{0} / {1}{2}\n{3}"
-
-#: scripts/debug/DebugManager.cs:115
-msgid "ui.unclosed_double_quote"
-msgstr "双引号未闭合。"
 
 #: scripts/ui/WorkshopHud.cs:855
 msgid "ui.under_construction"
@@ -2231,28 +2123,6 @@ msgstr "建设中"
 #: scripts/ui/InspectorStockView.cs:100
 msgid "ui.unit_price"
 msgstr "单价 ¥{0}"
-
-msgid "ui.debug_tutorial_help"
-msgstr "/tutorial <教程ID> · 从第一页立即播放；按 Tab 补全 ID。"
-
-msgid "ui.debug_tutorial_unavailable"
-msgstr "无法播放 {0}。请在车间使用以下教程 ID：{1}。"
-
-#: scripts/debug/DebugManager.cs:74
-msgid "ui.unknown_command"
-msgstr "未知命令: {0}"
-
-#: scripts/debug/DebugManager.cs:119
-msgid "ui.unknown_command_type_help_for_a_list_of_commands"
-msgstr "未知命令: {0}。输入 help 查看命令列表。"
-
-#: scripts/debug/DebugManager.Completion.cs:49
-msgid "ui.unknown_item"
-msgstr "未知物品：{0}。"
-
-#: scripts/debug/DebugManager.Completion.cs:49
-msgid "ui.unknown_research_node"
-msgstr "未知科研节点：{0}。"
 
 #: scripts/ui/ResearchTree.cs:513
 msgid "ui.unknown_tech"
@@ -2289,10 +2159,6 @@ msgstr "已解锁 0 / 0"
 msgid "ui.unlocked_59c3ed"
 msgstr "已解锁"
 
-#: scripts/debug/DebugManager.cs:100
-msgid "ui.unlocked_through_the_column_containing_inclusive"
-msgstr "已解锁至 {0} 所在列（含本列）。"
-
 #: scene/prefab/research/research_card.tscn:49
 msgid "ui.unlocks"
 msgstr "解锁内容"
@@ -2317,8 +2183,8 @@ msgid "ui.unpacked_items"
 msgstr "散件"
 
 #: scripts/ui/RecipeInfo.cs:87
-msgid "ui.unpacked_items_only_duration_combined_limit_engines_across_both_levels"
-msgstr "只收散件，耗时 {0}。两级引擎合计上限 {1} 台。"
+msgid "ui.unpacked_items_only_duration"
+msgstr "只收散件，耗时 {0}。"
 
 #: scripts/ui/SaveSelectPanel.cs:175
 msgid "ui.unreadable_save"
@@ -2339,30 +2205,6 @@ msgstr "上传到背包"
 #: scripts/ui/WorkshopHud.cs:876
 msgid "ui.uploads_in_factory_only"
 msgstr "仅在工厂中上传"
-
-#: scripts/debug/DebugManager.cs:25
-msgid "ui.usage_clear"
-msgstr "用法: clear"
-
-#: scripts/debug/DebugManager.cs:72
-msgid "ui.usage_help_command"
-msgstr "用法: help [命令]"
-
-#: scripts/debug/DebugManager.GameCommands.cs:44
-msgid "ui.usage_item_bag_slot_item_id_or_name_amount"
-msgstr "用法: /item <背包格> <物品 ID 或名称> <数量>"
-
-#: scripts/debug/DebugManager.cs:106
-msgid "ui.usage_logs"
-msgstr "用法: /logs"
-
-#: scripts/debug/DebugManager.cs:95
-msgid "ui.usage_research_lock_unlock_node_id"
-msgstr "用法: /research <lock|unlock> <node-id>"
-
-#: scripts/debug/DebugManager.GameCommands.cs:14
-msgid "ui.usage_resource_credit_data_amount"
-msgstr "用法: /resource <credit|data> <数量>"
 
 #: scripts/ui/ItemInfo.cs:234
 msgid "ui.value_processing_difficulty_packing_level"
@@ -2425,6 +2267,10 @@ msgstr "白色方形"
 msgid "ui.white_triangle"
 msgstr "白色三角形"
 
+#: scene/prefab/menu/settings_panel.tscn
+msgid "ui.window_resolution"
+msgstr "窗口分辨率"
+
 #: scene/research_tree.tscn:652
 msgid "ui.withdraw_research"
 msgstr "撤下研究"
@@ -2451,46 +2297,22 @@ msgstr "黄色方块"
 
 #: scene/prefab/menu/emergency_loan_dialog.tscn:34
 msgid "ui.emergency_loan_offer"
-msgstr "应急贷款"
+msgstr "哦不！你破产了！"
 
 #: scripts/ui/EmergencyLoanDialog.cs
 msgid "ui.emergency_loan_terms"
-msgstr "可借 {0} 信用点。借款后科研暂停；出售物品后余额达到或超过 {1} 信用点时，自动扣还 {2} 信用点并恢复科研。"
+msgstr "不过好在我们可以为你申请一份 {0} 信用点的贷款\n但是在你重新赚到 {1} 信用点，并连本带利还上 {2} 信用点前，你将不能再进行任何科研活动。"
 
 #: scripts/ui/EmergencyLoanDialog.cs
 msgid "ui.emergency_loan_cooldown"
-msgstr "拒绝后，工坊再运行 {0} 分钟才会再次提示。"
+msgstr "如果你拒绝，我们在未来的 {0} 分钟内承诺不再打扰你"
 
 #: scene/prefab/menu/emergency_loan_dialog.tscn:59
 msgid "ui.accept_loan"
-msgstr "接受贷款"
+msgstr "同意"
 
 msgid "ui.central_plot_expansion"
 msgstr "初始厂区：3×3 → 5×5"
-
-msgid "ui.clear_central_plot_before_relocking"
-msgstr "回退科技会收回 {0} 处建筑占用的地面，请先移除该建筑。"
-
-msgid "ui.bgm_help"
-msgstr "/bgm list 列出曲目编号和 ID；/bgm play <编号或 ID> 循环播放指定曲目；/bgm auto 恢复游戏自动配乐；/bgm stop 停止背景音乐；/bgm volume <0–100> 设置音乐音量。"
-
-msgid "ui.bgm_stopped"
-msgstr "已停止背景音乐。"
-
-msgid "ui.bgm_invalid_track"
-msgstr "请输入 1 到 {0} 之间的曲目编号或曲目 ID。使用 /bgm list 查看编号和 ID。"
-
-msgid "ui.bgm_load_failed"
-msgstr "无法加载音乐：{0}"
-
-msgid "ui.bgm_playing"
-msgstr "正在循环播放第 {0} 首：{1}"
-
-msgid "ui.bgm_invalid_volume"
-msgstr "音乐音量必须是 0 到 100 之间的整数。"
-
-msgid "ui.bgm_volume_set"
-msgstr "背景音乐音量：{0}%"
 
 msgid "ui.bgm_track_opening"
 msgstr "五乘五"
@@ -2513,98 +2335,17 @@ msgstr "盒中有盒"
 msgid "ui.bgm_track_title"
 msgstr "开工之前"
 
-msgid "ui.bgm_automatic"
-msgstr "已恢复自动播放背景音乐。"
+msgid "ui.builtin_triple_furnace_blueprint"
+msgstr "三联熔炉"
 
-msgid "ui.sfx_help"
-msgstr "/sfx list 列出可用音效；/sfx play <id> [id ...] 同时试听所选音效，循环音会持续播放；/sfx stop [id] 停止指定音效，省略 id 则停止全部手动试听，不影响游戏音效。"
+msgid "ui.multi_select"
+msgstr "框选/多选"
 
-msgid "ui.sfx_loop"
-msgstr "循环"
+msgid "ui.variant_straight"
+msgstr "直通"
 
-msgid "ui.sfx_one_shot"
-msgstr "单次"
+msgid "ui.variant_corner"
+msgstr "转角"
 
-msgid "ui.sfx_stopped_all"
-msgstr "已停止所有手动播放的音效。"
-
-msgid "ui.sfx_stopped"
-msgstr "已停止手动音效：{0}"
-
-msgid "ui.sfx_unknown"
-msgstr "未知音效 ID：{0}。使用 /sfx list 查看可用 ID。"
-
-msgid "ui.sfx_missing"
-msgstr "音效资源不可用：{0}。使用 /sfx list 查看可用音效。"
-
-msgid "ui.sfx_capacity"
-msgstr "此次未播放任何新音效。最多可同时试听 {0} 个单次音效，请等待部分音效结束，或使用 /sfx stop。"
-
-msgid "ui.sfx_playing"
-msgstr "正在手动播放音效：{0}"
-
-msgid "ui.sfx_cue_industrial_work"
-msgstr "工业机器运转"
-
-msgid "ui.sfx_cue_service_work"
-msgstr "服务机器运转"
-
-msgid "ui.sfx_cue_machine_place"
-msgstr "放置机器"
-
-msgid "ui.sfx_cue_belt_place"
-msgstr "铺设传送带"
-
-msgid "ui.sfx_cue_ghost_place"
-msgstr "放置蓝图虚影"
-
-msgid "ui.sfx_cue_box_deploy"
-msgstr "部署盒子"
-
-msgid "ui.sfx_cue_rotate"
-msgstr "旋转"
-
-msgid "ui.sfx_cue_mirror"
-msgstr "镜像翻转"
-
-msgid "ui.sfx_cue_variant"
-msgstr "切换变体"
-
-msgid "ui.sfx_cue_rejected"
-msgstr "操作被拒绝"
-
-msgid "ui.sfx_cue_item_take"
-msgstr "取出物品"
-
-msgid "ui.sfx_cue_item_put"
-msgstr "放入物品"
-
-msgid "ui.sfx_cue_income"
-msgstr "获得收益"
-
-msgid "ui.sfx_cue_land_purchase"
-msgstr "购买土地"
-
-msgid "ui.sfx_cue_panel_open"
-msgstr "打开面板"
-
-msgid "ui.sfx_cue_configure"
-msgstr "更改配置"
-
-msgid "ui.sfx_cue_research_queued"
-msgstr "研究加入队列"
-
-msgid "ui.sfx_cue_research_complete"
-msgstr "研究完成"
-
-msgid "ui.sfx_cue_milestone_complete"
-msgstr "达成里程碑"
-
-msgid "ui.sfx_cue_save_success"
-msgstr "存档成功"
-
-msgid "ui.sfx_cue_save_failure"
-msgstr "存档失败"
-
-msgid "ui.sfx_cue_research_data_flow"
-msgstr "研究数据传输"
+msgid "ui.variant_route"
+msgstr "线路 {0}"

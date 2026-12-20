@@ -90,6 +90,8 @@ border_width_bottom = 1
 content_margin_bottom = 4
 
 [node name="SettingsPanel" type="Control"]
+layout_mode = 3
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
@@ -243,6 +245,20 @@ theme_override_styles/hover = SubResource("Hover")
 theme_override_styles/hover_pressed = SubResource("Hover")
 theme_override_styles/focus = SubResource("Focus")
 
+[node name="ResolutionRow" type="HBoxContainer" parent="Settings/Center/Card/Padding/Body/SwitchesWell/Padding/Switches"]
+custom_minimum_size = Vector2(0, 34)
+
+[node name="Caption" type="Label" parent="Settings/Center/Card/Padding/Body/SwitchesWell/Padding/Switches/ResolutionRow"]
+text = "ui.window_resolution"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+size_flags_horizontal = 3
+
+[node name="Resolution" type="OptionButton" parent="Settings/Center/Card/Padding/Body/SwitchesWell/Padding/Switches/ResolutionRow"]
+unique_name_in_owner = true
+auto_translate_mode = 2
+
 [node name="Divider1" type="ColorRect" parent="Settings/Center/Card/Padding/Body/SwitchesWell/Padding/Switches"]
 custom_minimum_size = Vector2(0, 2)
 mouse_filter = 2
@@ -264,16 +280,22 @@ custom_minimum_size = Vector2(0, 2)
 mouse_filter = 2
 color = Color(0.1686275, 0.2313725, 0.3058824, 1)
 
-[node name="AutoSave" type="CheckBox" parent="Settings/Center/Card/Padding/Body/SwitchesWell/Padding/Switches"]
-unique_name_in_owner = true
-script = ExtResource("SquareToggle")
+[node name="AutosaveRow" type="HBoxContainer" parent="Settings/Center/Card/Padding/Body/SwitchesWell/Padding/Switches"]
 custom_minimum_size = Vector2(0, 34)
-text = "ui.autosave_on_exit"
-theme_override_styles/normal = SubResource("Normal")
-theme_override_styles/pressed = SubResource("Normal")
-theme_override_styles/hover = SubResource("Hover")
-theme_override_styles/hover_pressed = SubResource("Hover")
-theme_override_styles/focus = SubResource("Focus")
+
+[node name="Caption" type="Label" parent="Settings/Center/Card/Padding/Body/SwitchesWell/Padding/Switches/AutosaveRow"]
+text = "ui.autosave_interval_minutes"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+size_flags_horizontal = 3
+
+[node name="AutosaveInterval" type="SpinBox" parent="Settings/Center/Card/Padding/Body/SwitchesWell/Padding/Switches/AutosaveRow"]
+unique_name_in_owner = true
+min_value = 1.0
+max_value = 60.0
+step = 1.0
+value = 1.0
+rounded = true
 
 [node name="TutorialWell" type="PanelContainer" parent="Settings/Center/Card/Padding/Body"]
 script = ExtResource("RecessedSlotContainer")

@@ -148,7 +148,7 @@ public partial class BuildCard : Button
 		if (_labelRevision != _definitionRevision)
 		{
 			_labelRevision = _definitionRevision;
-			string displayTitle = Blueprint?.Name ?? def.Name;
+			string displayTitle = Blueprint?.DisplayName ?? def.Name;
 			_title.Text = displayTitle;
 			var font = _title.GetThemeFont("font");
 			int size = _baseTitleSize;

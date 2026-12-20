@@ -93,6 +93,11 @@ text = "ui.box_size_lv2"
 script = ExtResource("TactileTabButton")
 size_flags_horizontal = 3
 
+[node name="NestingDepth" type="Label" parent="Padding/Content"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 13
+
 [node name="Identity" type="HBoxContainer" parent="Padding/Content"]
 theme_override_constants/separation = 8
 

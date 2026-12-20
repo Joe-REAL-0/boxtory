@@ -984,7 +984,7 @@ public partial class FactoryBoard : Control
 		var caption = new Rect2(rect.Position.X + 2, icon.End.Y, rect.Size.X - 2 - rightInset, fontSize + 1);
 		canvas.DrawRect(caption, new Color(style.OutlineHard, 0.82f));
 		float baseline = caption.GetCenter().Y + (style.UiFont.GetAscent(fontSize) - style.UiFont.GetDescent(fontSize)) * 0.5f;
-		canvas.DrawString(style.UiFont, new Vector2(caption.Position.X, Mathf.Round(baseline)), blueprint.Name,
+		canvas.DrawString(style.UiFont, new Vector2(caption.Position.X, Mathf.Round(baseline)), blueprint.DisplayName,
 			HorizontalAlignment.Center, caption.Size.X, fontSize, style.InkPrimary);
 	}
 

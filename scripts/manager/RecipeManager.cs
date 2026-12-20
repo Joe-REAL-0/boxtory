@@ -175,7 +175,7 @@ public partial class RecipeManager : Node
 	internal Recipe StudyRecipe => _recipes[StudyRecipeId];
 	internal int UnitsPerPack => _recipes[UnpackId].Outputs[0].Amount;
 
-	// Packed cargo holds one hundred units per packing level, so sale value scales by the same factor.
+	// Every packing level multiplies packed item value by the pack's unit count.
 	internal Credits ScalePacked(Credits amount, int packingLevel)
 	{
 		if (packingLevel <= 0) return amount;

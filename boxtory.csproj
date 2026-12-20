@@ -8,7 +8,13 @@
     <DefineConstants>$(DefineConstants);BOXTORY_DEBUG</DefineConstants>
     <BoxtoryDebugTools>true</BoxtoryDebugTools>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'ExportRelease' Or '$(Configuration)' == 'ExportDebug'">
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="tools/Release/**/*.cs" />
+  </ItemGroup>
   <ItemGroup Condition="'$(BoxtoryDebugTools)' != 'true'">
-    <Compile Remove="scripts/debug/**/*.cs" />
+    <Compile Remove="scripts/debug/**/*.cs;tests/**/*.cs" />
   </ItemGroup>
 </Project>

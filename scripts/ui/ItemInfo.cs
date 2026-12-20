@@ -24,6 +24,7 @@ public partial class ItemInfo : BaseButton
 	private double _ghostElapsed;
 	private Recipe? _studyRecipe;
 	private int _studySnapshot;
+	private int _studySnapshotLevel = -1;
 	internal delegate void StockInteraction(StockLocation location, InputEventMouseButton click, string? displayedId, int packingLevel);
 
 	private StockLocation _stockLocation;
@@ -80,8 +81,15 @@ public partial class ItemInfo : BaseButton
 
 	public override void _Ready()
 	{
+		_icon ??= GetNode<TextureRect>("Icon");
 		_badge ??= GetNode<Label>("Quantity");
 		_packingBadge ??= GetNode<Label>("PackingLevel");
+		// Inherited item scenes can lose their layout during binary export.
+		_icon.SetAnchorsPreset(LayoutPreset.Center);
+		_badge.GrowHorizontal = _packingBadge.GrowHorizontal = GrowDirection.Begin;
+		_badge.GrowVertical = GrowDirection.Begin;
+		_badge.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomRight, margin: 2);
+		_packingBadge.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight, margin: 2);
 		Resized += UpdateIconLayout;
 		UpdateIconLayout();
 		UpdateProcessing();
@@ -150,8 +158,9 @@ public partial class ItemInfo : BaseButton
 
 	internal void SetStudySnapshot(int ticks)
 	{
-		if (_studySnapshot == ticks) return;
+		if (_studySnapshot == ticks && _studySnapshotLevel == _packingLevel) return;
 		_studySnapshot = ticks;
+		_studySnapshotLevel = _packingLevel;
 		RefreshTooltip();
 	}
 
@@ -264,8 +273,8 @@ public partial class ItemInfo : BaseButton
 			return;
 		}
 		var study = _studyRecipe ?? RecipeManager.Instance.StudyRecipe;
-		long? value = _studySnapshot > 0 ? _studySnapshot : ResearchManager.Instance.GetSampleYield(_itemId, _packingLevel, study.ResearchOutputMultiplier);
-		string research = value.HasValue ? L10n.Format("ui.research_value", (Credits)value.Value) : L10n.Text("ui.research_value_too_high_unpack_first");
+		Credits? value = _studySnapshot > 0 ? _studySnapshot : ResearchManager.Instance.GetSampleYield(_itemId, _packingLevel, study.ResearchOutputMultiplier);
+		string research = value.HasValue ? L10n.Format("ui.research_value", value.Value) : L10n.Text("ui.research_value_too_high_unpack_first");
 		RegisterTooltip(title, attributes + "\n" + research);
 	}
 

@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/StartupLogo.cs" id="script"]
+[ext_resource type="Texture2D" path="res://assets/Logo.png" id="logo"]
+[ext_resource type="PackedScene" path="res://scene/main.tscn" id="main"]
+
+[node name="StartupLogo" type="Control"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("script")
+NextScene = ExtResource("main")
+
+[node name="Logo" type="TextureRect" parent="."]
+self_modulate = Color(1, 1, 1, 0)
+texture_filter = 1
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -128.0
+offset_top = -160.0
+offset_right = 128.0
+offset_bottom = 160.0
+mouse_filter = 2
+texture = ExtResource("logo")
+expand_mode = 1
+stretch_mode = 5
+accessibility_name = "BLUE GIANT"

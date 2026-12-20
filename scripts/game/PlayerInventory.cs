@@ -64,14 +64,6 @@ internal sealed class PlayerInventory
 		}
 	}
 
-	internal int CountFoldingEngines()
-	{
-		int total = Hand.Count * FoldingEngines.Count(Hand.Item);
-		foreach (var slot in _slots) total += slot.Count * FoldingEngines.Count(slot.Item);
-		foreach (var stack in _deferredEngines) total += stack.Count;
-		return total;
-	}
-
 	internal int LooseSmallEngines => LooseCount(InstallationParts.SmallEngineId);
 	internal int LooseTransceivers => LooseCount(ResearchManager.TransceiverId);
 
@@ -329,7 +321,7 @@ internal sealed class PlayerInventory
 		};
 	}
 
-	internal void Restore(PlayerInventorySaveData? saved)
+	internal void Restore(PlayerInventorySaveData? saved, EngineStock legacy = default)
 	{
 		Hand = PlayerStack.Restore(saved?.Hand, HandCapacity);
 		if (saved?.Slots is { Length: > 0 } slots)
@@ -338,18 +330,28 @@ internal sealed class PlayerInventory
 			_slots = new PlayerStack[slots.Length];
 			for (int i = 0; i < slots.Length; i++) _slots[i] = PlayerStack.Restore(slots[i], StackCapacity);
 		}
+		if (!legacy.Covers(default)) throw new ArgumentException("Invalid legacy folding engines.");
 		if (saved?.DeferredEngines is { Length: > 0 } deferred)
 		{
 			if (deferred.Length > 2) throw new ArgumentException("Invalid deferred folding engines.");
-			_deferredEngines = Array.ConvertAll(deferred, static stack => PlayerStack.Restore(stack, FoldingEngines.Capacity));
-			int total = 0;
-			foreach (var stack in _deferredEngines)
+			foreach (var data in deferred)
 			{
-				total += stack.Count;
-				if (stack.Item != null && FoldingEngines.Count(stack.Item) == 0 || total > FoldingEngines.Capacity)
-					throw new ArgumentException("Invalid deferred folding engines.");
+				var stack = PlayerStack.Restore(data, int.MaxValue);
+				if (stack.Item == null) continue;
+				legacy = stack.Item.Id switch
+				{
+					FoldingEngines.Level1Id => legacy with { Level1 = checked(legacy.Level1 + stack.Count) },
+					FoldingEngines.Level2Id => legacy with { Level2 = checked(legacy.Level2 + stack.Count) },
+					_ => throw new ArgumentException("Invalid deferred folding engines."),
+				};
 			}
 		}
-		DeliverDeferredEngines();
+		if (legacy != default)
+		{
+			_deferredEngines = new PlayerStack[2];
+			if (legacy.Level1 > 0) _deferredEngines[0] = new(ItemManager.Instance.Create(FoldingEngines.Level1Id), legacy.Level1);
+			if (legacy.Level2 > 0) _deferredEngines[1] = new(ItemManager.Instance.Create(FoldingEngines.Level2Id), legacy.Level2);
+			DeliverDeferredEngines();
+		}
 	}
 }

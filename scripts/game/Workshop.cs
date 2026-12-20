@@ -1,4 +1,5 @@
 #nullable enable
+using System.Collections.Generic;
 using Godot;
 
 public partial class Workshop : Node2D
@@ -90,6 +91,9 @@ public partial class Workshop : Node2D
 		_editor = new MapEditor(_board, p => IsWorldPointer(p) ? CellAt(p) : Outside,
 			() => SetMode(Mode.Inspect), RefreshWorld);
 		_editor.GroupRotationChanged += steps => { _hud.SetGroupRotation(steps); RefreshPlacementCost(); };
+		_editor.SelectionChanged += OnEditorSelectionChanged;
+		_editor.ClipboardCaptured += OnEditorClipboardCaptured;
+		_editor.LayoutPasted += OnEditorLayoutPasted;
 		_hud.RebuildCategoryCards();
 		_hud.StockWorld = _world;
 		_hud.StockChanged += RefreshWorld;
@@ -107,7 +111,7 @@ public partial class Workshop : Node2D
 			_ => Mode.Inspect
 		});
 		_hud.CancelRequested += HandleCancelAction;
-		_hud.WorkbenchRequested += () => ShowWorkspace(WorkspaceKind.Blueprints);
+		_blueprints.BindBoxLibrary(_hud);
 		_hud.BoxBlueprintSelected += OnBoxBlueprintSelected;
 		_hud.MenuRequested += OpenEscapeMenu;
 		_hud.PauseToggleRequested += ToggleTimePause;
@@ -544,7 +548,6 @@ public partial class Workshop : Node2D
 				TutorialGoal.PlaceIronSource => BuildingKind.IronSource,
 				TutorialGoal.PlaceResearchStation => BuildingKind.ResearchLab,
 				TutorialGoal.PlaceBeltOnExpansion => BuildingKind.Belt,
-				TutorialGoal.PlaceBox => TutorialBlueprint?.BoxKind ?? BuildingKind.BoxLv1,
 				_ => null
 			};
 			if (requested is { } kind) _hud.ShowTutorialBuildCategory(kind);
@@ -620,6 +623,24 @@ public partial class Workshop : Node2D
 		return true;
 	}
 
+	private void OnEditorSelectionChanged(int count)
+	{
+		if (InTutorialFactory && count >= 3 && TutorialManager.Instance.CurrentGoal == TutorialGoal.SelectProductionLine)
+			TutorialManager.Instance.Report(TutorialGoal.SelectProductionLine);
+	}
+
+	private void OnEditorClipboardCaptured(int count)
+	{
+		if (InTutorialFactory && count >= 3 && TutorialManager.Instance.CurrentGoal == TutorialGoal.CopyProductionLine)
+			TutorialManager.Instance.Report(TutorialGoal.CopyProductionLine);
+	}
+
+	private void OnEditorLayoutPasted()
+	{
+		if (!InTutorialFactory) return;
+		TutorialManager.Instance.Report(TutorialGoal.PasteProductionLine);
+	}
+
 	private bool InTutorialFactory => _workspace == WorkspaceKind.Factory && _world is { FreeBuild: false } &&
 		GameManager.Instance.ActiveWorld == _world && GameManager.Instance.IsInSession && IsInsideTree();
 	private static BoxBlueprint? TutorialBlueprint => BlueprintManager.Instance.Get(TutorialManager.Instance.BlueprintId);
@@ -659,7 +680,6 @@ public partial class Workshop : Node2D
 		BuildingKind.IronSource => TutorialGoal.PlaceIronSource,
 		BuildingKind.Belt => TutorialGoal.PlaceBeltOnExpansion,
 		BuildingKind.ResearchLab => TutorialGoal.PlaceResearchStation,
-		BuildingKind.BoxLv1 or BuildingKind.BoxLv2 => TutorialGoal.PlaceBox,
 		_ => null
 	};
 
@@ -693,7 +713,6 @@ public partial class Workshop : Node2D
 				return LineBuilding(BuildingKind.Furnace) is { } furnace && (!NeedsLineRecipe || furnace.SelectedRecipeId == RecipeManager.IronSmeltingId) &&
 					(building.Kind == BuildingKind.Market ? Connected(furnace, building) : Connected(building, furnace));
 			case BuildingKind.Belt: return TutorialExpansion(building.Cell);
-			case BuildingKind.BoxLv1 or BuildingKind.BoxLv2: return building.Blueprint == null && (TutorialBlueprint is not { } saved || saved.BoxKind == building.Kind);
 			default: return true;
 		}
 	}
@@ -749,6 +768,30 @@ public partial class Workshop : Node2D
 	internal Rect2? TutorialTarget(TutorialGoal goal)
 	{
 		if (_escapeMenu == null || _escapeMenu.Visible || goal == TutorialGoal.Read) return null;
+		if (goal == TutorialGoal.PlaceBox)
+		{
+			if (_workspace != WorkspaceKind.Blueprints) return WorkshopHud.TutorialRect(_sessionUi.TutorialTab(WorkspaceKind.Blueprints));
+			return _blueprints.TutorialPlaceBoxTarget();
+		}
+		if (goal is TutorialGoal.SelectProductionLine or TutorialGoal.CopyProductionLine or TutorialGoal.PasteProductionLine)
+		{
+			if (_workspace != WorkspaceKind.Factory) return WorkshopHud.TutorialRect(_sessionUi.TutorialTab(WorkspaceKind.Factory));
+			if (_hud.IsPickerOpen) return null;
+			return goal switch
+			{
+				TutorialGoal.SelectProductionLine => BuildingsTarget(StarterLineBuildings()),
+				TutorialGoal.CopyProductionLine => BuildingsTarget(_board.GroupSelection.Count > 0 ? _board.GroupSelection : StarterLineBuildings()),
+				TutorialGoal.PasteProductionLine => GroupPasteTarget(),
+				_ => null
+			};
+		}
+		if (_workspace == WorkspaceKind.Blueprints && goal == TutorialGoal.OpenBlueprintLibrary)
+			return _blueprints.IsLibraryOpen ? null : _blueprints.TutorialOpenLibraryTarget();
+		if (goal == TutorialGoal.FavoriteBlueprint)
+		{
+			if (_workspace != WorkspaceKind.Blueprints) return WorkshopHud.TutorialRect(_sessionUi.TutorialTab(WorkspaceKind.Blueprints));
+			return _blueprints.IsLibraryOpen ? _blueprints.TutorialFavoriteTarget() : _blueprints.TutorialOpenLibraryTarget();
+		}
 		if (_workspace == WorkspaceKind.Blueprints && goal == TutorialGoal.SaveBlueprint) return _blueprints.TutorialSaveTarget();
 		if (_blueprints.IsLibraryOpen || _workspace != WorkspaceKind.Research && ActiveHud.IsPickerOpen)
 		{
@@ -763,7 +806,8 @@ public partial class Workshop : Node2D
 			return null;
 		}
 		if (goal == TutorialGoal.OpenResearch) return WorkshopHud.TutorialRect(_sessionUi.TutorialTab(WorkspaceKind.Research));
-		if (goal is TutorialGoal.OpenBlueprints or TutorialGoal.SaveBlueprint) return WorkshopHud.TutorialRect(_sessionUi.TutorialTab(WorkspaceKind.Blueprints));
+		if (goal == TutorialGoal.OpenBlueprints) return WorkshopHud.TutorialRect(_sessionUi.TutorialTab(WorkspaceKind.Blueprints));
+		if (goal == TutorialGoal.SaveBlueprint) return WorkshopHud.TutorialRect(_sessionUi.TutorialTab(WorkspaceKind.Blueprints));
 		if (_workspace != WorkspaceKind.Factory) return WorkshopHud.TutorialRect(_sessionUi.TutorialTab(WorkspaceKind.Factory));
 		if (_world.Inventory.Hand.Item != null && goal is not (TutorialGoal.EarnIncome or TutorialGoal.PickUpStock or TutorialGoal.StoreInBag or TutorialGoal.SellHeld) &&
 			!(_tutorialSite is { } pending && pending.Goal == goal && pending.Building.PendingPurchase && _world.At(pending.Building.Cell) == pending.Building))
@@ -798,7 +842,6 @@ public partial class Workshop : Node2D
 			case TutorialGoal.PickUpStock:
 			case TutorialGoal.StoreInBag:
 			case TutorialGoal.SellHeld: return TutorialInventoryTarget(goal);
-			case TutorialGoal.PlaceBox: return PlacementTarget(TutorialBlueprint?.BoxKind ?? BuildingKind.BoxLv1);
 			case TutorialGoal.InstallBlueprint:
 			{
 				var kind = TutorialBlueprint?.BoxKind ?? (FocusBuilding is { Definition.IsBox: true } focus ? focus.Kind : BuildingKind.BoxLv1);
@@ -822,6 +865,90 @@ public partial class Workshop : Node2D
 	}
 	private Rect2 BoardTarget(Vector2I cell, Vector2I size) => _board.GetGlobalTransformWithCanvas() *
 		new Rect2((Vector2)(cell * FactoryBoard.CellSize), (Vector2)(size * FactoryBoard.CellSize));
+
+	private List<PlacedBuilding> StarterLineBuildings()
+	{
+		var line = new List<PlacedBuilding>();
+		PlacedBuilding? furnace = null;
+		foreach (var building in _world.Buildings)
+			if (!building.PendingPurchase && building.Kind == BuildingKind.Furnace && building.SelectedRecipeId == RecipeManager.IronSmeltingId)
+			{
+				furnace = building;
+				break;
+			}
+		if (furnace == null)
+			foreach (var building in _world.Buildings)
+				if (!building.PendingPurchase && building.Kind == BuildingKind.Furnace)
+				{
+					furnace = building;
+					break;
+				}
+		if (furnace == null)
+		{
+			foreach (var building in _world.Buildings)
+				if (!building.PendingPurchase && !building.Definition.IsBox) line.Add(building);
+			return line;
+		}
+		line.Add(furnace);
+		foreach (var building in _world.Buildings)
+			if (!building.PendingPurchase && building != furnace && building.Definition.SourceItemId != null && Connected(building, furnace))
+			{
+				line.Add(building);
+				break;
+			}
+		foreach (var building in _world.Buildings)
+			if (!building.PendingPurchase && building != furnace && building.Kind == BuildingKind.Market && Connected(furnace, building))
+			{
+				line.Add(building);
+				break;
+			}
+		return line;
+	}
+
+	private Rect2? BuildingsTarget(IEnumerable<PlacedBuilding> buildings)
+	{
+		Rect2? result = null;
+		foreach (var building in buildings)
+		{
+			if (building.PendingPurchase) continue;
+			var rect = BoardTarget(building.Cell, building.Size);
+			result = result is { } current ? current.Merge(rect) : rect;
+		}
+		return result;
+	}
+
+	private Rect2? GroupPasteTarget()
+	{
+		if (_board.PlacementGroup is not { Count: > 0 } group) return null;
+		var center = new Vector2I(_world.Width / 2, _world.Height / 2);
+		Vector2I? best = null;
+		int distance = int.MaxValue;
+		for (int y = 0; y < _world.Height; y++)
+			for (int x = 0; x < _world.Width; x++)
+			{
+				var cell = new Vector2I(x, y);
+				if (!CanPasteGroupAt(group, cell)) continue;
+				int d = (cell - center).LengthSquared();
+				if (d >= distance) continue;
+				best = cell;
+				distance = d;
+			}
+		return best is { } anchor ? BoardTarget(anchor, Vector2I.One) : null;
+	}
+
+	private bool CanPasteGroupAt(IReadOnlyList<BlueprintBuildingData> group, Vector2I anchor)
+	{
+		if (!_world.CanEditPlace(group, anchor)) return false;
+		foreach (var layout in group)
+		{
+			var definition = MachineManager.Instance.GetInfo(layout.Kind, layout.Variant);
+			var size = definition.RotatedSize(layout.Rotation);
+			for (int x = 0; x < size.X; x++)
+				for (int y = 0; y < size.Y; y++)
+					if (_world.At(anchor + new Vector2I(layout.X + x, layout.Y + y)) != null) return false;
+		}
+		return true;
+	}
 
 	private Rect2? LinePlacementTarget(BuildingKind kind)
 	{

@@ -1,0 +1,279 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: boxtory\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: scripts/debug/DebugManager.GameCommands.cs:78
+msgid "ui.added_to_backpack_slot"
+msgstr "已向背包格 {0} 添加 {1} 件{2}。"
+
+#: scripts/debug/DebugManager.Completion.cs:49
+msgid "ui.ambiguous_name_use_the_internal_id"
+msgstr "名称不唯一：{0}。请使用内部 ID。"
+
+#: scripts/debug/DebugManager.GameCommands.cs:69
+msgid "ui.backpack_slot_cannot_hold_this_stack_no_items_were_added"
+msgstr "背包格 {0} 无法容纳这批物品；未添加任何物品。"
+
+#: scripts/debug/DebugManager.GameCommands.cs:57
+msgid "ui.backpack_slots_are_numbered_from_1_to"
+msgstr "背包格编号必须在 1 至 {0} 之间。"
+
+#: scripts/debug/DebugManager.cs:22
+msgid "ui.clear_the_console_log"
+msgstr "清空控制台日志。"
+
+#: scripts/debug/DebugManager.GameCommands.cs:28
+msgid "ui.credit_balance_set_to"
+msgstr "信用点余额已设为 {0}。"
+
+#: scene/prefab/menu/debug_console.tscn:42
+msgid "ui.debug_console_select_tab_complete_enter_run_f2_esc_close"
+msgstr "DEBUG // 调试控制台　·　↑ ↓ 选择　·　Tab / 点击 补全　·　Enter 执行　·　F2 / Esc 关闭"
+
+#: scripts/debug/DebugManager.cs:28
+msgid "ui.item_bag_slot_item_id_amount_add_items_to_a_specific_backpack_slot"
+msgstr "/item <bag-slot> <item-id> <amount>：向指定背包槽位添加物品。"
+
+#: scripts/debug/DebugManager.GameCommands.cs:62
+msgid "ui.item_quantity_must_be_a_positive_whole_number"
+msgstr "物品数量必须是正整数。"
+
+#: scripts/debug/DebugManager.cs:21
+msgid "ui.list_commands_or_show_help_for_a_command"
+msgstr "列出命令，或查看指定命令的帮助。"
+
+#: scripts/debug/DebugManager.cs:30
+msgid "ui.logs_replay_recently_captured_godot_log_messages"
+msgstr "/logs：输出最近捕获的 Godot 日志。"
+
+#: scripts/debug/DebugManager.cs:107
+msgid "ui.no_godot_log_messages_captured_yet"
+msgstr "尚未捕获 Godot 日志。"
+
+#: scripts/debug/DebugManager.cs:100
+msgid "ui.relocked_the_column_containing_and_all_later_columns"
+msgstr "已从 {0} 所在列起重新锁定。"
+
+#: scripts/debug/DebugManager.GameCommands.cs:34
+msgid "ui.research_data_must_be_a_whole_number_from_0_to"
+msgstr "研究数据必须是 0 至 {0} 之间的整数。"
+
+#: scripts/debug/DebugManager.GameCommands.cs:37
+msgid "ui.research_data_set_to"
+msgstr "研究数据已设为 {0}。"
+
+#: scripts/debug/DebugManager.cs:29
+msgid "ui.research_lock_unlock_node_id_jump_to_just_before_or_after_the_target_res"
+msgstr "/research <lock|unlock> <node-id>：跳转到科研图中目标列之前或之后。"
+
+#: scripts/debug/DebugManager.cs:27
+msgid "ui.resource_credit_data_amount_set_the_current_credit_balance_or_stored_res"
+msgstr "/resource <credit|data> <amount>：设置当前信用点或研究数据。"
+
+#: scripts/debug/DebugManager.cs:86
+msgid "ui.start_a_workshop_session_first"
+msgstr "请先进入车间。"
+
+#: scripts/debug/DebugManager.GameCommands.cs:52
+msgid "ui.the_backpack_is_not_unlocked_yet"
+msgstr "背包尚未解锁。"
+
+#: scripts/debug/DebugManager.GameCommands.cs:24
+msgid "ui.the_credit_balance_must_be_a_whole_number"
+msgstr "信用点余额必须是整数。"
+
+
+#: scripts/debug/ResearchManager.Debug.cs:26
+msgid "ui.this_research_jump_would_lock_backpack_slot_empty_that_slot_first"
+msgstr "科技跳转将锁定背包第 {0} 格，请先清空该格。"
+
+#: scripts/debug/ResearchManager.Debug.cs:49
+msgid "ui.this_research_jump_would_lock_the_blueprint_in_box_remove_the_blueprint"
+msgstr "科技跳转将锁定盒子 {0} 的蓝图，请先移除蓝图或拆除盒子。"
+
+#: scripts/debug/ResearchManager.Debug.cs:27
+msgid "ui.this_research_jump_would_lower_the_stack_limit_reduce_backpack_slot_to_i"
+msgstr "科技跳转将降低堆叠上限，请先将背包第 {0} 格减至 {1} 件或更少。"
+
+#: scene/prefab/menu/debug_console.tscn:68
+msgid "ui.type_help_for_commands_press_enter_to_run"
+msgstr "输入 help 查看命令，Enter 执行"
+
+#: scripts/debug/DebugManager.cs:115
+msgid "ui.unclosed_double_quote"
+msgstr "双引号未闭合。"
+
+msgid "ui.debug_tutorial_help"
+msgstr "/tutorial <教程ID> · 从第一页立即播放；按 Tab 补全 ID。"
+
+msgid "ui.debug_tutorial_unavailable"
+msgstr "无法播放 {0}。请在车间使用以下教程 ID：{1}。"
+
+#: scripts/debug/DebugManager.cs:74
+msgid "ui.unknown_command"
+msgstr "未知命令: {0}"
+
+#: scripts/debug/DebugManager.cs:119
+msgid "ui.unknown_command_type_help_for_a_list_of_commands"
+msgstr "未知命令: {0}。输入 help 查看命令列表。"
+
+#: scripts/debug/DebugManager.Completion.cs:49
+msgid "ui.unknown_item"
+msgstr "未知物品：{0}。"
+
+#: scripts/debug/DebugManager.Completion.cs:49
+msgid "ui.unknown_research_node"
+msgstr "未知科研节点：{0}。"
+
+#: scripts/debug/DebugManager.cs:100
+msgid "ui.unlocked_through_the_column_containing_inclusive"
+msgstr "已解锁至 {0} 所在列（含本列）。"
+
+#: scripts/debug/DebugManager.cs:25
+msgid "ui.usage_clear"
+msgstr "用法: clear"
+
+#: scripts/debug/DebugManager.cs:72
+msgid "ui.usage_help_command"
+msgstr "用法: help [命令]"
+
+#: scripts/debug/DebugManager.GameCommands.cs:44
+msgid "ui.usage_item_bag_slot_item_id_or_name_amount"
+msgstr "用法: /item <背包格> <物品 ID 或名称> <数量>"
+
+#: scripts/debug/DebugManager.cs:106
+msgid "ui.usage_logs"
+msgstr "用法: /logs"
+
+#: scripts/debug/DebugManager.cs:95
+msgid "ui.usage_research_lock_unlock_node_id"
+msgstr "用法: /research <lock|unlock> <node-id>"
+
+#: scripts/debug/DebugManager.GameCommands.cs:14
+msgid "ui.usage_resource_credit_data_amount"
+msgstr "用法: /resource <credit|data> <数量>"
+
+msgid "ui.clear_central_plot_before_relocking"
+msgstr "回退科技会收回 {0} 处建筑占用的地面，请先移除该建筑。"
+
+msgid "ui.bgm_help"
+msgstr "/bgm list 列出曲目编号和 ID；/bgm play <编号或 ID> 循环播放指定曲目；/bgm auto 恢复游戏自动配乐；/bgm stop 停止背景音乐；/bgm volume <0–100> 设置音乐音量。"
+
+msgid "ui.bgm_stopped"
+msgstr "已停止背景音乐。"
+
+msgid "ui.bgm_invalid_track"
+msgstr "请输入 1 到 {0} 之间的曲目编号或曲目 ID。使用 /bgm list 查看编号和 ID。"
+
+msgid "ui.bgm_load_failed"
+msgstr "无法加载音乐：{0}"
+
+msgid "ui.bgm_playing"
+msgstr "正在循环播放第 {0} 首：{1}"
+
+msgid "ui.bgm_invalid_volume"
+msgstr "音乐音量必须是 0 到 100 之间的整数。"
+
+msgid "ui.bgm_volume_set"
+msgstr "背景音乐音量：{0}%"
+
+msgid "ui.bgm_automatic"
+msgstr "已恢复自动播放背景音乐。"
+
+msgid "ui.sfx_help"
+msgstr "/sfx list 列出可用音效；/sfx play <id> [id ...] 同时试听所选音效，循环音会持续播放；/sfx stop [id] 停止指定音效，省略 id 则停止全部手动试听，不影响游戏音效。"
+
+msgid "ui.sfx_loop"
+msgstr "循环"
+
+msgid "ui.sfx_one_shot"
+msgstr "单次"
+
+msgid "ui.sfx_stopped_all"
+msgstr "已停止所有手动播放的音效。"
+
+msgid "ui.sfx_stopped"
+msgstr "已停止手动音效：{0}"
+
+msgid "ui.sfx_unknown"
+msgstr "未知音效 ID：{0}。使用 /sfx list 查看可用 ID。"
+
+msgid "ui.sfx_missing"
+msgstr "音效资源不可用：{0}。使用 /sfx list 查看可用音效。"
+
+msgid "ui.sfx_capacity"
+msgstr "此次未播放任何新音效。最多可同时试听 {0} 个单次音效，请等待部分音效结束，或使用 /sfx stop。"
+
+msgid "ui.sfx_playing"
+msgstr "正在手动播放音效：{0}"
+
+msgid "ui.sfx_cue_industrial_work"
+msgstr "工业机器运转"
+
+msgid "ui.sfx_cue_service_work"
+msgstr "服务机器运转"
+
+msgid "ui.sfx_cue_machine_place"
+msgstr "放置机器"
+
+msgid "ui.sfx_cue_belt_place"
+msgstr "铺设传送带"
+
+msgid "ui.sfx_cue_ghost_place"
+msgstr "放置蓝图虚影"
+
+msgid "ui.sfx_cue_box_deploy"
+msgstr "部署盒子"
+
+msgid "ui.sfx_cue_rotate"
+msgstr "旋转"
+
+msgid "ui.sfx_cue_mirror"
+msgstr "镜像翻转"
+
+msgid "ui.sfx_cue_variant"
+msgstr "切换变体"
+
+msgid "ui.sfx_cue_rejected"
+msgstr "操作被拒绝"
+
+msgid "ui.sfx_cue_item_take"
+msgstr "取出物品"
+
+msgid "ui.sfx_cue_item_put"
+msgstr "放入物品"
+
+msgid "ui.sfx_cue_income"
+msgstr "获得收益"
+
+msgid "ui.sfx_cue_land_purchase"
+msgstr "购买土地"
+
+msgid "ui.sfx_cue_panel_open"
+msgstr "打开面板"
+
+msgid "ui.sfx_cue_configure"
+msgstr "更改配置"
+
+msgid "ui.sfx_cue_research_queued"
+msgstr "研究加入队列"
+
+msgid "ui.sfx_cue_research_complete"
+msgstr "研究完成"
+
+msgid "ui.sfx_cue_milestone_complete"
+msgstr "达成里程碑"
+
+msgid "ui.sfx_cue_save_success"
+msgstr "存档成功"
+
+msgid "ui.sfx_cue_save_failure"
+msgstr "存档失败"
+
+msgid "ui.sfx_cue_research_data_flow"
+msgstr "研究数据传输"

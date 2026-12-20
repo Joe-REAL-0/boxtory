@@ -1,6 +1,8 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+/tools/Release/bin/
+/tools/Release/obj/
 
 # macOS
 .DS_Store

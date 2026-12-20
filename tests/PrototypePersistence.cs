@@ -145,7 +145,6 @@ public partial class PrototypePersistence : Node
             main.InitialScene = GD.Load<PackedScene>("res://scene/workbench.tscn");
             AddChild(main);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            gm.ApplySettings(new GameSettingsData { AutoSaveOnExit = false }, persist: false);
             ItemManager.Instance.SetValue(ItemManager.CopperOreId, 23);
             string originalSlot = saves.GetSlotFilePath(1);
             File.Move(originalSlot, originalSlot + ".backup");
@@ -161,7 +160,7 @@ public partial class PrototypePersistence : Node
                 "Return did not detach world and display main menu");
             var menuSave = saves.ReadSaveDocument(1)!;
             Require(menuSave.Prototypes!.Items.Single(i => i.Id == ItemManager.CopperOreId).Value == 23,
-                "Returning to menu skipped autosave when AutoSaveOnExit was disabled");
+                "Returning to menu lost the latest prototype change");
             Require(ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value == baseline.Items.Single(i => i.Id == ItemManager.CopperOreId).Value &&
                 RecipeManager.Instance.Create(RecipeManager.CopperSmeltingId).DurationTicks == baseline.Recipes.Single(r => r.Id == RecipeManager.CopperSmeltingId).DurationTicks &&
                 MachineManager.Instance.Create(BuildingKind.Buyer).Locked,
@@ -888,6 +887,18 @@ public partial class PrototypePersistence : Node
             upgraded.Money == industrial.World.Money && research.CurrentProgress == 123, "Resaving repeated the v13 migration");
     }
 
+    private static bool MigratedStock(FactoryWorld world, int first, int second)
+    {
+        var saved = world.Serialize();
+        var stock = world.Inventory.BagEngines;
+        foreach (var slot in saved.Inventory?.DeferredEngines ?? [])
+        {
+            if (slot?.ItemId == FoldingEngines.Level1Id) first -= slot.Count;
+            if (slot?.ItemId == FoldingEngines.Level2Id) second -= slot.Count;
+        }
+        return saved.UploadedEnginesLv1 == 0 && saved.UploadedEnginesLv2 == 0 && stock == new EngineStock(first, second);
+    }
+
     private static void MigrateMainlineFloor(SaveManager saves)
     {
         var old = HistoricalProgressionDocument(saves);
@@ -904,7 +915,7 @@ public partial class PrototypePersistence : Node
         File.WriteAllBytes(saves.GetSlotFilePath(2), LegacyBytes(old));
         var research = ResearchManager.Instance;
         Require(saves.TryLoadGame(2, out var world) && world!.At(new(6, 6))?.Kind == BuildingKind.Furnace &&
-            world.PurchasedPlotCount == 0 && world.UploadedEngines.Level2 == 2 && world.Inventory.BagEngines.Total == 0 && research.UnlockedLandPairs == 0 &&
+            world.PurchasedPlotCount == 0 && MigratedStock(world, 0, 2) && research.UnlockedLandPairs == 0 &&
             ResearchManager.GetNode("L05").Column == 12 && ResearchManager.GetNode("T01").Column == 13 &&
             research.CurrentProject is { Id: "L05", RequiredData: 800 } && research.CurrentProgress == 799 && research.StoredData == 456,
             "A mainline v15 slot lost its floor, engines or clamped research progress, or overrode the current layout");
@@ -956,13 +967,12 @@ public partial class PrototypePersistence : Node
 
         var research = ResearchManager.Instance;
         Require(saves.TryLoadGame(2, out var world) && world!.Inventory.SlotCount == 4 && world.Money == old.World.Money &&
-            world.UploadedEngines.Level1 == 3 && Unlocked("L02") && Unlocked("L06") && !Unlocked("L09") && !Unlocked("L10") &&
+            world.Inventory.BagEngines.Level1 == 3 && Unlocked("L02") && Unlocked("L06") && !Unlocked("L09") && !Unlocked("L10") &&
             ResearchManager.GetNode("L09").Prerequisites.Count(id => id == "L02") == 1 &&
             research.CurrentProject?.Id == "K05" && research.CurrentProgress == 623 && research.StoredData == 18 &&
             RecipeManager.Instance.GetInfo("box_housing").Inputs.Single().Amount == 2 && !MachineManager.Instance.IsUnlocked(BuildingKind.CopperSource, 2),
             "Main v15 lost its existing upload capability or replayed an already applied engine/iris/crate migration");
-        Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out world) && world!.UploadedEngines == new EngineStock(3, 0) &&
-            world.Inventory.BagEngines.Total == 0, "Resaving duplicated pre-backpack engines into available slots");
+        Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out world) && world!.Inventory.BagEngines == new EngineStock(3, 0), "Resaving duplicated pre-backpack engines into available slots");
     }
 
     private static void MigrateOverlappingV16(SaveManager saves)
@@ -1010,11 +1020,11 @@ public partial class PrototypePersistence : Node
         File.WriteAllText(path, json.ToJsonString());
         Require(saves.TryLoadGame(2, out world) && world!.HasLandPlots && world.PurchasedPlotCount == 0 &&
             world.At(new(6, 6))?.Kind == BuildingKind.Furnace && world.Money == 1250 && world.Earned == 827 &&
-            world.UploadedEngines.Level1 == 2 && world.Inventory.BagEngines.Total == 0 && world.Inventory.SlotCount == 4 && world.Inventory.Slot(0) is { Count: 5, Item.Id: ItemManager.IronOreId } &&
+            world.Inventory.BagEngines == new EngineStock(2, 0) && world.Inventory.SlotCount == 4 && world.Inventory.Slot(0) is { Count: 5, Item.Id: ItemManager.IronOreId } &&
             research.UnlockedLandPairs == 0 && research.CurrentProject?.Id == "L09" && research.CurrentProgress == 271 && research.StoredData == 33 &&
             saves.SaveCurrentGame() && saves.ReadSaveDocument(2)!.Version == SaveManager.CurrentSaveVersion && saves.TryLoadGame(2, out world) &&
             world!.At(new(6, 6))?.Kind == BuildingKind.Furnace && world.Inventory.Slot(0).Count == 5 &&
-            world.UploadedEngines == new EngineStock(2, 0) && world.Inventory.BagEngines.Total == 0 && research.TryEnqueue("T01"),
+            world.Inventory.BagEngines == new EngineStock(2, 0) && research.TryEnqueue("T01"),
             "Backpack v16 lost inventory, engines, numeric credits or queue; or its floor was recentered twice");
     }
 
@@ -1188,7 +1198,7 @@ public partial class PrototypePersistence : Node
                 ResearchManager.GetNode("M12") is { RequiredFunds: 420 } motor && motor.Description != customNode.Description &&
                 ResearchManager.GetNode("L05").RequiredData == 800,
                 "Iris migration lost saved item or recipe overrides, or restored obsolete research definitions");
-            Require(world!.Money == 211 && world.UploadedEngines.Level1 == 1 &&
+            Require(world!.Money == 211 && MigratedStock(world, 1, 0) &&
                 world.At(new(7, 5)) is { IsProducing: true, ProcessingElapsedTicks: 9, ProcessingDurationTicks: 75 } &&
                 world.At(new(5, 5)) is { IsProducing: true, ProcessingElapsedTicks: 9, InputCount: 100 } &&
                 MachineManager.Instance.Create(BuildingKind.Packer).Price == 47 &&
@@ -1202,10 +1212,10 @@ public partial class PrototypePersistence : Node
                 MachineManager.Instance.IsUnlocked(BuildingKind.GoldSource, 2), "Early gold access lost its unlocks or bypassed the P05 gate");
             Require(File.ReadAllBytes(path).AsSpan().SequenceEqual(source), "Loading the cutover rewrote the source save");
             Require(saves.SaveCurrentGame() && saves.ReadSaveDocument(2)!.Version == SaveManager.CurrentSaveVersion && saves.TryLoadGame(2, out world) &&
-                research.Queue.SequenceEqual(new[] { "K05", "L05" }) && research.CurrentProgress == 123 && world!.EngineUsage == 1 && world.Inventory.BagEngines.Total == 0,
+                research.Queue.SequenceEqual(new[] { "K05", "L05" }) && research.CurrentProgress == 123 && MigratedStock(world!, 1, 0),
                 "Resaving repeated the iris split or retrocharged the installed packer");
             world!.AdvanceTicks(31);
-            Require(world.At(new(5, 5))!.DisplayOutput()?.PackingLevel == 1 && world.EngineUsage == 1 && world.Inventory.BagEngines.Total == 0 && world.Money == 211,
+            Require(world.At(new(5, 5))!.DisplayOutput()?.PackingLevel == 1 && MigratedStock(world, 1, 0) && world.Money == 211,
                 "Restored legacy packer lost its in-flight work or consumed an engine at runtime");
         }
 
@@ -1346,7 +1356,7 @@ public partial class PrototypePersistence : Node
         Require(saves.TryLoadGame(2, out var world), "Could not migrate a v17 uploader with a blocked job");
         var uploader = world!.At(Vector2I.Zero)!;
         world.AdvanceTicks(4);
-        Require(uploader.Machine!.UploadTargetSlot == null && uploader.InputCount == 3 && world.EngineUsage == 3 &&
+        Require(uploader.Machine!.UploadTargetSlot == null && uploader.InputCount == 3 &&
             world.Inventory.BagEngines.Total == 0 && MachineManager.Instance.Create(BuildingKind.Uploader).Price == 73 &&
             RecipeManager.Instance.IsUnlocked("upload") && recipes.All(id => !RecipeManager.Instance.TryGetInfo(id, out _)),
             "Migrating an engine-only uploader lost cargo, chose a target or reset unrelated pricing");
@@ -1356,7 +1366,7 @@ public partial class PrototypePersistence : Node
             "Migrated uploader could not settle its retained inputs");
         uploader.Machine.UploadTargetSlot = 2;
         world.AdvanceTicks(5);
-        Require(uploader.InputCount == 0 && world.Inventory.BagEngines == new EngineStock(2, 1) && world.EngineUsage == 3 && world.Money == 123,
+        Require(uploader.InputCount == 0 && world.Inventory.BagEngines == new EngineStock(2, 1) && world.Money == 123,
             "Retargeting the migrated uploader changed the retained engine levels or counts");
     }
 
@@ -1380,9 +1390,8 @@ public partial class PrototypePersistence : Node
             if (unlocked) doc.World.Buildings.Add(new() { Kind = BuildingKind.Uploader, CellX = 6, CellY = 6,
                 Processing = new() { Inputs = [new() { SlotIndex = 0, ItemId = ItemManager.IronOreId, PackingLevel = 1, Count = 2 }] } });
             File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(doc, SaveManager.JsonOptions));
-            Require(saves.TryLoadGame(2, out var world) && Unlocked("L06") == unlocked && RecipeManager.Instance.IsUnlocked("upload") == unlocked &&
-                MachineManager.Instance.IsUnlocked(BuildingKind.Uploader) == unlocked && world!.UploadedEngines == new EngineStock(2, 0) &&
-                world.Inventory.BagEngines.Total == 0 && RecipeManager.Instance.GetInfo("iron_plate").Outputs.Single().Amount == 1 &&
+            Require(saves.TryLoadGame(2, out var world) && world != null && Unlocked("L06") == unlocked && RecipeManager.Instance.IsUnlocked("upload") == unlocked &&
+                MachineManager.Instance.IsUnlocked(BuildingKind.Uploader) == unlocked && MigratedStock(world, 2, 0) && world.Inventory.BagEngines.Level1 == (unlocked ? 2 : 0) && RecipeManager.Instance.GetInfo("iron_plate").Outputs.Single().Amount == 1 &&
                 RecipeManager.Instance.GetInfo("copper_foil") is { DurationTicks: 120 } updated && updated.Outputs.Single().Amount == 4 &&
                 MachineManager.Instance.Create(BuildingKind.Processor).OutputStackLimit == 4,
                 "A mainline v22 save lost legacy stock, upload rights or the metal rebalance");
@@ -1393,7 +1402,7 @@ public partial class PrototypePersistence : Node
             device.Machine!.UploadTargetSlot = 1;
             world.AdvanceTicks(4);
             Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out world) && world!.At(new(6, 6))?.Machine?.UploadTargetSlot == 1 &&
-                world.Inventory.Slot(1) is { Count: 2, Item.PackingLevel: 1 } && world.UploadedEngines == new EngineStock(2, 0),
+                world.Inventory.Slot(1) is { Count: 2, Item.PackingLevel: 1 } && world.Inventory.BagEngines == new EngineStock(2, 0),
                 "Resaving a v22 factory lost its target, packed cargo or legacy stock");
         }
     }
@@ -1419,12 +1428,12 @@ public partial class PrototypePersistence : Node
         File.WriteAllBytes(saves.GetSlotFilePath(2), LegacyBytes(doc));
         Require(saves.TryLoadGame(2, out var world) && Unlocked("L06") && Unlocked("P07") && ItemManager.Instance.IsUnlocked(InstallationParts.SmallEngineId) &&
             ResearchManager.Instance.GetResearchValue(Transceiver) == 300 - ResearchManager.ResearchValueStep && world!.Money == 0 &&
-            world.UploadedEngines == new EngineStock(1, 0) && world.At(new(5, 5)) is { PendingPurchase: true } plan && plan.PendingPurchasePrice == 47 &&
+            world.Inventory.BagEngines == new EngineStock(1, 0) && world.At(new(5, 5)) is { PendingPurchase: true } plan && plan.PendingPurchasePrice == 47 &&
             plan.DeliveredParts.IsEmpty && plan.PendingPartsDemand == new InstallationParts(default, 1) && world.At(new(7, 5))!.Machine!.UploadTargetSlot == 2,
             "A plan-branch v20 slot lost its paid unlocks, engine deposit, quoted price, uploader target or research decay");
         world!.AdvanceTicks(5);
         Require(world.Inventory.Slot(2) is { Count: 2, Item.PackingLevel: 1 } && saves.SaveCurrentGame() && saves.TryLoadGame(2, out world) &&
-            world!.UploadedEngines == new EngineStock(1, 0) && world.At(new(5, 5))!.PendingPartsDemand.SmallEngines == 1,
+            world!.Inventory.BagEngines == new EngineStock(1, 0) && world.At(new(5, 5))!.PendingPartsDemand.SmallEngines == 1,
             "Resaving a migrated plan repeated the old deposit refund or lost its pending demand");
 
         // A compiled box plan records its whole installation: only engines exceeding its shell demand are returned.

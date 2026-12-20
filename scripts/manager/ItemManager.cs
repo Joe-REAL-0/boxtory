@@ -9,27 +9,31 @@ public sealed record ItemDefinition
 	public const int MaxLevel = 10;
 	public string Id { get; }
 	public string Name { get; }
-	public int Value { get; internal init; }
-	internal Credits LiquidationValue => SaleValue;
-	internal Credits SaleValue => RecipeManager.Instance.ScalePacked(Value, PackingLevel);
+	public int BaseValue { get; internal init; }
+	public int Value => PackedValue.ToInt32Checked();
+	internal Credits PackedValue => RecipeManager.Instance.ScalePacked(BaseValue, PackingLevel);
+	internal Credits LiquidationValue => PackedValue;
+	internal Credits SaleValue => PackedValue;
 	public int BaseProcessingDifficulty { get; }
 	public int PackingLevel { get; }
-	public int ProcessingDifficulty => BaseProcessingDifficulty + PackingLevel;
-	public int MaxPackingLevel => FoldingEngines.LevelOf(Id) != 0 ? 0 : int.MaxValue - BaseProcessingDifficulty;
-	public int ResearchValue { get; internal init; }
+	public int ProcessingDifficulty => BaseProcessingDifficulty;
+	public int MaxPackingLevel => FoldingEngines.LevelOf(Id) != 0 ? 0 : int.MaxValue;
+	internal int BaseResearchValue { get; init; }
+	public int ResearchValue => PackedResearchValue.ToInt32Checked();
+	internal Credits PackedResearchValue => ItemManager.Instance.GetResearchValue(Id, PackingLevel);
 	public bool Unlocked { get; internal set; }
 
 	internal ItemDefinition(string id, string name, int value, int processingDifficulty, int researchValue, int packingLevel = 0, bool unlocked = true)
 	{
 		if (processingDifficulty is < 1 or > MaxLevel) throw new ArgumentOutOfRangeException(nameof(processingDifficulty));
-		if (packingLevel < 0 || packingLevel > (FoldingEngines.LevelOf(id) != 0 ? 0 : int.MaxValue - processingDifficulty))
+		if (packingLevel < 0 || packingLevel > (FoldingEngines.LevelOf(id) != 0 ? 0 : int.MaxValue))
 			throw new ArgumentOutOfRangeException(nameof(packingLevel));
 		if (researchValue < 0) throw new ArgumentOutOfRangeException(nameof(researchValue));
 		Id = id;
 		Name = name;
-		Value = value;
+		BaseValue = value;
 		BaseProcessingDifficulty = processingDifficulty;
-		ResearchValue = researchValue;
+		BaseResearchValue = researchValue;
 		Unlocked = unlocked;
 		PackingLevel = packingLevel;
 	}
@@ -78,7 +82,7 @@ public partial class ItemManager : Node
 	public ItemDefinition Create(string id, int? packingLevel = null)
 	{
 		var prototype = _prototypes[id];
-		return new(prototype.Id, prototype.Name, prototype.Value, prototype.BaseProcessingDifficulty, prototype.ResearchValue, packingLevel ?? prototype.PackingLevel, prototype.Unlocked);
+        return new(prototype.Id, prototype.Name, prototype.BaseValue, prototype.BaseProcessingDifficulty, prototype.BaseResearchValue, packingLevel ?? prototype.PackingLevel, prototype.Unlocked);
 	}
 	public bool TryGetInfo(string id, out ItemDefinition? item)
 	{
@@ -88,20 +92,21 @@ public partial class ItemManager : Node
 	}
 
 	public bool IsUnlocked(string id) => _prototypes[id].Unlocked;
-	internal int GetResearchValue(string id) => _prototypes[id].ResearchValue;
+	internal int GetResearchValue(string id) => _prototypes[id].BaseResearchValue;
+	internal Credits GetResearchValue(string id, int packingLevel) => RecipeManager.Instance.ScalePacked(_prototypes[id].BaseResearchValue, packingLevel);
 	public void SetUnlocked(string id, bool unlocked) { _prototypes[id].Unlocked = unlocked; PrototypeCatalog.NotifyChanged(); }
-	public void SetValue(string id, int value) { _prototypes[id] = _prototypes[id] with { Value = value }; PrototypeCatalog.NotifyChanged(); }
+	public void SetValue(string id, int value) { _prototypes[id] = _prototypes[id] with { BaseValue = value }; PrototypeCatalog.NotifyChanged(); }
 	public void SetResearchValue(string id, int value)
 	{
 		if (value < 0) throw new ArgumentOutOfRangeException(nameof(value));
-		_prototypes[id] = _prototypes[id] with { ResearchValue = value };
+		_prototypes[id] = _prototypes[id] with { BaseResearchValue = value };
 		PrototypeCatalog.NotifyChanged();
 	}
 	public List<ItemPrototypeSnapshot> ExportPrototypeSnapshot()
 	{
 		var result = new List<ItemPrototypeSnapshot>();
-		foreach (var item in _prototypes.Values) result.Add(new() { Id = item.Id, Name = item.Name, Value = item.Value,
-			ProcessingDifficulty = item.BaseProcessingDifficulty, PackingLevel = item.PackingLevel, ResearchValue = item.ResearchValue, Unlocked = item.Unlocked });
+		foreach (var item in _prototypes.Values) result.Add(new() { Id = item.Id, Name = item.Name, Value = item.BaseValue,
+			ProcessingDifficulty = item.BaseProcessingDifficulty, PackingLevel = item.PackingLevel, ResearchValue = item.BaseResearchValue, Unlocked = item.Unlocked });
 		return result;
 	}
 	public void ImportPrototypeSnapshot(IReadOnlyList<ItemPrototypeSnapshot> snapshot)

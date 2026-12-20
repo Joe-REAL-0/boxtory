@@ -11,6 +11,8 @@
 [ext_resource type="PackedScene" path="res://scene/prefab/menu/settings_panel.tscn" id="settings_panel"]
 
 [node name="EscapeMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
@@ -184,6 +186,12 @@ Accent = 0
 ShortcutTag = ""
 size_flags_horizontal = 3
 
+[node name="Quit" type="Button" parent="Pause/Center/Card/Padding/Body"]
+unique_name_in_owner = true
+script = ExtResource("BlueprintActionButton")
+custom_minimum_size = Vector2(0, 36)
+text = "ui.quit_game"
+
 [node name="StatusWell" type="PanelContainer" parent="Pause/Center/Card/Padding/Body"]
 script = ExtResource("RecessedSlotContainer")
 
@@ -205,6 +213,8 @@ text_overrun_behavior = 3
 
 [node name="SaveSelectPanel"  parent="." instance=ExtResource("save_select_panel")]
 visible = false
+layout_mode = 1
 
 [node name="SettingsPanel"  parent="." instance=ExtResource("settings_panel")]
 visible = false
+layout_mode = 1

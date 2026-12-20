@@ -69,11 +69,6 @@ public sealed partial class DebugManager
 			Print(L10n.Format("ui.backpack_slot_cannot_hold_this_stack_no_items_were_added", slot));
 			return;
 		}
-		if (FoldingEngines.Count(item) != 0 && !world.CanStartEngineJob(amount))
-		{
-			Print(L10n.Format("ui.the_two_folding_engine_tiers_share_a_limit_of_engines", FoldingEngines.Capacity));
-			return;
-		}
 		inventory.ReceiveUpload(slot - 1, item, amount);
 		Print(L10n.Format("ui.added_to_backpack_slot", slot, amount, L10n.Text(item.Name)));
 	}

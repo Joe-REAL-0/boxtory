@@ -126,9 +126,11 @@ public partial class ResearchSystem : Node
 		var layout = new ResearchMapLayout(ResearchManager.Nodes, lanes);
 		var size = ResearchMapLayout.CardSize;
 		const float rowStep = ResearchMapLayout.RowStep, columnStep = ResearchMapLayout.ColumnStep;
-		bool OnCenterline(float y) => y % rowStep == rowStep / 2;
+		bool OnCenterline(float y) => layout.Positions.Values.Any(pos => Mathf.IsEqualApprox(pos.Y + size.Y / 2, y));
 		foreach (var (id, pos) in layout.Positions)
-			Require(pos.X % columnStep == 0 && OnCenterline(pos.Y + size.Y / 2), $"{id} is off the research grid.");
+			Require(pos.X % columnStep == 0 && Mathf.IsEqualApprox(
+				(pos.Y - layout.LaneBounds[lanes[ResearchManager.GetNode(id).Category]] - (rowStep - size.Y)) % rowStep, 0),
+				$"{id} is off its category research grid.");
 		foreach (var (source, target, points, _) in layout.Routes)
 		{
 			var start = layout.Positions[source] + new Vector2(size.X, size.Y / 2);
@@ -546,6 +548,20 @@ public partial class ResearchSystem : Node
 		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies]);
 		Require(!MachineManager.Instance.IsUnlocked(BuildingKind.Uploader), "Engine assembly granted the optional logistics uploader");
 		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "L02", "L06"]);
+		// A full legacy backpack cannot spend pending cargo, but freeing a slot must recover it once.
+		var fullSlots = Enumerable.Range(0, research.BackpackSlotCount)
+			.Select(_ => new BufferSlotSaveData { ItemId = ItemManager.IronOreId, Count = research.BackpackStackCapacity }).ToArray();
+		var legacy = FactoryWorld.Deserialize(new FactoryWorldSaveData { UploadedEnginesLv1 = 12, UploadedEnginesLv2 = 2,
+			Inventory = new() { Slots = fullSlots } });
+		legacy = FactoryWorld.Deserialize(legacy.Serialize());
+		Require(legacy.Inventory.HasDeferredEngines && legacy.AvailableParts.Engines == default && legacy.Inventory.TakeFromBag(0, bulk: true),
+			"Deferred engines became spendable without backpack space");
+		Require(legacy.Inventory.Slot(0) is { Count: 10, Item.Id: first } && legacy.Inventory.HasDeferredEngines,
+			"Clearing one backpack slot failed to recover a physical stack of legacy engines");
+		legacy = FactoryWorld.Deserialize(legacy.Serialize());
+		var deferred = legacy.Serialize().Inventory!.DeferredEngines!;
+		Require(deferred.Length == 2 && deferred[0] is { ItemId: first, Count: 2 } && deferred[1] is { ItemId: second, Count: 2 },
+			"Reload lost or duplicated the remaining legacy engines");
 		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 9 });
 		var a = Place(world, BuildingKind.Assembler, Vector2I.Zero);
 		var b = Place(world, BuildingKind.Assembler, new Vector2I(0, 2));
@@ -564,32 +580,30 @@ public partial class ResearchSystem : Node
 			Stock(machine, "box_housing", 1);
 		}
 		world.AdvanceTicks(1);
-		Require(!a.IsProducing && !b.IsProducing && world.EngineUsage == 9, "Engine assembly started with only one housing");
+		Require(!a.IsProducing && !b.IsProducing, "Engine assembly started with only one housing");
 		Stock(a, "box_housing", 1);
 		Stock(b, "box_housing", 1);
 		world.AdvanceTicks(1);
-		Require(a.IsProducing && a.ProcessingDurationTicks == 120 && !b.IsProducing && world.EngineUsage == 10 && b.InputCount == 4,
-			"Two assemblers claimed the last slot or the waiting assembler used materials");
+		Require(a.IsProducing && a.ProcessingDurationTicks == 120 && b.IsProducing && b.ProcessingDurationTicks == 120,
+			"Both fully stocked assemblers must run concurrently");
 		world = FactoryWorld.Deserialize(world.Serialize());
-		Require(world.EngineUsage == 10 && world.At(a.Cell)!.IsProducing, "Restoring a job lost its engine reservation");
+		Require(world.At(a.Cell)!.IsProducing && world.At(b.Cell)!.IsProducing, "Reload lost a concurrent assembly job");
 		for (int i = 0; i < 200 && !world.TryGetDelivery(world.At(belt.Cell)!, 0, out _, out _); i++) world.AdvanceTicks(1);
-		Require(world.TryGetDelivery(world.At(belt.Cell)!, 0, out var engine, out _) && engine.Id == first && world.EngineUsage == 10,
+		Require(world.TryGetDelivery(world.At(belt.Cell)!, 0, out var engine, out _) && engine.Id == first,
 			"The engine was lost, duplicated, or not shipped by the belt");
 		world = FactoryWorld.Deserialize(world.Serialize());
 		world.AdvanceTicks(20);
-		Require(world.Inventory.Slot(0) is { Count: 1, Item.Id: first } && world.AvailableEngines == new EngineStock(10, 0) &&
-			world.EngineUsage == 10 && !world.At(b.Cell)!.IsProducing, "The shipped engine did not reach the backpack exactly once");
+		Require(world.Inventory.Slot(0) is { Count: 10, Item.Id: first } && world.Inventory.BagEngines == new EngineStock(10, 0) &&
+			world.At(b.Cell)!.GetOutputSlot(0) is { Count: 1, Item.Id: first }, "The shipped engine did not reach the backpack exactly once");
 		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04", "L02", "L06"]);
-		Require(!Place(world, BuildingKind.BoxLv1, new(4, 4)).PendingPurchase, "Could not deploy an engine to release a production slot");
-		world.AdvanceTicks(1);
-		Require(world.At(b.Cell)!.IsProducing && world.EngineUsage == 10, "Using an engine did not unblock the waiting assembler");
+		Require(!Place(world, BuildingKind.BoxLv1, new(4, 4)).PendingPurchase, "Could not deploy an engine");
 
 		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04", "M23", "M24", "M30", "P07", "M19", "P06", "L02", "L06"]);
-		world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 10 });
+		world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 10, UploadedEnginesLv2 = 2 });
 		var preassembly = Place(world, BuildingKind.Assembler, Vector2I.Zero);
 		var finalAssembly = Place(world, BuildingKind.Assembler, Vector2I.Right);
 		uploader = Place(world, BuildingKind.Uploader, new Vector2I(2, 0));
-		uploader.Machine!.UploadTargetSlot = 0;
+		uploader.Machine!.UploadTargetSlot = 2;
 		var pairing = Place(world, BuildingKind.Assembler, new(0, 2));
 		var drive = Place(world, BuildingKind.Assembler, new(1, 2));
 		Require(pairing.TrySelectRecipe("opposed_crystal_core") && drive.TrySelectRecipe("small_folding_engine") &&
@@ -602,12 +616,12 @@ public partial class ResearchSystem : Node
 		Require(!pairing.IsProducing && !drive.IsProducing, "Cargo assembly started without the second wafer or the paired core");
 		Stock(pairing, "singularity_wafer", 1);
 		world.AdvanceTicks(1);
-		Require(pairing.IsProducing && pairing.ProcessingDurationTicks == 60, "Pairing did not start at the shared engine cap");
+		Require(pairing.IsProducing && pairing.ProcessingDurationTicks == 60, "Pairing did not start");
 		for (int tick = 0; !drive.IsProducing && tick < 80; tick++) world.AdvanceTicks(1);
 		Require(drive.IsProducing && drive.ProcessingDurationTicks == 80, "The cargo drive did not accept the paired core");
 		world.AdvanceTicks(80);
-		Require(drive.GetOutputSlot(0) is { Count: 1, Item.Id: "small_folding_engine" } && world.EngineUsage == 10,
-			"Cargo drive assembly depended on an available factory-box engine slot");
+		Require(drive.GetOutputSlot(0) is { Count: 1, Item.Id: "small_folding_engine" },
+			"Cargo drive assembly failed to produce one part");
 		Require(preassembly.TrySelectRecipe("folding_iris") && finalAssembly.TrySelectRecipe("folding_engine_iris"), "Missing P06 assembly route");
 		Require(uploader.CanAcceptAt(0, ItemManager.Instance.Create("folding_iris")) &&
 			!finalAssembly.CanAcceptAt(0, ItemManager.Instance.Create("box_core")) &&
@@ -616,15 +630,12 @@ public partial class ResearchSystem : Node
 		Stock(preassembly, "singularity_wafer", 2);
 		Stock(finalAssembly, "electric_motor", 1);
 		world.AdvanceTicks(1);
-		Require(preassembly.IsProducing && preassembly.ProcessingDurationTicks == 60, "A full engine stock blocked non-engine preassembly");
+		Require(preassembly.IsProducing && preassembly.ProcessingDurationTicks == 60, "Iris preassembly did not start");
 		world.AdvanceTicks(65);
-		Require(finalAssembly.InputCount == 2 && !finalAssembly.IsProducing && world.EngineUsage == 10, "The iris route bypassed the shared engine cap");
-		Require(!Place(world, BuildingKind.BoxLv1, new(4, 4)).PendingPurchase, "Deploying a box did not consume an engine");
-		world.AdvanceTicks(1);
-		Require(finalAssembly.IsProducing && finalAssembly.ProcessingDurationTicks == 80 && world.EngineUsage == 10, "Iris assembly did not reserve the last slot");
+		Require(finalAssembly.IsProducing && finalAssembly.ProcessingDurationTicks == 80, "Iris assembly did not start with its ingredients");
 		world = FactoryWorld.Deserialize(world.Serialize());
 		world.AdvanceTicks(85);
-		Require(world.Inventory.Slot(0) is { Count: 1, Item.Id: first } && world.AvailableEngines == new EngineStock(10, 0),
+		Require(world.Inventory.Slot(2) is { Count: 1, Item.Id: first } && world.Inventory.BagEngines == new EngineStock(11, 2),
 			"The restored iris recipe did not deliver one level-one engine to the backpack");
 
 		research.Reset();
@@ -653,22 +664,22 @@ public partial class ResearchSystem : Node
 		Require(tuner.IsProducing && tuner.ProcessingDurationTicks == 400, "Tuner did not use the new batch duration");
 		var engineSlot = new StockLocation(mk2, mk2, StockArea.Input, 0);
 		var inventory = world.Inventory;
-		Require(inventory.TakeStock(world, engineSlot, first, 0) && world.EngineUsage == 10 &&
+		Require(inventory.TakeStock(world, engineSlot, first, 0) &&
 			inventory.SaleValue == ItemManager.Instance.GetInfo(first).LiquidationValue,
-			"Taking an engine freed capacity or misquoted its sale value");
-		Require(inventory.StoreInBag(world, 2) && inventory.Slot(2).Count == 1 && world.EngineUsage == 10 &&
-			inventory.TakeFromBag(2) && inventory.PutStock(world, engineSlot) && world.EngineUsage == 10,
-			"Storing or returning an engine changed the shared cap");
+			"Taking an engine misquoted its sale value");
+		Require(inventory.StoreInBag(world, 2) && inventory.Slot(2).Count == 1 &&
+			inventory.TakeFromBag(2) && inventory.PutStock(world, engineSlot),
+			"Could not move the engine through the backpack and return it");
 		Require(!MachineManager.Instance.GetInfo(BuildingKind.Packer).Accepts(ItemManager.Instance.Create(first)), "Engine could be packed");
 		for (int i = 0; i < 450 && !mk2.IsProducing; i++) world.AdvanceTicks(1);
-		Require(mk2.IsProducing && world.EngineUsage == 9, "A full factory could not convert two engines into one reserved Mk.II");
+		Require(mk2.IsProducing, "Mk.II assembly did not start");
 		world = FactoryWorld.Deserialize(world.Serialize());
 		world.AdvanceTicks(150);
-		Require(world.Inventory.Slot(1) is { Count: 1, Item.Id: second } && world.AvailableEngines == new EngineStock(8, 1) && world.EngineUsage == 9,
+		Require(world.Inventory.Slot(1) is { Count: 1, Item.Id: second } && world.Inventory.BagEngines == new EngineStock(8, 1),
 			"The resumed Mk.II job did not settle at the same uploader without K06");
 		research.ImportUnlocks(AllMachineTechnologies);
 		Place(world, BuildingKind.BoxLv2, new(0, 2));
-		Require(world.Inventory.Slot(1).Item == null && world.EngineUsage == 8, "Deployment did not spend the uploaded Mk.II backpack item");
+		Require(world.Inventory.Slot(1).Item == null, "Deployment did not spend the uploaded Mk.II backpack item");
 
 		// A backpack destination may accept one level and block the other. Reloading or freeing
 		// the selected slot must resume exactly those uploads, never overflow to another destination.
@@ -686,12 +697,12 @@ public partial class ResearchSystem : Node
 		uploader = world.At(Vector2I.Zero)!;
 		world.AdvanceTicks(1);
 		Require(world.Inventory.Slot(2) is { Count: 2, Item.Id: first } && world.Inventory.Slot(0) is { Count: 1, Item.Id: second } &&
-			uploader.InputCount == 1 && uploader.Machine!.IsOutputBlocked && world.Inventory.BagEngines.Total == 3 && world.EngineUsage == 4,
+			uploader.InputCount == 1 && uploader.Machine!.IsOutputBlocked && world.Inventory.BagEngines.Total == 3,
 			"A targeted upload overwrote, spilled, or lost stock on reload");
 		Require(world.Inventory.TakeFromBag(2, bulk: true), "Could not clear the targeted slot");
 		world.AdvanceTicks(2);
 		Require(world.Inventory.Slot(2) is { Count: 1, Item.Id: second } && world.Inventory.Hand is { Count: 2, Item.Id: first } &&
-			uploader.InputCount == 0 && world.EngineUsage == 4, "Clearing the target did not resume the blocked upload exactly once");
+			uploader.InputCount == 0, "Clearing the target did not resume the blocked upload exactly once");
 
 		world = FactoryWorld.Deserialize(new FactoryWorldSaveData
 		{
@@ -1074,11 +1085,16 @@ public partial class ResearchSystem : Node
 			var lab = BuildStation(world, Vector2I.Zero);
 			const string oreId = ItemManager.CopperOreId;
 			var packed = ItemManager.Instance.Create(oreId, 1);
-			Require(research.GetSampleYield(oreId, 1, 2) == 10_000,
-				"Packed stream duration may exceed the bank capacity");
+			Require(packed.ProcessingDifficulty == ItemManager.Instance.GetInfo(oreId).ProcessingDifficulty &&
+				packed.Value == ItemManager.Instance.GetInfo(oreId).Value * 100 &&
+				packed.ResearchValue == ItemManager.Instance.GetInfo(oreId).ResearchValue * 100,
+				"Packing must preserve processing difficulty and multiply item and research values by 100");
+			Require(research.GetSampleYield(oreId, 1, 2) == packed.ResearchValue * 2,
+				"Packed sample duration must use packed research value and recipe multiplier");
 			Feed(lab, packed);
 			AdvanceUntilStudying(world, lab);
-			Require(lab.ProcessingDurationTicks == 10_000, "Packed duration must use value times units times the recipe coefficient");
+			Require(lab.ProcessingDurationTicks == packed.ResearchValue * 2,
+				"Packed study duration must be computed directly from packed research value");
 			world.AdvanceTicks(7);
 			research.SetResearchValue(oreId, 30);
 			var restored = FactoryWorld.Deserialize(world.Serialize());
@@ -1094,15 +1110,17 @@ public partial class ResearchSystem : Node
 			Require(Unlocked("M29") && research.StoredDataCapacity == 3000 && lab.IsProducing, "Packed stream did not resume as the queue consumed data");
 			Require(research.TryGetStudyDurationTicks(oreId, 2, 2, out int duration) && duration == 600_000 &&
 				research.TryGetStudyDurationTicks(ResearchManager.TransceiverId, 1, 2, out int fuelDuration) && fuelDuration == 40_000,
-				"Sample durations must use current value and packed fuel must use 400 ticks per unit");
+				"Study duration must use packed sample value and packed fuel must use 400 ticks per unit");
+			int baseAcceleration = research.SpeedPerTick;
 			var accelerator = BuildStation(restored, Vector2I.Down);
 			Feed(accelerator, ItemManager.Instance.Create(ResearchManager.TransceiverId, 1));
 			Require(research.TryEnqueue("L04"), "Could not queue research for packed acceleration");
 			AdvanceUntilStudying(restored, accelerator);
 			restored.AdvanceTicks(400);
-			Require(accelerator.Machine!.IsAccelerating && accelerator.ProcessingDurationTicks == 40_000 && accelerator.ProcessingElapsedTicks == 400,
-				"Packed fuel must retain 400 ticks for each contained loose transceiver");
-			var oversized = ItemManager.Instance.Create(oreId, packed.MaxPackingLevel);
+			Require(accelerator.Machine!.IsAccelerating && accelerator.ProcessingDurationTicks == 40_000 && accelerator.ProcessingElapsedTicks == 400 &&
+				restored.ResearchSpeedPerTick == baseAcceleration + 1,
+				"Packed fuel must add only the station's fixed acceleration while extending duration");
+			var oversized = ItemManager.Instance.Create(oreId, 5);
 			Require(!research.TryGetStudyDurationTicks(oreId, oversized.PackingLevel, 2, out _),
 				"Unrepresentable work duration must be rejected");
 		}
@@ -1191,7 +1209,7 @@ public partial class ResearchSystem : Node
 				"Could not save the buyer blueprint");
 			buyerId = (buyer ?? throw new InvalidOperationException("The saved buyer blueprint is missing")).Id;
 			RecipeManager.Instance.SetUnlocked(purchase, false);
-			research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04"]);
+			research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04", "L02"]);
 			var trading = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 300, UploadedEnginesLv1 = 1 });
 			manager.AttachSession(1, "blueprint technology gate", 0, trading);
 			var trader = Place(trading, BuildingKind.BoxLv1, new Vector2I(0, 0));
@@ -1296,7 +1314,13 @@ public partial class ResearchSystem : Node
 					throw new InvalidOperationException("The blueprint browser did not offer the saved blueprint");
 			}
 			var option = await OpenBoxBrowser();
-			Require(option.Disabled && box.Box == null, "The factory offered a blueprint with locked buildings");
+			var library = hud.GetNode<BlueprintLibraryWindow>("BrowserLayer/BoxBlueprintBrowser");
+			Require(library.GetNode<Button>("%NewBlueprintFolder").IsVisibleInTree() && library.GetNode<Button>("%PasteBlueprint").IsVisibleInTree(),
+				"Box selection hid the library's folder and organization tools");
+			Require(hud.FindChild("Workbench", true, false) == null, "Box inspector still offered a redundant workbench shortcut");
+			Click(viewport, option);
+			Require(library.GetNode<LineEdit>("%LibraryBlueprintName").Text == blueprint.Name && !library.GetNode<Button>("%CutBlueprint").Disabled,
+				"Locked blueprints cannot be organized from the box library");
 			Click(viewport, option, doubleClick: true);
 			Require(box.Box == null && hud.IsPickerOpen, "Double-clicking a locked blueprint started the box or closed the browser");
 			viewport.PushInput(new InputEventKey { Keycode = Key.Escape, Pressed = true }, inLocalCoords: true);
@@ -1310,8 +1334,6 @@ public partial class ResearchSystem : Node
 			Require(ResearchSystem.CompleteCredit("P02"), "Could not buy processor technology");
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			option = await OpenBoxBrowser();
-			Require(!option.Disabled,
-				"Unlocking the technology did not offer the blueprint");
 			Click(viewport, option);
 			Require(box.Box == null && hud.IsPickerOpen && ((LineEdit)hud.FindChild("LibraryBlueprintName", true, false)).Text == blueprint.Name,
 				"Single-clicking an unlocked blueprint must preview it without installing");
@@ -1529,6 +1551,10 @@ public partial class ResearchSystem : Node
 				lanes.Select(label => label.Atr(label.Text)).SequenceEqual(new[] { "ui.main", "ui.industry", "ui.resources", "ui.logistics", "ui.trade" }.Select(L10n.Text)),
 				"Technology cards overlapped or did not preserve progression and category order");
 			float previousBottom = float.NegativeInfinity;
+			float nodeGap = ResearchManager.Nodes.GroupBy(node => node.Category)
+				.Select(group => group.Select(node => Frame(node.Id).GetGlobalRect())
+					.GroupBy(rect => rect.Position.Y).OrderBy(row => row.Key).Select(row => row.First()).ToArray())
+				.Where(rows => rows.Length > 1).Select(rows => rows[1].Position.Y - rows[0].End.Y).First();
 			foreach (var label in lanes)
 			{
 				var category = Enum.Parse<ResearchCategory>(label.Name.ToString());
@@ -1539,9 +1565,18 @@ public partial class ResearchSystem : Node
 				float labelY = label.GetGlobalRect().GetCenter().Y;
 				Require(top >= previousBottom && labelY >= top && labelY <= bottom,
 					$"Technology cards configured as {category} did not occupy their labeled band");
+				if (category != ResearchCategory.Main)
+				{
+					var divider = tree.GetNode<Control>($"%{category}Divider").GetGlobalRect();
+					float above = divider.GetCenter().Y - previousBottom, below = top - divider.GetCenter().Y;
+					Require(Mathf.Abs(above - nodeGap) <= 1 && Mathf.Abs(below - nodeGap) <= 1,
+						$"{category} divider clearance differs from node spacing {nodeGap}px: {above}px above, {below}px below");
+				}
 				previousBottom = bottom;
 			}
 			var mapZoom = map.Scale;
+			Require(mapZoom.IsEqualApprox(Vector2.One * 0.65f) && tree.GetNode<Label>("%ZoomReadout").Text == "65%",
+				"Research did not open at 65% zoom");
 			var pointer = mapViewport.GetGlobalRect().GetCenter();
 			void Scroll(MouseButton button) => viewport.PushInput(new InputEventMouseButton
 				{ Position = pointer, ButtonIndex = button, Pressed = true }, inLocalCoords: true);
@@ -1572,12 +1607,32 @@ public partial class ResearchSystem : Node
 				Require(frame.HasPoint(control.GetGlobalRect().GetCenter()), "Research target is clipped by the map viewport");
 				Click(viewport, control, doubleClick);
 			}
+			void RequireHighlight(string id)
+			{
+				var selected = ResearchManager.GetNode(id);
+				string state = research.IsUnlocked(selected) ? "Unlocked" : research.CurrentProject?.Id == id ? "Running" :
+					research.Queue.Contains(id) ? "Queued" : research.IsRevealed(selected) &&
+					(selected.RequiredData == 0 || research.HasResearchStation) ? "Ready" : "Locked";
+				Color selectedColor = tree.GetNode<Label>($"ResearchChart/Inset/Body/Legend/{state}/Caption").GetThemeColor("font_color");
+				foreach (var node in ResearchManager.Nodes)
+				{
+					var panel = (ChamferPanelContainer)Frame(node.Id);
+					Color? solid = node.Id == id ? selectedColor : null;
+					Color gradient = node.Id == id ? selectedColor.Lightened(0.2f)
+						: selected.Prerequisites.Contains(node.Id) ? selectedColor : StyleManager.Instance.BevelLight;
+					Require(panel.HighlightBorder.HasValue == solid.HasValue &&
+						(!solid.HasValue || panel.HighlightBorder.GetValueOrDefault().IsEqualApprox(solid.Value)) &&
+						panel.GradientBorder.HasValue && panel.GradientBorder.Value.IsEqualApprox(gradient),
+						$"Selecting {id} gave {node.Id} incorrect solid or gradient border colors");
+				}
+			}
 			async System.Threading.Tasks.Task Pick(string id)
 			{
 				ClickMap(Card(id));
 				await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 				Require(detailTitle.IsVisibleInTree() && detailTitle.Text == L10n.Text(ResearchManager.GetNode(id).Name) &&
 					(enqueue.IsVisibleInTree() || withdraw.IsVisibleInTree()), $"Clicking {id} did not open its research details");
+				RequireHighlight(id);
 			}
 			var features = (Label)tree.FindChild("UnlockedFeatures", true, false);
 			string plots = L10n.Format("ui.buy_more_plots_allowances_stack_land_costs_extra", 2);
@@ -1610,14 +1665,27 @@ public partial class ResearchSystem : Node
 				"Building hover did not show in info_canvas");
 			Require(body.Size.Y >= body.GetContentHeight() && body.Size.Y <= body.GetContentHeight() + 1 && body.GetRect().End.Y <= tip.Size.Y,
 				"Hover kept the height for a previous width or clipped the wrapped body");
+			var progressBar = Frame("P02").GetNode<ProgressBar>("%Progress");
+			Require(!progressBar.IsVisibleInTree(), "An idle, unstarted technology showed a progress bar");
 			Click(viewport, enqueue);
 			Require(research.CurrentProject?.Id == "P02" && !Unlocked("P02") && world.Money == 8000, "Funding must enqueue without debiting credits");
-			SpendBank(FundsCost("P02"));
+			Require(progressBar.IsVisibleInTree() && progressBar.Ratio == 0, "Enqueue did not immediately show an empty progress track");
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			RequireHighlight("P02");
+			int firstPayment = FundsCost("P02") / 2;
+			SpendBank(firstPayment);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Require(progressBar.IsVisibleInTree() && Mathf.IsEqualApprox(progressBar.Ratio, (double)firstPayment / FundsCost("P02")),
+				"Card progress did not advance while the same project stayed at the head");
+			SpendBank(FundsCost("P02") - firstPayment);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Credits afterP02 = 8000 - FundsCost("P02");
 			Require(Unlocked("P02") && !Unlocked("P03") && enqueue.Disabled && world.Money == afterP02 && research.Queue.Count == 0,
 				"P02 did not finish and debit its exact funding over research ticks");
+			Require(!progressBar.IsVisibleInTree(), "Completed technology retained a progress bar");
 			Require(funds.Text == afterP02.ToString(), "Research spending did not update the shared funds balance");
+			RequireHighlight("P02");
 			Click(viewport, enqueue);
 			Require(world.Money == afterP02, "Repeated click charged an already-owned technology");
 			var sampleLock = map.GetNode<Control>("LockM25");
@@ -1744,10 +1812,12 @@ public partial class ResearchSystem : Node
 			Require(research.Queue.Count == 1 && !enqueue.Disabled, "Selecting an available branch changed the queue");
 			var activeRect = overlayQueue.GetNode<Control>("Entry0").GetGlobalRect();
 			ClickMap(Card("L05"), doubleClick: true);
+			Require(Frame("L05").GetNode<ProgressBar>("%Progress").IsVisibleInTree(), "Double-click did not show the waiting project's progress track");
 			ClickMap(Card("L05"), doubleClick: true);
 			Require(enqueue.Disabled && research.Queue.SequenceEqual(new[] { "K05", "L05" }), "Native double-click did not append exactly one branch project");
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			RequireHighlight("L05");
 			var waitingRect = overlayQueue.GetNode<Control>("Entry1").GetGlobalRect();
 			Require(overlayQueue.IsVisibleInTree() && overlayQueue.GetNode<Control>("Entry0").GetGlobalRect() == activeRect &&
 				Mathf.IsEqualApprox(activeRect.End.X, overlay.GetGlobalRect().End.X - 16f) && waitingRect.End.X < activeRect.Position.X &&
@@ -1810,6 +1880,16 @@ public partial class ResearchSystem : Node
 			{
 				var from = mapViewport.GetGlobalRect().GetCenter();
 				viewport.PushInput(new InputEventMagnifyGesture { Position = from, Factor = factor }, true);
+				Require(Mathf.IsEqualApprox(map.Scale.X, factor < 1 ? 0.25f : 1.8f),
+					$"Research zoom did not reach its limit: {map.Scale.X}");
+				foreach (var category in new[] { "Industry", "Resource", "Logistics", "Trade" })
+				{
+					var divider = tree.GetNode<Control>($"%{category}Divider");
+					var transform = viewport.GetFinalTransform() * divider.GetGlobalTransformWithCanvas();
+					Require(Mathf.Abs(divider.Size.Y * transform.Y.Length() - 2f) < 0.001f &&
+						Mathf.Abs(transform.Origin.Y - Mathf.Round(transform.Origin.Y)) < 0.001f,
+						$"{category} divider changed pixel thickness or lost pixel alignment at {map.Scale.X:P0}");
+				}
 				var to = from - Vector2.Right * (map.Size.X * map.Scale.X + mapViewport.Size.X);
 				viewport.PushInput(new InputEventMouseButton { Position = from, ButtonIndex = MouseButton.Left, Pressed = true }, true);
 				viewport.PushInput(new InputEventMouseMotion { Position = to, Relative = to - from, ButtonMask = MouseButtonMask.Left }, true);
@@ -1843,6 +1923,8 @@ public partial class ResearchSystem : Node
 			viewport.PushInput(new InputEventKey { Keycode = Key.Y, Pressed = true }, inLocalCoords: true);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Require(tree.IsVisibleInTree(), "Y did not open research while placing a building");
+			Require(map.Scale.IsEqualApprox(Vector2.One * 0.65f) && tree.GetNode<Label>("%ZoomReadout").Text == "65%",
+				"Reopening research retained the previous zoom instead of restoring 65%");
 			long playTime = manager.PlayTimeTicks, worldTick = world.CurrentTick;
 			await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
 			await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);

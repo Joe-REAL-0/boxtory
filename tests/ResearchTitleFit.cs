@@ -23,6 +23,18 @@ public partial class ResearchTitleFit : Node
 				TranslationServer.SetLocale(locale);
 				await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 				await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+				var legend = tree.GetNode<Control>("ResearchChart/Inset/Body/Legend");
+				foreach (var (state, key) in new[] { ("Unlocked", "ui.unlocked_59c3ed"), ("Ready", "ui.ready"),
+					("Queued", "ui.queued"), ("Running", "ui.researching"), ("Locked", "ui.locked_7bf7f8") })
+				{
+					var caption = legend.GetNode<Label>($"{state}/Caption");
+					string text = caption.Atr(caption.Text);
+					if (text != L10n.Text(key) || !caption.IsVisibleInTree() ||
+						!caption.GetCharacterBounds(text.Length - 1).HasArea() ||
+						!legend.GetGlobalRect().Encloses(caption.GetGlobalRect()) ||
+						(state != "Locked" && !caption.GetThemeColor("font_color").IsEqualApprox(legend.GetNode<ColorRect>($"{state}/Lamp/Edge/Color").Color)))
+						throw new InvalidOperationException($"{locale}/{state}: missing, clipped or incorrectly colored legend caption '{text}'.");
+				}
 				foreach (var node in nodes)
 				{
 					var card = map.FindChild(node.Id, recursive: true, owned: false).GetParent<Control>();

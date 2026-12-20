@@ -19,7 +19,8 @@ public partial class WorkshopHud : Control
 	internal event Action<BoxBlueprint>? FavoriteBlueprintSelected;
 	public event Action<HudMode>? ModeRequested;
 	public event Action? CancelRequested;
-	public event Action? WorkbenchRequested;
+	internal event Action<string, string, string>? LibraryBlueprintRenamed;
+	internal event Action<BlueprintDeletion>? LibraryDeletionRequested;
 	public event Action<PlacedBuilding, BoxBlueprint?>? BoxBlueprintSelected;
 	public event Action? MenuRequested;
 	public event Action? PauseToggleRequested;
@@ -81,6 +82,8 @@ public partial class WorkshopHud : Control
 	private ChamferPanelContainer _placementStrip = null!;
 	private KeycapActionChip _variantChip = null!;
 	private KeycapActionChip _reselectChip = null!, _rotateChip = null!;
+	private BuildingVariantStrip _variantStrip = null!;
+	private HBoxContainer _operationHints = null!;
 	private PanelContainer _placementCostPanel = null!;
 	private Label _placementFunds = null!, _placementFacing = null!;
 	private ConstructionMaterials _placementMaterials = null!;
@@ -213,6 +216,8 @@ public partial class WorkshopHud : Control
 		_variantChip = GetNode<KeycapActionChip>("PlacementStripAnchor/PlacementStrip/Margin/Hints/Variant");
 		_rotateChip = GetNode<KeycapActionChip>("PlacementStripAnchor/PlacementStrip/Margin/Hints/Rotate");
 		_reselectChip = GetNode<KeycapActionChip>("PlacementStripAnchor/PlacementStrip/Margin/Hints/Reselect");
+		_variantStrip = GetNode<BuildingVariantStrip>("VariantStripAnchor/VariantStrip");
+		_operationHints = GetNode<HBoxContainer>("OperationHints");
 		_placementCostPanel = GetNode<PanelContainer>("PlacementCost");
 		_placementFunds = GetNode<Label>("PlacementCost/Quote/PlacementFunds");
 		_placementFacing = GetNode<Label>("PlacementFacing");
@@ -300,6 +305,7 @@ public partial class WorkshopHud : Control
 		_demolishKeyChip.ActiveAccent = mode == HudMode.Demolish ? StyleManager.Instance.SignalCoral : null;
 		_powerKeyChip.ActiveAccent = mode == HudMode.Power ? StyleManager.Instance.SignalCyan : null;
 		_returnKeyChip.Visible = mode is HudMode.Demolish or HudMode.Power;
+		_operationHints.Visible = mode != HudMode.Build;
 		UpdateBottomModules(animate && changed, userInitiated: animate && changed);
 		if (changed) HudModeChanged?.Invoke();
 	}
@@ -320,8 +326,11 @@ public partial class WorkshopHud : Control
 		if (definition != null)
 		{
 			bool cornerLayout = BuildingDefinition.HasCornerLayout(definition.Kind);
-			_variantChip.Visible = MachineManager.Instance.DemoVariantCount(definition.Kind) > 1;
+			int variantCount = MachineManager.Instance.DemoVariantCount(definition.Kind);
+			_variantChip.Visible = variantCount > 1;
 			_variantChip.ActionText = cornerLayout ? "ui.change_bend" : definition.Kind == BuildingKind.Crossing ? "ui.switch_route" : "ui.change_type";
+			if (variantCount > 1) _variantStrip.ShowVariants(definition.Kind, definition.Variant, variantCount);
+			else _variantStrip.HideVariants();
 			string facing;
 			if (cornerLayout && definition.InputPorts.Count == 1 && definition.OutputPorts.Count == 1)
 			{
@@ -335,7 +344,11 @@ public partial class WorkshopHud : Control
 				? L10n.Format("ui.items", definition.InitialItems[0].Amount, facing) : facing;
 			_placementFacing.ResetSize();
 		}
-		else HidePlacementCursor();
+		else
+		{
+			HidePlacementCursor();
+			_variantStrip.HideVariants();
+		}
 
 		UpdateBottomModules(animate: changed, userInitiated: userInitiated);
 	}
@@ -351,6 +364,7 @@ public partial class WorkshopHud : Control
 	internal void SetGroupRotation(int? steps)
 	{
 		_groupRotation = steps;
+		_variantStrip.HideVariants();
 		if (!steps.HasValue) { HidePlacementCursor(); return; }
 		_placementFacing.Text = L10n.Format("ui.building_group_r_rotate", steps.Value * 90);
 		_placementFacing.ResetSize();
@@ -578,14 +592,17 @@ public partial class WorkshopHud : Control
 		foreach (var card in _cards)
 			if (card.Kind == kind && card.Blueprint == null)
 			{
-				// Newly built cards receive their sizes from the container after this input event.
-				Callable.From(() =>
-				{
-					if (GodotObject.IsInstanceValid(card) && card.IsVisibleInTree()) _cardScroll.EnsureControlVisible(card);
-				}).CallDeferred();
+				ScrollTutorialCard(card);
 				break;
 			}
 	}
+
+	private void ScrollTutorialCard(Control card) =>
+		// Newly built cards receive their sizes from the container after this input event.
+		Callable.From(() =>
+		{
+			if (GodotObject.IsInstanceValid(card) && card.IsVisibleInTree()) _cardScroll.EnsureControlVisible(card);
+		}).CallDeferred();
 
 	internal Rect2? TutorialBuildTarget(BuildingKind kind)
 	{
@@ -820,9 +837,6 @@ public partial class WorkshopHud : Control
 		var clear = selector.GetNode<Button>("ClearBoxBlueprint");
 		clear.Visible = building.Blueprint != null;
 		clear.Pressed += () => BoxBlueprintSelected?.Invoke(building, null);
-		var workbench = selector.GetNode<Button>("Workbench");
-		workbench.Visible = !_freeBuildMode;
-		workbench.Pressed += () => WorkbenchRequested?.Invoke();
 		_inspectorBody.AddChild(selector);
 		_inspectorDynamic.Add(selector);
 	}
@@ -837,7 +851,9 @@ public partial class WorkshopHud : Control
 				if (_inspected is { } target)
 					BoxBlueprintSelected?.Invoke(target, candidate);
 			}, candidate => _inspected is { } target && target.Definition.BoxLevel == candidate.Level &&
-				(BlueprintFilter?.Invoke(candidate) ?? true), showPrice: !_freeBuildMode);
+				(BlueprintFilter?.Invoke(candidate) ?? true), showPrice: !_freeBuildMode,
+				(id, oldName, newName) => LibraryBlueprintRenamed?.Invoke(id, oldName, newName),
+				deletion => LibraryDeletionRequested?.Invoke(deletion));
 			GetNode<CanvasLayer>("BrowserLayer").AddChild(_boxBrowser);
 			VisibilityChanged += () => { if (!IsVisibleInTree()) _boxBrowser.Close(); };
 		}
@@ -1075,7 +1091,7 @@ public partial class WorkshopHud : Control
 		UpdateCardResources(card, StockWorld?.AvailableParts ?? default);
 		string description = def.HoverDescription;
 		if (locked) description += L10n.Text(blueprint!.CanInstall ? "ui.contains_locked_buildings_0a9c03" : "ui.blueprint_failed_validation");
-		InfoManager.Instance.Register(card, blueprint == null ? def.Name : $"{blueprint.Name} (Lv.{blueprint.Level})", description);
+		InfoManager.Instance.Register(card, blueprint == null ? def.Name : $"{blueprint.DisplayName} (Lv.{blueprint.Level})", description);
 		card.Pressed += () => SelectCard(card);
 		_cardRow.AddChild(card);
 		_cards.Add(card);

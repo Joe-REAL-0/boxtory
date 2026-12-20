@@ -25,6 +25,7 @@ public sealed partial class EscapeMenu : Control
 
 	public override void _Ready()
 	{
+		SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 		_mainCardAnchor = GetNode<Control>("%Pause");
 		_slotInfoLabel = GetNode<Label>("%Slot");
 		_fundsLabel = GetNode<Label>("%Funds");
@@ -41,6 +42,7 @@ public sealed partial class EscapeMenu : Control
 		settingsBtn.Pressed += OpenSettings;
 		GetNode<Button>("%QuickSave").Pressed += QuickSave;
 		GetNode<Button>("%Return").Pressed += ReturnToMainMenu;
+		GetNode<Button>("%Quit").Pressed += GameManager.Instance.QuitGame;
 		_savePanel.Closed += () =>
 		{
 			_mainCardAnchor.Visible = true;

@@ -278,3 +278,9 @@ msgstr "Unknown location"
 #: scripts/game/FactoryWorld.Land.cs:13
 msgid "game.west"
 msgstr "West"
+
+msgid "game.nesting_depth_exceeded"
+msgstr "Loading ‘{0}’ here reaches nesting depth {1}. A Lv.{2} blueprint allows up to {3}."
+
+msgid "game.dependent_nesting_depth_exceeded"
+msgstr "Not saved: this change would take ‘{0}’ to nesting depth {1}, above its limit of {2}."

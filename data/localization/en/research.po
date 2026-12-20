@@ -9,7 +9,7 @@ msgstr ""
 
 #: data/research/k00.tres:9
 msgid "research.k00.description"
-msgstr "You've taken over a small workshop. Real space is scarce these days, and despite your best efforts you've secured only 25 square meters. Luckily, that's enough to start building your business. Good luck!"
+msgstr "You've taken over a small workshop. Real space is scarce these days, and despite your best efforts you've secured only 9 square meters. Luckily, that's enough to start building your business. Good luck!"
 
 #: data/research/k00.tres:8
 msgid "research.k00.name"
@@ -97,7 +97,7 @@ msgstr "Material Buffering"
 
 #: data/research/l05.tres:9
 msgid "research.l05.description"
-msgstr "Yuanchen Group doesn't officially offer recurring ore subscriptions, but you can always write a script to place orders automatically."
+msgstr "Yuanchen Group doesn't officially offer small-batch recurring ore plans like this, but you can always write a script to place orders automatically."
 
 #: data/research/l05.tres:8
 msgid "research.l05.name"
@@ -121,15 +121,15 @@ msgstr "Crossing Routes"
 
 #: data/research/l09.tres:9
 msgid "research.l09.description"
-msgstr "Adds four inventory slots, for a total of eight item stacks."
+msgstr "Adds 4 extra slots to your im.OS."
 
 #: data/research/l09.tres:8
 msgid "research.l09.name"
-msgstr "Inventory Expansion"
+msgstr "Cloud Storage Expansion"
 
 #: data/research/l10.tres:9
 msgid "research.l10.description"
-msgstr "Each inventory slot holds up to 20 identical items. The hand-held limit remains 10."
+msgstr "Each slot in your im.OS can now hold 20 items."
 
 #: data/research/l10.tres:8
 msgid "research.l10.name"
