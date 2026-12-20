@@ -284,7 +284,7 @@ public partial class ItemInfo : BaseButton
 		var style = StyleManager.Instance;
 		bool selected = ToggleMode && ButtonPressed;
 		bool highlighted = (!Disabled && IsHovered()) || HasFocus();
-		Color? fill = selected ? style.SignalCyanBacking : highlighted ? style.SurfaceActive : null;
+		Color? fill = selected ? style.SignalCyanBacking : highlighted ? style.SurfaceActive : new Color("111821");
 		style.DrawRecessedWell(this, rect, fillOverride: fill);
 		if (selected || highlighted)
 			DrawRect(rect.Grow(-1), style.SignalCyan, false, selected ? 2f : 1f);
