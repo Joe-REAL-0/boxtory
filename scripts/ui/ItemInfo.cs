@@ -81,8 +81,15 @@ public partial class ItemInfo : BaseButton
 
 	public override void _Ready()
 	{
+		_icon ??= GetNode<TextureRect>("Icon");
 		_badge ??= GetNode<Label>("Quantity");
 		_packingBadge ??= GetNode<Label>("PackingLevel");
+		// Inherited item scenes can lose their layout during binary export.
+		_icon.SetAnchorsPreset(LayoutPreset.Center);
+		_badge.GrowHorizontal = _packingBadge.GrowHorizontal = GrowDirection.Begin;
+		_badge.GrowVertical = GrowDirection.Begin;
+		_badge.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomRight, margin: 2);
+		_packingBadge.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight, margin: 2);
 		Resized += UpdateIconLayout;
 		UpdateIconLayout();
 		UpdateProcessing();
