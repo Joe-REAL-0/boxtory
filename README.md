@@ -342,6 +342,8 @@ Linux 使用原生子窗口，绕开 Godot 4.7.2 正式导出关闭下拉菜单�
 
 验证存档选择和系统设置的布局时，要测导出包：Godot 把场景转成二进制时会重新序列化实例的锚点。先用已有导出预设生成 PCK，再在源码目录运行 `godot --headless --main-pack /path/to/boxtory.pck --script "$PWD/tests/menu_layout.gd"`。回归脚本检查主菜单和暂停菜单中打开的面板是否完整显示并居中。
 
+物品格布局回归：`godot --headless --main-pack /path/to/boxtory.pck --script "$PWD/tests/item_layout.gd"`。导出后继承 `ItemInfo` 的场景可能丢失子控件的布局，单测基础物品格无法发现。脚本同时检查配方、产物、生产目标、仓库和基础格中的普通与打包图标，以及数量和打包等级角标。
+
 要验证援助条件、还款、速率读数、左下角提示和拒绝后的存档冷却，可运行 `godot --path . res://tests/emergency_finance.tscn`。场景使用独立的临时存档目录。
 
 界面翻译回归场景：`godot --path . res://tests/button_localization.tscn`。它逐字检查随包字体能否显示所有翻译文案，对比中英文按钮渲染，并检查科研节点标题；截图在 `.godot/button-localization/`。发布游戏时请附上 `assets/fonts/` 下的字体许可证。
