@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://br4foau7h20xd"
-path="res://.godot/imported/folding_iris.svg-c31509869ea168b82d8bcc25b25787ee.ctex"
+uid="uid://rhoq4w4j7iy2"
+path="res://.godot/imported/folding_engine.png-0473a16b16d8076c081953ceb3e51e1a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/items/folding_iris.svg"
-dest_files=["res://.godot/imported/folding_iris.svg-c31509869ea168b82d8bcc25b25787ee.ctex"]
+source_file="res://assets/items/folding_engine.png"
+dest_files=["res://.godot/imported/folding_engine.png-0473a16b16d8076c081953ceb3e51e1a.ctex"]
 
 [params]
 
@@ -38,6 +38,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

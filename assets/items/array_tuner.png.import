@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cxdkhuviqce8x"
-path="res://.godot/imported/industrial_diamond.svg-b57caf865fa147906d44ef812bf5df99.ctex"
+uid="uid://bk1wuti1481q5"
+path="res://.godot/imported/array_tuner.png-4ce4df3a33ae39bad8e57602836f4648.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/items/industrial_diamond.svg"
-dest_files=["res://.godot/imported/industrial_diamond.svg-b57caf865fa147906d44ef812bf5df99.ctex"]
+source_file="res://assets/items/array_tuner.png"
+dest_files=["res://.godot/imported/array_tuner.png-4ce4df3a33ae39bad8e57602836f4648.ctex"]
 
 [params]
 
@@ -38,6 +38,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

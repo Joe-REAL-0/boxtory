@@ -1,7 +1,7 @@
 [gd_resource type="Resource" script_class="ItemResource" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/resources/ItemResource.cs" id="1"]
-[ext_resource type="Texture2D" path="res://assets/items/small_folding_engine.svg" id="Icon"]
+[ext_resource type="Texture2D" path="res://assets/items/small_folding_engine.png" id="Icon"]
 
 [resource]
 script = ExtResource("1")
