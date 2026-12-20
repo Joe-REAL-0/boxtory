@@ -12,7 +12,7 @@ config_version=5
 
 config/name="boxtory"
 config/description="在 3×3 地块上用 200 信用点建造工厂，研究后可扩张到 5×5。按 B 选择建筑，Shift 连续放置，R 旋转，F 镜像，X 拆除。点击冶炼炉、加工机或组装机，在详情顶部选择配方；蓝图中的每台生产机器也需要选好配方才能封装。采购站可搜索并选择一种采购品。WASD 移动视角，滚轮缩放。"
-config/version="0.1.0"
+config/version="0.1.1"
 run/main_scene="res://scene/startup_logo.tscn"
 boot_splash/show_image=false
 boot_splash/bg_color=Color(0.0431373, 0.0627451, 0.0862745, 1)

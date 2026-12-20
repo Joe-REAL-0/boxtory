@@ -340,7 +340,7 @@ dotnet build boxtory.sln
 
 Linux 使用原生子窗口，绕开 Godot 4.7.2 正式导出关闭下拉菜单或悬浮提示时的 [`focus_entered` / `tree_exited` 断连错误](https://github.com/godotengine/godot/issues/87626)。其他平台保持默认行为。升级到包含[上游修复](https://github.com/godotengine/godot/pull/123998)的引擎和导出模板后，可移除 `project.godot` 中的 `embed_subwindows.linux` 覆盖，再用 Linux 正式包验证语言菜单和悬浮提示。
 
-验证存档选择和系统设置的布局时，要测导出包：Godot 把场景转成二进制时会重新序列化实例的锚点。先用已有导出预设生成 PCK，再在源码目录运行 `godot --headless --main-pack /path/to/boxtory.pck --script "$PWD/tests/menu_layout.gd"`。回归脚本检查主菜单和暂停菜单中打开的面板是否完整显示并居中。
+Godot 导出时可能重置场景实例的锚点，导致存档、设置和暂停面板以左上角为中心。三个面板在 `_Ready()` 中重新应用 `FullRect`，让居中容器始终铺满父界面。验证时用同一版源码构建程序集和导出包，在源码目录运行 `godot --headless --main-pack /path/to/boxtory.pck --script "$PWD/tests/menu_layout.gd"`。脚本会切换四种窗口尺寸，检查暂停菜单本身以及从主菜单、暂停菜单打开的存档和设置面板是否完整显示并居中。
 
 物品格布局回归：`godot --headless --main-pack /path/to/boxtory.pck --script "$PWD/tests/item_layout.gd"`。导出后继承 `ItemInfo` 的场景可能丢失子控件的布局，单测基础物品格无法发现。脚本同时检查配方、产物、生产目标、仓库和基础格中的普通与打包图标，以及数量和打包等级角标。
 
@@ -354,13 +354,37 @@ Linux 使用原生子窗口，绕开 Godot 4.7.2 正式导出关闭下拉菜单�
 
 科研节点标题回归场景：`godot --path . res://tests/research_title_fit.tscn`。它检查切到英文、再切回中文后，每个科研节点的标题都能以合适字号完整显示在一行内。
 
+## 三平台正式发版
+
+需要 .NET 9 SDK、Godot 4.7.2 .NET 编辑器和对应的 .NET 导出模板。两个入口共用 `tools/Release`，使用 `Release (Windows)`、`Release (macOS)`、`Release (Linux)` 预设执行 `--export-release`，不启用美术预览的调试功能。
+
+| 操作（假设当前是 `0.1.1`） | macOS / Linux | Windows PowerShell |
+| --- | --- | --- |
+| 重建并替换 `v0.1.1` | `./release.sh` | `.\release.ps1` |
+| 发布 `v0.1.2` | `./release.sh --fix` | `.\release.ps1 --fix` |
+| 发布 `v0.2.0` | `./release.sh --feat` | `.\release.ps1 --feat` |
+
+默认输出到用户主目录下的 `Godot/builds/boxtory/`。脚本按数字比较 `project.godot` 的 `config/version` 和输出目录中的 `v主.次.补丁`，以较新者为基准。三个平台成功后保留新版本号并替换整个目标版本目录（不要在其中存放其他文件）；导出报错时恢复原版本号，保留旧包。
+
+每个版本包含 `boxtory_win_amd64/`、`boxtory_darwin_arm64/` 和 `boxtory_linux_amd64/`。macOS 使用官方 Universal 模板，支持 Apple Silicon 和 Intel，未签名或公证。非 macOS 主机将 macOS 应用导出为 ZIP；Windows 主机也将 Linux 版导出为 ZIP。分发时保留同目录下的 .NET 运行文件。
+
+若 `godot` 不在 PATH，可将 `GODOT` 指向 .NET 编辑器可执行文件；macOS 也会自动查找 `/Applications/Godot_mono_v4.7.2.app/Contents/MacOS/Godot`。可用 `BOXTORY_RELEASE_DIR` 更改输出根目录，例如：
+
+```powershell
+$env:GODOT = 'C:\Godot\Godot_v4.7.2-stable_mono_win64.exe'
+$env:BOXTORY_RELEASE_DIR = 'D:\builds\boxtory'
+.\release.ps1 --fix
+```
+
+```sh
+BOXTORY_RELEASE_DIR="$HOME/builds/boxtory" ./release.sh --fix
+```
+
 ## 调试模式
 
 在项目目录运行 `godot --path . -- --debug-mode`。使用调试导出的游戏时，在可执行文件名后加 `-- --debug-mode`。`--` 是 Godot 引擎参数和游戏参数的分隔符。
 
 `Debug` 和 `ExportDebug` 支持此模式，需要显式传入参数才能启用。正式导出 `ExportRelease` 不编译调试系统或测试代码，也不打包 `scripts/debug/`、控制台场景、控制台专用翻译或 `tests/`。调试导出和正式导出都不附带游戏程序集的 `.pdb`。
-
-发布时取消勾选 **Export With Debug**。例如，创建名为 `Windows Desktop` 的 Windows 导出预设后，运行 `godot --headless --path . --export-release "Windows Desktop" ../release/boxtory.exe`。先创建空的输出目录，避免混入上次调试导出留下的文件。
 
 调试模式默认解锁所有科技。使用 `/research` 跳转并保存后，读档会保留新的科研状态。放置建筑免费，拆除返还为零，采购仍按配方扣款。三个存档槽位于 `user://debug/saves/`，盒子蓝图库位于 `user://debug/box_blueprints.json`。音量和窗口等全局设置由两种模式共用。
 
