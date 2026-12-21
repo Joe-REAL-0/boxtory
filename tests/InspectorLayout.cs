@@ -16,6 +16,31 @@ public partial class InspectorLayout : Node
 			area.AddChild(hud);
 			var warehouse = new PlacedBuilding(MachineManager.Instance.Create(BuildingKind.Warehouse), Vector2I.Zero, 0, false);
 			hud.SetInspection(warehouse, 0);
+			foreach (var kind in new[] { BuildingKind.Buyer, BuildingKind.IronSource })
+			{
+				var building = new PlacedBuilding(MachineManager.Instance.Create(kind), Vector2I.Zero, 0, false);
+				if (kind == BuildingKind.Buyer) building.SetInputSlotFilter(0, ItemManager.CopperOreId);
+				hud.SetInspection(building, 0);
+				if (hud.FindChild(kind + "Ports", true, false) is not PortDiagram)
+					throw new InvalidOperationException($"{kind} output inspector did not bind.");
+				if (kind == BuildingKind.Buyer)
+				{
+					if (hud.FindChild("WarehouseInventory", true, false) != null)
+						throw new InvalidOperationException("Buyer inspector still lists the four cache slots.");
+					if (hud.FindChild("Products", true, false) is not Control products ||
+						!HasRecipeInfo(products))
+						throw new InvalidOperationException("Buyer recipe selector does not show the purchase recipe with RecipeInfo.");
+					if (hud.FindChild("Output0", true, false) is not ItemInfo outputSlot || outputSlot.EmptyMark.Length != 0)
+						throw new InvalidOperationException("Buyer outlet slot should not show a filterable empty mark.");
+				}
+				else if (hud.FindChild("Source", true, false) is ItemInfo source &&
+					source.GetNode<Label>("Quantity") is { Visible: true } quantity &&
+					quantity.Text == $"×{building.RemainingStock}")
+					;
+				else throw new InvalidOperationException("Source inspector center slot did not show the remaining stock quantity.");
+				hud.SetInspection(building, 0);
+			}
+			hud.SetInspection(warehouse, 0);
 			var panel = (Control)hud.FindChild("BuildingInspector", true, false);
 			var scroll = (ScrollContainer)panel.FindChild("InspectorScroll", true, false);
 			var footer = hud.GetNode<Control>("BottomRightAnchor");
@@ -37,6 +62,14 @@ public partial class InspectorLayout : Node
 			GetTree().Quit();
 		}
 		catch (Exception e) { GD.PushError(e.ToString()); GetTree().Quit(1); }
+	}
+
+	private static bool HasRecipeInfo(Node node)
+	{
+		if (node is RecipeInfo) return true;
+		foreach (var child in node.GetChildren())
+			if (HasRecipeInfo(child)) return true;
+		return false;
 	}
 
 	private async Task CheckCrossingInspector()

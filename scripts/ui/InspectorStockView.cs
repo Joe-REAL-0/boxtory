@@ -65,23 +65,22 @@ internal sealed partial class InspectorStockView : VBoxContainer
 		_used = 0;
 		if (building.Definition.SourceItemId != null)
 		{
-			var input = building.GetInputSlot(0);
-			var output = building.GetOutputSlot(0);
-			ShowItem(input.Item?.Id, input.Count, L10n.Text("ui.input_buffer"), StockArea.Input, packingLevel: input.Item?.PackingLevel ?? 0);
-			ShowItem(output.Item?.Id, output.Count, L10n.Text("ui.output_buffer"), StockArea.Output, packingLevel: output.Item?.PackingLevel ?? 0);
+ 			var input = building.GetInputSlot(0);
+ 			ShowItem(input.Item?.Id, input.Count, L10n.Text("ui.input_buffer"), StockArea.Input, packingLevel: input.Item?.PackingLevel ?? 0);
 		}
 		else if (building.Kind == BuildingKind.Market)
 		{
-			var stock = building.GetInputSlot(0);
-			ShowItem(stock.Item?.Id, stock.Count, L10n.Text(stock.Count > 0 ? "ui.settling" : "ui.awaiting_cargo"), StockArea.Input, packingLevel: stock.Item?.PackingLevel ?? 0);
+			var sold = building.LastSoldItem;
+			ShowItem(sold?.Id, sold == null ? 0 : 1, L10n.Text(sold == null ? "ui.awaiting_cargo" : "ui.last_sold_item"), StockArea.Input, packingLevel: sold?.PackingLevel ?? 0);
 		}
 		else if (building.Kind == BuildingKind.Buyer)
 		{
-			var output = building.OutputBuffer;
-			if (output.Count != 0) ShowItem(output[0].Id, output.Count, L10n.Text("ui.ready_to_ship"), StockArea.Output, packingLevel: output[0].PackingLevel);
-			else if (building.GetInputSlotFilter(0) is { } id)
-				ShowItem(id, 0, L10n.Format("ui.unit_price", (Credits)ItemManager.Instance.GetInfo(id).Value), StockArea.Output);
-			else ShowItem(null, 0, L10n.Text("ui.no_purchase_selected"), StockArea.Output);
+			for (int i = 0; i < building.OutputPorts.Count; i++)
+			{
+				var output = building.GetOutputSlot(i);
+				ShowItem(output.Item?.Id, output.Count, L10n.Text("ui.ready_to_ship"), StockArea.Output, i,
+					packingLevel: output.Item?.PackingLevel ?? 0);
+			}
 		}
 		else if (building.Kind == BuildingKind.Belt)
 		{

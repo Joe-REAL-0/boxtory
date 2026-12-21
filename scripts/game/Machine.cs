@@ -138,7 +138,7 @@ internal sealed class ProcessOption
 		Inputs = inputs;
 		Outputs = outputs;
 		ActiveInputs = new Claim[recipe.Inputs.Count];
-		ActiveOutputs = new Claim[recipe.Outputs.Count];
+		ActiveOutputs = new Claim[stage.Definition.Kind == BuildingKind.Buyer ? stage.OutputSlotCount : recipe.Outputs.Count];
 		FundsCost = fundsCost;
 		FundsYield = fundsYield;
 		foreach (var input in recipe.Inputs)
@@ -190,9 +190,11 @@ internal sealed class ProcessingStage
 	private readonly string?[] _inputFilters;
 	private readonly IReadOnlyList<BufferSlotDefinition> _outputDefinitions;
 	private int _activeJobs;
+	private int _buyerOutputCursor;
 	private int _runningJobs; // Excludes finished jobs whose outputs cannot settle yet.
 	private bool _blockedOnStart;
 	private Credits _pendingFunds;
+	internal ItemDefinition? LastSoldItem { get; private set; }
 	internal bool IsPreview { get; set; }
 	internal int? UploadTargetSlot { get; set; }
 	// Kept separately from IsProducing: zero-duration recipes can commit entirely inside Start.
@@ -245,8 +247,8 @@ internal sealed class ProcessingStage
 		_device = device;
 		var definition = device.Definition;
 		if (definition.RequiresRecipeSelection != (selected != null)) throw new ArgumentException("A primitive stage needs a selected recipe.");
-		var inputs = selected == null ? definition.InputBufferSlots : RecipeSlots(selected.Inputs);
-		_outputDefinitions = selected == null ? definition.OutputBufferSlots : RecipeSlots(selected.Outputs);
+		var inputs = selected == null || definition.Kind is BuildingKind.Buyer or BuildingKind.Warehouse or BuildingKind.Market ? definition.InputBufferSlots : RecipeSlots(selected.Inputs);
+		_outputDefinitions = selected == null || definition.Kind is BuildingKind.Buyer or BuildingKind.Warehouse or BuildingKind.Market ? definition.OutputBufferSlots : RecipeSlots(selected.Outputs);
 		_inputs = inputs.Count == 0 ? Array.Empty<Slot>() : new Slot[inputs.Count];
 		_outputs = _outputDefinitions.Count == 0 ? Array.Empty<Slot>() : new Slot[_outputDefinitions.Count];
 		_inputFilters = _inputs.Length == 0 ? Array.Empty<string?>() : new string?[_inputs.Length];
@@ -256,7 +258,8 @@ internal sealed class ProcessingStage
 		{
 			var recipe = selected ?? definition.Recipes[i];
 			var inputClaims = BindClaims(recipe.Inputs, inputs, InputStackLimit, out int fundsCost);
-			var outputClaims = BindClaims(recipe.Outputs, _outputDefinitions, OutputStackLimit, out int fundsYield);
+			int fundsYield = 0;
+			var outputClaims = definition.Kind == BuildingKind.Buyer ? Array.Empty<ProcessOption.Claim>() : BindClaims(recipe.Outputs, _outputDefinitions, OutputStackLimit, out fundsYield);
 			_recipes[i] = new(this, recipe, inputClaims, outputClaims, fundsCost, fundsYield);
 		}
 	}
@@ -341,6 +344,16 @@ internal sealed class ProcessingStage
 	// a compatible stack first; reservations bind the full identity, including packing level.
 	private int ReceivingSlot(ItemDefinition item, int amount, long? arrivalTick = null, bool process = false)
 	{
+		if (Definition.Kind is BuildingKind.Market or BuildingKind.Buyer)
+		{
+			for (int i = 0; i < _inputs.Length; i++)
+			{
+				ref readonly var slot = ref _inputs[i];
+				if (CanFitInput(in slot, item, amount) &&
+					(arrivalTick is not long tick || Definition.Kind == BuildingKind.Buyer || CanSchedulePhysicalInput(in slot, tick))) return i;
+			}
+			return -1;
+		}
 		if (Definition.Kind != BuildingKind.Uploader) return InputSlotFor(item.Id);
 		int empty = -1;
 		for (int i = 0; i < _inputs.Length; i++)
@@ -360,22 +373,21 @@ internal sealed class ProcessingStage
 		for (int i = 0; i < _inputs.Length; i++)
 		{
 			ref readonly var slot = ref _inputs[i];
-			if (slot.Reserved == 0 || !SameItem(slot.Item, item)) continue;
 			if (processArrival is long tick ? slot.ProcessArrivalTicks?.BinarySearch(tick) >= 0 :
 				slot.Reserved > (slot.ProcessArrivalTicks?.Count ?? 0)) return i;
 		}
 		throw new InvalidOperationException("Uploader input reservation is missing.");
 	}
-	internal int OutputSlotFor(string resource) => SlotFor(resource, output: true);
-	internal int OutputSlotFor(ItemDefinition item) => SlotFor(item.Id, output: true);
-
-	private int SlotFor(string resource, bool output)
+	internal int OutputSlotFor(string resource) => Definition.Kind == BuildingKind.Buyer ? 0 : SlotFor(resource, output: true);
+	internal int OutputSlotFor(ItemDefinition item) => OutputSlotFor(item.Id);
+	internal int SlotFor(string resource, bool output)
 	{
 		foreach (var option in _recipes)
 			foreach (var claim in output ? option.Outputs : option.Inputs)
 				if (claim.Item.Id == resource) return claim.Slot;
 		return -1;
 	}
+
 
 	internal BufferSlot GetInputSlot(int index) => _inputs[index].ForDisplay;
 	internal string? GetInputSlotFilter(int index) => _inputFilters[index];
@@ -423,11 +435,12 @@ internal sealed class ProcessingStage
 		}
 		return true;
 	}
-internal BufferSlot GetOutputSlot(int index) => _outputs[index].ForDisplay;
-internal ItemDefinition? GetBufferedOutput(int index) => _outputs[index].Count != 0 ? _outputs[index].Item : null;
-internal ItemDefinition? GetDispatchableOutput(int index, long tick) =>
-    (Definition.Kind is BuildingKind.Packer or BuildingKind.Unpacker || _outputs[index].LogisticsReadyTick <= tick)
-        ? GetBufferedOutput(index) : null;
+	internal BufferSlot GetOutputSlot(int index) => _outputs[index].ForDisplay;
+	internal ItemDefinition? GetBufferedOutput(int index) => _outputs[index].Count != 0 ? _outputs[index].Item : null;
+	internal ItemDefinition? GetDispatchableOutput(int index, long tick) =>
+		Definition.Kind == BuildingKind.Buyer
+			? (uint)index < _outputs.Length && _device.IsOutputEnabled(index) && _outputs[index].LogisticsReadyTick <= tick ? GetBufferedOutput(index) : null
+			: (Definition.Kind is BuildingKind.Packer or BuildingKind.Unpacker || _outputs[index].LogisticsReadyTick <= tick) ? GetBufferedOutput(index) : null;
 
 	internal void TakeStock(bool input, int index, int count)
 	{
@@ -489,8 +502,9 @@ internal ItemDefinition? GetDispatchableOutput(int index, long tick) =>
 	}
 	internal bool Accept(ItemDefinition item, int amount = 1)
 	{
+		if (amount <= 0) return false;
 		int index = ReceivingSlot(item, amount);
-		if (amount <= 0 || index < 0 || !AcceptsInputItem(index, item) || !CanFitInput(in _inputs[index], item, amount)) return false;
+		if (index < 0 || !AcceptsInputItem(index, item) || !CanFitInput(in _inputs[index], item, amount)) return false;
 		_inputs[index].Item = ItemManager.Instance.Copy(item);
 		_inputs[index].Count += amount;
 		InputCount += amount;
@@ -653,32 +667,35 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 		return null;
 	}
 
-internal void TakeOutput(ItemDefinition item, long? tick = null)
-{
-    ref var slot = ref _outputs[OutputSlotFor(item)];
-    if (tick is long now && !IsTradeStation && Definition.Kind is not (BuildingKind.Packer or BuildingKind.Unpacker))
-        slot.LogisticsReadyTick = checked(now + LogisticsIntervalTicks);
-    slot.Count--;
-    slot.Reserved++;
-    OutputCount--;
-}
-
-internal void TakeProcessOutput(ItemDefinition item, long tick)
-{
-    int index = OutputSlotFor(item);
-    if (index < 0 || !SameItem(GetDispatchableOutput(index, tick), item))
-        throw new InvalidOperationException("Processing link output is not ready for dispatch.");
-    ref var slot = ref _outputs[index];
-    if (!IsTradeStation && Definition.Kind is not (BuildingKind.Packer or BuildingKind.Unpacker))
-        slot.LogisticsReadyTick = checked(tick + LogisticsIntervalTicks);
-    slot.Count--;
-    OutputCount--;
-}
-
-	internal int ReservedShipmentCount(ItemDefinition item)
+	internal void TakeOutput(ItemDefinition item, long? tick = null, int outputIndex = -1)
 	{
-		int index = OutputSlotFor(item);
-		return index < 0 || !SameItem(_outputs[index].Item, item) ? 0 : _outputs[index].Reserved;
+		int index = Definition.Kind == BuildingKind.Buyer && (uint)outputIndex < _outputs.Length ? outputIndex : OutputSlotFor(item);
+		ref var slot = ref _outputs[index];
+		if (tick is long now && !IsTradeStation && Definition.Kind is not (BuildingKind.Packer or BuildingKind.Unpacker))
+			slot.LogisticsReadyTick = checked(now + LogisticsIntervalTicks);
+		slot.Count--;
+		slot.Reserved++;
+		OutputCount--;
+	}
+
+	internal void TakeProcessOutput(ItemDefinition item, long tick, int outputIndex = -1)
+	{
+		int index = Definition.Kind == BuildingKind.Buyer && (uint)outputIndex < _outputs.Length ? outputIndex : OutputSlotFor(item);
+		if ((uint)index >= _outputs.Length || !SameItem(GetDispatchableOutput(index, tick), item))
+			throw new InvalidOperationException("Processing link output is not ready for dispatch.");
+		ref var slot = ref _outputs[index];
+		if (!IsTradeStation && Definition.Kind is not (BuildingKind.Packer or BuildingKind.Unpacker))
+		slot.LogisticsReadyTick = checked(tick + LogisticsIntervalTicks);
+		slot.Count--;
+		OutputCount--;
+	}
+
+	internal int ReservedShipmentCount(ItemDefinition item) => ReservedShipmentCount(item, -1);
+
+	internal int ReservedShipmentCount(ItemDefinition item, int outputIndex)
+	{
+		int index = Definition.Kind == BuildingKind.Buyer && (uint)outputIndex < _outputs.Length ? outputIndex : OutputSlotFor(item);
+		return !SameItem(_outputs[index].Item, item) ? 0 : _outputs[index].Reserved;
 	}
 
 	internal bool RestoreLegacyShipment(ItemDefinition item, bool nativeSlotSave)
@@ -698,14 +715,35 @@ internal void TakeProcessOutput(ItemDefinition item, long tick)
 		return true;
 	}
 
-	internal void CompleteOutput(ItemDefinition item) => _outputs[OutputSlotFor(item)].Reserved--;
-
-	internal void ReturnOutput(ItemDefinition item)
+	internal void CompleteOutput(ItemDefinition item, int outputIndex = -1)
 	{
-		ref var slot = ref _outputs[OutputSlotFor(item)];
+		int index = Definition.Kind == BuildingKind.Buyer && (uint)outputIndex < _outputs.Length ? outputIndex : OutputSlotFor(item);
+		_outputs[index].Reserved--;
+	}
+
+	internal void ReturnOutput(ItemDefinition item, int outputIndex = -1)
+	{
+		int index = Definition.Kind == BuildingKind.Buyer && (uint)outputIndex < _outputs.Length ? outputIndex : OutputSlotFor(item);
+		ref var slot = ref _outputs[index];
 		slot.Reserved--;
 		slot.Count++;
 		OutputCount++;
+	}
+
+	internal void ReturnBuyerOutput(int outputIndex)
+	{
+		ref var slot = ref _outputs[outputIndex];
+		if (slot.Reserved != 0) return;
+		OutputCount -= slot.Count;
+		slot.Count = 0;
+		slot.Item = null;
+	}
+
+	private bool AllBuyerOutputsFull()
+	{
+		for (int i = 0; i < _outputs.Length; i++)
+			if (_outputs[i].Count + _outputs[i].Reserved + _outputs[i].Occupied < OutputStackLimit && _device.IsOutputEnabled(i)) return false;
+		return true;
 	}
 
 	internal bool Start(ref Credits funds, FactoryWorld? world = null)
@@ -713,17 +751,17 @@ internal void TakeProcessOutput(ItemDefinition item, long tick)
 		if (!PoweredOn) return false;
 		_blockedOnStart = false;
 		if (StudyPausedForStorage || AccelerationPaused) return false;
-		if (_activeJobs == _recipes.Length || Definition.Kind == BuildingKind.ResearchLab && _activeJobs != 0) return false;
+		if (Definition.Kind != BuildingKind.Buyer && (_activeJobs == _recipes.Length || Definition.Kind == BuildingKind.ResearchLab && _activeJobs != 0)) return false;
 		bool started = false;
 		foreach (var option in _recipes)
 		{
 			while (option.Enabled && !option.Active &&
 				(IsPreview || option.FundsCost == 0 || option.FundsCost <= funds) &&
-				InputsReady(option, world: world) &&
-				PrepareClaims(option, out int duration) &&
+				(Definition.Kind != BuildingKind.Buyer || !AllBuyerOutputsFull()) &&
+				InputsReady(option, world: world) && PrepareClaims(option, out int duration) &&
 				(Definition.Kind != BuildingKind.Buyer || option.ActiveOutputCount > 0))
 			{
-				bool needsDestination = Definition.Kind is BuildingKind.Buyer or BuildingKind.Uploader;
+				bool needsDestination = Definition.Kind == BuildingKind.Uploader;
 				if (option.IsStudy && !CanStudy(option) || !CanClaimOutputs(option, includeBuffered: true) ||
 					(needsDestination && !OutputCanSettle(option, world)))
 				{
@@ -733,7 +771,7 @@ internal void TakeProcessOutput(ItemDefinition item, long tick)
 				if (!IsPreview) funds -= option.FundsCost;
 				Claim(option, 0, duration);
 				started = true;
-				if (duration != 0 || !needsDestination && !OutputCanSettle(option, world)) break;
+				if (duration != 0 || !needsDestination && Definition.Kind != BuildingKind.Buyer && !OutputCanSettle(option, world)) break;
 				Settle(option, world);
 			}
 			if (started && Definition.Kind == BuildingKind.ResearchLab) break;
@@ -790,7 +828,6 @@ internal void TakeProcessOutput(ItemDefinition item, long tick)
 	{
 		if (option.IsStudy)
 		{
-			// An active stream keeps its deadline even if another station has since exhausted this sample type.
 			if (savedStudyDuration is int saved)
 			{
 				duration = saved;
@@ -817,12 +854,30 @@ internal void TakeProcessOutput(ItemDefinition item, long tick)
 			int outputLevel = basis.PackingLevel + option.Recipe.PackingLevelDelta;
 			if (outputLevel < 0 || outputLevel > ItemManager.Instance.Create(outputId).MaxPackingLevel) return false;
 			var item = ItemManager.Instance.Create(outputId, outputLevel);
-			if (!resource.Matches(item) || resource.Amount > OutputStackLimit) return false;
-			int slot = OutputSlotFor(item.Id);
-			if (slot >= 0)
+			if (!resource.Matches(item) || Definition.Kind != BuildingKind.Buyer && resource.Amount > OutputStackLimit) return false;
+			if (Definition.Kind == BuildingKind.Buyer)
 			{
-				if (outputIndex >= option.ActiveOutputs.Length) return false;
-				option.ActiveOutputs[outputIndex++] = new(slot, item, resource.Amount);
+				int remaining = resource.Amount;
+				for (int i = 0; i < _outputs.Length && remaining > 0; i++)
+				{
+					int slotIndex = (_buyerOutputCursor + i) % _outputs.Length;
+					ref readonly var candidate = ref _outputs[slotIndex];
+					int used = candidate.Count + candidate.Reserved + candidate.Occupied;
+					if (!_device.IsOutputEnabled(slotIndex) || used != 0 || outputIndex >= option.ActiveOutputs.Length) continue;
+					option.ActiveOutputs[outputIndex++] = new(slotIndex, item, 1);
+					remaining--;
+				}
+				if (remaining != 0) return false;
+				_buyerOutputCursor = (option.ActiveOutputs[0].Slot + 1) % _outputs.Length;
+			}
+			else
+			{
+				int slot = OutputSlotFor(item.Id);
+				if (slot >= 0)
+				{
+					if (outputIndex >= option.ActiveOutputs.Length) return false;
+					option.ActiveOutputs[outputIndex++] = new(slot, item, resource.Amount);
+				}
 			}
 		}
 		option.ActiveOutputCount = outputIndex;
@@ -873,14 +928,15 @@ internal void TakeProcessOutput(ItemDefinition item, long tick)
 			var cargo = option.ActiveInputs[0];
 			if (!UploadFits(world, cargo.Item, cargo.Amount)) return false;
 		}
-		for (int i = 0; i < option.ActiveOutputCount; i++)
-		{
-			var claim = option.ActiveOutputs[i];
-			ref readonly var slot = ref _outputs[claim.Slot];
-			if (claim.Amount > OutputStackLimit - slot.Count - slot.Reserved ||
-				(slot.Count + slot.Reserved != 0 && !SameItem(slot.Item, claim.Item))) return false;
-		}
-		return true;
+        if (Definition.Kind == BuildingKind.Buyer) return true;
+        for (int i = 0; i < option.ActiveOutputCount; i++)
+        {
+            var claim = option.ActiveOutputs[i];
+            ref readonly var slot = ref _outputs[claim.Slot];
+            if (claim.Amount > OutputStackLimit - slot.Count - slot.Reserved ||
+                (slot.Count + slot.Reserved != 0 && !SameItem(slot.Item, claim.Item))) return false;
+        }
+        return true;
 	}
 
 	private bool CanStudy(ProcessOption study) => study.IsAccelerating ? !AccelerationNeedsProject : IsPreview || !ResearchManager.Instance.IsDataStorageFull;
@@ -908,10 +964,11 @@ internal void TakeProcessOutput(ItemDefinition item, long tick)
 			ref var slot = ref _outputs[claim.Slot];
 			slot.Occupied -= claim.Amount;
 			slot.Item = ItemManager.Instance.Copy(claim.Item);
-			slot.ClaimedItem = null;
 			slot.Count += claim.Amount;
 			OutputCount += claim.Amount;
 		}
+		if (Definition.Kind == BuildingKind.Market && option.FundsYieldAt(option.PackingLevel) > 0 && option.ActiveInputCount > 0)
+			LastSoldItem = ItemManager.Instance.Copy(option.ActiveInputs[0].Item);
 		_pendingFunds += option.FundsYieldAt(option.PackingLevel);
 		if (world != null) LastCompletedTick = world.CurrentTick;
 		FinishJob(option);

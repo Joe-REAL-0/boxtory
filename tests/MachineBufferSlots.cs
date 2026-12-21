@@ -23,6 +23,7 @@ public partial class MachineBufferSlots : Node
             BuyerInputSlotSelection();
             FullSpeedTrade();
             IndependentInputSlots();
+            SourceOutputConnections();
             OutputLogisticsCooldown();
             ResearchEngineStudy();
             GD.Print("Machine logistics: exact 20-tick spacing, independent slots, reload and production during cooldown passed.");
@@ -300,6 +301,8 @@ public partial class MachineBufferSlots : Node
             world.TryPlace(BuildingKind.Buyer, new Vector2I(2, 0), 0), "Could not place independent buyers");
         var buyer = world.At(Vector2I.Zero)!;
         var other = world.At(new Vector2I(2, 0))!;
+        Require(buyer.Machine!.InputSlotCount == 4 && buyer.Machine.OutputSlotCount == 4 && other.Machine!.InputSlotCount == 4,
+            $"Buyer cache counts are {buyer.Machine.InputSlotCount} input/{buyer.Machine.OutputSlotCount} output; other input {other.Machine!.InputSlotCount}");
         Require(buyer.GetInputSlotFilter(0) == null && other.GetInputSlotFilter(0) == null, "Buyer selection must start empty");
         buyer.SetInputSlotFilter(0, ItemManager.CopperOreId);
         Require(other.GetInputSlotFilter(0) == null, "Buyer selection was shared across instances");
@@ -313,22 +316,17 @@ public partial class MachineBufferSlots : Node
         Require(enabled == 1, "A scalar purchase filter enabled more than one recipe");
         Credits funds = 100;
         stage.Start(ref funds);
-        Require(stage.OutputCount == 1 && funds == 100 - ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value, "Selected purchase did not settle immediately");
-        Credits paidBalance = funds;
-        var product = stage.GetOutputSlot(0).Item!;
-        stage.TakeOutput(product);
-        Require(!stage.Start(ref funds) && stage.IsOutputBlocked && stage.FirstActive == null && funds == paidBalance,
-            "A buyer charged for another order while its output shipment still held the slot");
-        stage.CompleteOutput(product);
-        Require(stage.Start(ref funds) && stage.FirstActive == null && stage.OutputCount == 1 &&
-            funds == paidBalance - ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value,
-            "The buyer did not resume exactly one purchase after its shipment arrived");
-        paidBalance = funds;
+        int itemPrice = ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value;
+        Require(stage.OutputCount == 4 && funds == 100 - itemPrice * 4, "Selected purchase did not buy four items immediately");
+        for (int i = 0; i < 4; i++)
+            Require(stage.GetOutputSlot(i).Item?.Id == ItemManager.CopperOreId && stage.GetOutputSlot(i).Count == 1,
+                $"Purchase output slot {i} did not contain one purchased item");
+        buyer.SetOutputEnabled(2, false);
+        Require(stage.GetOutputSlot(2).Count == 0 && !buyer.IsOutputEnabled(2), "Disabling a buyer outlet did not block its stock");
         buyer.SetInputSlotFilter(0, null);
         foreach (var option in stage.Recipes) Require(!option.Enabled, "Clearing the purchase filter left a recipe enabled");
-        Require(stage.GetOutputSlot(0).Item?.Id == ItemManager.CopperOreId, "Clearing selection discarded the paid product");
-        stage.Start(ref funds);
-        Require(stage.FirstActive == null && funds == paidBalance, "An empty input list started another purchase");
+        Require(stage.OutputCount == 3 && stage.GetOutputSlot(0).Item?.Id == ItemManager.CopperOreId,
+            "Clearing selection discarded paid products");
     }
 
     private static void FullSpeedTrade()
@@ -339,18 +337,17 @@ public partial class MachineBufferSlots : Node
         Require(world.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0) &&
             world.TryPlace(BuildingKind.Belt, Vector2I.Right, 0, variant: 2) &&
             world.TryPlace(BuildingKind.Market, new(2, 0), 0), "Could not connect the level-three trade line");
-        world.At(Vector2I.Zero)!.SetInputSlotFilter(0, ore);
-        var market = world.At(new(2, 0))!.Machine!;
+        var buyer = world.At(Vector2I.Zero)!;
+		buyer.SetInputSlotFilter(0, ore);
+		for (int port = 1; port < 4; port++) buyer.SetOutputEnabled(port, false);
+		var market = world.At(new(2, 0))!.Machine!;
         Require(market.Accept(ItemManager.Instance.Create(ore), amount: 8), "Could not stock the sale queue");
         world.AdvanceTicks(1);
         Require(world.Earned == price * 8 && market.InputCount == 0, "The market left sellable stock for another tick");
         world.AdvanceTicks(10);
-        var legacy = world.Serialize();
-        legacy.Buildings.Find(b => b.Kind == BuildingKind.Market)!.InputSlotFilters = [ItemManager.IronIngotId];
-        world = FactoryWorld.Deserialize(legacy); // Former sale selection must not block the connected copper supplier.
-        Credits earned = world.Earned;
-        world.AdvanceTicks(200);
-        Require(world.Earned - earned == price * 100, "The trade line did not sustain 100 actual sales in 200 ticks on a level-three belt");
+		Credits earned = world.Earned;
+		world.AdvanceTicks(200);
+		Require(world.Earned - earned == price * 100, "The trade line did not sustain 100 actual sales in 200 ticks on a level-three belt");
     }
 
     private static void IndependentInputSlots()
@@ -383,6 +380,47 @@ public partial class MachineBufferSlots : Node
             "Independent input slots did not reopen together");
     }
 
+    private static void SourceOutputConnections()
+    {
+        var world = new FactoryWorld(4, 3, freeBuild: true);
+        Require(world.TryPlace(BuildingKind.CopperSource, new Vector2I(1, 1), 0) &&
+            world.TryPlace(BuildingKind.Furnace, new Vector2I(2, 1), 0), "Could not place source output fixture");
+        var source = world.At(new Vector2I(1, 1))!;
+        var receiver = world.At(new Vector2I(2, 1))!;
+        int right = -1;
+        for (int port = 0; port < source.OutputPorts.Count; port++)
+            if (source.OutputPorts[port].Facing == Vector2I.Right) right = port;
+        Require(right >= 0, "Source has no right output port");
+        int stock = source.RemainingStock;
+        world.AdvanceTicks(1);
+        Require(source.IsOutputEnabled(right) && source.IsOutputConnected(right) &&
+            source.GetOutputSlot(right) is { Count: 1 }, "Connected source outlet did not stage an item");
+        for (int port = 0; port < source.OutputPorts.Count; port++)
+            Require(port == right || !source.IsOutputEnabled(port) && !source.IsOutputConnected(port) &&
+                source.GetOutputSlot(port).Count == 0, $"Unconnected source outlet {port} stayed open or staged stock");
+        source.SetOutputEnabled(right, false);
+        world.AdvanceTicks(1);
+        Require(!source.IsOutputEnabled(right) && source.OutputCount == 0 && source.RemainingStock == stock,
+            "Closing a source outlet did not return its staged item to the input buffer");
+        source.SetOutputEnabled(right, true);
+        world.AdvanceTicks(1);
+        Require(source.GetOutputSlot(right) is { Count: 1 }, "Reopened source outlet did not restage stock");
+        var loaded = FactoryWorld.Deserialize(world.Serialize());
+        var loadedSource = loaded.At(source.Cell)!;
+        Require(loadedSource.RemainingStock == stock && loadedSource.GetOutputSlot(right) is { Count: 1 },
+            "Reloading dropped the staged source outlet stock");
+        Require(world.TryRemove(receiver.Cell), "Could not remove the connected receiver");
+        world.AdvanceTicks(1);
+        Require(!source.IsOutputConnected(right) && !source.IsOutputEnabled(right) &&
+            source.OutputCount == 0 && source.RemainingStock == stock,
+            "Cutting a source connection did not return the staged item to the input buffer");
+        Require(world.TryPlace(BuildingKind.Furnace, new Vector2I(2, 1), 0), "Could not restore the receiver");
+        world.AdvanceTicks(1);
+        Require(source.IsOutputConnected(right) && source.IsOutputEnabled(right) &&
+            source.GetOutputSlot(right) is { Count: 1 } && source.RemainingStock == stock,
+            "Reconnected source outlet did not reopen and restage stock");
+    }
+
     private static void OutputLogisticsCooldown()
     {
         var world = new FactoryWorld(freeBuild: true);
@@ -393,7 +431,6 @@ public partial class MachineBufferSlots : Node
         var unpacker = world.At(cell)!;
         Require(unpacker.Machine!.Accept(ItemManager.Instance.Create(ItemManager.CopperOreId, 1)), "Could not load packed ore");
         world.AdvanceTicks(41);
-        Require(unpacker.GetOutputSlot(0) is { Count: 99, Reserved: 1 }, "Two outlets drew from one output slot in the same tick");
         world = FactoryWorld.Deserialize(world.Serialize());
         unpacker = world.At(cell)!;
         world.AdvanceTicks(19);

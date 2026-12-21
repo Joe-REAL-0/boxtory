@@ -38,11 +38,9 @@ public partial class WorkshopHud : Control
 	private static readonly PackedScene RecipeBlockedScene = GD.Load<PackedScene>("res://scene/prefab/hud/hud_recipe_blocked.tscn");
 	private static readonly PackedScene ProductTileScene = GD.Load<PackedScene>("res://scene/prefab/hud/hud_product_tile.tscn");
 	private static readonly PackedScene MachineRecipeScene = GD.Load<PackedScene>("res://scene/prefab/hud/hud_machine_recipe.tscn");
-	private static readonly PackedScene PurchaseSelectorScene = GD.Load<PackedScene>("res://scene/prefab/hud/hud_purchase_selector.tscn");
 	private static readonly PackedScene DisablePurchaseScene = GD.Load<PackedScene>("res://scene/prefab/hud/hud_disable_purchase.tscn");
 	private static readonly PackedScene ClearRecipeScene = GD.Load<PackedScene>("res://scene/prefab/hud/hud_clear_recipe.tscn");
 	private static readonly PackedScene RecipeOptionScene = GD.Load<PackedScene>("res://scene/prefab/hud/hud_recipe_option.tscn");
-	private static readonly PackedScene PurchaseOptionScene = GD.Load<PackedScene>("res://scene/prefab/hud/hud_purchase_option.tscn");
 	private const int BlueprintCategory = 4;
 
 	private static readonly BuildingKind[][] Categories =
@@ -128,6 +126,7 @@ public partial class WorkshopHud : Control
 	private int _inspectionData = -1, _inspectionCapacity = -1;
 	private bool _inspectionHasProject;
 	private BoxPortInspector? _boxPortInspector;
+	private PortOutputView? _portOutputView;
 	private WarehouseView? _warehouseView;
 	private SplitterView? _splitterView;
 	private CrossingView? _crossingView;
@@ -281,7 +280,7 @@ public partial class WorkshopHud : Control
 		{
 			_inspectTitle.Text = L10n.Text(building.Definition.Name);
 			_inspectTitle.TooltipText = building.Kind == BuildingKind.Belt ? "" : L10n.Text(building.Definition.HoverDescription);
-			if (_purchaseSelector != null) _purchaseSelector.Text = PurchaseCaption(building.GetInputSlotFilter(0));
+			if (_purchaseSelector != null) _purchaseSelector.Text = L10n.Text("ui.select_purchase_recipe");
 			_shownShortfall = null;
 			UpdateInspectionReadouts(building);
 		}
@@ -693,6 +692,7 @@ public partial class WorkshopHud : Control
 		_boxPortInspector = null;
 		_warehouseView = null;
 		_splitterView = null;
+		_portOutputView = null;
 		_crossingView = null;
 		_uploaderTargetPicker = null;
 	}
@@ -738,7 +738,7 @@ public partial class WorkshopHud : Control
 		}
 		else if (building.Kind == BuildingKind.Buyer)
 		{
-			var selector = _purchaseSelector = CreatePurchaseSelector(building);
+			var selector = CreatePurchaseSelector(building);
 			_inspectorBody.AddChild(selector);
 			_inspectorDynamic.Add(selector);
 		}
@@ -776,9 +776,10 @@ public partial class WorkshopHud : Control
 			_inspectorBody.AddChild(rate);
 			_inspectorDynamic.Add(rate);
 		}
-
 		Control stock;
-		if (building.Definition.ProcessingLevel.HasValue || building.Definition.IsBox)
+		if (building.Kind == BuildingKind.Buyer || building.Definition.SourceItemId != null)
+			stock = _portOutputView = PortOutputView.Create(building, TrackPicker, interact, () => ConfigurationChanged?.Invoke());
+		else if (building.Definition.ProcessingLevel.HasValue || building.Definition.IsBox)
 			stock = _productionView = ProductionStockView.Create(building, interact);
 		else if (building.Kind == BuildingKind.Warehouse)
 			stock = _warehouseView = WarehouseView.Create(building, TrackPicker, interact, () => ConfigurationChanged?.Invoke());
@@ -798,23 +799,23 @@ public partial class WorkshopHud : Control
 		_inspectorDynamic.Add(stock);
 		_warehouseView?.Refresh(building, _warehouseInputMask);
 
-		if (building.Definition.IsBox)
-			BuildBoxBlueprintSelector(building);
-		else if (building.Kind == BuildingKind.Belt)
-		{
-			var inputOnly = BeltConfigurationScene.Instantiate<SquareToggle>();
-			inputOnly.ButtonPressed = building.LogisticsInputOnly;
-			InfoManager.Instance.Register(inputOnly, "ui.logistics_inputs_only",
-				"ui.accept_deliveries_only_from_belts_crossings_and_splitters");
-			inputOnly.Toggled += enabled =>
-			{
-				if (_inspected != building) return;
-				building.LogisticsInputOnly = enabled;
-				ConfigurationChanged?.Invoke();
-			};
-			_inspectorBody.AddChild(inputOnly);
-			_inspectorDynamic.Add(inputOnly);
-		}
+        if (building.Definition.IsBox)
+            BuildBoxBlueprintSelector(building);
+        else if (building.Kind == BuildingKind.Belt)
+        {
+            var inputOnly = BeltConfigurationScene.Instantiate<SquareToggle>();
+            inputOnly.ButtonPressed = building.LogisticsInputOnly;
+            InfoManager.Instance.Register(inputOnly, "ui.logistics_inputs_only",
+                "ui.accept_deliveries_only_from_belts_crossings_and_splitters");
+            inputOnly.Toggled += enabled =>
+            {
+                if (_inspected != building) return;
+                building.LogisticsInputOnly = enabled;
+                ConfigurationChanged?.Invoke();
+            };
+            _inspectorBody.AddChild(inputOnly);
+            _inspectorDynamic.Add(inputOnly);
+        }
 	}
 
 	private void InteractWithStock(StockLocation location, InputEventMouseButton click, string? displayedId, int packingLevel)
@@ -910,6 +911,7 @@ public partial class WorkshopHud : Control
 		_stockView?.Refresh(building);
 		_warehouseView?.Refresh(building, _warehouseInputMask);
 		_splitterView?.Refresh();
+		_portOutputView?.Refresh();
 		_crossingView?.Refresh();
 		_uploaderTargetPicker?.RefreshTarget();
 	}
@@ -1286,55 +1288,53 @@ public partial class WorkshopHud : Control
 		return section;
 	}
 
-	private static string PurchaseCaption(string? id)
+	private Control CreatePurchaseSelector(PlacedBuilding building)
 	{
-		if (id == null) return "ui.select_purchase_recipe";
-		var product = ItemManager.Instance.GetInfo(id);
-		return $"¥{(Credits)product.Value} >>> {L10n.Text(product.Name)}";
-	}
-
-	private BlueprintActionButton CreatePurchaseSelector(PlacedBuilding building)
-	{
-		var choices = new Dictionary<string, Button>(StringComparer.Ordinal);
-		var anchor = PurchaseSelectorScene.Instantiate<BlueprintActionButton>();
-		if (building.GetInputSlotFilter(0) is { } itemId) anchor.Text = PurchaseCaption(itemId);
+		var section = MachineRecipeScene.Instantiate<VBoxContainer>();
+		var anchor = _purchaseSelector = section.GetNode<BlueprintActionButton>("MachineRecipeSelector");
+		anchor.Text = L10n.Text("ui.select_purchase_recipe");
+		var content = section.GetNode<HBoxContainer>("Products");
+		var strip = RecipeInfo.Create();
+		content.AddChild(strip);
+		void RefreshCurrent()
+		{
+			var recipe = building.GetInputSlotFilter(0) is { } itemId
+				? building.Definition.FindRecipe(RecipeManager.PurchaseId(itemId)) : null;
+			content.Visible = recipe != null;
+			if (recipe != null) strip.SetRecipe(recipe);
+		}
+		RefreshCurrent();
 		void Select(Recipe? recipe)
 		{
 			if (_inspected != building) return;
 			string? item = recipe?.Outputs[0].ResourceId;
-			if (building.GetInputSlotFilter(0) == item)
-			{
-				if (item != null) choices[item].SetPressedNoSignal(true);
-				return;
-			}
+			if (building.GetInputSlotFilter(0) == item) return;
 			building.SetInputSlotFilter(0, item);
-			anchor.Text = PurchaseCaption(item);
-			foreach (var (id, row) in choices) row.SetPressedNoSignal(id == item);
+			RefreshCurrent();
 			UpdateInspectionReadouts(building);
 			SoundTriggers.Pulse(SoundCue.Configure);
 			ConfigurationChanged?.Invoke();
 		}
 		var picker = SearchDropdown.Create(menu =>
 		{
-			choices.Clear();
-			menu.AddOption(DisablePurchaseScene.Instantiate<Button>(), () => Select(null));
+			if (building.GetInputSlotFilter(0) != null)
+				menu.AddOption(DisablePurchaseScene.Instantiate<BlueprintActionButton>(), () => Select(null));
 			foreach (var recipe in building.Definition.Recipes)
 			{
 				string productId = recipe.Outputs[0].ResourceId;
 				if (!RecipeManager.Instance.IsUnlocked(recipe.Id) || !ItemManager.Instance.IsUnlocked(productId)) continue;
-				var product = ItemManager.Instance.GetInfo(productId);
-				var row = PurchaseOptionScene.Instantiate<SquareToggle>();
-				row.Name = product.Id;
-				row.ButtonPressed = building.GetInputSlotFilter(0) == product.Id;
-				choices.Add(product.Id, row);
-				row.GetNode<RecipeInfo>("Flow/Recipe").SetRecipe(recipe);
-				row.GetNode<Label>("Flow/Name").Text = product.Name;
-				menu.AddOption(row, () => Select(recipe), L10n.Text(product.Name), recipe.Id);
+				var row = RecipeOptionScene.Instantiate<BlueprintActionButton>();
+				row.Name = productId;
+				var rowStrip = row.GetNode<RecipeInfo>("Recipe");
+				rowStrip.SetRecipe(recipe);
+				row.TooltipText = L10n.Format("ui.base_time", RecipeInfo.ProductName(recipe), GameManager.FormatDuration(recipe.DurationTicks));
+				menu.AddOption(row, () => Select(recipe), L10n.Text(ItemManager.Instance.GetInfo(productId).Name), recipe.Id);
+				row.CustomMinimumSize = row.CustomMinimumSize.Max(rowStrip.GetCombinedMinimumSize() + new Vector2(4, 4));
 			}
-		}, 1, L10n.Text("ui.search_purchase_items"), refreshOnCatalogChange: true);
+		}, 1, L10n.Text("ui.search_purchase_items"), refreshOnCatalogChange: true, heading: L10n.Text("ui.select_purchase_recipe"));
 		TrackPicker(picker);
 		anchor.AddChild(picker);
-		return anchor;
+		return section;
 	}
 
 	internal void TrackPicker(SearchDropdown picker) =>

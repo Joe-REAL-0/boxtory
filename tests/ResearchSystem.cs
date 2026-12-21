@@ -465,7 +465,7 @@ public partial class ResearchSystem : Node
 			{
 				int count = variant == 1 ? 100 : 1000;
 				Require(world.At(new Vector2I(i % 3, i / 3 * 2 + variant - 1)) is { } crate &&
-					crate.Definition.Variant == variant && crate.RemainingStock == count && crate.OutputCount == 1,
+					crate.Definition.Variant == variant && crate.RemainingStock == count && crate.OutputCount == 0,
 					$"{sources[i]} ({count}) lost its variant or inventory on reload");
 			}
 	}
