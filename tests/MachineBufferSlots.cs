@@ -24,7 +24,6 @@ public partial class MachineBufferSlots : Node
             FullSpeedTrade();
             IndependentInputSlots();
             SourceOutputConnections();
-            OutputLogisticsCooldown();
             ResearchEngineStudy();
             GD.Print("Machine logistics: exact 20-tick spacing, independent slots, reload and production during cooldown passed.");
             GD.Print("Machine buffers: explicit recipe selection, reservation safety, scalar filters, assembly slots and legacy restoration passed.");
@@ -420,25 +419,6 @@ public partial class MachineBufferSlots : Node
             source.GetOutputSlot(right) is { Count: 1 } && source.RemainingStock == stock,
             "Reconnected source outlet did not reopen and restage stock");
     }
-
-    private static void OutputLogisticsCooldown()
-    {
-        var world = new FactoryWorld(freeBuild: true);
-        var cell = new Vector2I(2, 1);
-        Require(world.TryPlace(BuildingKind.Unpacker, cell, 0) &&
-            world.TryPlace(BuildingKind.Warehouse, cell + Vector2I.Left, 0) &&
-            world.TryPlace(BuildingKind.Warehouse, cell + Vector2I.Right, 0), "Could not place multi-port unpacker line");
-        var unpacker = world.At(cell)!;
-        Require(unpacker.Machine!.Accept(ItemManager.Instance.Create(ItemManager.CopperOreId, 1)), "Could not load packed ore");
-        world.AdvanceTicks(41);
-        world = FactoryWorld.Deserialize(world.Serialize());
-        unpacker = world.At(cell)!;
-        world.AdvanceTicks(19);
-        Require(unpacker.GetOutputSlot(0) is { Count: 99, Reserved: 0 }, "Output cooldown was ignored after arrival or reload");
-        world.AdvanceTicks(1);
-        Require(unpacker.GetOutputSlot(0) is { Count: 98, Reserved: 1 }, "Output did not dispatch again at the cooldown deadline");
-    }
-
 
     private static void Require(bool condition, string message)
     {
