@@ -203,6 +203,8 @@ public sealed class FactoryWorldSaveData
 	public List<DockMotionSaveData>? WaitingDocks { get; set; }
 }
 
+public readonly record struct MachineUnlockSaveData(BuildingKind Kind, int Variant, bool Unlocked);
+
 /// <summary>Complete JSON document written per save slot (1..3).</summary>
 public sealed class GameSaveDocument
 {
@@ -218,6 +220,12 @@ public sealed class GameSaveDocument
 		get => _playTimeTicks ?? checked((long)Math.Round(Math.Max(0, PlayTimeSeconds) * BuildingManager.TicksPerSecond));
 		set => _playTimeTicks = Math.Max(0, value);
 	}
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public Dictionary<string, bool>? ItemUnlocks { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public List<MachineUnlockSaveData>? MachineUnlocks { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public Dictionary<string, bool>? RecipeUnlocks { get; set; }
 	public List<string>? UnlockedResearch { get; set; }
 #if BOXTORY_DEBUG
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -229,6 +237,9 @@ public sealed class GameSaveDocument
 	public int CurrentResearchData { get; set; }
 	public Dictionary<string, int>? ResearchProgress { get; set; }
 	public int StoredResearchData { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public Dictionary<string, int>? ResearchValues { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public PrototypeSnapshot? Prototypes { get; set; }
 	public FactoryWorldSaveData World { get; set; } = new();
 }
@@ -261,7 +272,8 @@ public partial class SaveManager : Node
 	private const int RecipeFreeCratesSaveVersion = 28;
 	private const int SampleValueSaveVersion = 29;
 	private const int CentralPlotSaveVersion = 30;
-	public const int CurrentSaveVersion = CentralPlotSaveVersion;
+	private const int SessionValuesSaveVersion = 32;
+	public const int CurrentSaveVersion = 33;
 	private static bool SupportsVersion(int version) => version is >= LegacyResearchSaveVersion and <= CurrentSaveVersion;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
@@ -318,15 +330,18 @@ public partial class SaveManager : Node
 		return Path.Combine(SaveDirectoryPath, $"save_slot_{slotIndex}.json");
 	}
 
-	// Item values and grants live in the prototype snapshot; restore the queue alongside it on rollback.
-	private readonly record struct ResearchState(List<string> Unlocks, List<string> Queue, Dictionary<string, int> Progress, int StoredData)
+	// Item research values are session state; prototype definitions always come from resources.
+	private readonly record struct ResearchState(List<string> Unlocks, List<string> Queue, Dictionary<string, int> Progress, int StoredData,
+		Dictionary<string, int> ItemValues)
 	{
 		internal static ResearchState Capture(ResearchManager research) =>
-			new(research.ExportUnlocks(), new(research.Queue), research.ExportProgress(), research.StoredData);
+			new(research.ExportUnlocks(), new(research.Queue), research.ExportProgress(), research.StoredData,
+				ItemManager.Instance.ItemIds.ToDictionary(id => id, id => research.GetResearchValue(id), StringComparer.Ordinal));
 
 		internal void Restore(ResearchManager research)
 		{
 			research.ImportUnlocks(Unlocks, applyGrants: false);
+			foreach (var (id, value) in ItemValues) research.SetResearchValue(id, value);
 			research.ImportQueue(Queue, StoredData, Progress);
 		}
 	}
@@ -423,11 +438,14 @@ public partial class SaveManager : Node
 			SaveName = string.IsNullOrWhiteSpace(saveName) ? GameManager.DefaultSaveName(slotIndex) : saveName.Trim(),
 			SavedAtIso = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss"),
 			PlayTimeTicks = Math.Max(0, playTimeTicks),
+			ItemUnlocks = ItemManager.Instance.ItemIds.ToDictionary(id => id, ItemManager.Instance.IsUnlocked, StringComparer.Ordinal),
+			MachineUnlocks = MachineManager.Instance.ExportUnlocks(),
+			RecipeUnlocks = RecipeManager.Instance.ExportUnlocks(),
 			UnlockedResearch = research.Unlocks,
 			ResearchQueue = research.Queue,
 			ResearchProgress = research.Progress,
 			StoredResearchData = research.StoredData,
-			Prototypes = PrototypeCatalog.CaptureFactory(),
+			ResearchValues = research.ItemValues,
 			World = world.Serialize()
 		};
 #if BOXTORY_DEBUG
@@ -492,7 +510,9 @@ public partial class SaveManager : Node
 		{
 			var doc = ReadSaveDocument(slotIndex);
 			if (doc?.World == null) return false;
-			if (!SupportsVersion(doc.Version) || doc.Prototypes == null)
+			if (!SupportsVersion(doc.Version) || (doc.Version < SessionValuesSaveVersion && doc.Prototypes == null))
+				return false;
+			if (doc.Version >= 33 && (doc.ItemUnlocks == null || doc.MachineUnlocks == null || doc.RecipeUnlocks == null || doc.ResearchValues == null))
 				return false;
 
 			var research = ResearchManager.Instance;
@@ -501,36 +521,51 @@ public partial class SaveManager : Node
 			PrototypeCatalog.BeginChange();
 			try
 			{
-				if (doc.Version < RecipeFreeCratesSaveVersion)
+				PrototypeCatalog.ResetToResources();
+				if (doc.Version < SessionValuesSaveVersion && doc.Prototypes is { } saved)
 				{
-					static bool CrateRecipe(string id) => id is "source:iron_ore" or "source:copper_ore" or "source:singularity_crystal"
-						or "source:carbon_ore" or "source:gold_ore" or "source:silicon_ore";
-					doc.Prototypes.Recipes.RemoveAll(recipe => CrateRecipe(recipe.Id));
-					foreach (var machine in doc.Prototypes.Machines) machine.RecipeIds.RemoveAll(CrateRecipe);
-					if (doc.Version <= 21)
-						foreach (var node in doc.Prototypes.Research) node.Recipes.RemoveAll(CrateRecipe);
+					if (doc.Version < RecipeFreeCratesSaveVersion)
+					{
+						static bool CrateRecipe(string id) => id is "source:iron_ore" or "source:copper_ore" or "source:singularity_crystal"
+							or "source:carbon_ore" or "source:gold_ore" or "source:silicon_ore";
+						doc.Prototypes.Recipes.RemoveAll(recipe => CrateRecipe(recipe.Id));
+						foreach (var machine in doc.Prototypes.Machines) machine.RecipeIds.RemoveAll(CrateRecipe);
+						if (doc.Version <= 21)
+							foreach (var node in doc.Prototypes.Research) node.Recipes.RemoveAll(CrateRecipe);
+					}
+					if (doc.Version < 24)
+					{
+						if (doc.Version < 19 && !doc.World.PurchasedPlots.HasValue && !doc.Prototypes.Research.Exists(node => ResearchManager.LandExpansionTechnologies.Contains(node.Id)))
+							CenterLegacyFloor(doc.World);
+						ResearchSaveMigration.Apply(doc, PrototypeCatalog.Capture());
+					}
+					if (doc.Version < SampleValueSaveVersion)
+						ResearchSaveMigration.UpgradeSampleValues(saved.Items, CatalogLoader.Load());
+					ResearchSaveMigration.RestoreJobInputs(doc.World, saved.Recipes);
+					foreach (var item in saved.Items)
+					{
+						ItemManager.Instance.SetUnlocked(item.Id, item.Unlocked);
+						research.SetResearchValue(item.Id, item.ResearchValue);
+					}
+					foreach (var machine in saved.Machines) MachineManager.Instance.SetUnlocked(machine.Kind, machine.Unlocked, machine.Variant);
+					foreach (var recipe in saved.Recipes) RecipeManager.Instance.SetUnlocked(recipe.Id, recipe.Unlocked);
 				}
-				if (doc.Version < 24)
+				else
 				{
-					// Only pre-plot worlds need their original five-by-five floor moved to the center.
-					if (doc.Version < 19 && !doc.World.PurchasedPlots.HasValue && !doc.Prototypes.Research.Exists(node => ResearchManager.LandExpansionTechnologies.Contains(node.Id)))
-						CenterLegacyFloor(doc.World);
-					PrototypeCatalog.ResetToResources();
-					ResearchSaveMigration.Apply(doc, PrototypeCatalog.Capture());
+					if (doc.ItemUnlocks != null)
+						foreach (var (id, unlocked) in doc.ItemUnlocks) ItemManager.Instance.SetUnlocked(id, unlocked);
+					if (doc.MachineUnlocks != null)
+						foreach (var machine in doc.MachineUnlocks) MachineManager.Instance.SetUnlocked(machine.Kind, machine.Unlocked, machine.Variant);
+					if (doc.RecipeUnlocks != null)
+						foreach (var (id, unlocked) in doc.RecipeUnlocks) RecipeManager.Instance.SetUnlocked(id, unlocked);
+					if (doc.ResearchValues != null)
+						foreach (var (id, value) in doc.ResearchValues) research.SetResearchValue(id, value);
 				}
-				var catalog = CatalogLoader.Load();
-				// Update the former default for future batches; active jobs keep their saved duration.
-				if (doc.Prototypes.Recipes.Find(r => r.Id == RecipeManager.PackId) is { DurationTicks: 40 } pack)
-					pack.DurationTicks = catalog.Recipes.Single(r => r.Id == RecipeManager.PackId).DurationTicks;
-				if (doc.Version < SampleValueSaveVersion)
-					ResearchSaveMigration.UpgradeSampleValues(doc.Prototypes.Items, catalog);
-				PrototypeCatalog.RestoreFactory(doc.Prototypes, catalog);
-				research.LoadDefinitions(catalog);
 				var unlocks = doc.UnlockedResearch;
 				if (unlocks == null && doc.Version <= 21)
 				{
 					unlocks = [];
-					foreach (var node in doc.Prototypes.Research) if (node.Unlocked) unlocks.Add(node.Id);
+					foreach (var node in doc.Prototypes!.Research) if (node.Unlocked) unlocks.Add(node.Id);
 				}
 				// Existing land-map sessions already own the full 5×5 central plot, even if empty.
 				if (doc.Version < CentralPlotSaveVersion && doc.World.PurchasedPlots.HasValue)
@@ -539,7 +574,8 @@ public partial class SaveManager : Node
 #if BOXTORY_DEBUG
 				applyDefaults = !(DebugMode.Enabled && doc.DebugResearchOverride);
 #endif
-				research.RestoreSavedUnlocks(unlocks ?? throw new InvalidDataException("Missing research unlock state."), applyDefaults);
+				research.RestoreSavedUnlocks(unlocks ?? throw new InvalidDataException("Missing research unlock state."), applyDefaults,
+					grantSaved: doc.Version == SessionValuesSaveVersion && doc.ItemUnlocks == null);
 				if (doc.Version >= NodeProgressSaveVersion)
 					research.ImportQueue(doc.ResearchQueue, doc.StoredResearchData, doc.ResearchProgress);
 				else

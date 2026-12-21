@@ -44,6 +44,9 @@ public sealed class ProcessingJobSaveData
 	public string ItemId { get; set; } = "";
 	public int ElapsedTicks { get; set; }
 	public int? DurationTicks { get; set; }
+	// Physical inputs already committed to this batch, in recipe order.
+	[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+	public int[]? InputAmounts { get; set; }
 	[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
 	public bool StreamingStudy { get; set; }
 	[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -779,7 +782,8 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 		return started;
 	}
 
-	private bool InputsReady(ProcessOption option, string? expectedItemId = null, int? expectedLevel = null, bool allowLocked = false, FactoryWorld? world = null)
+	private bool InputsReady(ProcessOption option, string? expectedItemId = null, int? expectedLevel = null, bool allowLocked = false,
+		FactoryWorld? world = null, int[]? inputAmounts = null)
 	{
 		int activeInput = 0;
 		int level = -1;
@@ -787,6 +791,9 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 		{
 			var resource = option.Recipe.Inputs[i];
 			if (resource.ResourceId == RecipeManager.FundsId || resource.ResourceId == RecipeManager.ResearchDataId) continue;
+			if (inputAmounts != null && activeInput >= inputAmounts.Length) return false;
+			int amount = inputAmounts?[activeInput] ?? resource.Amount;
+			if (amount <= 0 || amount > InputStackLimit) return false;
 			int slotIndex = -1;
 			for (int candidateSlot = 0; candidateSlot < _inputs.Length; candidateSlot++)
 			{
@@ -797,9 +804,9 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 					(string.IsNullOrEmpty(resource.ResourceId) && expectedItemId != null && slot.Item.Id != expectedItemId)) continue;
 				var actual = slot.Item;
 				if (option.LooseOnly && actual.PackingLevel != 0 || expectedLevel is int savedLevel && actual.PackingLevel != savedLevel) continue;
-				if (!resource.Matches(actual) || !Definition.Accepts(actual) || resource.Amount > slot.Count - slot.Occupied ||
+				if (!resource.Matches(actual) || !Definition.Accepts(actual) || amount > slot.Count - slot.Occupied ||
 					(level >= 0 && actual.PackingLevel != level)) continue;
-				if (Definition.Kind == BuildingKind.Uploader && !allowLocked && !UploadFits(world, actual, resource.Amount))
+				if (Definition.Kind == BuildingKind.Uploader && !allowLocked && !UploadFits(world, actual, amount))
 				{
 					_blockedOnStart = true;
 					continue; // A different buffered stack may fit the selected bag slot.
@@ -810,11 +817,12 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 				if (slotAlreadyClaimed) continue;
 				slotIndex = candidateSlot;
 				level = actual.PackingLevel;
-				option.ActiveInputs[activeInput++] = new(slotIndex, actual, resource.Amount);
+				option.ActiveInputs[activeInput++] = new(slotIndex, actual, amount);
 				break;
 			}
 			if (slotIndex < 0) return false;
 		}
+		if (inputAmounts != null && inputAmounts.Length != activeInput) return false;
 		option.ActiveInputCount = activeInput;
 		option.PackingLevel = Math.Max(0, level);
 		option.ActiveItemId = null;
@@ -1039,9 +1047,17 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 		SaveSlots(_inputs, state.Inputs, saveReserved: false);
 		SaveSlots(_outputs, state.Outputs, saveReserved: true);
 		foreach (var option in _recipes)
-			if (option.Active)
-				state.Jobs.Add(new() { RecipeId = option.Recipe.Id, ItemId = option.ActiveItemId ?? "", PackingLevel = option.PackingLevel,
-					ElapsedTicks = option.ElapsedTicks, DurationTicks = option.DurationTicks, StreamingStudy = option.IsStudy });
+		{
+			if (!option.Active) continue;
+			int[]? amounts = null;
+			if (option.ActiveInputCount > 0)
+			{
+				amounts = new int[option.ActiveInputCount];
+				for (int i = 0; i < amounts.Length; i++) amounts[i] = option.ActiveInputs[i].Amount;
+			}
+			state.Jobs.Add(new() { RecipeId = option.Recipe.Id, ItemId = option.ActiveItemId ?? "", PackingLevel = option.PackingLevel,
+				InputAmounts = amounts, ElapsedTicks = option.ElapsedTicks, DurationTicks = option.DurationTicks, StreamingStudy = option.IsStudy });
+		}
 		return state;
 	}
 
@@ -1091,7 +1107,7 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 				throw InvalidState();
 			bool matchPacking = Definition.Kind == BuildingKind.Uploader || option.IsStudy;
 			bool inputsReady = InputsReady(option, string.IsNullOrEmpty(job.ItemId) ? null : job.ItemId,
-				matchPacking ? job.PackingLevel : null, allowLocked: true);
+				matchPacking ? job.PackingLevel : null, allowLocked: true, inputAmounts: job.InputAmounts);
 			int batchDuration = 0;
 			bool claimsReady = inputsReady && PrepareClaims(option, out batchDuration, option.IsStudy && job.StreamingStudy ? duration : null);
 			bool identityMatches = string.IsNullOrEmpty(job.ItemId) || option.ActiveItemId == job.ItemId;

@@ -101,9 +101,13 @@ public partial class SessionPersistence : Node
             Directory.Delete(blockedTarget);
             Require(saves.TrySaveCurrentGameAs(2, "Renamed") && gm.IsPaused && gm.ActiveWorld == world, "Retry did not preserve paused world");
             var committed = saves.ReadSaveDocument(2)!;
+            Require(committed.Version == SaveManager.CurrentSaveVersion && committed.Prototypes == null &&
+                committed.ResearchValues!["gravity_wave_transceiver"] == 91 && committed.ResearchValues[ItemManager.CopperOreId] == ItemManager.Instance.GetInfo(ItemManager.CopperOreId).ResearchValue,
+                "Current save did not isolate session research values from definitions");
             committed.Version = 27;
             const string legacySupply = "source:copper_ore";
-            committed.Prototypes!.Recipes.Add(new() { Id = legacySupply, DurationTicks = 13, Outputs = [new() { ResourceId = ItemManager.CopperOreId, Amount = 1 }] });
+            committed.Prototypes = PrototypeCatalog.Capture();
+            committed.Prototypes.Recipes.Add(new() { Id = legacySupply, DurationTicks = 13, Outputs = [new() { ResourceId = ItemManager.CopperOreId, Amount = 1 }] });
             foreach (var crate in committed.Prototypes.Machines.Where(machine => machine.Kind == BuildingKind.CopperSource)) crate.RecipeIds.Add(legacySupply);
             committed.World.Buildings.Add(new() { Kind = BuildingKind.CopperSource, CellX = 9, CellY = 9, RemainingStock = 3 });
             File.WriteAllText(saves.GetSlotFilePath(2), JsonSerializer.Serialize(committed, SaveManager.JsonOptions));
