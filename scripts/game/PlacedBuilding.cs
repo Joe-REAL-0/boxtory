@@ -483,6 +483,7 @@ public sealed class PlacedBuilding
 			if (_machine != null) return _machine.OutputCount;
 			if (Kind == BuildingKind.Warehouse) return CountBuffered(_warehouseOutputs);
 			if (Definition.SourceItemId != null) return CountBuffered(_sourceOutputs);
+			if (Kind == BuildingKind.Belt) return _beltState!.Output == null ? 0 : 1;
 			if (Definition.IsTransport) return CountOccupied(_junctionOutputs);
 			return _output.Count;
 		}
