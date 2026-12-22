@@ -1022,15 +1022,19 @@ internal ItemDefinition BeginDelivery(int portIndex, ItemDefinition item, long t
 		_isProducing = _sendingRoutes != 0;
 	}
 
- 	internal void CancelDelivery(int portIndex, ItemDefinition item)
- 	{
- 		if (Definition.IsTransport) EndTransportDelivery(portIndex);
- 		if (_beltState is { } belt) belt.Output = item;
- 		else if (Definition.IsTransport) _junctionOutputs[portIndex] = item;
- 		if (Kind == BuildingKind.Warehouse) ReleaseWarehouseOutput(portIndex, returnItem: true);
- 		else if (_machine != null) _machine.ReturnOutput(item, Kind == BuildingKind.Buyer ? portIndex : -1);
- 		else if (Definition.SourceItemId != null) _sourceOutputs[portIndex] = new(item, _sourceOutputs[portIndex].Count + 1);
- 	}
+	internal void CancelDelivery(int portIndex, ItemDefinition item)
+	{
+		if (Definition.IsTransport) EndTransportDelivery(portIndex);
+		if (_beltState is { } belt) belt.Output = item;
+		else if (Definition.IsTransport) _junctionOutputs[portIndex] = item;
+		if (Kind == BuildingKind.Warehouse) ReleaseWarehouseOutput(portIndex, returnItem: true);
+		else if (_machine != null) _machine.ReturnOutput(item, Kind == BuildingKind.Buyer ? portIndex : -1);
+		else if (Definition.SourceItemId != null)
+		{
+			_input.Add(item);
+			RestockSourceOutput();
+		}
+	}
 
 	internal ItemDefinition? DisplayInput()
 	{

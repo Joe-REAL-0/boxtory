@@ -684,7 +684,7 @@ public sealed partial class FactoryWorld
 				!sender.AllowsOutputItem(link.Outlet.Port, item.Id) || (link.Resources != null && !link.Resources.Contains(item.Id)) ||
 				!link.Inlet.Receiver.Machine!.CanReserveProcessInput(item, arrival)) continue;
 			EnqueueProcessCargo(link, item, arrival, ++_deliverySequence);
-			source.TakeProcessOutput(item, CurrentTick, sender.Kind == BuildingKind.Buyer ? link.Outlet.Port : -1);
+			source.TakeProcessOutput(item, CurrentTick, sender.Kind == BuildingKind.Buyer ? slot : -1);
 			_releasedProcessingOutput = true;
 			return true;
 		}
