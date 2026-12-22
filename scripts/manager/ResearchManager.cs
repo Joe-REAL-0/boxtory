@@ -423,19 +423,18 @@ public partial class ResearchManager : Node
 	internal List<string> ExportUnlocks() => new(_unlocked);
 
 	// Completion is historical fact, not a new purchase under today's prerequisites.
-	internal void RestoreSavedUnlocks(IReadOnlyList<string> ids, bool applyDefaults = true)
+	internal void RestoreSavedUnlocks(IReadOnlyList<string> ids, bool applyDefaults, bool grantSaved)
 	{
 		ClearUnlocked();
 		foreach (string id in ids)
-			if (NodesById.TryGetValue(id, out var node)) Unlock(node);
+			if (NodesById.TryGetValue(id, out var node) && Unlock(node) && grantSaved) SetGrants(node, true);
 		if (applyDefaults) foreach (var node in _nodes)
 		{
 			bool enabled = node.IsStartingTechnology || _resourceUnlocks.Contains(node.Id);
 #if BOXTORY_DEBUG
 			if (DebugMode.Enabled) { Unlock(node); SetGrants(node, true); continue; }
 #endif
-			// Saved factory prototype flags are independent overrides. Grant defaults
-			// only for newly enabled nodes, not for research already represented in the slot.
+			// Do not replay grants over independently saved locks.
 			if (enabled && Unlock(node)) SetGrants(node, true);
 		}
 		PrototypeCatalog.NotifyChanged();

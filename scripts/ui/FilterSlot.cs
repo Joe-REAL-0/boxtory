@@ -22,7 +22,7 @@ internal sealed partial class FilterSlot : HBoxContainer
 
 	internal void BindName(string name)
 	{
-		Item = GetNode<ItemInfo>("Item");
+		Item ??= GetNode<ItemInfo>("Item");
 		PriorityOutline = Item.GetNode<Panel>("PriorityOutline");
 		Item.Name = name;
 		_toggle = GetNode<VerticalSwitch>("RightGutter/Enabled");
@@ -48,17 +48,30 @@ internal sealed partial class FilterSlot : HBoxContainer
 			id => multi ? building.GetOutputAllowlist(port)?.Contains(id) == true : building.GetOutputFilter(port) == id,
 			closeOnSelect: !multi);
 		trackPicker(_picker);
-		if (!multi) Item.SetEmptyMark("+");
 		_outputFacing = building.OutputPorts[port].Facing;
 		RefreshSwitchHint();
+		BindSwitch(building, port, changed);
+		RefreshOutput(building, port);
+	}
+
+	internal void BindOutputSwitch(PlacedBuilding building, int port, Action changed)
+	{
+		Item.SetSlotDetails(L10n.Format("ui.outlet", WorkshopHud.PortSide(building.OutputPorts[port].Facing)));
+		_outputFacing = building.OutputPorts[port].Facing;
+		RefreshSwitchHint();
+		BindSwitch(building, port, changed);
+		RefreshOutput(building, port);
+	}
+
+	private void BindSwitch(PlacedBuilding building, int port, Action changed)
+	{
 		_toggle.Toggled += enabled =>
 		{
-			if (building.IsOutputEnabled(port) == enabled) return;
+			if (building.IsOutputEnabled(port) == enabled || enabled && !building.IsOutputConnected(port)) return;
 			building.SetOutputEnabled(port, enabled);
 			SoundTriggers.Pulse(SoundCue.Configure);
 			changed();
 		};
-		RefreshOutput(building, port);
 	}
 
 	private void RefreshSwitchHint()
@@ -74,13 +87,14 @@ internal sealed partial class FilterSlot : HBoxContainer
 	internal void RefreshOutput(PlacedBuilding building, int port, bool incoming = false)
 	{
 		_toggle.Visible = !incoming;
+		_toggle.Disabled = !building.IsOutputConnected(port);
 		_toggle.SetPressedNoSignal(building.IsOutputEnabled(port));
 		if (building.Kind == BuildingKind.Splitter) Item.SetAcceptedItems(building.GetOutputAllowlist(port));
-		else Item.SetItem(incoming ? null : building.GetOutputFilter(port));
+		else if (building.Kind == BuildingKind.Warehouse) Item.SetItem(incoming ? null : building.GetOutputFilter(port));
+		Item.SetEmptyMark(!incoming && building.Kind is BuildingKind.Warehouse or BuildingKind.Splitter ? "+" : "");
 		if (Item.Disabled == incoming) return;
 		Item.Disabled = incoming;
 		Item.FocusMode = incoming ? FocusModeEnum.None : FocusModeEnum.All;
-		Item.SetEmptyMark(incoming ? "" : "+");
 		Item.MouseDefaultCursorShape = incoming ? CursorShape.Forbidden : CursorShape.PointingHand;
 		if (incoming)
 		{

@@ -42,9 +42,12 @@ public partial class RecipeInfo : PanelContainer
 		};
 	}
 
+	internal static RecipeInfo Create() =>
+		(_prefab ??= GD.Load<PackedScene>("res://scene/prefab/common/recipe_info.tscn")).Instantiate<RecipeInfo>();
+
 	public static RecipeInfo Create(Recipe recipe)
 	{
-		var strip = (_prefab ??= GD.Load<PackedScene>("res://scene/prefab/common/recipe_info.tscn")).Instantiate<RecipeInfo>();
+		var strip = Create();
 		strip.SetRecipe(recipe);
 		return strip;
 	}

@@ -684,7 +684,7 @@ public sealed partial class FactoryWorld
 				!sender.AllowsOutputItem(link.Outlet.Port, item.Id) || (link.Resources != null && !link.Resources.Contains(item.Id)) ||
 				!link.Inlet.Receiver.Machine!.CanReserveProcessInput(item, arrival)) continue;
 			EnqueueProcessCargo(link, item, arrival, ++_deliverySequence);
-			source.TakeProcessOutput(item, CurrentTick);
+			source.TakeProcessOutput(item, CurrentTick, sender.Kind == BuildingKind.Buyer ? slot : -1);
 			_releasedProcessingOutput = true;
 			return true;
 		}
@@ -764,6 +764,14 @@ public sealed partial class FactoryWorld
 					break;
 				}
 			}
+		}
+		foreach (var device in _devices)
+		{
+			if (device.Definition.SourceItemId == null) continue;
+			int connected = 0;
+			for (int port = 0; port < device.OutputPorts.Count; port++)
+				if (_outgoing.ContainsKey(new Outlet(device, port))) connected |= 1 << port;
+			device.SetOutputConnections(connected);
 		}
 		if (_preview != null)
 		{
@@ -935,7 +943,8 @@ public sealed partial class FactoryWorld
 
 	internal bool ScheduleDeliveries()
 	{
-		_preview?.PrepareBelts();
+		foreach (var building in _buildingManager.ProductionBuildings)
+			if (building.PoweredOn && building.Definition.SourceItemId != null) building.RestockSourceOutput();
 		long before = _deliverySequence;
 		bool changed = false;
 		// Settle every completed motion before resolving demand, regardless of placement order.
