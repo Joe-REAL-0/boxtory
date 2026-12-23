@@ -10,7 +10,7 @@ ResourceId = "copper_wire"
 [sub_resource type="Resource" id="Amount_1"]
 script = ExtResource("2")
 ResourceId = "funds"
-Amount = 3
+Amount = 4
 
 [resource]
 script = ExtResource("1")

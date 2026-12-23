@@ -1245,7 +1245,7 @@ public partial class PrototypePersistence : Node
         array.ResearchQueue = ["P05", "K06"];
         array.CurrentResearchData = 987;
         ApplyMigration(array);
-        Require(array.Prototypes!.Research.Single(node => node.Id == "M26") is { RequiredData: 8_000, Unlocked: false } &&
+        Require(array.Prototypes!.Research.Single(node => node.Id == "M26") is { RequiredData: 6_000, Unlocked: false } &&
             array.ResearchQueue!.SequenceEqual(new[] { "M26", "P05", "K06" }) && array.CurrentResearchData == 987,
             "Pending P05 did not preserve its progress on the newly inserted diamond prerequisite");
 

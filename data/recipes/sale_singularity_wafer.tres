@@ -10,7 +10,7 @@ ResourceId = "singularity_wafer"
 [sub_resource type="Resource" id="Amount_1"]
 script = ExtResource("2")
 ResourceId = "funds"
-Amount = 7
+Amount = 6
 
 [resource]
 script = ExtResource("1")

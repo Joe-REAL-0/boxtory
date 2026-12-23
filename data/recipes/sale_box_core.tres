@@ -10,7 +10,7 @@ ResourceId = "box_core"
 [sub_resource type="Resource" id="Amount_1"]
 script = ExtResource("2")
 ResourceId = "funds"
-Amount = 31
+Amount = 40
 
 [resource]
 script = ExtResource("1")

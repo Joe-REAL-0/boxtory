@@ -10,7 +10,7 @@ ResourceId = "folding_engine"
 [sub_resource type="Resource" id="Amount_1"]
 script = ExtResource("2")
 ResourceId = "funds"
-Amount = 41
+Amount = 65
 
 [resource]
 script = ExtResource("1")

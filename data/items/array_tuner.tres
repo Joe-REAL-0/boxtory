@@ -7,6 +7,6 @@
 script = ExtResource("1")
 Id = "array_tuner"
 DisplayName = "item.array_tuner.name"
-Value = 40
+Value = 50
 InitialResearchValue = 24000
 Icon = ExtResource("Icon")

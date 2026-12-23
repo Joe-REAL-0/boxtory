@@ -9,6 +9,6 @@ DisplayName = "research.k06.name"
 Description = "research.k06.description"
 Category = 0
 Column = 20
-RequiredData = 30000
+RequiredData = 20000
 Buildings = Array[int]([13])
 Prerequisites = PackedStringArray("K05", "P05")

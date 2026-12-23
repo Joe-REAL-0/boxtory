@@ -187,21 +187,13 @@ public partial class ResearchSystem : Node
 			recipes.PurchaseRecipes.Count == 6, "Wrong sale or purchase recipe count");
 		foreach (var (id, value) in new (string, int)[] {
 			(ItemManager.IronOreId, 2), (ItemManager.CopperOreId, 2), ("carbon_ore", 2), ("silicon_ore", 2),
-			("gold_ore", 3), (ItemManager.SingularityOreId, 5) })
+			("gold_ore", 3), (ItemManager.SingularityOreId, 4) })
 			Require(items.GetInfo(id).Value == value, $"Wrong raw material price for {id}");
-		var unitCosts = new System.Collections.Generic.Dictionary<string, int>();
-		foreach (var kind in new[] { BuildingKind.Furnace, BuildingKind.Processor, BuildingKind.Assembler })
-			foreach (var recipe in MachineManager.Instance.GetInfo(kind).Recipes)
-			{
-				var output = recipe.Outputs.Single();
-				int batch = recipe.Inputs.Sum(input => input.Amount * items.GetInfo(input.ResourceId).Value) + (kind == BuildingKind.Furnace ? 1 : 2);
-				int unit = (batch + output.Amount - 1) / output.Amount;
-				if (!unitCosts.TryGetValue(output.ResourceId, out int previous) || unit < previous) unitCosts[output.ResourceId] = unit;
-			}
-		foreach (var (id, cost) in unitCosts)
-			Require(items.GetInfo(id).Value == cost, $"Expected {id} to cost {cost} per unit");
-		Require(unitCosts["copper_wire"] == 3 && unitCosts[FoldingEngines.Level1Id] == 41 && unitCosts[FoldingEngines.Level2Id] == 152,
-			"Wire must round up, and both engine levels must use the cheaper level-one route");
+		// Sale prices are curated independently from recipe input costs; recipes remain the balance reference.
+		Require(items.GetInfo("refined_singularity_crystal").Value == 10 && items.GetInfo("singularity_wafer").Value == 6 &&
+			items.GetInfo("electric_motor").Value == 20 && items.GetInfo(FoldingEngines.Level1Id).Value == 65 &&
+			items.GetInfo(FoldingEngines.Level2Id).Value == 360,
+			"Curated stage prices were not applied");
 		foreach (var id in items.ItemIds)
 		{
 			int value = items.GetInfo(id).Value;
@@ -235,13 +227,13 @@ public partial class ResearchSystem : Node
 		(string Id, int Price, string[] Parents)[] data = [
 			("M08", 600, ["K03"]), ("M09", 400, ["K03", "M01"]), ("M15", 450, ["M08"]), ("M16", 650, ["M08", "M09"]),
 			("M17", 750, ["M16"]), ("M18", 400, ["M15"]), ("P04", 1000, ["M17", "M18"]), ("K04", 1000, ["K03", "P04"]),
-			("M30", 400, ["K04"]), ("P07", 600, ["M30"]), ("M23", 600, ["K04"]), ("M24", 900, ["M23"]), ("K05", 6_000, ["K04", "P07"]), ("M20", 8_000, ["K05"]),
-			("M22", 10_000, ["M20"]), ("M28", 14_000, ["M22", "M24"]), ("M26", 8_000, ["K05"]), ("P05", 20_000, ["M26", "M28"]),
-			("K06", 30_000, ["K05", "P05"]), ("M19", 750, ["K04"]), ("P06", 500, ["M19", "P07"]), ("K07", 40_000, ["K06"]),
+			("M30", 400, ["K04"]), ("P07", 600, ["M30"]), ("M23", 600, ["K04"]), ("M24", 900, ["M23"]), ("K05", 4_000, ["K04", "P07"]), ("M20", 6_000, ["K05"]),
+			("M22", 8_000, ["M20"]), ("M28", 10_000, ["M22", "M24"]), ("M26", 6_000, ["K05"]), ("P05", 14_000, ["M26", "M28"]),
+			("K06", 20_000, ["K05", "P05"]), ("M19", 750, ["K04"]), ("P06", 500, ["M19", "P07"]), ("K07", 24_000, ["K06"]),
 			("L06", 200, ["L02", "K03"]), ("L05", 800, ["K03", "L03"]), ("T01", 750, ["K03", "T00"]), ("M29", 1000, ["K03"]), ("L04", 1750, ["K04"]),
-			("M31", 5_700, ["M29", "P07"]), ("M32", 16_800, ["M31", "M22"]),
+			("M31", 2_400, ["M29", "P07"]), ("M32", 4_800, ["M31", "M22"]),
 			("L08", 1500, ["K04"]), ("L09", 750, ["K04", "L02"]), ("T02", 1500, ["K04", "T01"]),
-			("L10", 9_000, ["L09", "K05"]), ("T03", 16_000, ["K05", "T02"]), ("T04", 36_000, ["K06", "T03"])];
+			("L10", 6_000, ["L09", "K05"]), ("T03", 8_000, ["K05", "T02"]), ("T04", 16_000, ["K06", "T03"])];
 		Require(nodes.Select(node => node.Id).ToHashSet().SetEquals(
 			initial.Concat(paid.Select(entry => entry.Id)).Concat(data.Select(entry => entry.Id))) &&
 			nodes.Where(node => research.IsUnlocked(node)).Select(node => node.Id).ToHashSet().SetEquals(initial) &&
@@ -256,8 +248,8 @@ public partial class ResearchSystem : Node
 				node.Prerequisites.Count == parents.Length && parents.All(node.Prerequisites.Contains), $"Wrong price or direct prerequisites for {id}");
 		}
 		Require(StationTechnologies.Sum(FundsCost) == 2900 && EngineTechnologies.Sum(DataCost) + DataCost("K04") == 5250 &&
-			DataCost("M30") + DataCost("P07") + DataCost("K05") == 7_000 &&
-			AdvancedEngineTechnologies.Sum(DataCost) + DataCost("K06") == 98_500 && DataCost("K07") == 40_000 &&
+			DataCost("M30") + DataCost("P07") + DataCost("K05") == 5_000 &&
+			AdvancedEngineTechnologies.Sum(DataCost) + DataCost("K06") == 70_500 && DataCost("K07") == 24_000 &&
 			DataCost("M19") + DataCost("P06") == 1250, "Wrong main or optional route budget");
 		var storage = ResearchManager.GetNode("M29");
 		Require(storage.Category == ResearchCategory.Resource && storage.RequiredData == 1000 &&
@@ -576,7 +568,7 @@ public partial class ResearchSystem : Node
 			var packedCore = ItemManager.Instance.Create("box_core", 1);
 			Require(!machine.CanAcceptAt(0, packedCore) && world.FeedMachine(machine, packedCore, 1) == 0,
 				"Engine assembly admitted a packed ingredient from transport or the player");
-			Stock(machine, "box_core", 2);
+			Stock(machine, "box_core", 1);
 			Stock(machine, "box_housing", 1);
 		}
 		world.AdvanceTicks(1);
@@ -794,8 +786,8 @@ public partial class ResearchSystem : Node
 			Require(items.Create(ItemManager.CopperIngotId, 1).SaleValue == (Credits)copperValue * 100 &&
 				items.Create(ItemManager.CopperIngotId, 2).SaleValue == (Credits)copperValue * 10_000,
 				"Packed sale value did not scale by 100 per packing level");
-			Require(items.Create(FoldingEngines.Level1Id).SaleValue == 41 && items.Create(FoldingEngines.Level2Id).SaleValue == 152,
-				"Folding engine sale value did not match its unit cost");
+			Require(items.Create(FoldingEngines.Level1Id).SaleValue == 65 && items.Create(FoldingEngines.Level2Id).SaleValue == 360,
+				"Folding engine sale value did not match curated prices");
 
 			var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 100 });
 			var market = Place(world, BuildingKind.Market, new Vector2I(1, 1));
@@ -804,10 +796,10 @@ public partial class ResearchSystem : Node
 			Require(world.Earned == 300, $"Packed cargo sale credited {world.Earned} instead of 300");
 			Require(market.Machine.Accept(items.Create(FoldingEngines.Level2Id)), "Market rejected a folding engine");
 			world.AdvanceTicks(1);
-			Require(world.Earned == 452, $"Folding engine sale credited {world.Earned} instead of 152 more");
+			Require(world.Earned == 660, $"Folding engine sale credited {world.Earned} instead of 360 more");
 			Require(market.Machine.Accept(items.Create(ItemManager.CopperIngotId, 2)), "Market rejected level-two packed cargo");
 			world.AdvanceTicks(1);
-			Require(world.Earned == 30_452, "Level-two packed cargo did not sell for 100× per packing level");
+			Require(world.Earned == 30_660, "Level-two packed cargo did not sell for 100× per packing level");
 
 			world = FactoryWorld.Deserialize(new FactoryWorldSaveData {
 				Money = 0,
@@ -818,7 +810,7 @@ public partial class ResearchSystem : Node
 			});
 			Require(world.Inventory.TakeFromBag(0) && world.Inventory.Sell(world) && world.Money == 30_000,
 				"Backpack sale did not pay 100× per packing level");
-			Require(world.Inventory.TakeFromBag(1) && world.Inventory.Sell(world) && world.Money == 30_041,
+			Require(world.Inventory.TakeFromBag(1) && world.Inventory.Sell(world) && world.Money == 30_065,
 				"Backpack sale refused a folding engine or credited the wrong price");
 		}
 		finally { research.Reset(); }
@@ -1195,7 +1187,7 @@ public partial class ResearchSystem : Node
 			Place(world, BuildingKind.Furnace, new Vector2I(1, 2));
 			Place(world, BuildingKind.Market, new Vector2I(3, 2), 0);
 			world.AdvanceTicks(1200);
-			Require(world.Earned == 60, $"The unlocked box did not sell two copper wires per ingot: {world.Earned}");
+			Require(world.Earned == 80, $"The unlocked box did not sell two copper wires per ingot: {world.Earned}");
 
 			var purchasing = new FactoryWorld(3, 3, freeBuild: true);
 			var buyerBuilding = Place(purchasing, BuildingKind.Buyer, new Vector2I(2, 1), 0);
