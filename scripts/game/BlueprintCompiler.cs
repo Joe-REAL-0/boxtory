@@ -167,6 +167,14 @@ public static class BlueprintCompiler
 							}
 							continue;
 						}
+						if (building.Kind == BuildingKind.Buyer)
+						{
+							var products = option.Recipe.Outputs.Where(output => output.ResourceId != RecipeManager.FundsId &&
+								output.ResourceId != RecipeManager.ResearchDataId).Select(output => output.ResourceId).ToArray();
+							var purchase = AddStep(id, Array.Empty<string>(), products, isSupply: true);
+							for (int output = 0; output < building.OutputPorts.Count; output++) Bind(Outputs, purchase, output, products);
+							continue;
+						}
 						var step = AddStep(id, ItemResources(option.Inputs), ItemResources(option.Outputs));
 						for (int input = 0; input < building.InputPorts.Count; input++) Bind(Inputs, step, input, step.Inputs);
 						for (int output = 0; output < building.OutputPorts.Count; output++) Bind(Outputs, step, output, step.Outputs);

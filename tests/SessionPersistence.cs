@@ -81,7 +81,7 @@ public partial class SessionPersistence : Node
             Require(research.TryEnqueue("L04") && research.TryEnqueue("M30"), "Could not queue rollback fixture");
             ResearchSystem.SpendBank(123);
             research.SetResearchValue("gravity_wave_transceiver", 91);
-            Require(world.TryPlace(BuildingKind.Buyer, new(6, 8), 0), "Could not place buyer");
+            Require(world.TryPlace(BuildingKind.Buyer, new(6, 8), 0), "Could not place saved buyer");
             gm.AdvancePlayTime(350);
             gm.IsPaused = true;
             gm.AdvancePlayTime(1);
@@ -101,9 +101,13 @@ public partial class SessionPersistence : Node
             Directory.Delete(blockedTarget);
             Require(saves.TrySaveCurrentGameAs(2, "Renamed") && gm.IsPaused && gm.ActiveWorld == world, "Retry did not preserve paused world");
             var committed = saves.ReadSaveDocument(2)!;
+            Require(committed.Version == SaveManager.CurrentSaveVersion && committed.Prototypes == null &&
+                committed.ResearchValues!["gravity_wave_transceiver"] == 91 && committed.ResearchValues[ItemManager.CopperOreId] == ItemManager.Instance.GetInfo(ItemManager.CopperOreId).ResearchValue,
+                "Current save did not isolate session research values from definitions");
             committed.Version = 27;
             const string legacySupply = "source:copper_ore";
-            committed.Prototypes!.Recipes.Add(new() { Id = legacySupply, DurationTicks = 13, Outputs = [new() { ResourceId = ItemManager.CopperOreId, Amount = 1 }] });
+            committed.Prototypes = PrototypeCatalog.Capture();
+            committed.Prototypes.Recipes.Add(new() { Id = legacySupply, DurationTicks = 13, Outputs = [new() { ResourceId = ItemManager.CopperOreId, Amount = 1 }] });
             foreach (var crate in committed.Prototypes.Machines.Where(machine => machine.Kind == BuildingKind.CopperSource)) crate.RecipeIds.Add(legacySupply);
             committed.World.Buildings.Add(new() { Kind = BuildingKind.CopperSource, CellX = 9, CellY = 9, RemainingStock = 3 });
             File.WriteAllText(saves.GetSlotFilePath(2), JsonSerializer.Serialize(committed, SaveManager.JsonOptions));
@@ -134,8 +138,9 @@ public partial class SessionPersistence : Node
             var restored = FactoryWorld.Deserialize(committed.World);
             Require(restored.Money == world.Money, "Loading a selected purchase charged the buyer before the first tick");
             restored.AdvanceTicks(1);
-            Require(restored.Money == world.Money - ItemManager.Instance.GetInfo(ItemManager.IronOreId).Value &&
-                restored.At(new(6, 8))!.DisplayOutput()?.Id == ItemManager.IronOreId, "Valid purchase was not restored");
+            Require(restored.Money == world.Money - 4 * ItemManager.Instance.GetInfo(ItemManager.IronOreId).Value &&
+                restored.At(new(6, 8)) is { OutputCount: 4 } station && station.DisplayOutput()?.Id == ItemManager.IronOreId,
+                "Restored buyer did not purchase four items");
             var activeWorld = new FactoryWorld(3, 3, freeBuild: true);
             Require(activeWorld.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place active buyer");
             var activeBuyer = activeWorld.At(Vector2I.Zero)!;
@@ -151,9 +156,11 @@ public partial class SessionPersistence : Node
             var activeRestore = FactoryWorld.Deserialize(activeWorld.Serialize());
             activeRestore.AdvanceTicks(1);
             var restoredActiveBuyer = activeRestore.At(Vector2I.Zero)!;
-            Require(activeRestore.Money == activeWorld.Money && restoredActiveBuyer.GetInputSlotFilter(0) == ItemManager.IronOreId &&
-                restoredActiveBuyer.DisplayOutput()?.Id == ItemManager.CopperOreId,
-                "Selection change lost the active purchase or restored the wrong recipe");
+            Require(activeRestore.Money == activeWorld.Money - 3 * ItemManager.Instance.GetInfo(ItemManager.IronOreId).Value &&
+                restoredActiveBuyer.GetInputSlotFilter(0) == ItemManager.IronOreId && restoredActiveBuyer.OutputCount == 4 &&
+                restoredActiveBuyer.GetOutputSlot(0).Item?.Id == ItemManager.CopperOreId &&
+                Enumerable.Range(1, 3).All(port => restoredActiveBuyer.GetOutputSlot(port).Item?.Id == ItemManager.IronOreId),
+                "Expected one prepaid copper order and three new iron purchases");
             restoredActiveBuyer.SetInputSlotFilter(0, null);
             var bufferedRestore = FactoryWorld.Deserialize(activeRestore.Serialize());
             bufferedRestore.AdvanceTicks(10);
@@ -368,16 +375,17 @@ public partial class SessionPersistence : Node
             while (source.RemainingStock > 0)
             {
                 int remaining = source.RemainingStock;
+                source.SetOutputConnections(1);
                 source.RestockSourceOutput();
                 source.RestockSourceOutput(); // A blocked output cannot stage a second item.
                 source = PlacedBuilding.Deserialize(source.Serialize());
                 Require(source.OutputCount == 1 && source.InputCount == remaining - 1 &&
                     source.RemainingStock == remaining && source.StoredItemValue == remaining * unitValue,
                     $"{kind} did not preserve the input/output split across a save");
-                var item = source.BeginDelivery(0, source.OutputBuffer[0], tick: 0);
+                var item = source.BeginDelivery(0, source.GetOutputSlot(0).Item!, tick: 0);
                 receiver.ReserveInput(0, item);
-                Require(source.StoredItemValue == remaining * unitValue && receiver.StoredItemValue == 0,
-                    $"{kind} lost ownership before delivery");
+                Require(source.StoredItemValue + item.LiquidationValue == remaining * unitValue && receiver.StoredItemValue == 0,
+                    $"{kind} lost or double-counted the in-flight item");
                 source.CompleteOutputDelivery(0, item);
                 receiver.AcceptDelivery(0, item, tick: 1);
                 Credits balance = 0;

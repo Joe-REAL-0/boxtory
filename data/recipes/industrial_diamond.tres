@@ -6,7 +6,7 @@
 [sub_resource type="Resource" id="Amount_0"]
 script = ExtResource("2")
 ResourceId = "graphite"
-Amount = 2
+Amount = 4
 
 [sub_resource type="Resource" id="Amount_1"]
 script = ExtResource("2")
@@ -17,4 +17,4 @@ script = ExtResource("1")
 Id = "industrial_diamond"
 Inputs = Array[ExtResource("2")]([SubResource("Amount_0")])
 Outputs = Array[ExtResource("2")]([SubResource("Amount_1")])
-DurationTicks = 120
+DurationTicks = 160

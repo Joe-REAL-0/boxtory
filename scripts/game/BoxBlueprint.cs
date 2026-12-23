@@ -173,7 +173,7 @@ public sealed class BlueprintBuildingData : IJsonOnDeserialized
 		}
 		if (Kind != BuildingKind.Market && InputSlotFilters is { } filters && building.Machine is { } machine)
 		{
-			if (filters.Length != machine.InputSlotCount) return false;
+			if (filters.Length != machine.InputSlotCount && !(Kind == BuildingKind.Buyer && filters.Length == 1)) return false;
 			for (int slot = 0; slot < filters.Length; slot++)
 				if (building.GetInputSlotFilter(slot) != filters[slot]) return false;
 		}

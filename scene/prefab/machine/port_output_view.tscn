@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/PortOutputView.cs" id="PortOutputView"]
+[ext_resource type="PackedScene" path="res://scene/prefab/machine/port_diagram.tscn" id="port_diagram"]
+[ext_resource type="PackedScene" path="res://scene/prefab/machine/warehouse_stock_slot.tscn" id="stock_slot"]
+[ext_resource type="Font" path="res://assets/ui/ui_font.tres" id="ui_font"]
+
+[node name="PortOutputView" type="VBoxContainer"]
+script = ExtResource("PortOutputView")
+
+[node name="Ports" parent="." instance=ExtResource("port_diagram")]
+
+[node name="Source" parent="Ports/Sprite" instance=ExtResource("stock_slot")]
+visible = false
+
+[node name="Divider" type="ColorRect" parent="."]
+custom_minimum_size = Vector2(0, 1)
+color = Color(0.168627, 0.231373, 0.305882, 1)
+
+[node name="Title" type="Label" parent="."]
+text = "ui.shipping_ports"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 13

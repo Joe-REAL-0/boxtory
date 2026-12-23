@@ -92,6 +92,12 @@ public partial class MachineManager : Node
 			if (key.Kind == kind && BuildingDefinition.TransportLevelFor(kind, key.Variant) <= 1) _unlocked[key] = unlocked;
 		PrototypeCatalog.NotifyChanged();
 	}
+	internal List<MachineUnlockSaveData> ExportUnlocks()
+	{
+		var result = new List<MachineUnlockSaveData>(_unlocked.Count);
+		foreach (var (key, unlocked) in _unlocked) result.Add(new(key.Kind, key.Variant, unlocked));
+		return result;
+	}
 	public List<MachinePrototypeSnapshot> ExportPrototypeSnapshot()
 	{
 		var result = new List<MachinePrototypeSnapshot>();

@@ -167,18 +167,13 @@ public static class PrototypeCatalog
 		BeginChange();
 		try
 		{
-			RestoreFactory(snapshot, baseline);
+			Validate(snapshot, snapshot.Machines, baseline);
+			ItemManager.Instance.ImportPrototypeSnapshot(snapshot.Items);
+			RecipeManager.Instance.ImportPrototypeSnapshot(snapshot.Recipes);
+			MachineManager.Instance.ImportPrototypeSnapshot(snapshot.Machines);
 			ResearchManager.Instance.ImportPrototypeSnapshot(snapshot.Research);
 		}
 		finally { EndChange(); }
-	}
-	internal static void RestoreFactory(PrototypeSnapshot snapshot, CatalogResource baseline)
-	{
-		Validate(snapshot, snapshot.Machines, baseline);
-		ResearchSaveMigration.RefreshMachineDescriptions(snapshot.Machines, baseline);
-		ItemManager.Instance.ImportPrototypeSnapshot(snapshot.Items);
-		RecipeManager.Instance.ImportPrototypeSnapshot(snapshot.Recipes);
-		MachineManager.Instance.ImportPrototypeSnapshot(snapshot.Machines);
 	}
 	public static void ResetToResources()
 	{

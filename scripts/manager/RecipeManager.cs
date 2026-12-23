@@ -194,6 +194,12 @@ public partial class RecipeManager : Node
 
 	public bool IsUnlocked(string id) => _recipes[id].Unlocked;
 	public void SetUnlocked(string id, bool unlocked) { _recipes[id].Unlocked = unlocked; PrototypeCatalog.NotifyChanged(); }
+	internal Dictionary<string, bool> ExportUnlocks()
+	{
+		var result = new Dictionary<string, bool>(_recipes.Count, StringComparer.Ordinal);
+		foreach (var (id, recipe) in _recipes) result.Add(id, recipe.Unlocked);
+		return result;
+	}
 	public List<RecipePrototypeSnapshot> ExportPrototypeSnapshot()
 	{
 		var result = new List<RecipePrototypeSnapshot>();

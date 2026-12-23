@@ -1,9 +1,0 @@
-[gd_scene format=3]
-
-[ext_resource type="Script" path="res://scripts/ui/BlueprintActionButton.cs" id="BlueprintActionButton"]
-
-[node name="BuyerPurchaseRecipe" type="Button"]
-script = ExtResource("BlueprintActionButton")
-text = "ui.select_purchase_recipe"
-custom_minimum_size = Vector2(180,40)
-ShortcutTag = "▾"

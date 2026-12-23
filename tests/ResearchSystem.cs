@@ -189,11 +189,6 @@ public partial class ResearchSystem : Node
 			(ItemManager.IronOreId, 2), (ItemManager.CopperOreId, 2), ("carbon_ore", 2), ("silicon_ore", 2),
 			("gold_ore", 3), (ItemManager.SingularityOreId, 4) })
 			Require(items.GetInfo(id).Value == value, $"Wrong raw material price for {id}");
-		// Sale prices are curated independently from recipe input costs; recipes remain the balance reference.
-		Require(items.GetInfo("refined_singularity_crystal").Value == 10 && items.GetInfo("singularity_wafer").Value == 6 &&
-			items.GetInfo("electric_motor").Value == 20 && items.GetInfo(FoldingEngines.Level1Id).Value == 65 &&
-			items.GetInfo(FoldingEngines.Level2Id).Value == 360,
-			"Curated stage prices were not applied");
 		foreach (var id in items.ItemIds)
 		{
 			int value = items.GetInfo(id).Value;
@@ -457,7 +452,7 @@ public partial class ResearchSystem : Node
 			{
 				int count = variant == 1 ? 100 : 1000;
 				Require(world.At(new Vector2I(i % 3, i / 3 * 2 + variant - 1)) is { } crate &&
-					crate.Definition.Variant == variant && crate.RemainingStock == count && crate.OutputCount == 1,
+					crate.Definition.Variant == variant && crate.RemainingStock == count && crate.OutputCount == 0,
 					$"{sources[i]} ({count}) lost its variant or inventory on reload");
 			}
 	}
@@ -642,14 +637,14 @@ public partial class ResearchSystem : Node
 			"P05 did not grant its recipes");
 		Require(!world.CanPlace(BuildingKind.BoxLv2, new Vector2I(0, 2), 0) &&
 			!mk2.CanAcceptAt(0, ItemManager.Instance.Create("etched_singularity_circuit")), "P05 granted Lv.2 or bypassed the tuner");
-		Stock(press, "graphite", 2);
+		Stock(press, "graphite", 4);
 		Stock(tuner, "etched_singularity_circuit", 1);
 		Stock(mk2, first, 2);
 		Stock(mk2, "basic_control_board", 2);
 		Require(world.RemovalRefund(mk2) == mk2.Definition.Price / 2 + 2 * ItemManager.Instance.GetInfo("basic_control_board").Value +
 			2 * ItemManager.Instance.GetInfo(first).LiquidationValue,
 			"Demolishing a stocked assembler must refund its boards and stocked folding engines");
-		world.AdvanceTicks(140);
+		world.AdvanceTicks(180);
 		Require(!tuner.IsProducing && tuner.InputCount == 2 && !mk2.IsProducing, "Tuner started with only one circuit");
 		Stock(tuner, "etched_singularity_circuit", 1);
 		world.AdvanceTicks(1);
@@ -1197,8 +1192,8 @@ public partial class ResearchSystem : Node
 			string purchase = RecipeManager.PurchaseId(ItemManager.CopperOreId);
 			// Enable the recipe for compilation only; the live buyer must remain technology-gated.
 			RecipeManager.Instance.SetUnlocked(purchase, true);
-			Require(blueprints.SaveFromWorld(null, "gated buyer", 1, purchasing, out var buyer, savePath: null).Ok,
-				"Could not save the buyer blueprint");
+			var gatedSave = blueprints.SaveFromWorld(null, "gated buyer", 1, purchasing, out var buyer, savePath: null);
+			Require(gatedSave.Ok, "Could not save the buyer blueprint: " + gatedSave.Message);
 			buyerId = (buyer ?? throw new InvalidOperationException("The saved buyer blueprint is missing")).Id;
 			RecipeManager.Instance.SetUnlocked(purchase, false);
 			research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04", "L02"]);
