@@ -18,6 +18,7 @@ func run() -> void:
 		await process_frame
 		await check_panel(menu, "%Start", "SaveSelectPanel/Archive/Center/Card")
 		await check_panel(menu, "%Settings", "SettingsPanel/Settings/Center/Card")
+		await check_panel(menu, "%Credits", "CreditsPanel/Credits/Center/Card")
 		menu.hide()
 		pause.get_parent().show()
 		pause.OpenMenu()
