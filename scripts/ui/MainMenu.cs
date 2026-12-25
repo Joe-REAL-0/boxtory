@@ -4,9 +4,13 @@ using Godot;
 /// <summary>Workshop entry terminal with an in-world containment fixture.</summary>
 public sealed partial class MainMenu : Control
 {
+	private const string GitHubUrl = "https://github.com/Joe-REAL-0";
+	private const string ItchUrl = "https://joe-real-0.itch.io/";
+
 	private Control _heroAnchor = null!;
 	private SaveSelectPanel _saveSelectPanel = null!;
 	private SettingsPanel _settingsPanel = null!;
+	private CreditsPanel _creditsPanel = null!;
 	private Label _summaryBannerLabel = null!;
 
 	public override void _Ready()
@@ -17,11 +21,13 @@ public sealed partial class MainMenu : Control
 		_summaryBannerLabel = GetNode<Label>("%Summary");
 		_saveSelectPanel = GetNode<SaveSelectPanel>("SaveSelectPanel");
 		_settingsPanel = GetNode<SettingsPanel>("SettingsPanel");
+		_creditsPanel = GetNode<CreditsPanel>("CreditsPanel");
 		var startBtn = GetNode<Button>("%Start");
 		var settingsBtn = GetNode<Button>("%Settings");
+		var creditsBtn = GetNode<Button>("%Credits");
 		startBtn.Pressed += OpenSaveSelection;
 		settingsBtn.Pressed += OpenSettings;
-		GetNode<Button>("%Quit").Pressed += GameManager.Instance.QuitGame;
+		creditsBtn.Pressed += OpenCredits;
 		_saveSelectPanel.Closed += () =>
 		{
 			_heroAnchor.Visible = true;
@@ -34,6 +40,12 @@ public sealed partial class MainMenu : Control
 			settingsBtn.GrabFocus();
 			RefreshArchiveBanner();
 		};
+		_creditsPanel.Closed += () =>
+		{
+			_heroAnchor.Visible = true;
+			creditsBtn.GrabFocus();
+			RefreshArchiveBanner();
+		};
 		RefreshArchiveBanner();
 		startBtn.GrabFocus();
 
@@ -42,16 +54,21 @@ public sealed partial class MainMenu : Control
 			Name = "LanguageShortcut", Text = "ui.text_734a78", AccessibilityName = "ui.switch_to",
 			CustomMinimumSize = new Vector2(48, 36)
 		};
-		AddChild(languageButton);
-		languageButton.Size = languageButton.CustomMinimumSize;
-		languageButton.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomRight, LayoutPresetMode.KeepSize, margin: 16);
 		languageButton.Pressed += () =>
 		{
 			var game = GameManager.Instance;
 			game.Settings.Locale = game.Settings.Locale == L10n.English ? L10n.Chinese : L10n.English;
 			game.ApplySettings(game.Settings);
 		};
-		_heroAnchor.VisibilityChanged += () => languageButton.Visible = _heroAnchor.Visible;
+		var links = new HBoxContainer { Name = "SocialLinks" };
+		links.AddThemeConstantOverride("separation", 8);
+		AddChild(links);
+		links.AddChild(CreateLinkButton("GitHub", GitHubUrl));
+		links.AddChild(CreateLinkButton("itch.io", ItchUrl));
+		links.AddChild(languageButton);
+		links.Size = links.GetCombinedMinimumSize();
+		links.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomRight, LayoutPresetMode.KeepSize, margin: 16);
+		_heroAnchor.VisibilityChanged += () => links.Visible = _heroAnchor.Visible;
 	}
 
 	public void OpenSaveSelection()
@@ -64,6 +81,23 @@ public sealed partial class MainMenu : Control
 	{
 		_heroAnchor.Visible = false;
 		_settingsPanel.Open();
+	}
+
+	public void OpenCredits()
+	{
+		_heroAnchor.Visible = false;
+		_creditsPanel.Open();
+	}
+
+	private static BlueprintActionButton CreateLinkButton(string label, string url)
+	{
+		var button = new BlueprintActionButton
+		{
+			Name = label.Replace(".", string.Empty) + "Link", Text = label, AccessibilityName = label,
+			TooltipText = url, CustomMinimumSize = new Vector2(72, 36)
+		};
+		button.Pressed += () => OS.ShellOpen(url);
+		return button;
 	}
 
 	private void RefreshArchiveBanner()

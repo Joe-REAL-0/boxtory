@@ -2349,3 +2349,9 @@ msgstr "Corner"
 
 msgid "ui.variant_route"
 msgstr "Route {0}"
+
+msgid "ui.production_team"
+msgstr "Credits"
+
+msgid "ui.contact_email"
+msgstr "Contact Email"

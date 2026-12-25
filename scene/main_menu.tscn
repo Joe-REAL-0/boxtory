@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://scripts/ui/BlueprintActionButton.cs" id="BlueprintActionButton"]
 [ext_resource type="PackedScene" path="res://scene/prefab/menu/save_select_panel.tscn" id="save_select_panel"]
 [ext_resource type="PackedScene" path="res://scene/prefab/menu/settings_panel.tscn" id="settings_panel"]
+[ext_resource type="PackedScene" path="res://scene/prefab/menu/credits_panel.tscn" id="credits_panel"]
 [ext_resource type="Texture2D" path="res://assets/ui/ui_logo_wordmark.svg" id="wordmark"]
 [ext_resource type="PackedScene" path="res://scene/prefab/menu/menu_singularity.tscn" id="singularity"]
 
@@ -134,6 +135,15 @@ text = "ui.settings"
 Accent = 0
 ShortcutTag = ""
 size_flags_horizontal = 3
+[node name="Credits" type="Button" parent="Hero/Terminal/Padding/Controls/Utilities"]
+unique_name_in_owner = true
+script = ExtResource("BlueprintActionButton")
+custom_minimum_size = Vector2(0, 36)
+text = "ui.production_team"
+Accent = 0
+ShortcutTag = ""
+size_flags_horizontal = 3
+
 
 [node name="Quit" type="Button" parent="Hero/Terminal/Padding/Controls/Utilities"]
 unique_name_in_owner = true
@@ -162,5 +172,9 @@ visible = false
 layout_mode = 1
 
 [node name="SettingsPanel"  parent="." instance=ExtResource("settings_panel")]
+visible = false
+layout_mode = 1
+
+[node name="CreditsPanel"  parent="." instance=ExtResource("credits_panel")]
 visible = false
 layout_mode = 1
