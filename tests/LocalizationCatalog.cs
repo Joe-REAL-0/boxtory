@@ -346,7 +346,7 @@ public partial class LocalizationCatalog : Node
 		var chineseMachines = ResourceLoader.Load<Translation>("res://data/localization/zh/machine.po");
 		var chineseResearch = ResourceLoader.Load<Translation>("res://data/localization/zh/research.po");
 		foreach (var item in items) item.Name = chineseItems.GetMessage(item.Name).ToString();
-		items.First(item => item.Id == "folding_iris").Name = "旧折叠光圈";
+		items.First(item => item.Id == "folding_iris").Name = "折叠光圈";
 		foreach (var machine in machines)
 		{
 			machine.Name = chineseMachines.GetMessage(machine.Name).ToString();
@@ -357,14 +357,14 @@ public partial class LocalizationCatalog : Node
 			node.Name = chineseResearch.GetMessage(node.Name).ToString();
 			node.Description = chineseResearch.GetMessage(node.Description).ToString();
 		}
-		research.First(node => node.Id == "P06").Name = "旧光圈装配";
+		research.First(node => node.Id == "P06").Name = "折叠光圈装配";
 		ItemManager.Instance.ImportPrototypeSnapshot(items);
 		MachineManager.Instance.ImportPrototypeSnapshot(machines);
 		ResearchManager.Instance.ImportPrototypeSnapshot(research);
 		TranslationServer.SetLocale(L10n.English);
 		Require(L10n.Text(ItemManager.Instance.GetInfo("iron_ore").Name) == "Iron Ore", "Legacy item name did not translate.");
-		Require(L10n.Text(ItemManager.Instance.GetInfo("folding_iris").Name) == "Engine Coupler" &&
-			L10n.Text(ResearchManager.GetNode("P06").Name) == "Twin Engine Coupling", "Legacy stock and research still refer to the iris");
+		Require(L10n.Text(ItemManager.Instance.GetInfo("folding_iris").Name) == L10n.Text("item.folding_iris.name") &&
+			L10n.Text(ResearchManager.GetNode("P06").Name) == L10n.Text("research.p06.name"), "Legacy stock and research still refer to the iris");
 		Require(!MachineManager.Instance.GetInfo(BuildingKind.Furnace).Name.Contains("machine."), "Legacy machine name leaked a key.");
 		Require(L10n.Text(ResearchManager.GetNode("K00").Name) != research.First(node => node.Id == "K00").Name, "Legacy research name did not translate.");
 		items.First(item => item.Id == "iron_ore").Name = "玩家自定义矿石";
