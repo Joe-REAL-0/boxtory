@@ -1,0 +1,98 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/CreditsPanel.cs" id="CreditsPanel"]
+[ext_resource type="Script" path="res://scripts/ui/ChamferPanelContainer.cs" id="ChamferPanelContainer"]
+[ext_resource type="Font" path="res://assets/ui/ui_bold_font.tres" id="ui_bold_font"]
+[ext_resource type="Script" path="res://scripts/ui/BlueprintActionButton.cs" id="BlueprintActionButton"]
+[ext_resource type="Script" path="res://scripts/ui/RecessedSlotContainer.cs" id="RecessedSlotContainer"]
+[ext_resource type="Font" path="res://assets/ui/ui_font.tres" id="ui_font"]
+[ext_resource type="Font" path="res://assets/ui/mono_bold_font.tres" id="mono_bold_font"]
+
+[node name="CreditsPanel" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("CreditsPanel")
+
+[node name="Credits" type="Control" parent="."]
+unique_name_in_owner = true
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Scrim" type="ColorRect" parent="Credits"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.0431373, 0.0627451, 0.0862745, 0.64)
+
+[node name="Center" type="CenterContainer" parent="Credits"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Card" type="PanelContainer" parent="Credits/Center"]
+script = ExtResource("ChamferPanelContainer")
+SpineColor = Color(0.1686275, 0.2313725, 0.3058824, 1)
+custom_minimum_size = Vector2(420, 0)
+
+[node name="Padding" type="MarginContainer" parent="Credits/Center/Card"]
+mouse_filter = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="Body" type="VBoxContainer" parent="Credits/Center/Card/Padding"]
+theme_override_constants/separation = 12
+
+[node name="Header" type="HBoxContainer" parent="Credits/Center/Card/Padding/Body"]
+
+[node name="Title" type="Label" parent="Credits/Center/Card/Padding/Body/Header"]
+text = "ui.production_team"
+theme_override_fonts/font = ExtResource("ui_bold_font")
+theme_override_font_sizes/font_size = 22
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
+size_flags_horizontal = 3
+
+[node name="Back" type="Button" parent="Credits/Center/Card/Padding/Body/Header"]
+unique_name_in_owner = true
+script = ExtResource("BlueprintActionButton")
+custom_minimum_size = Vector2(118, 32)
+text = "ui.back"
+Accent = 0
+ShortcutTag = "ESC"
+
+[node name="ContactWell" type="PanelContainer" parent="Credits/Center/Card/Padding/Body"]
+script = ExtResource("RecessedSlotContainer")
+
+[node name="Padding" type="MarginContainer" parent="Credits/Center/Card/Padding/Body/ContactWell"]
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="ContactRow" type="HBoxContainer" parent="Credits/Center/Card/Padding/Body/ContactWell/Padding"]
+
+[node name="Caption" type="Label" parent="Credits/Center/Card/Padding/Body/ContactWell/Padding/ContactRow"]
+text = "ui.contact_email"
+theme_override_fonts/font = ExtResource("ui_font")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.5607843, 0.6392157, 0.7215686, 1)
+size_flags_horizontal = 3
+
+[node name="Email" type="Label" parent="Credits/Center/Card/Padding/Body/ContactWell/Padding/ContactRow"]
+unique_name_in_owner = true
+text = "joe_real@qq.com"
+theme_override_fonts/font = ExtResource("mono_bold_font")
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.9254902, 0.9490196, 0.972549, 1)
