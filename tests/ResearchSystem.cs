@@ -189,6 +189,10 @@ public partial class ResearchSystem : Node
 			(ItemManager.IronOreId, 2), (ItemManager.CopperOreId, 2), ("carbon_ore", 2), ("silicon_ore", 2),
 			("gold_ore", 3), (ItemManager.SingularityOreId, 4) })
 			Require(items.GetInfo(id).Value == value, $"Wrong raw material price for {id}");
+		Require(items.GetInfo("refined_singularity_crystal").Value == 10 && items.GetInfo("singularity_wafer").Value == 6 &&
+			items.GetInfo("electric_motor").Value == 20 && items.GetInfo(FoldingEngines.Level1Id).Value == 65 &&
+			items.GetInfo(FoldingEngines.Level2Id).Value == 360,
+			"Curated stage prices were not applied");
 		foreach (var id in items.ItemIds)
 		{
 			int value = items.GetInfo(id).Value;

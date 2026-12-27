@@ -1108,9 +1108,8 @@ public partial class PrototypePersistence : Node
         var sale = RecipeManager.Instance.GetInfo("sale:copper_wire");
         Require(world!.At(new(8, 6))!.Definition.OutputStackLimit == 4 && L10n.Text(wire.Name) == L10n.Text("item.copper_wire.name"),
             $"Loading v{version} lost the processor capacity or copper wire display name");
-        int currentWireValue = PrototypeCatalog.Capture().Items.Single(item => item.Id == "copper_wire").Value;
-        Require(wire.Value == currentWireValue && sale.Inputs.Single() is { ResourceId: "copper_wire", Amount: 1 } &&
-            sale.Outputs.Single().ResourceId == RecipeManager.FundsId && sale.Outputs.Single().Amount == currentWireValue,
+        Require(wire.Value == 4 && sale.Inputs.Single() is { ResourceId: "copper_wire", Amount: 1 } &&
+            sale.Outputs.Single() is { ResourceId: RecipeManager.FundsId, Amount: 4 },
             $"Loading v{version} restored an obsolete sale price");
         Require(saves.SaveCurrentGame() && saves.ReadSaveDocument(2)!.Version == SaveManager.CurrentSaveVersion && !File.ReadAllText(saves.GetSlotFilePath(2)).Contains("copper_plate", StringComparison.Ordinal),
             $"Resaving v{version} kept the old version or plate IDs");

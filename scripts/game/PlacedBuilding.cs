@@ -276,8 +276,10 @@ public sealed class PlacedBuilding
 	internal bool IsOutputConnected(int portIndex) =>
 		Definition.SourceItemId == null || (uint)portIndex < OutputPorts.Count && (_connectedOutputMask & (1 << portIndex)) != 0;
 
-	public bool IsOutputEnabled(int portIndex) => (uint)portIndex < OutputPorts.Count &&
-		(_disabledOutputMask & (1 << portIndex)) == 0 && IsOutputConnected(portIndex);
+	internal bool IsOutputConfigured(int portIndex) => (uint)portIndex < OutputPorts.Count &&
+		(_disabledOutputMask & (1 << portIndex)) == 0;
+
+	public bool IsOutputEnabled(int portIndex) => IsOutputConfigured(portIndex) && IsOutputConnected(portIndex);
 
 	internal void SetOutputConnections(int mask)
 	{
