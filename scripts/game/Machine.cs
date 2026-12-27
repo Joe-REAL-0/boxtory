@@ -191,6 +191,7 @@ internal sealed class ProcessingStage
 	private readonly Slot[] _outputs;
 	private readonly ProcessOption[] _recipes;
 	private readonly string?[] _inputFilters;
+	private readonly IReadOnlyList<BufferSlotDefinition> _inputDefinitions;
 	private readonly IReadOnlyList<BufferSlotDefinition> _outputDefinitions;
 	private int _activeJobs;
 	private int _buyerOutputCursor;
@@ -217,10 +218,11 @@ internal sealed class ProcessingStage
 	internal int InputSlotCount => _inputs.Length;
 	internal int OutputSlotCount => _outputs.Length;
 
-	private int InputStackLimit => Definition.InputStackLimit;
-	private int OutputStackLimit => Definition.OutputStackLimit;
-	internal int InputCapacity => InputSlotCount * InputStackLimit;
-	internal int OutputCapacity => OutputSlotCount * OutputStackLimit;
+	private int InputLimit(int index) => _inputDefinitions[index].RecipeCapacity ?? Definition.InputStackLimit;
+	private int OutputLimit(int index) => _outputDefinitions[index].RecipeCapacity ?? Definition.OutputStackLimit;
+	internal int InputCapacity { get; }
+	internal int OutputCapacity { get; }
+
 	internal bool HasActiveJobs => _activeJobs != 0;
 	internal bool IsProducing => PoweredOn && _runningJobs != 0 && !StudyPausedForStorage && !AccelerationPaused;
 	internal bool IsOutputBlocked => _blockedOnStart || _activeJobs > _runningJobs;
@@ -250,19 +252,24 @@ internal sealed class ProcessingStage
 		_device = device;
 		var definition = device.Definition;
 		if (definition.RequiresRecipeSelection != (selected != null)) throw new ArgumentException("A primitive stage needs a selected recipe.");
-		var inputs = selected == null || definition.Kind is BuildingKind.Buyer or BuildingKind.Warehouse or BuildingKind.Market ? definition.InputBufferSlots : RecipeSlots(selected.Inputs);
-		_outputDefinitions = selected == null || definition.Kind is BuildingKind.Buyer or BuildingKind.Warehouse or BuildingKind.Market ? definition.OutputBufferSlots : RecipeSlots(selected.Outputs);
-		_inputs = inputs.Count == 0 ? Array.Empty<Slot>() : new Slot[inputs.Count];
+		_inputDefinitions = selected == null ? definition.InputBufferSlots : RecipeSlots(selected.Inputs);
+		_outputDefinitions = selected == null ? definition.OutputBufferSlots : RecipeSlots(selected.Outputs);
+		_inputs = _inputDefinitions.Count == 0 ? Array.Empty<Slot>() : new Slot[_inputDefinitions.Count];
 		_outputs = _outputDefinitions.Count == 0 ? Array.Empty<Slot>() : new Slot[_outputDefinitions.Count];
 		_inputFilters = _inputs.Length == 0 ? Array.Empty<string?>() : new string?[_inputs.Length];
-		for (int i = 0; i < inputs.Count; i++) _inputFilters[i] = inputs[i].FilterItemId;
+		for (int i = 0; i < _inputs.Length; i++)
+		{
+			_inputFilters[i] = _inputDefinitions[i].FilterItemId;
+			InputCapacity += InputLimit(i);
+		}
+		for (int i = 0; i < _outputs.Length; i++) OutputCapacity += OutputLimit(i);
 		_recipes = new ProcessOption[selected == null ? definition.Recipes.Count : 1];
 		for (int i = 0; i < _recipes.Length; i++)
 		{
 			var recipe = selected ?? definition.Recipes[i];
-			var inputClaims = BindClaims(recipe.Inputs, inputs, InputStackLimit, out int fundsCost);
+			var inputClaims = BindClaims(recipe.Inputs, _inputDefinitions, definition.InputStackLimit, out int fundsCost);
 			int fundsYield = 0;
-			var outputClaims = definition.Kind == BuildingKind.Buyer ? Array.Empty<ProcessOption.Claim>() : BindClaims(recipe.Outputs, _outputDefinitions, OutputStackLimit, out fundsYield);
+			var outputClaims = definition.Kind == BuildingKind.Buyer ? Array.Empty<ProcessOption.Claim>() : BindClaims(recipe.Outputs, _outputDefinitions, definition.OutputStackLimit, out fundsYield);
 			_recipes[i] = new(this, recipe, inputClaims, outputClaims, fundsCost, fundsYield);
 		}
 	}
@@ -276,12 +283,12 @@ internal sealed class ProcessingStage
 		int i = 0;
 		foreach (var amount in amounts)
 			if (amount.ResourceId is not (RecipeManager.FundsId or RecipeManager.ResearchDataId))
-				result[i++] = new(string.IsNullOrEmpty(amount.ResourceId) ? null : amount.ResourceId);
+				result[i++] = new(string.IsNullOrEmpty(amount.ResourceId) ? null : amount.ResourceId, checked(2 * amount.Amount));
 		return result;
 	}
 
 	private static ProcessOption.Claim[] BindClaims(IReadOnlyList<ResourceAmount> amounts,
-		IReadOnlyList<BufferSlotDefinition> slots, int capacity, out int funds)
+		IReadOnlyList<BufferSlotDefinition> slots, int defaultCapacity, out int funds)
 	{
 		funds = 0;
 		int count = 0;
@@ -289,7 +296,6 @@ internal sealed class ProcessingStage
 		{
 			if (amount.ResourceId == RecipeManager.FundsId) { funds = amount.Amount; continue; }
 			if (amount.ResourceId == RecipeManager.ResearchDataId) continue;
-			if (amount.Amount > capacity) throw new ArgumentException($"Recipe resource '{amount.ResourceId}' cannot fit in its processing slot.");
 			if (!string.IsNullOrEmpty(amount.ResourceId))
 			{
 				if (FindSlot(slots, amount.ResourceId) >= 0) count++;
@@ -302,19 +308,19 @@ internal sealed class ProcessingStage
 		foreach (var amount in amounts)
 		{
 			if (amount.ResourceId is RecipeManager.FundsId or RecipeManager.ResearchDataId) continue;
-			if (!string.IsNullOrEmpty(amount.ResourceId))
-			{
-				int slot = FindSlot(slots, amount.ResourceId);
-				if (slot >= 0) claims[index++] = new(slot, ItemManager.Instance.Create(amount.ResourceId), amount.Amount);
-			}
-			else
-				foreach (var id in ItemManager.Instance.ItemIds)
-				{
-					int slot = FindSlot(slots, id);
-					if (slot >= 0) claims[index++] = new(slot, ItemManager.Instance.Create(id), amount.Amount);
-				}
+			if (!string.IsNullOrEmpty(amount.ResourceId)) Bind(amount.ResourceId, amount.Amount);
+			else foreach (var id in ItemManager.Instance.ItemIds) Bind(id, amount.Amount);
 		}
 		return claims;
+
+		void Bind(string id, int amount)
+		{
+			int slot = FindSlot(slots, id);
+			if (slot < 0) return;
+			if (amount > (slots[slot].RecipeCapacity ?? defaultCapacity))
+				throw new ArgumentException($"Recipe resource '{id}' cannot fit in its processing slot.");
+			claims[index++] = new(slot, ItemManager.Instance.Create(id), amount);
+		}
 	}
 
 	private static int FindSlot(IReadOnlyList<BufferSlotDefinition> slots, string resource)
@@ -352,7 +358,7 @@ internal sealed class ProcessingStage
 			for (int i = 0; i < _inputs.Length; i++)
 			{
 				ref readonly var slot = ref _inputs[i];
-				if (CanFitInput(in slot, item, amount) &&
+				if (CanFitInput(i, item, amount) &&
 					(arrivalTick is not long tick || Definition.Kind == BuildingKind.Buyer || CanSchedulePhysicalInput(in slot, tick))) return i;
 			}
 			return -1;
@@ -362,7 +368,7 @@ internal sealed class ProcessingStage
 		for (int i = 0; i < _inputs.Length; i++)
 		{
 			ref readonly var slot = ref _inputs[i];
-			if (!InputSlotAccepts(i, item.Id) || !CanFitInput(in slot, item, amount) ||
+			if (!InputSlotAccepts(i, item.Id) || !CanFitInput(i, item, amount) ||
 				arrivalTick is long tick && (process ? ProcessGap(in slot, tick) < 0 : !CanSchedulePhysicalInput(in slot, tick))) continue;
 			if (slot.Count != 0 || slot.Reserved != 0) return i;
 			if (empty < 0) empty = i;
@@ -461,14 +467,14 @@ internal sealed class ProcessingStage
 		{
 			// The buyer's input filter selects a purchase recipe; it isn't physical storage.
 			if (Definition.Kind == BuildingKind.Buyer || !AcceptsInputItem(index, item)) return 0;
-			count = Math.Min(count, InputStackLimit - slot.Count - slot.Reserved);
+			count = Math.Min(count, InputLimit(index) - slot.Count - slot.Reserved);
 		}
 		else
 		{
 			// Delivery settlement looks up a product's slot by ID. Never accept an unroutable output.
 			if (OutputSlotFor(item) != index || !_outputDefinitions[index].Accepts(item.Id) ||
 				slot.Occupied != 0 && !SameItem(slot.ClaimedItem, item)) return 0;
-			count = Math.Min(count, OutputStackLimit - slot.Count - slot.Reserved - slot.Occupied);
+			count = Math.Min(count, OutputLimit(index) - slot.Count - slot.Reserved - slot.Occupied);
 		}
 		if (count <= 0) return 0;
 		slot.Item = item;
@@ -478,9 +484,12 @@ internal sealed class ProcessingStage
 		return count;
 	}
 
-	private bool CanFitInput(in Slot slot, ItemDefinition item, int amount) =>
-		(slot.Count == 0 && slot.Reserved == 0 || SameItem(slot.Item, item)) &&
-		amount <= InputStackLimit - slot.Count - slot.Reserved;
+	private bool CanFitInput(int index, ItemDefinition item, int amount)
+	{
+		ref readonly var slot = ref _inputs[index];
+		return (slot.Count == 0 && slot.Reserved == 0 || SameItem(slot.Item, item)) &&
+			amount <= InputLimit(index) - slot.Count - slot.Reserved;
+	}
 
 	private static bool SameItem(ItemDefinition? left, ItemDefinition? right) =>
 		left != null && right != null && left.Id == right.Id && left.PackingLevel == right.PackingLevel;
@@ -489,8 +498,8 @@ internal sealed class ProcessingStage
 	{
 		get
 		{
-			foreach (ref readonly var slot in _inputs.AsSpan())
-				if (slot.Count + slot.Reserved < InputStackLimit) return true;
+			for (int i = 0; i < _inputs.Length; i++)
+				if (_inputs[i].Count + _inputs[i].Reserved < InputLimit(i)) return true;
 			return false;
 		}
 	}
@@ -501,13 +510,13 @@ internal sealed class ProcessingStage
 		if ((uint)index >= _inputs.Length || !AcceptsInputItem(index, item)) return false;
 		ref readonly var slot = ref _inputs[index];
 		return (arrivalTick is not long tick || IsTradeStation || Definition.Kind == BuildingKind.Packer || CanSchedulePhysicalInput(in slot, tick)) &&
-			CanFitInput(in slot, item, 1);
+			CanFitInput(index, item, 1);
 	}
 	internal bool Accept(ItemDefinition item, int amount = 1)
 	{
 		if (amount <= 0) return false;
 		int index = ReceivingSlot(item, amount);
-		if (index < 0 || !AcceptsInputItem(index, item) || !CanFitInput(in _inputs[index], item, amount)) return false;
+		if (index < 0 || !AcceptsInputItem(index, item) || !CanFitInput(index, item, amount)) return false;
 		_inputs[index].Item = ItemManager.Instance.Copy(item);
 		_inputs[index].Count += amount;
 		InputCount += amount;
@@ -557,7 +566,7 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 		index = destinationSlot ?? ReceivingSlot(item, 1, arrivalTick, process: true);
 		if ((uint)index >= _inputs.Length || !AcceptsInputItem(index, item)) return -1;
 		ref readonly var slot = ref _inputs[index];
-		if (!CanFitInput(in slot, item, 1)) return -1;
+		if (!CanFitInput(index, item, 1)) return -1;
 		return ProcessGap(in slot, arrivalTick);
 	}
 
@@ -571,7 +580,7 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 		if (gap < 0) throw new InvalidOperationException("Processing link input reservation no longer fits.");
 		ref var slot = ref _inputs[index];
 		if (slot.Count == 0 && slot.Reserved == 0) slot.Item = item;
-		(slot.ProcessArrivalTicks ??= new(Math.Min(InputStackLimit, 4))).Insert(gap, arrivalTick);
+		(slot.ProcessArrivalTicks ??= new(Math.Min(InputLimit(index), 4))).Insert(gap, arrivalTick);
 		slot.Reserved++;
 	}
 
@@ -623,7 +632,7 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 			throw new InvalidOperationException("Processing input reservation conflicts with a pending arrival.");
 		if (Definition.Kind == BuildingKind.Packer && !IsTradeStation && arrivalTick is long due)
 		{
-			(slot.ProcessArrivalTicks ??= new(Math.Min(InputStackLimit, 4))).Add(due);
+			(slot.ProcessArrivalTicks ??= new(Math.Min(InputLimit(index), 4))).Add(due);
 			slot.ProcessArrivalTicks.Sort();
 			slot.Reserved++;
 		}
@@ -712,7 +721,7 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 			TakeOutput(item);
 			return true;
 		}
-		if (slot.Count + slot.Reserved >= OutputStackLimit) return false;
+		if (slot.Count + slot.Reserved >= OutputLimit(index)) return false;
 		slot.Item = ItemManager.Instance.Copy(item);
 		slot.Reserved++;
 		return true;
@@ -745,7 +754,7 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 	private bool AllBuyerOutputsFull()
 	{
 		for (int i = 0; i < _outputs.Length; i++)
-			if (_outputs[i].Count + _outputs[i].Reserved + _outputs[i].Occupied < OutputStackLimit && _device.IsOutputEnabled(i)) return false;
+			if (_outputs[i].Count + _outputs[i].Reserved + _outputs[i].Occupied < OutputLimit(i) && _device.IsOutputEnabled(i)) return false;
 		return true;
 	}
 
@@ -793,7 +802,7 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 			if (resource.ResourceId == RecipeManager.FundsId || resource.ResourceId == RecipeManager.ResearchDataId) continue;
 			if (inputAmounts != null && activeInput >= inputAmounts.Length) return false;
 			int amount = inputAmounts?[activeInput] ?? resource.Amount;
-			if (amount <= 0 || amount > InputStackLimit) return false;
+			if (amount <= 0) return false;
 			int slotIndex = -1;
 			for (int candidateSlot = 0; candidateSlot < _inputs.Length; candidateSlot++)
 			{
@@ -806,6 +815,7 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 				if (option.LooseOnly && actual.PackingLevel != 0 || expectedLevel is int savedLevel && actual.PackingLevel != savedLevel) continue;
 				if (!resource.Matches(actual) || !Definition.Accepts(actual) || amount > slot.Count - slot.Occupied ||
 					(level >= 0 && actual.PackingLevel != level)) continue;
+				if (inputAmounts != null && amount > InputLimit(candidateSlot)) continue;
 				if (Definition.Kind == BuildingKind.Uploader && !allowLocked && !UploadFits(world, actual, amount))
 				{
 					_blockedOnStart = true;
@@ -862,7 +872,7 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 			int outputLevel = basis.PackingLevel + option.Recipe.PackingLevelDelta;
 			if (outputLevel < 0 || outputLevel > ItemManager.Instance.Create(outputId).MaxPackingLevel) return false;
 			var item = ItemManager.Instance.Create(outputId, outputLevel);
-			if (!resource.Matches(item) || Definition.Kind != BuildingKind.Buyer && resource.Amount > OutputStackLimit) return false;
+			if (!resource.Matches(item)) return false;
 			if (Definition.Kind == BuildingKind.Buyer)
 			{
 				int remaining = resource.Amount;
@@ -883,7 +893,7 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 				int slot = OutputSlotFor(item.Id);
 				if (slot >= 0)
 				{
-					if (outputIndex >= option.ActiveOutputs.Length) return false;
+					if (resource.Amount > OutputLimit(slot) || outputIndex >= option.ActiveOutputs.Length) return false;
 					option.ActiveOutputs[outputIndex++] = new(slot, item, resource.Amount);
 				}
 			}
@@ -898,7 +908,7 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 		{
 			var claim = option.ActiveOutputs[i];
 			ref readonly var slot = ref _outputs[claim.Slot];
-			if (claim.Amount > OutputStackLimit - slot.Occupied - (includeBuffered ? slot.Count : 0) ||
+			if (claim.Amount > OutputLimit(claim.Slot) - slot.Occupied - (includeBuffered ? slot.Count : 0) ||
 				(includeBuffered && slot.Count != 0 && !SameItem(slot.Item, claim.Item)) ||
 				(slot.Occupied != 0 && !SameItem(slot.ClaimedItem, claim.Item))) return false;
 		}
@@ -941,7 +951,7 @@ private int ProcessGap(in Slot slot, long arrivalTick)
         {
             var claim = option.ActiveOutputs[i];
             ref readonly var slot = ref _outputs[claim.Slot];
-            if (claim.Amount > OutputStackLimit - slot.Count - slot.Reserved ||
+            if (claim.Amount > OutputLimit(claim.Slot) - slot.Count - slot.Reserved ||
                 (slot.Count + slot.Reserved != 0 && !SameItem(slot.Item, claim.Item))) return false;
         }
         return true;
@@ -1079,8 +1089,8 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 		if (state.PendingFunds < 0 || state.Jobs == null) throw InvalidState();
 		string? activeIngredient = state.Jobs.Count > 0 && state.Jobs[0] is { } first && !string.IsNullOrEmpty(first.ItemId) ? first.ItemId : null;
 		int activePacking = state.Jobs.Count > 0 && state.Jobs[0] is { } firstJob ? firstJob.PackingLevel : 0;
-		InputCount = RestoreSlots(state.Inputs, _inputs, InputStackLimit, output: false, activeIngredient, activePacking);
-		OutputCount = RestoreSlots(state.Outputs, _outputs, OutputStackLimit, output: true, null, 0);
+		InputCount = RestoreSlots(state.Inputs, _inputs, output: false, activeIngredient, activePacking);
+		OutputCount = RestoreSlots(state.Outputs, _outputs, output: true, null, 0);
 		_activeJobs = _runningJobs = 0;
 		_blockedOnStart = false;
 		_pendingFunds = state.PendingFunds;
@@ -1125,9 +1135,13 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 			Claim(option, Math.Min(elapsed, duration), duration);
 		}
 		// An old uploader slot can include its ten buffered engines plus the engine held by its retired job.
-		foreach (ref readonly var slot in _inputs.AsSpan())
-			if (slot.Count - slot.Occupied > InputStackLimit &&
-				!(Definition.Kind == BuildingKind.Uploader && FoldingEngines.Count(slot.Item) != 0 && slot.Count == InputStackLimit + 1)) throw InvalidState();
+		for (int i = 0; i < _inputs.Length; i++)
+		{
+			ref readonly var slot = ref _inputs[i];
+			int limit = InputLimit(i);
+			if (slot.Count - slot.Occupied > limit &&
+				!(Definition.Kind == BuildingKind.Uploader && FoldingEngines.Count(slot.Item) != 0 && slot.Count == limit + 1)) throw InvalidState();
+		}
 	}
 
 
@@ -1138,7 +1152,7 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 		return (int)ticks;
 	}
 
-	private int RestoreSlots(List<ProcessingSlotSaveData> saved, Slot[] slots, int capacity, bool output,
+	private int RestoreSlots(List<ProcessingSlotSaveData> saved, Slot[] slots, bool output,
 		string? activeIngredient, int activePacking)
 	{
 		if (saved == null) throw InvalidState();
@@ -1164,8 +1178,10 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 				if ((uint)index >= slots.Length || output && !_outputDefinitions[index].Accepts(item.Id) ||
 					!output && !InputSlotAccepts(index, item.Id)) throw InvalidState();
 				int stock = entry.Count;
-				if (index < 0 || stock < 0 || entry.Reserved < 0 || (stock == 0 && entry.Reserved == 0) ||
-					(output ? entry.Reserved > capacity || stock > capacity - entry.Reserved : entry.Reserved != 0 || stock > 2 * capacity))
+				int capacity = output ? OutputLimit(index) : InputLimit(index);
+				if (stock < 0 || entry.Reserved < 0 || (stock == 0 && entry.Reserved == 0) ||
+					(output ? entry.Reserved > capacity || stock > capacity - entry.Reserved :
+					entry.Reserved != 0 || stock > (Definition.RequiresRecipeSelection ? capacity : 2L * capacity)))
 					throw new ArgumentException($"Invalid saved slot {entry.ItemId} P{entry.PackingLevel} count={stock} reserved={entry.Reserved}; output={output}, capacity={capacity}, index={index}.", "state");
 				ref var slot = ref slots[index];
 				if (slot.Item != null || slot.LogisticsReadyTick != 0)
@@ -1210,7 +1226,7 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 			{
 				string id = claim.Item.Id;
 				int saved = inputs.GetValueOrDefault(id);
-				if (saved < 0 || saved > InputStackLimit) throw InvalidState();
+				if (saved < 0 || saved > InputLimit(claim.Slot)) throw InvalidState();
 				inputs[id] = saved + claim.Amount;
 			}
 		}

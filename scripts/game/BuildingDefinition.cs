@@ -38,7 +38,7 @@ internal static class CrossingLane
     }
 }
 
-internal sealed record BufferSlotDefinition(string? FilterItemId = null)
+internal sealed record BufferSlotDefinition(string? FilterItemId = null, int? RecipeCapacity = null)
 {
     internal bool Accepts(string id) => FilterItemId == null || FilterItemId == id;
 }
@@ -150,7 +150,7 @@ public sealed class BuildingDefinition
         foreach (var resource in resources)
         {
             if (string.IsNullOrEmpty(resource.ResourceId) || resource.ResourceId is RecipeManager.FundsId or RecipeManager.ResearchDataId) continue;
-            if (!ItemManager.Instance.IsUnlocked(resource.ResourceId) || resource.Amount > (input ? InputStackLimit : OutputStackLimit)) return false;
+            if (!ItemManager.Instance.IsUnlocked(resource.ResourceId)) return false;
             if (input && ProcessingLevel is int level && Math.Abs(ItemManager.Instance.GetInfo(resource.ResourceId).ProcessingDifficulty - level) > MaxAcceptedLevelGap) return false;
         }
         return true;
