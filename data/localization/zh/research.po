@@ -9,7 +9,7 @@ msgstr ""
 
 #: data/research/k00.tres:9
 msgid "research.k00.description"
-msgstr "你接手了一间小工坊，不过这年头实空间可是很珍惜的资源，你想尽办法也只得到9平的实空间，好在这已经足够你开始置办产业了，加油吧"
+msgstr "花光半辈子积蓄，你终于拥有属于自己的空间站了！不过这年头实空间可是很珍惜的资源，你想尽办法也只得到区区9平，好在这已经足够你开始置办产业了，加油吧"
 
 #: data/research/k00.tres:8
 msgid "research.k00.name"
@@ -49,7 +49,7 @@ msgstr "物品打包技术"
 
 #: data/research/k06.tres:9
 msgid "research.k06.description"
-msgstr "一个更大的工厂盒子！外部的体积虽然略微增大了，可是内部的体积可远不止表面上这么点，别忘了，你可以把低级的工厂盒子放进高级的工厂盒子里"
+msgstr "一个更大的工厂盒子！外部的体积虽然略微增大了，可是内部的体积可远不止表面上这么点，高级的工厂盒子可以支持更高的嵌套等级。"
 
 #: data/research/k06.tres:8
 msgid "research.k06.name"
@@ -89,7 +89,7 @@ msgstr "基础贸易"
 
 #: data/research/l04.tres:9
 msgid "research.l04.description"
-msgstr "东西越来越多，迟早需要一个地方来管理"
+msgstr "硅精炼周期很长，不妨建设仓库来缓存硅岩、单晶硅和晶圆，避免产线等待。"
 
 #: data/research/l04.tres:8
 msgid "research.l04.name"
@@ -225,19 +225,19 @@ msgstr "金触点"
 
 #: data/research/m23.tres:9
 msgid "research.m23.description"
-msgstr "纯度不够的硅矿石加工出来的硅料是不能用的，不过好在你买的是牌子货，已经有人帮你挑过了。"
+msgstr "纯度不够的硅岩加工出来的单晶硅是不能用的，不过好在你买的是牌子货，已经有人帮你挑过了。"
 
 #: data/research/m23.tres:8
 msgid "research.m23.name"
-msgstr "硅料提纯"
+msgstr "单晶硅提纯"
 
 #: data/research/m24.tres:9
 msgid "research.m24.description"
-msgstr "工坊拿同一份图样刻上硅片，好让每台收发器都能认出同一个信号。这个过程中哪怕有一纳米的误差都是不可接受的"
+msgstr "工坊拿同一份图样刻上晶圆，好让每台收发器都能认出同一个信号。这个过程中哪怕有一纳米的误差都是不可接受的"
 
 #: data/research/m24.tres:8
 msgid "research.m24.name"
-msgstr "硅片与编码"
+msgstr "晶圆与编码"
 
 #: data/research/m25.tres:9
 msgid "research.m25.description"
@@ -329,7 +329,7 @@ msgstr "折叠引擎"
 
 #: data/research/p05.tres:9
 msgid "research.p05.description"
-msgstr "两台引擎各有自己的节拍。用工业金刚石做频率基准，再由蚀刻奇点电路纠正偏差，才能让它们折出同一条边界。"
+msgstr "两台引擎的频率不同。用工业金刚石做频率基准，再由奇点芯片纠正偏差，才能让多台引擎的空间压缩效应作用于同一个方向"
 
 #: data/research/p05.tres:8
 msgid "research.p05.name"
@@ -337,23 +337,23 @@ msgstr "折叠阵列调频"
 
 #: data/research/p06.tres:9
 msgid "research.p06.description"
-msgstr "以奇点薄片制成能一起闭合的光圈叶片，由电机带动叶片收拢。电机与光圈可直接装成一级折叠引擎，不必另造电池、盒芯和盒壳。"
+msgstr "小型折叠引擎可以被组装成折叠引擎，这项技术或许不那么省钱，不过它更省空间。"
 
 #: data/research/p06.tres:8
 msgid "research.p06.name"
-msgstr "折叠光圈装配"
+msgstr "双引擎耦合"
 
 #: data/research/p07.tres:9
 msgid "research.p07.description"
-msgstr "把蚀刻奇点电路接到对向晶核上，由电路控制货舱开合。这台小型折叠引擎可以构建用于压缩物品的精细亚空间"
+msgstr "使用芯片控制的集成款折叠引擎。它可以进行精度更高的空间操纵，并且因为体积足够小，可以被加入到各种小区域空间的压缩场景。"
 
 #: data/research/p07.tres:8
 msgid "research.p07.name"
-msgstr "集成折叠引擎"
+msgstr "奇点芯片集成"
 
 #: data/research/t00.tres:9
 msgid "research.t00.description"
-msgstr "将初始厂房向四周各扩一格，原有设备留在原位，无需另行购买地块。"
+msgstr "将初始厂区向四周扩建一格，从此你将拥有25平的空间了。"
 
 #: data/research/t00.tres:8
 msgid "research.t00.name"

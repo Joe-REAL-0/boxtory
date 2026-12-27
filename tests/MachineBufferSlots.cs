@@ -48,16 +48,17 @@ public partial class MachineBufferSlots : Node
         var output = new StockLocation(furnace, furnace, StockArea.Output, 0);
         Credits funds = world.Money;
         furnace.ReserveInput(0, ore);
-        Require(world.FeedMachine(furnace, product, 2) == 0 && world.FeedMachine(furnace, ore, 10) == 9 &&
+        Require(world.FeedMachine(furnace, product, 2) == 0 && world.FeedMachine(furnace, ore, 10) == 1 &&
             world.PutStock(input, ore, 1) == 0, "Hand feed ignored the recipe filter or inbound reservation");
         furnace.CancelInput(0);
+        Require(world.FeedMachine(furnace, ore, 10) == 1, "Cancelling the reservation did not release one input space");
         world.AdvanceTicks(1);
-        Require(world.TryTakeStock(input, ore.Id, 0, 10).Count == 8 &&
-            furnace.GetInputSlot(0) is { Count: 1, Occupied: 1 } && world.PutStock(output, product, 1) == 0,
+        Require(world.TryTakeStock(input, ore.Id, 0, 10).Count == 1 &&
+            furnace.GetInputSlot(0) is { Count: 1, Occupied: 1 } && world.PutStock(output, product, 10) == 1,
             "Hand transfer stole an active job's input or output claim");
         world.AdvanceTicks(furnace.ProcessingDurationTicks);
-        Require(world.TryTakeStock(output, product.Id, 0).Count == 1 && world.PutStock(output, ore, 1) == 0 &&
-            world.PutStock(output, product, 10) == 1, "Empty output return did not respect its product and stack limit");
+        Require(world.TryTakeStock(output, product.Id, 0, 10).Count == 2 && world.PutStock(output, ore, 1) == 0 &&
+            world.PutStock(output, product, 10) == 2, "Empty output return did not respect its product and stack limit");
         Require(world.Money == funds && world.Earned == 0, "Physical transfers changed funds");
 
         Require(world.TryPlace(BuildingKind.Crossing, Vector2I.Zero, 0), "Could not place crossing fixture");
@@ -209,7 +210,9 @@ public partial class MachineBufferSlots : Node
         var ore = ItemManager.Instance.Create(ItemManager.CopperOreId);
         Require(stage.Accept(ore) && world.StartMachines() && stage.IsProducing, "The supplied furnace did not start");
         int duration = stage.FirstActive!.DurationTicks;
-        Require(stage.AdvanceTicks(duration) && stage.Accept(ore), "Could not fill the output and reload the furnace");
+        Require(stage.AdvanceTicks(duration) && stage.Accept(ore) && world.StartMachines() && stage.IsProducing &&
+            stage.AdvanceTicks(duration) && stage.OutputCount == 2 && stage.Accept(ore),
+            "The furnace did not buffer two complete batches");
         Require(world.StartMachines() && stage.IsOutputBlocked && !stage.IsProducing && stage.InputCount == 1,
             "A full output did not report blockage while preserving the next batch's ingredient");
         Require(!world.StartMachines() && stage.IsOutputBlocked, "An unchanged blocked stage reported another state change");
@@ -220,7 +223,7 @@ public partial class MachineBufferSlots : Node
         Require(!stage.AdvanceTicks(duration) && stage.IsOutputBlocked && !stage.IsProducing &&
             stage.FirstActive!.ElapsedTicks == duration, "An in-flight output did not hold the completed job at full progress");
         stage.CompleteOutput(product);
-        Require(stage.AdvanceTicks(1) && !stage.IsOutputBlocked && stage.InputCount == 0 && stage.OutputCount == 1,
+        Require(stage.AdvanceTicks(1) && !stage.IsOutputBlocked && stage.InputCount == 0 && stage.OutputCount == 2,
             "The completed job did not settle after the output shipment arrived");
     }
 
@@ -269,6 +272,14 @@ public partial class MachineBufferSlots : Node
     {
         var assembler = new PlacedBuilding(MachineManager.Instance.Create(BuildingKind.Assembler), FurnaceCell, 0, false);
         Require(assembler.Definition.Size == Vector2I.One, "Demo assembler must occupy a single cell");
+        Require(assembler.TrySelectRecipe("opposed_crystal_core"), "Could not select unequal ingredient quantities");
+        var core = assembler.Machine!;
+        var wafer = ItemManager.Instance.Create("singularity_wafer");
+        var foil = ItemManager.Instance.Create("copper_foil");
+        Require(core.InputCapacity == 6 && core.Accept(wafer, 4) && !core.CanAccept(wafer) && core.CanReceive &&
+            core.Accept(foil, 2) && !core.CanAccept(foil) && !core.CanReceive,
+            "Each ingredient must have room for exactly two batches regardless of free space in other slots");
+        core.ClearItems();
         Require(assembler.TrySelectRecipe("singularity_battery"), "Could not select the three-input assembly recipe");
         var stage = assembler.Machine!;
         var recipe = stage.Recipes[0].Recipe;
@@ -291,6 +302,13 @@ public partial class MachineBufferSlots : Node
         stage.Start(ref funds);
         Require(stage.IsProducing && stage.AdvanceTicks(recipe.DurationTicks) && stage.GetOutputSlot(0).Item?.Id == "singularity_battery",
             "Three-input assembly failed to produce the selected output");
+
+        var processor = new PlacedBuilding(MachineManager.Instance.Create(BuildingKind.Processor), FurnaceCell, 0, false);
+        Require(processor.TrySelectRecipe("copper_foil"), "Could not select foil production");
+        stage = processor.Machine!;
+        Require(stage.InputCapacity == 2 && stage.OutputCapacity == 8 && stage.PutStock(false, 0, foil, 9) == 8 &&
+            PlacedBuilding.Deserialize(processor.Serialize()).OutputCount == 8,
+            "A four-item batch did not allow eight products through hand transfer and reload");
     }
 
     private static void BuyerInputSlotSelection()

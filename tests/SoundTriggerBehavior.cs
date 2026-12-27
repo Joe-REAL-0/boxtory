@@ -116,10 +116,16 @@ public partial class SoundTriggerBehavior : Node
 			world.TryPlace(BuildingKind.Market, new(3, 0), 0) && world.TryPlace(BuildingKind.Furnace, smelter, 0), "Cannot set up ore line");
 		var furnace = world.At(smelter)!;
 		Require(furnace.TrySelectRecipe(RecipeManager.CopperSmeltingId) &&
-			world.FeedMachine(furnace, ItemManager.Instance.Create(ItemManager.CopperOreId), 3) == 3, "Cannot feed the isolated furnace");
+			world.FeedMachine(furnace, ItemManager.Instance.Create(ItemManager.CopperOreId), 3) == 2, "Cannot fill the isolated furnace");
 		world.SetSoundMonitoring(true);
 		_heard.Clear();
-		world.AdvanceTicks(600);
+		world.AdvanceTicks(1);
+		int firstBatch = furnace.ProcessingDurationTicks;
+		world.AdvanceTicks(firstBatch);
+		Require(world.FeedMachine(furnace, ItemManager.Instance.Create(ItemManager.CopperOreId), 1) == 1,
+			"Cannot replenish the isolated furnace after its first batch");
+		world.AdvanceTicks(599 - firstBatch);
+		Require(furnace.OutputCount == 2 && furnace.Machine!.IsOutputBlocked, "The isolated furnace did not block on its full output");
 		Require(world.Earned > 0 && _heard.TrueForAll(e => e.Cue is nameof(SoundCue.IndustrialWork) or nameof(SoundCue.ServiceWork) or nameof(SoundCue.Income)),
 			"Ore must reach the market without a sound for dispensing, moving or arriving");
 		Require(Count(SoundCue.ServiceWork, "start") == 1 && Count(SoundCue.ServiceWork, "stop") == 1,

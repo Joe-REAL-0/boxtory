@@ -11,6 +11,32 @@ albedo_color = Color(0, 0, 0, 1)
 material = SubResource("cube_material")
 size = Vector3(1, 1, 1)
 
+[sub_resource type="StandardMaterial3D" id="shell_material"]
+shading_mode = 1
+transparency = 1
+disable_fog = true
+albedo_color = Color(0.012, 0.075, 0.042, 0.28)
+metallic = 0.82
+roughness = 0.1
+
+[sub_resource type="StandardMaterial3D" id="aura_material"]
+shading_mode = 0
+transparency = 1
+disable_fog = true
+albedo_color = Color(0.12, 0.42, 0.22, 0.035)
+emission_enabled = true
+emission = Color(0.08, 0.42, 0.18, 1)
+emission_energy_multiplier = 0.5
+
+[sub_resource type="BoxMesh" id="aura_mesh"]
+material = SubResource("aura_material")
+size = Vector3(1.3, 1.3, 1.3)
+
+[sub_resource type="BoxMesh" id="shell_mesh"]
+material = SubResource("shell_material")
+size = Vector3(1.14, 1.14, 1.14)
+
+
 [sub_resource type="StandardMaterial3D" id="particle_material"]
 shading_mode = 0
 transparency = 1
@@ -43,11 +69,25 @@ projection = 1
 size = 2.6
 current = true
 
+
+[node name="ShellLight" type="OmniLight3D" parent="Viewport"]
+position = Vector3(-1.1, 1.3, 2.1)
+light_color = Color(0.02, 0.85, 0.22, 1)
+light_energy = 2.4
+omni_range = 4.5
+shadow_enabled = false
 [node name="Cube" type="MeshInstance3D" parent="Viewport"]
 rotation = Vector3(0.27, -0.42, -0.13)
 cast_shadow = 0
 mesh = SubResource("cube_mesh")
 script = ExtResource("spin")
+[node name="Aura" type="MeshInstance3D" parent="Viewport/Cube"]
+cast_shadow = 0
+mesh = SubResource("aura_mesh")
+
+[node name="Shell" type="MeshInstance3D" parent="Viewport/Cube"]
+cast_shadow = 0
+mesh = SubResource("shell_mesh")
 
 [node name="EdgeParticles" type="CPUParticles3D" parent="Viewport/Cube"]
 mesh = SubResource("pixel")

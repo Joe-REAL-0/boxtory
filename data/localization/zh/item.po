@@ -57,7 +57,7 @@ msgstr "电机"
 
 #: data/items/etched_singularity_circuit.tres:9
 msgid "item.etched_singularity_circuit.name"
-msgstr "蚀刻奇点电路"
+msgstr "奇点芯片"
 
 #: data/items/folding_engine.tres:9
 msgid "item.folding_engine.name"
@@ -69,7 +69,7 @@ msgstr "折叠引擎 Lv.II"
 
 #: data/items/folding_iris.tres:9
 msgid "item.folding_iris.name"
-msgstr "折叠光圈"
+msgstr "引擎外壳"
 
 #: data/items/gold_contacts.tres:9
 msgid "item.gold_contacts.name"
@@ -121,15 +121,15 @@ msgstr "奇点晶体"
 
 #: data/items/silicon_ore.tres:9
 msgid "item.silicon_ore.name"
-msgstr "硅矿石"
+msgstr "硅岩"
 
 #: data/items/silicon_stock.tres:9
 msgid "item.silicon_stock.name"
-msgstr "硅料"
+msgstr "单晶硅"
 
 #: data/items/silicon_wafer.tres:9
 msgid "item.silicon_wafer.name"
-msgstr "硅片"
+msgstr "晶圆"
 
 #: data/items/singularity_battery.tres:9
 msgid "item.singularity_battery.name"
