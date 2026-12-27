@@ -44,7 +44,7 @@ public partial class ResearchSystem : Node
 	internal static readonly string[] StationTechnologies =
 		["K01", "P02", "P03", "M12", "M25", "K03"];
 	private static readonly string[] EngineTechnologies = ["M08", "M09", "M15", "M16", "M17", "M18", "P04"];
-	private static readonly string[] AdvancedEngineTechnologies = ["M30", "P07", "M23", "M24", "K05", "M20", "M22", "M28", "M26", "P05"];
+	private static readonly string[] AdvancedEngineTechnologies = ["M30", "M23", "M24", "P07", "K05", "M20", "M22", "M28", "M26", "P05"];
 	internal static readonly string[] AllMachineTechnologies =
 		[.. StationTechnologies, .. EngineTechnologies, "K04", .. AdvancedEngineTechnologies, "K06", "M19", "P06", "L02", "L06", "L04", "L05", "L08"];
 	private static readonly string[] MainTechnologies = ["K00", "K01", "K03", "K04", "K05", "K06", "K07"];
@@ -187,8 +187,12 @@ public partial class ResearchSystem : Node
 			recipes.PurchaseRecipes.Count == 6, "Wrong sale or purchase recipe count");
 		foreach (var (id, value) in new (string, int)[] {
 			(ItemManager.IronOreId, 2), (ItemManager.CopperOreId, 2), ("carbon_ore", 2), ("silicon_ore", 2),
-			("gold_ore", 3), (ItemManager.SingularityOreId, 5) })
+			("gold_ore", 3), (ItemManager.SingularityOreId, 4) })
 			Require(items.GetInfo(id).Value == value, $"Wrong raw material price for {id}");
+		Require(items.GetInfo("refined_singularity_crystal").Value == 10 && items.GetInfo("singularity_wafer").Value == 6 &&
+			items.GetInfo("electric_motor").Value == 20 && items.GetInfo(FoldingEngines.Level1Id).Value == 65 &&
+			items.GetInfo(FoldingEngines.Level2Id).Value == 360,
+			"Curated stage prices were not applied");
 		foreach (var id in items.ItemIds)
 		{
 			int value = items.GetInfo(id).Value;
@@ -222,13 +226,13 @@ public partial class ResearchSystem : Node
 		(string Id, int Price, string[] Parents)[] data = [
 			("M08", 600, ["K03"]), ("M09", 400, ["K03", "M01"]), ("M15", 450, ["M08"]), ("M16", 650, ["M08", "M09"]),
 			("M17", 750, ["M16"]), ("M18", 400, ["M15"]), ("P04", 1000, ["M17", "M18"]), ("K04", 1000, ["K03", "P04"]),
-			("M30", 400, ["K04"]), ("P07", 600, ["M30", "M24"]), ("M23", 600, ["K04"]), ("M24", 900, ["M23"]), ("K05", 6_000, ["K04", "P07"]), ("M20", 8_000, ["K05"]),
-			("M22", 10_000, ["M20"]), ("M28", 14_000, ["M22", "M24"]), ("M26", 8_000, ["K05"]), ("P05", 20_000, ["M26", "M28"]),
-			("K06", 30_000, ["K05", "P05"]), ("M19", 750, ["K04"]), ("P06", 500, ["M19", "P07"]), ("K07", 40_000, ["K06"]),
+			("M30", 400, ["K04"]), ("P07", 600, ["M30", "M24"]), ("M23", 600, ["K04"]), ("M24", 900, ["M23"]), ("K05", 4_000, ["K04", "P07"]), ("M20", 6_000, ["K05"]),
+			("M22", 8_000, ["M20"]), ("M28", 10_000, ["M22", "M24"]), ("M26", 6_000, ["K05"]), ("P05", 14_000, ["M26", "M28"]),
+			("K06", 20_000, ["K05", "P05"]), ("M19", 750, ["K04"]), ("P06", 500, ["M19", "P07"]), ("K07", 24_000, ["K06"]),
 			("L06", 200, ["L02", "K03"]), ("L05", 800, ["K03", "L03"]), ("T01", 750, ["K03", "T00"]), ("M29", 1000, ["K03"]), ("L04", 1750, ["K04"]),
-			("M31", 5_700, ["M29", "P07"]), ("M32", 16_800, ["M31", "M22"]),
+			("M31", 2_400, ["M29", "P07"]), ("M32", 4_800, ["M31", "M22"]),
 			("L08", 1500, ["K04"]), ("L09", 750, ["K04", "L02"]), ("T02", 1500, ["K04", "T01"]),
-			("L10", 9_000, ["L09", "K05"]), ("T03", 16_000, ["K05", "T02"]), ("T04", 36_000, ["K06", "T03"])];
+			("L10", 6_000, ["L09", "K05"]), ("T03", 8_000, ["K05", "T02"]), ("T04", 16_000, ["K06", "T03"])];
 		Require(nodes.Select(node => node.Id).ToHashSet().SetEquals(
 			initial.Concat(paid.Select(entry => entry.Id)).Concat(data.Select(entry => entry.Id))) &&
 			nodes.Where(node => research.IsUnlocked(node)).Select(node => node.Id).ToHashSet().SetEquals(initial) &&
@@ -243,8 +247,8 @@ public partial class ResearchSystem : Node
 				node.Prerequisites.Count == parents.Length && parents.All(node.Prerequisites.Contains), $"Wrong price or direct prerequisites for {id}");
 		}
 		Require(StationTechnologies.Sum(FundsCost) == 2900 && EngineTechnologies.Sum(DataCost) + DataCost("K04") == 5250 &&
-			DataCost("M30") + DataCost("P07") + DataCost("K05") == 7_000 &&
-			AdvancedEngineTechnologies.Sum(DataCost) + DataCost("K06") == 98_500 && DataCost("K07") == 40_000 &&
+			DataCost("M30") + DataCost("M23") + DataCost("M24") + DataCost("P07") + DataCost("K05") == 6_500 &&
+			AdvancedEngineTechnologies.Sum(DataCost) + DataCost("K06") == 70_500 && DataCost("K07") == 24_000 &&
 			DataCost("M19") + DataCost("P06") == 1250, "Wrong main or optional route budget");
 		var storage = ResearchManager.GetNode("M29");
 		Require(storage.Category == ResearchCategory.Resource && storage.RequiredData == 1000 &&
@@ -563,7 +567,7 @@ public partial class ResearchSystem : Node
 			var packedCore = ItemManager.Instance.Create("box_core", 1);
 			Require(!machine.CanAcceptAt(0, packedCore) && world.FeedMachine(machine, packedCore, 1) == 0,
 				"Engine assembly admitted a packed ingredient from transport or the player");
-			Stock(machine, "box_core", 2);
+			Stock(machine, "box_core", 1);
 			Stock(machine, "box_housing", 1);
 		}
 		world.AdvanceTicks(1);
@@ -599,6 +603,7 @@ public partial class ResearchSystem : Node
 		Stock(pairing, "singularity_wafer", 1);
 		Stock(pairing, "copper_foil", 1);
 		Stock(drive, "etched_singularity_circuit", 1);
+		Stock(drive, "iron_plate", 1);
 		world.AdvanceTicks(1);
 		Require(!pairing.IsProducing && !drive.IsProducing, "Cargo assembly started without the second wafer or the paired core");
 		Stock(pairing, "singularity_wafer", 1);
@@ -617,15 +622,15 @@ public partial class ResearchSystem : Node
 			!finalAssembly.CanAcceptAt(0, ItemManager.Instance.Create("singularity_battery")), "Coupling admitted an invalid part");
 		Stock(finalAssembly, "small_folding_engine", 1);
 		Stock(preassembly, "copper_heat_sink", 1);
+		Stock(preassembly, "box_housing", 2);
 		world.AdvanceTicks(1);
-		Require(preassembly.IsProducing && preassembly.ProcessingDurationTicks == 20, "One heat sink should make a coupler");
+		Require(preassembly.IsProducing && preassembly.ProcessingDurationTicks == 20, "Engine casing assembly did not start");
 		world.AdvanceTicks(25);
 		Require(finalAssembly.GetInputSlot(0) is { Count: 1, Item.Id: "small_folding_engine" },
 			"The coupler recipe should wait for its second small engine");
 		Require(!finalAssembly.IsProducing && finalAssembly.GetInputSlot(1) is { Count: 1, Item.Id: "folding_iris" },
-			"Coupling must wait for the coupler");
+			"Coupling must retain the casing until both engines arrive");
 		Stock(finalAssembly, "small_folding_engine", 1);
-		Stock(finalAssembly, "folding_iris", 1);
 		world = FactoryWorld.Deserialize(world.Serialize());
 		world.AdvanceTicks(85);
 		Require(world.Inventory.Slot(2) is { Count: 1, Item.Id: first } && world.Inventory.BagEngines == new EngineStock(11, 2),
@@ -787,8 +792,8 @@ public partial class ResearchSystem : Node
 			Require(items.Create(ItemManager.CopperIngotId, 1).SaleValue == (Credits)copperValue * 100 &&
 				items.Create(ItemManager.CopperIngotId, 2).SaleValue == (Credits)copperValue * 10_000,
 				"Packed sale value did not scale by 100 per packing level");
-			Require(items.Create("folding_iris").SaleValue == 10 && items.Create(FoldingEngines.Level1Id).SaleValue == 82 && items.Create(FoldingEngines.Level2Id).SaleValue == 234,
-				"Folding engine sale value did not match its unit cost");
+			Require(items.Create(FoldingEngines.Level1Id).SaleValue == 65 && items.Create(FoldingEngines.Level2Id).SaleValue == 360,
+				"Folding engine sale value did not match curated prices");
 
 			var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 100 });
 			var market = Place(world, BuildingKind.Market, new Vector2I(1, 1));
@@ -797,10 +802,10 @@ public partial class ResearchSystem : Node
 			Require(world.Earned == 300, $"Packed cargo sale credited {world.Earned} instead of 300");
 			Require(market.Machine.Accept(items.Create(FoldingEngines.Level2Id)), "Market rejected a folding engine");
 			world.AdvanceTicks(1);
-			Require(world.Earned == 534, $"Folding engine sale credited {world.Earned} instead of 234 more");
+			Require(world.Earned == 660, $"Folding engine sale credited {world.Earned} instead of 360 more");
 			Require(market.Machine.Accept(items.Create(ItemManager.CopperIngotId, 2)), "Market rejected level-two packed cargo");
 			world.AdvanceTicks(1);
-			Require(world.Earned == 30_534, "Level-two packed cargo did not sell for 100× per packing level");
+			Require(world.Earned == 30_660, "Level-two packed cargo did not sell for 100× per packing level");
 
 			world = FactoryWorld.Deserialize(new FactoryWorldSaveData {
 				Money = 0,
@@ -811,7 +816,7 @@ public partial class ResearchSystem : Node
 			});
 			Require(world.Inventory.TakeFromBag(0) && world.Inventory.Sell(world) && world.Money == 30_000,
 				"Backpack sale did not pay 100× per packing level");
-			Require(world.Inventory.TakeFromBag(1) && world.Inventory.Sell(world) && world.Money == 30_082,
+			Require(world.Inventory.TakeFromBag(1) && world.Inventory.Sell(world) && world.Money == 30_065,
 				"Backpack sale refused a folding engine or credited the wrong price");
 		}
 		finally { research.Reset(); }
@@ -1188,7 +1193,7 @@ public partial class ResearchSystem : Node
 			Place(world, BuildingKind.Furnace, new Vector2I(1, 2));
 			Place(world, BuildingKind.Market, new Vector2I(3, 2), 0);
 			world.AdvanceTicks(1200);
-			Require(world.Earned == 60, $"The unlocked box did not sell two copper wires per ingot: {world.Earned}");
+			Require(world.Earned == 80, $"The unlocked box did not sell two copper wires per ingot: {world.Earned}");
 
 			var purchasing = new FactoryWorld(3, 3, freeBuild: true);
 			var buyerBuilding = Place(purchasing, BuildingKind.Buyer, new Vector2I(2, 1), 0);
@@ -1773,6 +1778,7 @@ public partial class ResearchSystem : Node
 			await Pick("P07");
 			Click(viewport, enqueue);
 			FundAndAdvance(DataCost("P07"));
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			await Pick("P06");
 			Require(!enqueue.Disabled && !Unlocked("K05"), "Fast assembly was gated on packing instead of cargo drive research");
 			await Pick("K05");
@@ -1817,11 +1823,11 @@ public partial class ResearchSystem : Node
 				overlayQueue.GetNode<Label>("Entry0/Progress").Visible && !overlayQueue.GetNode<Label>("Entry1/Progress").Visible,
 				"Adding a waiting project did not keep the active research pinned at the right edge");
 			Require(mapViewport.GetGlobalRect().Position.Y >= overlayQueue.GetGlobalRect().End.Y, "Research map overlapped the queue strip");
-			Require(!research.TryEnqueue("M20") && !research.TryEnqueue("M26") && research.TryEnqueue("M23"),
-				"Gold and diamonds must wait for K05; silicon does not");
-			FundAndAdvance(DataCost("K05") - research.CurrentProgress + DataCost("L05") + DataCost("M23"));
+			Require(!research.TryEnqueue("M20") && !research.TryEnqueue("M26") && Unlocked("M23") && Unlocked("M24"),
+				"Gold and diamonds must wait for K05 after silicon research");
+			FundAndAdvance(DataCost("K05") - research.CurrentProgress + DataCost("L05"));
 			Require(!research.TryEnqueue("P05"), "Advanced assembly bypassed the control board route");
-			CompleteResearch("M24", "M20", "M22", "M28");
+			CompleteResearch("M20", "M22", "M28");
 			CompleteResearch("M26", "P05", "K06");
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);

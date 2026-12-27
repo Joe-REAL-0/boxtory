@@ -10,7 +10,7 @@ ResourceId = "refined_singularity_crystal"
 [sub_resource type="Resource" id="Amount_1"]
 script = ExtResource("2")
 ResourceId = "funds"
-Amount = 11
+Amount = 10
 
 [resource]
 script = ExtResource("1")

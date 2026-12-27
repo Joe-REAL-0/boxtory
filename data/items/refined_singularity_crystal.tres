@@ -7,7 +7,7 @@
 script = ExtResource("1")
 Id = "refined_singularity_crystal"
 DisplayName = "item.refined_singularity_crystal.name"
-Value = 11
+Value = 10
 ProcessingDifficulty = 1
 PackingLevel = 0
 Icon = ExtResource("Icon")

@@ -1108,8 +1108,9 @@ public partial class PrototypePersistence : Node
         var sale = RecipeManager.Instance.GetInfo("sale:copper_wire");
         Require(world!.At(new(8, 6))!.Definition.OutputStackLimit == 4 && L10n.Text(wire.Name) == L10n.Text("item.copper_wire.name"),
             $"Loading v{version} lost the processor capacity or copper wire display name");
-        Require(wire.Value == 3 && sale.Inputs.Single() is { ResourceId: "copper_wire", Amount: 1 } &&
-            sale.Outputs.Single() is { ResourceId: RecipeManager.FundsId, Amount: 3 }, $"Loading v{version} restored an obsolete sale price");
+        Require(wire.Value == 4 && sale.Inputs.Single() is { ResourceId: "copper_wire", Amount: 1 } &&
+            sale.Outputs.Single() is { ResourceId: RecipeManager.FundsId, Amount: 4 },
+            $"Loading v{version} restored an obsolete sale price");
         Require(saves.SaveCurrentGame() && saves.ReadSaveDocument(2)!.Version == SaveManager.CurrentSaveVersion && !File.ReadAllText(saves.GetSlotFilePath(2)).Contains("copper_plate", StringComparison.Ordinal),
             $"Resaving v{version} kept the old version or plate IDs");
     }
@@ -1284,7 +1285,7 @@ public partial class PrototypePersistence : Node
         array.ResearchQueue = ["P05", "K06"];
         array.CurrentResearchData = 987;
         ApplyMigration(array);
-        Require(array.Prototypes!.Research.Single(node => node.Id == "M26") is { RequiredData: 8_000, Unlocked: false } &&
+        Require(array.Prototypes!.Research.Single(node => node.Id == "M26") is { RequiredData: 6_000, Unlocked: false } &&
             array.ResearchQueue!.SequenceEqual(new[] { "M26", "P05", "K06" }) && array.CurrentResearchData == 987,
             "Pending P05 did not preserve its progress on the newly inserted diamond prerequisite");
 

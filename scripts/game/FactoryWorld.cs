@@ -397,7 +397,8 @@ public sealed partial class FactoryWorld
 
 	// Other senders retain a copy of the shipped item in their output until arrival.
 	private static bool ShipmentOwnsItem(PlacedBuilding sender) =>
-		sender.Definition.IsTransport || sender.Machine != null || sender.Kind == BuildingKind.Warehouse;
+		sender.Definition.IsTransport || sender.Machine != null || sender.Kind == BuildingKind.Warehouse ||
+		sender.Definition.SourceItemId != null;
 
 	internal void CreditPlayerSale(Credits value) => CreditFunds(null, value);
 

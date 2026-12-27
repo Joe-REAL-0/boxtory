@@ -246,14 +246,16 @@ public partial class GameManager : Node
 			if (!_windowModePending)
 			{
 				_windowModePending = true;
-				window.SizeChanged += FinishWindowModeChange;
-				window.TitlebarChanged += FinishWindowModeChange;
+				window.SizeChanged += QueueWindowModeFinish;
+				window.TitlebarChanged += QueueWindowModeFinish;
 			}
 			window.Mode = mode;
 			Callable.From(FinishWindowModeChange).CallDeferred();
 		}
-		else if (!Settings.Fullscreen) ApplyWindowSize(window, requested);
+		else if (!_windowModePending && !Settings.Fullscreen) ApplyWindowSize(window, requested);
 	}
+
+	private void QueueWindowModeFinish() => Callable.From(FinishWindowModeChange).CallDeferred();
 
 	private void FinishWindowModeChange()
 	{
@@ -282,8 +284,8 @@ public partial class GameManager : Node
 	private void StopWaitingForWindowMode(Window window)
 	{
 		_windowModePending = false;
-		window.SizeChanged -= FinishWindowModeChange;
-		window.TitlebarChanged -= FinishWindowModeChange;
+		window.SizeChanged -= QueueWindowModeFinish;
+		window.TitlebarChanged -= QueueWindowModeFinish;
 	}
 
 	private static void ApplyWindowSize(Window window, Vector2I requested)
