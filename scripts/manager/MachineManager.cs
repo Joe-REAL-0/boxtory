@@ -9,10 +9,10 @@ public partial class MachineManager : Node
 {
 	public static MachineManager Instance { get; private set; } = null!;
 	[Export] private Godot.Collections.Dictionary<BuildingKind, Texture2D> _machineArt = new();
-	[Export] private Texture2D _junctionArt = null!;
+	[Export] private Texture2D _junctionStates = null!;
 	[Export] private Godot.Collections.Array<Texture2D> _beltArt = new();
 	internal Texture2D MachineArt(BuildingKind kind) => _machineArt[kind];
-	internal Texture2D JunctionArt => _junctionArt;
+	internal Texture2D JunctionStates => _junctionStates;
 	internal Texture2D BeltArt(int variant) => _beltArt[variant];
 
 	private readonly Dictionary<(BuildingKind Kind, int Variant), BuildingDefinition> _prototypes = new();
@@ -30,6 +30,7 @@ public partial class MachineManager : Node
 
 	public override void _EnterTree()
 	{
+		if (_junctionStates is null) throw new InvalidOperationException("MachineManager scene is missing the junction state atlas.");
 		Instance = this;
 		ResetToResources();
 	}
