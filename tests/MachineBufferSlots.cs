@@ -275,9 +275,9 @@ public partial class MachineBufferSlots : Node
         Require(assembler.TrySelectRecipe("opposed_crystal_core"), "Could not select unequal ingredient quantities");
         var core = assembler.Machine!;
         var wafer = ItemManager.Instance.Create("singularity_wafer");
-        var foil = ItemManager.Instance.Create("copper_foil");
+        var ingot = ItemManager.Instance.Create("copper_ingot");
         Require(core.InputCapacity == 6 && core.Accept(wafer, 4) && !core.CanAccept(wafer) && core.CanReceive &&
-            core.Accept(foil, 2) && !core.CanAccept(foil) && !core.CanReceive,
+            core.Accept(ingot, 2) && !core.CanAccept(ingot) && !core.CanReceive,
             "Each ingredient must have room for exactly two batches regardless of free space in other slots");
         core.ClearItems();
         Require(assembler.TrySelectRecipe("singularity_battery"), "Could not select the three-input assembly recipe");
@@ -305,6 +305,7 @@ public partial class MachineBufferSlots : Node
 
         var processor = new PlacedBuilding(MachineManager.Instance.Create(BuildingKind.Processor), FurnaceCell, 0, false);
         Require(processor.TrySelectRecipe("copper_foil"), "Could not select foil production");
+        var foil = ItemManager.Instance.Create("copper_foil");
         stage = processor.Machine!;
         Require(stage.InputCapacity == 2 && stage.OutputCapacity == 8 && stage.PutStock(false, 0, foil, 9) == 8 &&
             PlacedBuilding.Deserialize(processor.Serialize()).OutputCount == 8,

@@ -273,7 +273,7 @@ msgstr "科研数据扩容 I"
 
 #: data/research/m30.tres:9
 msgid "research.m30.description"
-msgstr "把两片奇点薄片反向装在铜箔触点上：一片折出货舱，另一片让开口合拢。配成的对向晶核是小型折叠引擎的核心。"
+msgstr "把两片奇点薄片反向装在铜锭上：一片折出货舱，另一片让开口合拢。配成的对向晶核是小型折叠引擎的核心。"
 
 #: data/research/m30.tres:8
 msgid "research.m30.name"

@@ -601,7 +601,7 @@ public partial class ResearchSystem : Node
 			!pairing.CanAcceptAt(0, ItemManager.Instance.Create("singularity_wafer", 1)) &&
 			!drive.CanAcceptAt(0, ItemManager.Instance.Create("opposed_crystal_core", 1)), "Cargo assembly must take loose parts before K05");
 		Stock(pairing, "singularity_wafer", 1);
-		Stock(pairing, "copper_foil", 1);
+        Stock(pairing, "copper_ingot", 1);
 		Stock(drive, "etched_singularity_circuit", 1);
 		Stock(drive, "iron_plate", 1);
 		world.AdvanceTicks(1);
