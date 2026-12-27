@@ -130,8 +130,7 @@ internal readonly struct LegacyPrototypeText
 	internal string Normalize(string source, string key)
 	{
 		if (source == key) return source;
-		// The engine coupler retains historical IDs so saved stock and blueprint filters still match.
-		if (key == "item.folding_iris.name" && source is "折叠光圈" or "奇点飞轮") return key;
+		if (key == "item.engine_housing.name" && source is "item.folding_iris.name" or "折叠光圈" or "奇点飞轮") return key;
 		if (key == "research.p06.name" && source is "折叠光圈装配" or "奇点飞轮装配") return key;
 		if (key == "research.p06.description" && source is "以奇点薄片制成能一起闭合的光圈叶片，由电机带动叶片收拢。电机与光圈可直接装成一级折叠引擎，不必另造电池、盒芯和盒壳。" or
 			"把两片奇点薄片对称嵌在铜散热片两端，做成奇点飞轮。电机带动飞轮匀速旋转，两片薄片交替维持工厂盒的折叠场，铜鳍片随飞轮转动，把热量散出去。") return key;

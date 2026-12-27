@@ -273,7 +273,7 @@ public partial class SaveManager : Node
 	private const int SampleValueSaveVersion = 29;
 	private const int CentralPlotSaveVersion = 30;
 	private const int SessionValuesSaveVersion = 32;
-	public const int CurrentSaveVersion = 33;
+	public const int CurrentSaveVersion = 34;
 	private static bool SupportsVersion(int version) => version is >= LegacyResearchSaveVersion and <= CurrentSaveVersion;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
@@ -512,7 +512,7 @@ public partial class SaveManager : Node
 			if (doc?.World == null) return false;
 			if (!SupportsVersion(doc.Version) || (doc.Version < SessionValuesSaveVersion && doc.Prototypes == null))
 				return false;
-			if (doc.Version >= 33 && (doc.ItemUnlocks == null || doc.MachineUnlocks == null || doc.RecipeUnlocks == null || doc.ResearchValues == null))
+			if (doc.Version >= 34 && (doc.ItemUnlocks == null || doc.MachineUnlocks == null || doc.RecipeUnlocks == null || doc.ResearchValues == null))
 				return false;
 
 			var research = ResearchManager.Instance;
@@ -522,6 +522,8 @@ public partial class SaveManager : Node
 			try
 			{
 				PrototypeCatalog.ResetToResources();
+				if (doc.Version >= 24 && doc.Version < SessionValuesSaveVersion)
+					MetalFormingMigration.Apply(doc);
 				if (doc.Version < SessionValuesSaveVersion && doc.Prototypes is { } saved)
 				{
 					if (doc.Version < RecipeFreeCratesSaveVersion)
@@ -552,6 +554,8 @@ public partial class SaveManager : Node
 				}
 				else
 				{
+					MetalFormingMigration.RenameUnlocks(doc.ItemUnlocks);
+					MetalFormingMigration.RenameUnlocks(doc.RecipeUnlocks);
 					if (doc.ItemUnlocks != null)
 						foreach (var (id, unlocked) in doc.ItemUnlocks) ItemManager.Instance.SetUnlocked(id, unlocked);
 					if (doc.MachineUnlocks != null)
@@ -561,6 +565,7 @@ public partial class SaveManager : Node
 					if (doc.ResearchValues != null)
 						foreach (var (id, value) in doc.ResearchValues) research.SetResearchValue(id, value);
 				}
+				if (doc.Version >= SessionValuesSaveVersion) MetalFormingMigration.ApplyWorld(doc.World);
 				var unlocks = doc.UnlockedResearch;
 				if (unlocks == null && doc.Version <= 21)
 				{

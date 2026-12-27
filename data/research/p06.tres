@@ -11,5 +11,5 @@ Category = 4
 Column = 16
 RequiredData = 500
 Prerequisites = PackedStringArray("M19", "P07")
-Items = PackedStringArray("folding_iris")
-Recipes = PackedStringArray("folding_iris", "folding_engine_iris")
+Items = PackedStringArray("engine_housing")
+Recipes = PackedStringArray("engine_housing", "folding_engine_iris")

@@ -167,12 +167,9 @@ public partial class ResearchSystem : Node
 		research.Reset();
 		var items = ItemManager.Instance;
 		var recipes = RecipeManager.Instance;
-		const string reservedOre = "transcendence_crystal_ore";
-		Require(items.ItemIds.Count == 37 && items.TryGetInfo(reservedOre, out var ore) && !ore!.Unlocked &&
-			!MachineManager.Instance.ExportPrototypeSnapshot().Any(machine => machine.SourceItemId == reservedOre) && !recipes.TryGetInfo(RecipeManager.PurchaseId(reservedOre), out _),
-			"Expected 36 demo items and one registered but unavailable future ore");
-		Require(items.ItemIds.Contains(ItemManager.SingularityOreId) && !items.ItemIds.Contains("singularity_ore") &&
-			!items.TryGetInfo(RecipeManager.ResearchDataId, out _), "Retired ore ID or non-inventory research data leaked into the item catalog");
+		Require(items.ItemIds.Count == 36 && items.ItemIds.Contains(ItemManager.SingularityOreId) &&
+			!items.ItemIds.Contains("singularity_ore") && !items.ItemIds.Contains("transcendence_crystal_ore") &&
+			!items.TryGetInfo(RecipeManager.ResearchDataId, out _), "Retired item ID or non-inventory research data leaked into the item catalog");
 		var definitions = recipes.ExportPrototypeSnapshot();
 		var manufacturing = new[] { BuildingKind.Furnace, BuildingKind.Processor, BuildingKind.Assembler }
 			.SelectMany(kind => MachineManager.Instance.GetInfo(kind).Recipes).ToArray();
@@ -209,7 +206,7 @@ public partial class ResearchSystem : Node
 			studies[0].ResearchOutputMultiplier == 1,
 			"The station must have one wildcard study that produces research data, not cargo");
 		foreach (var (id, expected) in new (string, int)[] {
-			(ItemManager.CopperOreId, 50), (reservedOre, 50), (ItemManager.CopperIngotId, 100), ("copper_wire", 150),
+			(ItemManager.CopperOreId, 50), (ItemManager.CopperIngotId, 100), ("copper_wire", 150),
 			("copper_coil", 200), ("electric_motor", 250), (FoldingEngines.Level1Id, 1_500), ("small_folding_engine", 4_000),
 			("basic_control_board", 12_000), ("array_tuner", 24_000), (FoldingEngines.Level2Id, 48_000) })
 			Require(items.GetInfo(id).ResearchValue == expected && research.GetResearchValue(id) == expected, $"Wrong initial research value for {id}: expected {expected}");
@@ -614,8 +611,8 @@ public partial class ResearchSystem : Node
 		world.AdvanceTicks(80);
 		Require(drive.GetOutputSlot(0) is { Count: 1, Item.Id: "small_folding_engine" },
 			"Cargo drive assembly failed to produce one part");
-		Require(preassembly.TrySelectRecipe("folding_iris") && finalAssembly.TrySelectRecipe("folding_engine_iris"), "Missing P06 assembly route");
-		Require(uploader.CanAcceptAt(0, ItemManager.Instance.Create("folding_iris")) &&
+		Require(preassembly.TrySelectRecipe("engine_housing") && finalAssembly.TrySelectRecipe("folding_engine_iris"), "Missing P06 assembly route");
+		Require(uploader.CanAcceptAt(0, ItemManager.Instance.Create("engine_housing")) &&
 			!preassembly.CanAcceptAt(0, ItemManager.Instance.Create("singularity_wafer")) &&
 			!finalAssembly.CanAcceptAt(0, ItemManager.Instance.Create("electric_motor")) &&
 			!finalAssembly.CanAcceptAt(0, ItemManager.Instance.Create("box_core")) &&
@@ -628,7 +625,7 @@ public partial class ResearchSystem : Node
 		world.AdvanceTicks(25);
 		Require(finalAssembly.GetInputSlot(0) is { Count: 1, Item.Id: "small_folding_engine" },
 			"The coupler recipe should wait for its second small engine");
-		Require(!finalAssembly.IsProducing && finalAssembly.GetInputSlot(1) is { Count: 1, Item.Id: "folding_iris" },
+		Require(!finalAssembly.IsProducing && finalAssembly.GetInputSlot(1) is { Count: 1, Item.Id: "engine_housing" },
 			"Coupling must retain the casing until both engines arrive");
 		Stock(finalAssembly, "small_folding_engine", 1);
 		world = FactoryWorld.Deserialize(world.Serialize());
@@ -723,13 +720,13 @@ public partial class ResearchSystem : Node
 		world.AdvanceTicks(2);
 		Require(world.Inventory.Slot(1) is { Count: 1, Item.Id: ItemManager.CopperOreId, Item.PackingLevel: 1 } &&
 			uploader.InputCount == 0, "Retargeting lost or duplicated the waiting package");
-		Stock(uploader, "folding_iris", 1);
+		Stock(uploader, "engine_housing", 1);
 		uploader.Machine.UploadTargetSlot = 7;
 		world.AdvanceTicks(2);
 		Require(uploader.InputCount == 1 && world.Inventory.Slot(7).Count == 0, "Locked backpack slot consumed a coupler");
 		uploader.Machine.UploadTargetSlot = 3;
 		world.AdvanceTicks(2);
-		Require(world.Inventory.Slot(3) is { Count: 1, Item.Id: "folding_iris", Item.PackingLevel: 0 } && uploader.InputCount == 0,
+		Require(world.Inventory.Slot(3) is { Count: 1, Item.Id: "engine_housing", Item.PackingLevel: 0 } && uploader.InputCount == 0,
 			"Uploader did not preserve the coupler as an ordinary physical item");
 		research.Reset();
 

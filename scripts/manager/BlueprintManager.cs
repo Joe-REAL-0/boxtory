@@ -17,7 +17,7 @@ public partial class BlueprintManager : Node
 	private const int WildcardStudyLibraryVersion = 1;
 	private const int CargoDriveLibraryVersion = 2;
 	private const int TargetedUploadLibraryVersion = 3;
-	private const int BuiltInBlueprintsLibraryVersion = 4;
+	private const int BuiltInBlueprintsLibraryVersion = 5;
 	internal const string BuiltInTripleFurnaceId = "builtin_triple_furnace";
 	private const string BuiltInTripleFurnaceName = "ui.builtin_triple_furnace_blueprint";
 	private sealed record LibraryData(IReadOnlyList<BoxBlueprint> Blueprints, IReadOnlyCollection<BlueprintFolder> Folders, int Version);

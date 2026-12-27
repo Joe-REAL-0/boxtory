@@ -9,7 +9,8 @@ internal static class MetalFormingMigration
 	[return: NotNullIfNotNull(nameof(id))]
 	private static string? Rename(string? id) => id switch
 	{
-		"copper_plate" => "copper_wire", "sale:copper_plate" => "sale:copper_wire", _ => id,
+		"copper_plate" => "copper_wire", "sale:copper_plate" => "sale:copper_wire",
+		"folding_iris" => "engine_housing", "sale:folding_iris" => "sale:engine_housing", _ => id,
 	};
 
 	private static void RenameIds(IList<string>? ids)
@@ -22,8 +23,7 @@ internal static class MetalFormingMigration
 	private static void RenameFilters(IList<string?>? filters)
 	{
 		if (filters == null) return;
-		for (int i = 0; i < filters.Count; i++)
-			if (filters[i] == "copper_plate") filters[i] = "copper_wire";
+		for (int i = 0; i < filters.Count; i++) filters[i] = Rename(filters[i]);
 	}
 
 	private static void RenameKeys(Dictionary<string, int>? stock)
@@ -69,15 +69,26 @@ internal static class MetalFormingMigration
 			if (beforeMetalRebalance && machine.Kind == BuildingKind.Processor && machine.OutputStackLimit == 2) machine.OutputStackLimit = 4;
 		}
 		foreach (var node in catalog.Research) { RenameIds(node.Items); RenameIds(node.Recipes); }
-		if (doc.World.Inventory is { } inventory)
+		ApplyWorld(doc.World, slowFoil);
+	}
+
+	internal static void ApplyWorld(FactoryWorldSaveData world, bool slowFoil = false)
+	{
+		if (world.Inventory is { } inventory)
 		{
 			RenameSlot(inventory.Hand); RenameSlots(inventory.Slots); RenameSlots(inventory.DeferredEngines);
 		}
-		foreach (var shipment in doc.World.InFlightDeliveries) RenameItem(shipment.Item);
-		if (doc.World.WaitingDocks != null) foreach (var dock in doc.World.WaitingDocks) dock.ItemId = Rename(dock.ItemId);
-		foreach (var building in doc.World.Buildings) UpgradeDevice(building, slowFoil);
+		foreach (var shipment in world.InFlightDeliveries) RenameItem(shipment.Item);
+		if (world.WaitingDocks != null) foreach (var dock in world.WaitingDocks) dock.ItemId = Rename(dock.ItemId);
+		foreach (var building in world.Buildings) UpgradeDevice(building, slowFoil);
 	}
 
+	internal static void RenameUnlocks(Dictionary<string, bool>? unlocks)
+	{
+		if (unlocks == null) return;
+		if (unlocks.Remove("folding_iris", out bool item)) unlocks["engine_housing"] = item;
+		if (unlocks.Remove("sale:folding_iris", out bool sale)) unlocks["sale:engine_housing"] = sale;
+	}
 	private static void RenameSlot(BufferSlotSaveData? slot) { if (slot != null) slot.ItemId = Rename(slot.ItemId); }
 	private static void RenameSlots(BufferSlotSaveData?[]? slots) { if (slots != null) foreach (var slot in slots) RenameSlot(slot); }
 	private static void RenameItem(ItemSaveData? item) { if (item != null) item.Id = Rename(item.Id); }
@@ -88,7 +99,6 @@ internal static class MetalFormingMigration
 		b.SelectedRecipeId = Rename(b.SelectedRecipeId); b.PurchaseItemId = Rename(b.PurchaseItemId);
 		RenameFilters(b.InputSlotFilters); RenameFilters(b.OutputFilters);
 		if (b.OutputAllowlists != null) foreach (var list in b.OutputAllowlists) RenameIds(list);
-		RenameKeys(b.Inventory); RenameKeys(b.NextOutputByItem);
 		RenameSlots(b.InputSlots); RenameSlots(b.OutputSlots); RenameItems(b.InputBuffer); RenameItems(b.OutputBuffer);
 		RenameItems(b.BeltInputs); RenameItems(b.BeltOutputs); RenameItem(b.BeltMovingItem);
 		RenameItems(b.CrossingInputs); RenameItems(b.CrossingOutputs); RenameItems(b.SplitterOutputs);

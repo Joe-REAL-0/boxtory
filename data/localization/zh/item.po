@@ -67,8 +67,8 @@ msgstr "折叠引擎 Lv.I"
 msgid "item.folding_engine_mk2.name"
 msgstr "折叠引擎 Lv.II"
 
-#: data/items/folding_iris.tres:9
-msgid "item.folding_iris.name"
+#: data/items/engine_housing.tres:9
+msgid "item.engine_housing.name"
 msgstr "引擎外壳"
 
 #: data/items/gold_contacts.tres:9
@@ -151,6 +151,3 @@ msgstr "奇点薄片"
 msgid "item.small_folding_engine.name"
 msgstr "小型折叠引擎"
 
-#: data/items/transcendence_crystal_ore.tres:9
-msgid "item.transcendence_crystal_ore.name"
-msgstr "超越晶体原矿"

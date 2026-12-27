@@ -1088,7 +1088,7 @@ public static class BlueprintCompiler
 		bool IsNewResource(System.Text.Json.Nodes.JsonNode? id) => id?.GetValue<string>() switch
 		{
 			"opposed_crystal_core" or InstallationParts.SmallEngineId => true,
-			"folding_iris" => era is CatalogEra.BeforeIris or CatalogEra.BeforeEngines,
+            "engine_housing" => era is CatalogEra.BeforeIris or CatalogEra.BeforeEngines,
 			FoldingEngines.Level1Id or FoldingEngines.Level2Id or "industrial_diamond" or "array_tuner" => era == CatalogEra.BeforeEngines,
 			_ => false,
 		};

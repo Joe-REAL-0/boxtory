@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using System.Text.Json;
 using Godot;
 
@@ -555,7 +556,7 @@ public partial class PrototypePersistence : Node
         Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out world), "Could not round-trip the migrated v20 queue and assembly");
         world!.AdvanceTicks(29);
         var machine = world.At(new(8, 8))!;
-        Require(machine.DisplayOutput()?.Id == FoldingEngines.Level1Id && machine.GetInputSlot(1) is { Count: 1, Item.Id: "folding_iris" } &&
+        Require(machine.DisplayOutput()?.Id == FoldingEngines.Level1Id && machine.GetInputSlot(1) is { Count: 1, Item.Id: "engine_housing" } &&
             machine.InputCount == 1 && research.CurrentProgress == 596 && research.StoredData == 52,
             "The old iris job must finish its committed ingredients while queued research consumes one data per tick");
         Require(ResearchManager.GetNode("P07").Column < ResearchManager.GetNode("P06").Column && ResearchManager.GetNode("M18").Column == 11 &&
@@ -1228,11 +1229,14 @@ public partial class PrototypePersistence : Node
             byte[] source = LegacyBytes(old);
             File.WriteAllBytes(path, source);
             Require(saves.TryLoadGame(2, out var world) && !saves.GetSlotSummary(2).IsIncompatible, $"Could not migrate v{version}");
+            var sessionValues = new Dictionary<string, bool> { ["folding_iris"] = true, ["sale:folding_iris"] = true };
+            MetalFormingMigration.RenameUnlocks(sessionValues);
+            Require(sessionValues.Count == 2 && sessionValues["engine_housing"] && sessionValues["sale:engine_housing"], "Rename missed legacy unlock IDs");
             var research = ResearchManager.Instance;
             Require(research.Queue.SequenceEqual(new[] { "K05", "L05" }) && research.CurrentProgress == 123 && research.StoredData == 77 &&
                 Unlocked("M19") && Unlocked("P06") && !Unlocked("K05") && Unlocked("M20") && Unlocked("M22"),
                 "Iris split lost queue progress or existing early gold access");
-            Require(ItemManager.Instance.IsUnlocked("folding_iris") && RecipeManager.Instance.IsUnlocked("folding_engine_iris") &&
+            Require(ItemManager.Instance.IsUnlocked("engine_housing") && RecipeManager.Instance.IsUnlocked("folding_engine_iris") &&
                 !ItemManager.Instance.IsUnlocked(ItemManager.CopperIngotId) && !RecipeManager.Instance.IsUnlocked(RecipeManager.CopperSmeltingId) &&
                 research.GetResearchValue(Transceiver) == 0 &&
                 ResearchManager.GetNode("M12") is { RequiredFunds: 420 } motor && motor.Description != customNode.Description &&
@@ -1245,8 +1249,8 @@ public partial class PrototypePersistence : Node
                 RecipeManager.Instance.GetInfo("box_housing").Inputs.Single().Amount == 1,
                 "Migration changed existing machine work, deployment balance or inactive housing quantity");
             Require(MachineManager.Instance.GetInfo(BuildingKind.Assembler).CanSelectRecipe(RecipeManager.Instance.Create("folding_engine_iris")) &&
-                MachineManager.Instance.GetInfo(BuildingKind.Warehouse).AcceptedItemIds.Contains("folding_iris") &&
-                MachineManager.Instance.GetInfo(BuildingKind.Uploader).Accepts(ItemManager.Instance.Create("folding_iris")),
+                MachineManager.Instance.GetInfo(BuildingKind.Warehouse).AcceptedItemIds.Contains("engine_housing") &&
+                MachineManager.Instance.GetInfo(BuildingKind.Uploader).Accepts(ItemManager.Instance.Create("engine_housing")),
                 "Migration did not integrate the iris manufacturing and transport models");
             Require(!research.TryEnqueue("P05") && ItemManager.Instance.IsUnlocked("gold_ingot") &&
                 MachineManager.Instance.IsUnlocked(BuildingKind.GoldSource, 2), "Early gold access lost its unlocks or bypassed the P05 gate");
@@ -1275,7 +1279,7 @@ public partial class PrototypePersistence : Node
         completed.StoredResearchData = 12;
         ApplyMigration(completed);
         Require(completed.Prototypes!.Research.Where(node => node.Id is "M19" or "P06" or "M26").All(node => node.Unlocked) &&
-            completed.Prototypes.Items.Single(item => item.Id == "folding_iris").Unlocked &&
+            completed.Prototypes.Items.Single(item => item.Id == "engine_housing").Unlocked &&
             completed.ResearchQueue!.SequenceEqual(new[] { "L05" }) && completed.CurrentResearchData == 0 && completed.StoredResearchData == 345 &&
             !completed.Prototypes.Research.Single(node => node.Id == "K07").Unlocked,
             "Completed K05/P05 did not retain their split technologies or bank completed-head progress");
@@ -1580,7 +1584,7 @@ public partial class PrototypePersistence : Node
         SetLegacyStudy(saved, 42); // An extensively studied transceiver is exhausted under the new decay curve.
         saved.Research.RemoveAll(node => node.Id is "L06" or ResearchManager.DataStorageTechnology);
         if (!withBackpack) RemoveBackpack(document);
-        RemoveContent(document, ["folding_iris"], ["folding_iris", "folding_engine_iris"]);
+        RemoveContent(document, ["engine_housing"], ["engine_housing", "folding_engine_iris"]);
         saved.Research.RemoveAll(node => node.Id is "P06" or "M26");
         if (version <= SaveManager.PreCrateVariantsSaveVersion)
         {

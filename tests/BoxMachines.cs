@@ -759,7 +759,7 @@ public partial class BoxMachines : Node
         var old = legacy.Compiled;
         foreach (var port in old.Inputs.Concat(old.Outputs))
             port.ResourceIds.RemoveAll(id => id is "folding_engine" or "folding_engine_mk2" or "industrial_diamond" or "array_tuner" or
-                "folding_iris" or "opposed_crystal_core" or InstallationParts.SmallEngineId);
+                "engine_housing" or "opposed_crystal_core" or InstallationParts.SmallEngineId);
         string legacyPayload = JsonSerializer.Serialize(new
         {
             old.Version, old.Devices, old.Edges, old.Inputs, old.Outputs, old.Cores, old.EntryRoutes,
@@ -813,8 +813,8 @@ public partial class BoxMachines : Node
         Require(layout.TryPlace(BuildingKind.Packer, new(2, 1), 0), "Could not place legacy transport packer");
         var current = Compile(layout, "packer-catalog-upgrade");
         static bool CargoPart(string id) => id is "opposed_crystal_core" or InstallationParts.SmallEngineId;
-        bool AddedLater(string id) => CargoPart(id) || beforeIris && id == "folding_iris";
-        foreach (var id in new[] { "folding_iris", "opposed_crystal_core", InstallationParts.SmallEngineId })
+        bool AddedLater(string id) => CargoPart(id) || beforeIris && id == "engine_housing";
+        foreach (var id in new[] { "engine_housing", "opposed_crystal_core", InstallationParts.SmallEngineId })
             Require(current.Compiled.Inputs.Any(port => port.ResourceIds.Contains(id)) &&
                 current.Compiled.EntryRoutes.Any(route => route.ResourceId == id), $"Missing packer boundary admission or route for {id}");
         var legacy = JsonSerializer.Deserialize<BoxBlueprint>(JsonSerializer.Serialize(current))!;

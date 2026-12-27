@@ -231,11 +231,11 @@ internal static class ResearchSaveMigration
 	{
 		var saved = doc.Prototypes!;
 		var recipe = saved.Recipes.Single(recipe => recipe.Id == IrisAssembly);
-		if (recipe.Inputs is not [
-			{ ResourceId: "folding_iris", Amount: 1, InputIndex: -1, WildcardIds.Count: 0 },
-			{ ResourceId: "box_core", Amount: 1, InputIndex: -1, WildcardIds.Count: 0 }]) return;
-		var standard = baseline.Recipes.Single(recipe => recipe.Id == IrisAssembly);
-		var assembler = saved.Machines.Single(model => model.Kind == BuildingKind.Assembler);
+        if (recipe.Inputs is not [
+            { ResourceId: "folding_iris", Amount: 1, InputIndex: -1, WildcardIds.Count: 0 },
+            { ResourceId: "box_core", Amount: 1, InputIndex: -1, WildcardIds.Count: 0 }]) return;
+        var standard = baseline.Recipes.Single(recipe => recipe.Id == IrisAssembly);
+        var assembler = saved.Machines.Single(model => model.Kind == BuildingKind.Assembler);
 		foreach (var building in doc.World.Buildings) Upgrade(building);
 		if (doc.World.InFlightDeliveries.Any(shipment => shipment.ProcessTransfer))
 		{
@@ -244,20 +244,20 @@ internal static class ResearchSaveMigration
 			// input even when recompilation removed the old box-core route or made the core inactive.
 			doc.World.InFlightDeliveries.RemoveAll(shipment =>
 			{
-				if (!shipment.ProcessTransfer || shipment.ReceiverDevice == null ||
-					!buildings.TryGetValue((shipment.ReceiverX, shipment.ReceiverY), out var owner) ||
-					owner.Box?.Devices.GetValueOrDefault(shipment.ReceiverDevice) is not { SelectedRecipeId: IrisAssembly, Processing: { } stage }) return false;
-				if (shipment.Item.Id is not ("folding_iris" or "box_core")) return false;
-				string id = shipment.Item.Id == "box_core" ? "electric_motor" : "folding_iris";
-				int index = id == "electric_motor" ? 0 : 1;
-				var slot = stage.Inputs.Find(slot => slot.SlotIndex == index);
-				if (slot == null) stage.Inputs.Add(slot = new() { SlotIndex = index });
-				if (slot.Count > 0 && (slot.ItemId != id || slot.PackingLevel != shipment.Item.PackingLevel))
-					throw new ArgumentException("Conflicting legacy iris assembly shipment.");
-				slot.ItemId = id;
-				slot.PackingLevel = shipment.Item.PackingLevel;
-				slot.Count = checked(slot.Count + 1);
-				return true;
+                if (!shipment.ProcessTransfer || shipment.ReceiverDevice == null ||
+                    !buildings.TryGetValue((shipment.ReceiverX, shipment.ReceiverY), out var owner) ||
+                    owner.Box?.Devices.GetValueOrDefault(shipment.ReceiverDevice) is not { SelectedRecipeId: IrisAssembly, Processing: { } stage }) return false;
+                if (shipment.Item.Id is not ("folding_iris" or "engine_housing" or "box_core")) return false;
+                string id = shipment.Item.Id == "box_core" ? "electric_motor" : "engine_housing";
+                int index = id == "electric_motor" ? 0 : 1;
+                var slot = stage.Inputs.Find(slot => slot.SlotIndex == index);
+                if (slot == null) stage.Inputs.Add(slot = new() { SlotIndex = index });
+                if (slot.Count > 0 && (slot.ItemId != id || slot.PackingLevel != shipment.Item.PackingLevel))
+                    throw new ArgumentException("Conflicting legacy iris assembly shipment.");
+                slot.ItemId = id;
+                slot.PackingLevel = shipment.Item.PackingLevel;
+                slot.Count = checked(slot.Count + 1);
+                return true;
 			});
 		}
 		recipe.Inputs = standard.Inputs;
@@ -286,20 +286,21 @@ internal static class ResearchSaveMigration
 			if (selected != IrisAssembly) return;
 			building.SelectedRecipeId = IrisAssembly;
 			building.InputSlotFilters = IrisFilters(building.InputSlotFilters);
-			if (building.Processing is { } state)
-			{
-				foreach (var slot in state.Inputs)
-				{
-					slot.SlotIndex = slot.SlotIndex is int index ? 1 - index : slot.ItemId == "folding_iris" ? 1 : 0;
-					if (slot.ItemId == "box_core") slot.ItemId = "electric_motor";
-				}
-				foreach (var job in state.Jobs) if (job.RecipeId == IrisAssembly) job.ItemId = "electric_motor";
-			}
-			else if (building.Machine is { } legacy)
-			{
-				if (legacy.Inputs.Remove("box_core", out int count)) legacy.Inputs.Add("electric_motor", count);
-				foreach (var job in legacy.Jobs) if (job != null) job.RecipeId = IrisAssembly;
-			}
+            if (building.Processing is { } state)
+            {
+                foreach (var slot in state.Inputs)
+                {
+                    slot.SlotIndex = slot.SlotIndex is int index ? 1 - index : slot.ItemId is "folding_iris" or "engine_housing" ? 1 : 0;
+                    if (slot.ItemId == "folding_iris") slot.ItemId = "engine_housing";
+                    if (slot.ItemId == "box_core") slot.ItemId = "electric_motor";
+                }
+                foreach (var job in state.Jobs) if (job.RecipeId == IrisAssembly) { job.ItemId = "electric_motor"; }
+            }
+            else if (building.Machine is { } legacy)
+            {
+                if (legacy.Inputs.Remove("box_core", out int count)) legacy.Inputs.Add("electric_motor", count);
+                foreach (var job in legacy.Jobs) if (job != null) job.RecipeId = IrisAssembly;
+            }
 			else if (building.InputSlots is { } slots)
 			{
 				foreach (var slot in slots) if (slot?.ItemId == "box_core") slot.ItemId = "electric_motor";
@@ -314,10 +315,9 @@ internal static class ResearchSaveMigration
 		}
 	}
 
-	private static string?[]? IrisFilters(string?[]? filters) => filters is [var iris, var core]
-		? core == "box_core" && iris == "folding_iris" ? null : [core == "box_core" ? "electric_motor" : core, iris]
-		: filters;
-
+    private static string?[]? IrisFilters(string?[]? filters) => filters is [var iris, var core]
+        ? core == "box_core" && iris is "folding_iris" or "engine_housing" ? null : [core == "box_core" ? "electric_motor" : core, iris == "folding_iris" ? "engine_housing" : iris]
+        : filters;
 	internal static void UpgradeIrisLayout(BlueprintBuildingData layout)
 	{
 		if (layout.Kind == BuildingKind.Assembler && layout.SelectedRecipeId == IrisAssembly)
