@@ -37,7 +37,7 @@ public partial class RecipeInfo : PanelContainer
 		return recipe.Id switch
 		{
 			FoldingEngines.Level1Id => L10n.Format("ui.shell_assembly", L10n.Text(product!.Name)),
-			"folding_engine_iris" => L10n.Format("ui.iris_assembly", L10n.Text(product!.Name)),
+			"folding_engine_iris" => L10n.Format("ui.engine_coupling", L10n.Text(product!.Name)),
 			_ => L10n.Text(product!.Name),
 		};
 	}

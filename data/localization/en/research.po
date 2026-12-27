@@ -9,7 +9,7 @@ msgstr ""
 
 #: data/research/k00.tres:9
 msgid "research.k00.description"
-msgstr "You've taken over a small workshop. Real space is scarce these days, and despite your best efforts you've secured only 9 square meters. Luckily, that's enough to start building your business. Good luck!"
+msgstr "It took half a lifetime's savings, but you finally own a space station! Real space is so scarce these days that 9 square meters was all you could get. Luckily, that's enough to start your business. Good luck!"
 
 #: data/research/k00.tres:8
 msgid "research.k00.name"
@@ -17,7 +17,7 @@ msgstr "Welcome to Boxtory"
 
 #: data/research/k01.tres:9
 msgid "research.k01.description"
-msgstr "Singularity is a cubic mineral with black-body properties. Its remarkable properties allow it to distort and compress space without loss."
+msgstr "Singularity is a cubic mineral that behaves like a black body. Stranger still, it can warp space and compress it without loss."
 
 #: data/research/k01.tres:8
 msgid "research.k01.name"
@@ -41,7 +41,7 @@ msgstr "Basic Space Compression"
 
 #: data/research/k05.tres:9
 msgid "research.k05.description"
-msgstr "Install a small folding engine in a packer to seal 100 goods of the same type and package level in one cargo hold. The package stays closed after leaving the engine. Send it to an unpacker to retrieve the goods."
+msgstr "Fit a packer with a small folding engine and it can seal 100 items of the same type and packing level in a single cargo hold. The package stays sealed even after it leaves the engine. Send it to an unpacker to get the goods back."
 
 #: data/research/k05.tres:8
 msgid "research.k05.name"
@@ -49,7 +49,7 @@ msgstr "Item Packaging"
 
 #: data/research/k06.tres:9
 msgid "research.k06.description"
-msgstr "A bigger factory box! Its exterior is only slightly larger, but there's much more room inside than meets the eye. You can even put lower-level factory boxes inside higher-level ones."
+msgstr "A bigger factory box! It's only a little larger on the outside, but there's far more room inside than you'd guess. Higher-level factory boxes let you nest boxes more deeply."
 
 #: data/research/k06.tres:8
 msgid "research.k06.name"
@@ -89,7 +89,7 @@ msgstr "Basic Trade"
 
 #: data/research/l04.tres:9
 msgid "research.l04.description"
-msgstr "As your stock grows, you'll need somewhere to manage it."
+msgstr "Refining silicon takes a long time. Build a warehouse to keep a reserve of silicon rock, monocrystalline silicon, and wafers so your production lines don't have to wait."
 
 #: data/research/l04.tres:8
 msgid "research.l04.name"
@@ -217,7 +217,7 @@ msgstr "Gold Smelting"
 
 #: data/research/m22.tres:9
 msgid "research.m22.description"
-msgstr "Pure gold contacts whose chemical properties make them exceptionally durable."
+msgstr "Gold hardly reacts with other substances, so switches with pure gold contacts last a long time."
 
 #: data/research/m22.tres:8
 msgid "research.m22.name"
@@ -225,11 +225,11 @@ msgstr "Gold Contacts"
 
 #: data/research/m23.tres:9
 msgid "research.m23.description"
-msgstr "Silicon stock made from impure ore is unusable. Fortunately, you bought a trusted brand and someone has already sorted it for you."
+msgstr "If the silicon rock isn't pure enough, the monocrystalline silicon you get from it is useless. Good thing you bought a trusted brand. Someone's already sorted the rock for you."
 
 #: data/research/m23.tres:8
 msgid "research.m23.name"
-msgstr "Silicon Purification"
+msgstr "Monocrystalline Silicon Purification"
 
 #: data/research/m24.tres:9
 msgid "research.m24.description"
@@ -237,7 +237,7 @@ msgstr "The workshop etches the same pattern onto each silicon wafer so every tr
 
 #: data/research/m24.tres:8
 msgid "research.m24.name"
-msgstr "Silicon Wafers and Encoding"
+msgstr "Wafers and Encoding"
 
 #: data/research/m25.tres:9
 msgid "research.m25.description"
@@ -245,7 +245,7 @@ msgstr "A gravitational wave network of singularity relays now spans the galaxy.
 
 #: data/research/m25.tres:8
 msgid "research.m25.name"
-msgstr "Gravitational-wave communication"
+msgstr "Gravitational Wave Communication"
 
 #: data/research/m26.tres:9
 msgid "research.m26.description"
@@ -329,7 +329,7 @@ msgstr "Folding Engine"
 
 #: data/research/p05.tres:9
 msgid "research.p05.description"
-msgstr "Each engine has its own rhythm. Use industrial diamond as a frequency reference and an etched singularity circuit to correct deviations so both engines fold the same boundary."
+msgstr "The two engines run at different frequencies. Use an industrial diamond as a frequency reference and a singularity chip to correct the difference. Only then can the engines compress space in the same direction."
 
 #: data/research/p05.tres:8
 msgid "research.p05.name"
@@ -337,27 +337,27 @@ msgstr "Folding Array Tuning"
 
 #: data/research/p06.tres:9
 msgid "research.p06.description"
-msgstr "Make iris blades from singularity wafers and use a motor to close them together. The motor and iris can be assembled directly into a level I folding engine, without a separate battery, box core or housing."
+msgstr "You can combine two small folding engines into a single folding engine. It might not save you much money, but it does save space."
 
 #: data/research/p06.tres:8
 msgid "research.p06.name"
-msgstr "Folding Iris Assembly"
+msgstr "Twin Engine Coupling"
 
 #: data/research/p07.tres:9
 msgid "research.p07.description"
-msgstr "Connect an etched singularity circuit to an opposed crystal core to control the cargo hold's opening and closing. This small folding engine creates the precise subspace needed to compress items."
+msgstr "An integrated folding engine controlled by a singularity chip. It can manipulate space more precisely, and it's small enough to compress space even in tight quarters."
 
 #: data/research/p07.tres:8
 msgid "research.p07.name"
-msgstr "Integrated Folding Engine"
+msgstr "Singularity Chip Integration"
 
 #: data/research/t00.tres:9
 msgid "research.t00.description"
-msgstr "Extend the starting factory floor by one tile on every side. Existing equipment stays in place; no plot purchase is required."
+msgstr "Expand your starting factory floor by one tile on each side. You've now got 25 square meters to work with!"
 
 #: data/research/t00.tres:8
 msgid "research.t00.name"
-msgstr "Workshop Extension"
+msgstr "Initial Factory Expansion"
 
 #: data/research/t01.tres:9
 msgid "research.t01.description"

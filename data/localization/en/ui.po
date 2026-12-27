@@ -933,8 +933,8 @@ msgid "ui.inventory"
 msgstr "Inventory"
 
 #: scripts/ui/RecipeInfo.cs:40
-msgid "ui.iris_assembly"
-msgstr "{0} (iris assembly)"
+msgid "ui.engine_coupling"
+msgstr "{0} (twin engine coupling)"
 
 msgid "ui.item"
 msgstr "item"

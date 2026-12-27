@@ -3,18 +3,18 @@
 [ext_resource type="Script" uid="uid://dxpa61hu1uw8s" path="res://scripts/resources/RecipeResource.cs" id="1"]
 [ext_resource type="Script" uid="uid://cq1f7rd5jge2s" path="res://scripts/resources/AmountResource.cs" id="2"]
 
-[sub_resource type="Resource" id="Amount_0"]
-script = ExtResource("2")
-ResourceId = "silicon_stock"
+ [sub_resource type="Resource" id="Amount_0"]
+ script = ExtResource("2")
+ ResourceId = "silicon_stock"
 
-[sub_resource type="Resource" id="Amount_1"]
-script = ExtResource("2")
-ResourceId = "silicon_wafer"
-Amount = 2
+ [sub_resource type="Resource" id="Amount_1"]
+ script = ExtResource("2")
+ ResourceId = "silicon_wafer"
+ Amount = 4
 
-[resource]
-script = ExtResource("1")
-Id = "silicon_wafer"
-Inputs = Array[ExtResource("2")]([SubResource("Amount_0")])
-Outputs = Array[ExtResource("2")]([SubResource("Amount_1")])
-DurationTicks = 120
+ [resource]
+ script = ExtResource("1")
+ Id = "silicon_wafer"
+ Inputs = Array[ExtResource("2")]([SubResource("Amount_0")])
+ Outputs = Array[ExtResource("2")]([SubResource("Amount_1")])
+ DurationTicks = 2400

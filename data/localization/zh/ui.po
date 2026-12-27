@@ -933,8 +933,8 @@ msgid "ui.inventory"
 msgstr "库存"
 
 #: scripts/ui/RecipeInfo.cs:40
-msgid "ui.iris_assembly"
-msgstr "{0}（光圈总装）"
+msgid "ui.engine_coupling"
+msgstr "{0}（双机耦合）"
 
 msgid "ui.item"
 msgstr "件"

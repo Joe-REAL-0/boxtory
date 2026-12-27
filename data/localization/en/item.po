@@ -57,7 +57,7 @@ msgstr "Electric Motor"
 
 #: data/items/etched_singularity_circuit.tres:9
 msgid "item.etched_singularity_circuit.name"
-msgstr "Etched Singularity Circuit"
+msgstr "Singularity Chip"
 
 #: data/items/folding_engine.tres:9
 msgid "item.folding_engine.name"
@@ -69,7 +69,7 @@ msgstr "Folding Engine Lv.II"
 
 #: data/items/folding_iris.tres:9
 msgid "item.folding_iris.name"
-msgstr "Folding Iris"
+msgstr "Engine Housing"
 
 #: data/items/gold_contacts.tres:9
 msgid "item.gold_contacts.name"
@@ -121,15 +121,15 @@ msgstr "Singularity Crystal"
 
 #: data/items/silicon_ore.tres:9
 msgid "item.silicon_ore.name"
-msgstr "Silicon Ore"
+msgstr "Silicon Rock"
 
 #: data/items/silicon_stock.tres:9
 msgid "item.silicon_stock.name"
-msgstr "Silicon Stock"
+msgstr "Monocrystalline Silicon"
 
 #: data/items/silicon_wafer.tres:9
 msgid "item.silicon_wafer.name"
-msgstr "Silicon Wafer"
+msgstr "Wafer"
 
 #: data/items/singularity_battery.tres:9
 msgid "item.singularity_battery.name"

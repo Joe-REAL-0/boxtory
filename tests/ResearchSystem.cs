@@ -222,7 +222,7 @@ public partial class ResearchSystem : Node
 		(string Id, int Price, string[] Parents)[] data = [
 			("M08", 600, ["K03"]), ("M09", 400, ["K03", "M01"]), ("M15", 450, ["M08"]), ("M16", 650, ["M08", "M09"]),
 			("M17", 750, ["M16"]), ("M18", 400, ["M15"]), ("P04", 1000, ["M17", "M18"]), ("K04", 1000, ["K03", "P04"]),
-			("M30", 400, ["K04"]), ("P07", 600, ["M30"]), ("M23", 600, ["K04"]), ("M24", 900, ["M23"]), ("K05", 6_000, ["K04", "P07"]), ("M20", 8_000, ["K05"]),
+			("M30", 400, ["K04"]), ("P07", 600, ["M30", "M24"]), ("M23", 600, ["K04"]), ("M24", 900, ["M23"]), ("K05", 6_000, ["K04", "P07"]), ("M20", 8_000, ["K05"]),
 			("M22", 10_000, ["M20"]), ("M28", 14_000, ["M22", "M24"]), ("M26", 8_000, ["K05"]), ("P05", 20_000, ["M26", "M28"]),
 			("K06", 30_000, ["K05", "P05"]), ("M19", 750, ["K04"]), ("P06", 500, ["M19", "P07"]), ("K07", 40_000, ["K06"]),
 			("L06", 200, ["L02", "K03"]), ("L05", 800, ["K03", "L03"]), ("T01", 750, ["K03", "T00"]), ("M29", 1000, ["K03"]), ("L04", 1750, ["K04"]),
@@ -371,8 +371,8 @@ public partial class ResearchSystem : Node
 				{
 					Require(!research.TryEnqueue(node.Id), $"{node.Id} was available before its main technology");
 					if (i == 1) { CompleteResearch(EngineTechnologies); CompleteResearch("K04"); }
-					if (i == 2) CompleteResearch("M30", "P07", "K05");
-					if (i == 3) CompleteResearch("M23", "M24", "M20", "M22", "M28", "M26", "P05", "K06");
+					if (i == 2) CompleteResearch("M30", "M23", "M24", "P07", "K05");
+					if (i == 3) CompleteResearch("M20", "M22", "M28", "M26", "P05", "K06");
 				}
 				Require(research.UnlockedLandPairs == i && research.TryEnqueue(node.Id), $"Could not start expansion {node.Id}");
 				FundAndAdvance(node.RequiredData - 1);
@@ -428,7 +428,7 @@ public partial class ResearchSystem : Node
 			BuildingKind.CarbonSource, BuildingKind.GoldSource, BuildingKind.SiliconSource];
 		Require(!world.TryPlace(BuildingKind.GoldSource, Vector2I.Zero, 0, variant: 2),
 			"A bulk crate bypassed its ore unlock");
-		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04", "M30", "P07", "M23", "K05", "M20"]);
+		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04", "M30", "M23", "M24", "P07", "K05", "M20"]);
 		for (int i = 0; i < sources.Length; i++)
 		{
 			var kind = sources[i];
@@ -611,19 +611,25 @@ public partial class ResearchSystem : Node
 			"Cargo drive assembly failed to produce one part");
 		Require(preassembly.TrySelectRecipe("folding_iris") && finalAssembly.TrySelectRecipe("folding_engine_iris"), "Missing P06 assembly route");
 		Require(uploader.CanAcceptAt(0, ItemManager.Instance.Create("folding_iris")) &&
+			!preassembly.CanAcceptAt(0, ItemManager.Instance.Create("singularity_wafer")) &&
+			!finalAssembly.CanAcceptAt(0, ItemManager.Instance.Create("electric_motor")) &&
 			!finalAssembly.CanAcceptAt(0, ItemManager.Instance.Create("box_core")) &&
-			!finalAssembly.CanAcceptAt(0, ItemManager.Instance.Create("singularity_battery")), "Fast assembly admitted a box core or battery");
+			!finalAssembly.CanAcceptAt(0, ItemManager.Instance.Create("singularity_battery")), "Coupling admitted an invalid part");
+		Stock(finalAssembly, "small_folding_engine", 1);
 		Stock(preassembly, "copper_heat_sink", 1);
-		Stock(preassembly, "singularity_wafer", 2);
-		Stock(finalAssembly, "electric_motor", 1);
 		world.AdvanceTicks(1);
-		Require(preassembly.IsProducing && preassembly.ProcessingDurationTicks == 60, "Iris preassembly did not start");
-		world.AdvanceTicks(65);
-		Require(finalAssembly.IsProducing && finalAssembly.ProcessingDurationTicks == 80, "Iris assembly did not start with its ingredients");
+		Require(preassembly.IsProducing && preassembly.ProcessingDurationTicks == 20, "One heat sink should make a coupler");
+		world.AdvanceTicks(25);
+		Require(finalAssembly.GetInputSlot(0) is { Count: 1, Item.Id: "small_folding_engine" },
+			"The coupler recipe should wait for its second small engine");
+		Require(!finalAssembly.IsProducing && finalAssembly.GetInputSlot(1) is { Count: 1, Item.Id: "folding_iris" },
+			"Coupling must wait for the coupler");
+		Stock(finalAssembly, "small_folding_engine", 1);
+		Stock(finalAssembly, "folding_iris", 1);
 		world = FactoryWorld.Deserialize(world.Serialize());
 		world.AdvanceTicks(85);
 		Require(world.Inventory.Slot(2) is { Count: 1, Item.Id: first } && world.Inventory.BagEngines == new EngineStock(11, 2),
-			"The restored iris recipe did not deliver one level-one engine to the backpack");
+			"The restored coupling job did not deliver one level-one engine to the backpack");
 
 		research.Reset();
 		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04", .. AdvancedEngineTechnologies, "L02", "L06"]);
@@ -715,11 +721,11 @@ public partial class ResearchSystem : Node
 		Stock(uploader, "folding_iris", 1);
 		uploader.Machine.UploadTargetSlot = 7;
 		world.AdvanceTicks(2);
-		Require(uploader.InputCount == 1 && world.Inventory.Slot(7).Count == 0, "Locked backpack slot consumed an iris");
+		Require(uploader.InputCount == 1 && world.Inventory.Slot(7).Count == 0, "Locked backpack slot consumed a coupler");
 		uploader.Machine.UploadTargetSlot = 3;
 		world.AdvanceTicks(2);
 		Require(world.Inventory.Slot(3) is { Count: 1, Item.Id: "folding_iris", Item.PackingLevel: 0 } && uploader.InputCount == 0,
-			"Uploader did not preserve the iris as an ordinary physical item");
+			"Uploader did not preserve the coupler as an ordinary physical item");
 		research.Reset();
 
 		static void Stock(PlacedBuilding building, string id, int amount) =>
@@ -781,7 +787,7 @@ public partial class ResearchSystem : Node
 			Require(items.Create(ItemManager.CopperIngotId, 1).SaleValue == (Credits)copperValue * 100 &&
 				items.Create(ItemManager.CopperIngotId, 2).SaleValue == (Credits)copperValue * 10_000,
 				"Packed sale value did not scale by 100 per packing level");
-			Require(items.Create(FoldingEngines.Level1Id).SaleValue == 41 && items.Create(FoldingEngines.Level2Id).SaleValue == 152,
+			Require(items.Create("folding_iris").SaleValue == 10 && items.Create(FoldingEngines.Level1Id).SaleValue == 82 && items.Create(FoldingEngines.Level2Id).SaleValue == 234,
 				"Folding engine sale value did not match its unit cost");
 
 			var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 100 });
@@ -791,10 +797,10 @@ public partial class ResearchSystem : Node
 			Require(world.Earned == 300, $"Packed cargo sale credited {world.Earned} instead of 300");
 			Require(market.Machine.Accept(items.Create(FoldingEngines.Level2Id)), "Market rejected a folding engine");
 			world.AdvanceTicks(1);
-			Require(world.Earned == 452, $"Folding engine sale credited {world.Earned} instead of 152 more");
+			Require(world.Earned == 534, $"Folding engine sale credited {world.Earned} instead of 234 more");
 			Require(market.Machine.Accept(items.Create(ItemManager.CopperIngotId, 2)), "Market rejected level-two packed cargo");
 			world.AdvanceTicks(1);
-			Require(world.Earned == 30_452, "Level-two packed cargo did not sell for 100× per packing level");
+			Require(world.Earned == 30_534, "Level-two packed cargo did not sell for 100× per packing level");
 
 			world = FactoryWorld.Deserialize(new FactoryWorldSaveData {
 				Money = 0,
@@ -805,7 +811,7 @@ public partial class ResearchSystem : Node
 			});
 			Require(world.Inventory.TakeFromBag(0) && world.Inventory.Sell(world) && world.Money == 30_000,
 				"Backpack sale did not pay 100× per packing level");
-			Require(world.Inventory.TakeFromBag(1) && world.Inventory.Sell(world) && world.Money == 30_041,
+			Require(world.Inventory.TakeFromBag(1) && world.Inventory.Sell(world) && world.Money == 30_082,
 				"Backpack sale refused a folding engine or credited the wrong price");
 		}
 		finally { research.Reset(); }
@@ -1344,12 +1350,12 @@ public partial class ResearchSystem : Node
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			var scroll = (ScrollContainer)selector.FindChild("Scroll", true, false);
 			var baseRecipe = (BlueprintActionButton)hud.FindChild("folding_engine", true, false);
-			var irisRecipe = (BlueprintActionButton)hud.FindChild("folding_engine_iris", true, false);
-			scroll.EnsureControlVisible(irisRecipe);
+			var couplingRecipe = (BlueprintActionButton)hud.FindChild("folding_engine_iris", true, false);
+			scroll.EnsureControlVisible(couplingRecipe);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			Require(baseRecipe.IsVisibleInTree() && irisRecipe.IsVisibleInTree(), "The recipe picker did not offer both engine assembly routes");
-			Click(viewport, irisRecipe);
-			Require(assembler.SelectedRecipeId == "folding_engine_iris", "Selecting iris assembly did not configure the machine");
+			Require(baseRecipe.IsVisibleInTree() && couplingRecipe.IsVisibleInTree(), "The recipe picker did not offer both engine assembly routes");
+			Click(viewport, couplingRecipe);
+			Require(assembler.SelectedRecipeId == "folding_engine_iris", "Selecting engine coupling did not configure the machine");
 			selector = (BlueprintActionButton)hud.FindChild("MachineRecipeSelector", true, false);
 			Require(selector.GetParent().GetChildren().OfType<HBoxContainer>()
 				.SelectMany(row => row.GetChildren().OfType<ItemInfo>()).Any(tile => tile.ItemId == FoldingEngines.Level1Id),
@@ -1758,6 +1764,7 @@ public partial class ResearchSystem : Node
 			Require(!Card("K05").IsVisibleInTree() && Card("M19").IsVisibleInTree(), "Compression revealed packing early or hid the optional branch");
 			CompleteResearch("M19");
 			Require(!research.TryEnqueue("P06"), "Heat sinks alone unlocked fast assembly without the cargo drive technology");
+			CompleteResearch("M23", "M24");
 			await Pick("M30");
 			Click(viewport, enqueue);
 			SpendBank(research.StoredData);
@@ -1766,7 +1773,6 @@ public partial class ResearchSystem : Node
 			await Pick("P07");
 			Click(viewport, enqueue);
 			FundAndAdvance(DataCost("P07"));
-			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			await Pick("P06");
 			Require(!enqueue.Disabled && !Unlocked("K05"), "Fast assembly was gated on packing instead of cargo drive research");
 			await Pick("K05");
@@ -2029,7 +2035,7 @@ public partial class ResearchSystem : Node
 			Require(world.Money == 0 && !lab.PendingPurchase && !Unlocked("M08") && !Unlocked("M09") && !Unlocked("M23"),
 				"Commissioning the station with its transceiver charged the wrong price or granted research");
 			CompleteResearch(EngineTechnologies);
-			CompleteResearch("K04", "M30");
+			CompleteResearch("K04", "M30", "M23", "M24");
 			Require(research.TryEnqueue("P07"), "Could not begin cargo drive research");
 			FundAndAdvance(DataCost("P07") + 300);
 			long studySpend = world.ResearchDataPerSecond;

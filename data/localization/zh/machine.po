@@ -273,27 +273,27 @@ msgstr "研究站"
 
 #: data/machines/silicon_ore_source.tres:29
 msgid "machine.silicon_ore_source.description"
-msgstr "供应硅矿石。"
+msgstr "供应硅岩。"
 
 #: data/machines/silicon_ore_source.tres:28
 msgid "machine.silicon_ore_source.name"
-msgstr "硅矿石资源箱"
+msgstr "硅岩资源箱"
 
 #: data/machines/silicon_ore_source_100.tres:30
 msgid "machine.silicon_ore_source_100.description"
-msgstr "供应硅矿石。"
+msgstr "供应硅岩。"
 
 #: data/machines/silicon_ore_source_100.tres:29
 msgid "machine.silicon_ore_source_100.name"
-msgstr "硅矿石资源箱（100 件）"
+msgstr "硅岩资源箱（100 件）"
 
 #: data/machines/silicon_ore_source_1000.tres:30
 msgid "machine.silicon_ore_source_1000.description"
-msgstr "供应硅矿石。"
+msgstr "供应硅岩。"
 
 #: data/machines/silicon_ore_source_1000.tres:29
 msgid "machine.silicon_ore_source_1000.name"
-msgstr "硅矿石资源箱（1000 件）"
+msgstr "硅岩资源箱（1000 件）"
 
 #: data/machines/singularity_crystal_source.tres:29
 msgid "machine.singularity_crystal_source.description"
