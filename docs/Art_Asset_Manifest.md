@@ -152,7 +152,7 @@
 | 30 | `item_industrial_diamond` | 多棱工业晶体与冷色切面 | P2 |
 | 31 | `item_folding_engine` | 冷铁机壳、黑色腔室与双侧铜绕组 | P2 |
 | 32 | `item_folding_engine_mk2` | 冷铁方壳、双层腔室与中央铜脊 | P2 |
-| 33 | `item_folding_iris` | 铜色六边框与黑色光阑 | P2 |
+| 33 | `item_folding_iris` | 铜鳍轮缘、中央轴孔与两侧黑色奇点薄片 | P2 |
 | 34 | `item_opposed_crystal_core` | 铜质托座承接反向双晶 | P2 |
 | 35 | `item_small_folding_engine` | 双侧绕组与中心奇点菱核 | P2 |
 | 36 | `item_array_tuner` | 硅晶体与铜触点构成的铁壳调谐板 | P2 |
