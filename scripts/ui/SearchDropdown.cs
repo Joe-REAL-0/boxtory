@@ -64,6 +64,7 @@ public partial class SearchDropdown : CanvasLayer
 
 	internal void BindItemGrid(Action<string?> choose, string clearHint, Func<string, bool> isSelected, bool closeOnSelect)
 	{
+		_refreshOnCatalogChange = true;
 		void RefreshSelection()
 		{
 			foreach (var (tile, _, id) in _searchable) tile.SetPressedNoSignal(isSelected(id));
@@ -75,13 +76,14 @@ public partial class SearchDropdown : CanvasLayer
 			clear.TooltipText = clearHint;
 			menu.AddOption(clear, () => { choose(null); RefreshSelection(); }, closeOnSelect: closeOnSelect);
 
-			foreach (string id in ItemManager.Instance.ItemIds)
+			var items = ItemManager.Instance;
+			foreach (string id in items.ItemIds)
 			{
-				if (!ItemManager.Instance.IsUnlocked(id)) continue;
+				if (!items.IsUnlocked(id)) continue;
 				var tile = (_optionScene ??= GD.Load<PackedScene>("res://scene/prefab/common/dropdown_item_option.tscn")).Instantiate<ItemInfo>();
 				tile.Name = id;
 				tile.SetItem(id);
-				menu.AddOption(tile, () => { choose(id); RefreshSelection(); }, L10n.Text(ItemManager.Instance.GetInfo(id).Name), id,
+				menu.AddOption(tile, () => { choose(id); RefreshSelection(); }, L10n.Text(items.GetInfo(id).Name), id,
 					closeOnSelect: closeOnSelect);
 			}
 

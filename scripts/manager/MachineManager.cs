@@ -45,7 +45,8 @@ public partial class MachineManager : Node
 			var recipes = new Recipe[resource.RecipeIds.Length];
 			for (int i = 0; i < recipes.Length; i++) recipes[i] = RecipeManager.Instance.Create(resource.RecipeIds[i]);
 			var definition = new BuildingDefinition(resource.Kind, resource.DisplayName, resource.Price, resource.Size,
-				ReadPorts(resource.InputPorts), ReadPorts(resource.OutputPorts), Array.AsReadOnly((string[])resource.AcceptedItemIds.Clone()),
+				ReadPorts(resource.InputPorts), ReadPorts(resource.OutputPorts),
+				resource.AcceptsAllItems ? ItemManager.Instance.ItemIds : Array.AsReadOnly((string[])resource.AcceptedItemIds.Clone()),
 				string.IsNullOrEmpty(resource.SourceItemId) ? null : resource.SourceItemId,
 				resource.ProcessingLevel == 0 ? null : resource.ProcessingLevel, Array.AsReadOnly(recipes),
 				resource.AllowsConcurrentInputs, resource.Variant, ReadSlots(resource.InputBufferSlots), ReadSlots(resource.OutputBufferSlots),
