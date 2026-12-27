@@ -2349,3 +2349,9 @@ msgstr "转角"
 
 msgid "ui.variant_route"
 msgstr "线路 {0}"
+
+msgid "ui.production_team"
+msgstr "制作组"
+
+msgid "ui.contact_email"
+msgstr "联系邮箱"
