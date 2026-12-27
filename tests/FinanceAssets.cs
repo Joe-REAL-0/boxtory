@@ -50,11 +50,11 @@ internal static class FinanceAssets
                     new() { ItemId = ItemManager.IronIngotId, Count = 1, PackingLevel = 1 }],
             },
         });
-        Require(!sellable.ShouldOfferEmergencyLoan && sellable.Inventory.LiquidationValue == 341,
+        Require(!sellable.ShouldOfferEmergencyLoan && sellable.Inventory.LiquidationValue == 365,
             "Folding engines and packed cargo must count as sellable assets");
         Require(sellable.Inventory.TakeFromBag(1) && sellable.Inventory.Sell(sellable) && sellable.Money == 300,
             "Packed cargo did not sell for 100× its loose price");
-        Require(sellable.Inventory.TakeFromBag(0) && sellable.Inventory.Sell(sellable) && sellable.Money == 341,
+        Require(sellable.Inventory.TakeFromBag(0) && sellable.Inventory.Sell(sellable) && sellable.Money == 365,
             "Folding engine was refused by the backpack sale slot");
     }
 

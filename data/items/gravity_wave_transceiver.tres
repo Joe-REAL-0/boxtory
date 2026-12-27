@@ -7,7 +7,7 @@
 script = ExtResource("1")
 Id = "gravity_wave_transceiver"
 DisplayName = "item.gravity_wave_transceiver.name"
-Value = 28
+Value = 36
 ProcessingDifficulty = 1
 PackingLevel = 0
 Icon = ExtResource("Icon")

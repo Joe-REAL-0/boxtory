@@ -59,7 +59,8 @@ public static class BlueprintCompiler
 			for (int i = 0; i < building.OutputPorts.Count; i++)
 			{
 				var endpoint = new CompiledEndpoint(id, i);
-				if (!building.IsOutputEnabled(i))
+				// Boundary ports can acquire a connection when the compiled box is installed.
+				if (!building.IsOutputConfigured(i))
 				{
 					_closedOutputs.Add(building.OutputPorts[i]);
 					_restrictedOutlets.Add(endpoint);
@@ -167,6 +168,14 @@ public static class BlueprintCompiler
 							}
 							continue;
 						}
+						if (building.Kind == BuildingKind.Buyer)
+						{
+							var products = option.Recipe.Outputs.Where(output => output.ResourceId != RecipeManager.FundsId &&
+								output.ResourceId != RecipeManager.ResearchDataId).Select(output => output.ResourceId).ToArray();
+							var purchase = AddStep(id, Array.Empty<string>(), products, isSupply: true);
+							for (int output = 0; output < building.OutputPorts.Count; output++) Bind(Outputs, purchase, output, products);
+							continue;
+						}
 						var step = AddStep(id, ItemResources(option.Inputs), ItemResources(option.Outputs));
 						for (int input = 0; input < building.InputPorts.Count; input++) Bind(Inputs, step, input, step.Inputs);
 						for (int output = 0; output < building.OutputPorts.Count; output++) Bind(Outputs, step, output, step.Outputs);
@@ -175,7 +184,7 @@ public static class BlueprintCompiler
 				else if (building.Definition.SourceItemId is string supply)
 				{
 					var step = AddStep(id, Array.Empty<string>(), new[] { supply }, isSupply: true);
-					Bind(Outputs, step, 0, step.Outputs);
+					for (int output = 0; output < building.OutputPorts.Count; output++) Bind(Outputs, step, output, step.Outputs);
 				}
 				else if (building.Definition.IsTransport || building.Kind == BuildingKind.Warehouse)
 				{
@@ -641,7 +650,7 @@ public static class BlueprintCompiler
 
 	private static bool ValidEndpoint(Dictionary<string, PlacedBuilding> devices, CompiledEndpoint endpoint, bool input) =>
 		!string.IsNullOrEmpty(endpoint.DeviceId) && devices.TryGetValue(endpoint.DeviceId, out var building) &&
-		(uint)endpoint.Port < (input ? building.InputPorts.Count : building.OutputPorts.Count) && (input || building.IsOutputEnabled(endpoint.Port));
+		(uint)endpoint.Port < (input ? building.InputPorts.Count : building.OutputPorts.Count) && (input || building.IsOutputConfigured(endpoint.Port));
 
 	private static bool ValidTransportSettings(BlueprintBuildingData layout)
 	{

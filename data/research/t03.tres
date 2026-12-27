@@ -9,6 +9,6 @@ DisplayName = "research.t03.name"
 Description = "research.t03.description"
 Category = 3
 Column = 15
-RequiredData = 16000
+RequiredData = 8000
 Prerequisites = PackedStringArray("K05", "T02")
 Features = Array[int]([1])

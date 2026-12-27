@@ -9,6 +9,6 @@ DisplayName = "research.m32.name"
 Description = "research.m32.description"
 Category = 1
 Column = 18
-RequiredData = 16800
+RequiredData = 4800
 Prerequisites = PackedStringArray("M31", "M22")
 Features = Array[int]([7])

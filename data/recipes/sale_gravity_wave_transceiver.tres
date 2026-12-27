@@ -10,7 +10,7 @@ ResourceId = "gravity_wave_transceiver"
 [sub_resource type="Resource" id="Amount_1"]
 script = ExtResource("2")
 ResourceId = "funds"
-Amount = 28
+Amount = 36
 
 [resource]
 script = ExtResource("1")

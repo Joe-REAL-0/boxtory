@@ -7,7 +7,7 @@
 script = ExtResource("1")
 Id = "basic_control_board"
 DisplayName = "item.basic_control_board.name"
-Value = 14
+Value = 20
 InitialResearchValue = 12000
 ProcessingDifficulty = 1
 PackingLevel = 0

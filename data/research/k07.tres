@@ -9,5 +9,5 @@ DisplayName = "research.k07.name"
 Description = "research.k07.description"
 Category = 0
 Column = 21
-RequiredData = 40000
+RequiredData = 24000
 Prerequisites = PackedStringArray("K06")
