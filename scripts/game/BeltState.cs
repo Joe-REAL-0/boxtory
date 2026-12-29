@@ -8,6 +8,8 @@ internal sealed class BeltState
 	internal ItemDefinition? MovingItem;
 	internal int MovingPort = -1;
 	internal long ReadyTick;
+	// Instant deliveries already occupy the shared input while crossing the first half-cell.
+	internal long IntakeReadyTick;
 	internal int NextInput;
 	private int _remainingInputs;
 	internal bool RequestPending;
@@ -34,12 +36,13 @@ internal sealed class BeltState
 
 	internal bool Start(long tick, int duration)
 	{
-		if (MovingItem != null || Output != null) return false;
+		if (MovingItem != null || Output != null || tick < IntakeReadyTick) return false;
 		for (int port = 0; port < Inputs.Length; port++)
 		{
 			if (Inputs[port] == null) continue;
 			MovingItem = Inputs[port];
 			Inputs[port] = null;
+			IntakeReadyTick = 0;
 			MovingPort = port;
 			ReadyTick = checked(tick + duration);
 			return true;
@@ -62,6 +65,7 @@ internal sealed class BeltState
 	{
 		Array.Clear(Inputs);
 		Output = MovingItem = null;
+		IntakeReadyTick = 0;
 		NextInput = 0;
 		_remainingInputs = 0;
 		RequestPending = false;

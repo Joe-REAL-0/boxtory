@@ -34,7 +34,8 @@ internal sealed partial class PortDiagram : GridContainer
 			int port = 0;
 			while (port < building.OutputPorts.Count && building.OutputPorts[port].Facing != facing) port++;
 			var arm = _ports[i] = GetNode<CenterContainer>(node);
-			arm.AddChild(createPort(facing, port < building.OutputPorts.Count ? port : -1));
+			var control = createPort(facing, port < building.OutputPorts.Count ? port : -1);
+			arm.AddChild(control);
 		}
 	}
 

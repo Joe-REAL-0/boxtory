@@ -245,6 +245,7 @@ assets/
 ```
 
 - `junction_states.png` uses a 12×3 grid for the 33 32×32 bitmap frames: crossing states occupy row 0 columns 0–8; splitter states occupy rows 1–2 and row 0 columns 9–11. Every input and output port has a baked directional arrow; runtime only crops a bitmap frame.
+- 物品传送装置使用 `assets/machines/corridor_port.png`，单帧 32×32，不留透明边。棋盘和详情页直接使用同一张贴图，不叠加程序绘制的机身、轨道或指示灯。
 - `processor.png` 与 `assembler.png` 为 64×32（待机、工作两张 32×32 帧）；六种资源箱为 32×32 单帧。物品原图位于 `assets/items/`（16×16）。
 - 三级传送带保留 `assets/conveyors*.png` 的帧坐标，满幅绘制。旧 `assets/production.png` 已由独立设备贴图替换；`funds.svg`、`research_data.svg` 仍用于 HUD。
 

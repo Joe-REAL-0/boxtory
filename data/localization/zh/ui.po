@@ -33,7 +33,7 @@ msgstr "加速燃料"
 
 #: scripts/ui/WorkshopHud.cs:696
 msgid "ui.accept_deliveries_only_from_belts_crossings_and_splitters"
-msgstr "只接收传送带、交叉器和分流器的来料。"
+msgstr "只接收传送带、交叉器、分流器和物品传送装置的来料。"
 
 #: scene/prefab/blueprint/blueprint_inlet_settings.tscn:57
 msgid "ui.accept_items_as_needed"
@@ -204,10 +204,6 @@ msgstr "{0} 张蓝图"
 #: scene/global_ui.tscn:129 scene/prefab/hud/workshop_hud.tscn:198
 msgid "ui.blueprints_6c7266"
 msgstr "蓝图"
-
-#: scene/global_ui.tscn:132
-msgid "ui.blueprints_g"
-msgstr "蓝图 (G)"
 
 #: scene/prefab/blueprint/blueprint_library_window.tscn:272
 msgid "ui.blueprints_selected"
@@ -1607,10 +1603,6 @@ msgstr "科研价值 {0}"
 msgid "ui.research_value_too_high_unpack_first"
 msgstr "科研价值过高，请先解包"
 
-#: scene/global_ui.tscn:154
-msgid "ui.research_y"
-msgstr "科研 (Y)"
-
 #: scripts/ui/RecipeInfo.cs:197
 msgid "ui.researchable_items"
 msgstr "可研究的物品"
@@ -2287,10 +2279,6 @@ msgstr "车间存档"
 msgid "ui.world"
 msgstr "世界"
 
-#: scene/global_ui.tscn:143
-msgid "ui.world_h"
-msgstr "世界 (H)"
-
 #: scripts/ui/MosaicArt.cs:35
 msgid "ui.yellow_block"
 msgstr "黄色方块"
@@ -2312,7 +2300,10 @@ msgid "ui.accept_loan"
 msgstr "同意"
 
 msgid "ui.central_plot_expansion"
-msgstr "初始厂区：3×3 → 5×5"
+msgstr "核心区：{0}×{0} → {1}×{1}"
+
+msgid "ui.all_plot_purchases"
+msgstr "开放全部剩余地块的购买资格（地价另付）"
 
 msgid "ui.bgm_track_opening"
 msgstr "五乘五"
@@ -2355,3 +2346,6 @@ msgstr "制作组"
 
 msgid "ui.contact_email"
 msgstr "联系邮箱"
+
+msgid "ui.fmos_initializing"
+msgstr "fm.OS 正在初始化..."

@@ -7,6 +7,10 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: scripts/game/FactoryWorld.Land.cs:34
+msgid "game.center"
+msgstr "Center"
+
 #: scripts/game/Workshop.cs:285
 msgid "game.backpack_locked_complete_logistics_tech_l02_first"
 msgstr "Backpack locked: complete logistics tech L02 first"
@@ -28,8 +32,8 @@ msgid "game.bottom"
 msgstr "Bottom"
 
 #: scripts/game/Workshop.cs:546
-msgid "game.bought_the_plot_plots_owned_9"
-msgstr "Bought the {0} plot · Plots owned: {1}/9"
+msgid "game.plot_purchased"
+msgstr "Bought a plot to the {0} · Outer plots: {1}/{2}"
 
 #: scripts/game/BlueprintCompiler.cs:289
 msgid "game.box_at_cannot_use_open_and_save_that_blueprint_again"

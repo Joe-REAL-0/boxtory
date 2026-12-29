@@ -33,7 +33,7 @@ msgstr "Acceleration fuel"
 
 #: scripts/ui/WorkshopHud.cs:696
 msgid "ui.accept_deliveries_only_from_belts_crossings_and_splitters"
-msgstr "Accept deliveries only from belts, crossings and splitters."
+msgstr "Accept deliveries only from belts, crossings, splitters and item teleporters."
 
 #: scene/prefab/blueprint/blueprint_inlet_settings.tscn:57
 msgid "ui.accept_items_as_needed"
@@ -204,10 +204,6 @@ msgstr "Blueprints: {0}"
 #: scene/global_ui.tscn:129 scene/prefab/hud/workshop_hud.tscn:198
 msgid "ui.blueprints_6c7266"
 msgstr "Blueprints"
-
-#: scene/global_ui.tscn:132
-msgid "ui.blueprints_g"
-msgstr "Blueprints (G)"
 
 #: scene/prefab/blueprint/blueprint_library_window.tscn:272
 msgid "ui.blueprints_selected"
@@ -1607,10 +1603,6 @@ msgstr "Research value {0}"
 msgid "ui.research_value_too_high_unpack_first"
 msgstr "Research value too high; unpack first."
 
-#: scene/global_ui.tscn:154
-msgid "ui.research_y"
-msgstr "Research (Y)"
-
 #: scripts/ui/RecipeInfo.cs:197
 msgid "ui.researchable_items"
 msgstr "Researchable items"
@@ -2287,10 +2279,6 @@ msgstr "Workshop saves"
 msgid "ui.world"
 msgstr "World"
 
-#: scene/global_ui.tscn:143
-msgid "ui.world_h"
-msgstr "World (H)"
-
 #: scripts/ui/MosaicArt.cs:35
 msgid "ui.yellow_block"
 msgstr "Yellow block"
@@ -2312,7 +2300,10 @@ msgid "ui.accept_loan"
 msgstr "Accept"
 
 msgid "ui.central_plot_expansion"
-msgstr "Starting floor: 3×3 → 5×5"
+msgstr "Station core: {0}×{0} → {1}×{1}"
+
+msgid "ui.all_plot_purchases"
+msgstr "Buy all remaining plots (land costs extra)"
 
 msgid "ui.bgm_track_opening"
 msgstr "Five by Five"
@@ -2355,3 +2346,6 @@ msgstr "Credits"
 
 msgid "ui.contact_email"
 msgstr "Contact Email"
+
+msgid "ui.fmos_initializing"
+msgstr "fm.OS initializing..."

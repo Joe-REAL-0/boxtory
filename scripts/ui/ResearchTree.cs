@@ -387,8 +387,12 @@ public sealed partial class ResearchTree : Control
 
 	private static string FeatureText(ResearchFeature feature) => feature switch
 	{
-		ResearchFeature.CentralPlotExpansion => L10n.Text("ui.central_plot_expansion"),
-		ResearchFeature.PlotPurchases => L10n.Format("ui.buy_more_plots_allowances_stack_land_costs_extra", ResearchManager.PlotPurchasesPerGrant),
+		ResearchFeature.CentralPlotExpansion => L10n.Format("ui.central_plot_expansion", 3, 5),
+		ResearchFeature.CoreSeven => L10n.Format("ui.central_plot_expansion", 5, 7),
+		ResearchFeature.CoreNine => L10n.Format("ui.central_plot_expansion", 7, 9),
+		ResearchFeature.PlotPurchases => L10n.Format("ui.buy_more_plots_allowances_stack_land_costs_extra", ResearchManager.FirstPlotGrant),
+		ResearchFeature.ExtraPlotPurchases => L10n.Format("ui.buy_more_plots_allowances_stack_land_costs_extra", ResearchManager.ExtraPlotGrant),
+		ResearchFeature.AllPlots => L10n.Text("ui.all_plot_purchases"),
 		ResearchFeature.Backpack => L10n.Format("ui.unlock_backpack_slots_items_per_slot", ResearchManager.InitialBackpackSlots, ResearchManager.InitialBackpackStack),
 		ResearchFeature.BackpackSlots => L10n.Format("ui.backpack_slots", ResearchManager.InitialBackpackSlots, ResearchManager.ExpandedBackpackSlots),
 		ResearchFeature.BackpackStack => L10n.Format("ui.items_per_slot", ResearchManager.InitialBackpackStack, ResearchManager.ExpandedBackpackStack),

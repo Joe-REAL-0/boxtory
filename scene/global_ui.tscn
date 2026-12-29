@@ -143,8 +143,6 @@ focus_mode = 0
 text = "ui.blueprints_6c7266"
 script = ExtResource("TactileTabButton")
 SquareStyle = true
-metadata/_boxtory_hover_title = "ui.blueprints_g"
-metadata/_boxtory_hover_body = ""
 
 [node name="FactoryTab" type="Button" parent="SessionOverlay/WorkspaceTabs/Tabs"]
 unique_name_in_owner = true
@@ -154,8 +152,6 @@ focus_mode = 0
 text = "ui.world"
 script = ExtResource("TactileTabButton")
 SquareStyle = true
-metadata/_boxtory_hover_title = "ui.world_h"
-metadata/_boxtory_hover_body = ""
 
 [node name="ResearchTab" type="Button" parent="SessionOverlay/WorkspaceTabs/Tabs"]
 unique_name_in_owner = true
@@ -165,8 +161,6 @@ focus_mode = 0
 text = "ui.research_980628"
 script = ExtResource("TactileTabButton")
 SquareStyle = true
-metadata/_boxtory_hover_title = "ui.research_y"
-metadata/_boxtory_hover_body = ""
 
 [node name="GlobalResources" type="HBoxContainer" parent="SessionOverlay"]
 unique_name_in_owner = true

@@ -366,3 +366,9 @@ msgstr "储存来货，并按出口筛选要送出的物品。"
 #: data/machines/warehouse.tres:85
 msgid "machine.warehouse.name"
 msgstr "仓库"
+
+msgid "machine.corridor_port.name"
+msgstr "物品传送装置"
+
+msgid "machine.corridor_port.description"
+msgstr "收到的物品会在同一刻进入配对装置的输出槽。每面的开关同时控制输入和输出。"

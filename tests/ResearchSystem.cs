@@ -124,6 +124,7 @@ public partial class ResearchSystem : Node
 		var categories = new[] { ResearchCategory.Main, ResearchCategory.Industry, ResearchCategory.Resource, ResearchCategory.Logistics, ResearchCategory.Trade };
 		var lanes = categories.Select((category, i) => (category, i)).ToDictionary(p => p.category, p => p.i);
 		var layout = new ResearchMapLayout(ResearchManager.Nodes, lanes);
+		Require(layout.Positions["T04"].X == layout.Positions.Values.Max(pos => pos.X), "Final expansion is not in the last column");
 		var size = ResearchMapLayout.CardSize;
 		const float rowStep = ResearchMapLayout.RowStep, columnStep = ResearchMapLayout.ColumnStep;
 		bool OnCenterline(float y) => layout.Positions.Values.Any(pos => Mathf.IsEqualApprox(pos.Y + size.Y / 2, y));
@@ -255,7 +256,10 @@ public partial class ResearchSystem : Node
 		{
 			ResearchFeature[] expected = node.Id switch {
 				"T00" => [ResearchFeature.CentralPlotExpansion],
-				"T01" or "T02" or "T03" or "T04" => [ResearchFeature.PlotPurchases],
+				"T01" => [ResearchFeature.CoreSeven],
+				"T02" => [ResearchFeature.CoreNine, ResearchFeature.PlotPurchases],
+				"T03" => [ResearchFeature.ExtraPlotPurchases],
+				"T04" => [ResearchFeature.AllPlots],
 				"L02" => [ResearchFeature.Backpack], "L09" => [ResearchFeature.BackpackSlots],
 				"L10" => [ResearchFeature.BackpackStack], "M29" => [ResearchFeature.DataStorage],
 				"M31" => [ResearchFeature.DataStorageII], "M32" => [ResearchFeature.DataStorageIII], _ => []
@@ -275,28 +279,28 @@ public partial class ResearchSystem : Node
 		manager.AttachSession(1, "iron-funded station", 0, world);
 		try
 		{
-			var furnace = Place(world, BuildingKind.Furnace, new(7, 7), 2);
+			var furnace = Place(world, BuildingKind.Furnace, FactoryWorld.PlotCenter(0), 2);
 			Require(furnace.TrySelectRecipe(RecipeManager.IronSmeltingId) &&
-				world.EditPlace(new BlueprintBuildingData { Kind = BuildingKind.Market, Rotation = 2 }, new(6, 7)) && world.Money == 155,
+				world.EditPlace(new BlueprintBuildingData { Kind = BuildingKind.Market, Rotation = 2 }, FactoryWorld.PlotCenter(0) + new Vector2I(-1, 0)) && world.Money == 155,
 				"Could not start the iron ingot line from 200 credits");
 			void SellIronCrates(int count)
 			{
 				for (int i = 0; i < count; i++)
 				{
-					var crate = Place(world, BuildingKind.IronSource, new(8, 7), 2);
+					var crate = Place(world, BuildingKind.IronSource, FactoryWorld.PlotCenter(0) + new Vector2I(1, 0), 2);
 					world.AdvanceTicks(1200);
 					Require(world.At(crate.Cell) == null, "Iron crate was not exhausted");
 				}
 			}
 			SellIronCrates(FundsCost("T00") / 10);
-			Require(!world.CanPlace(BuildingKind.Market, new(5, 7), 2) && CompleteCredit("T00") &&
-				world.CanPlace(BuildingKind.Market, new(5, 7), 2), "Starter line could not fund its floor extension");
+			Require(!world.CanPlace(BuildingKind.Market, FactoryWorld.PlotCenter(0) + new Vector2I(-2, 0), 2) && CompleteCredit("T00") &&
+				world.CanPlace(BuildingKind.Market, FactoryWorld.PlotCenter(0) + new Vector2I(-2, 0), 2), "Starter line could not fund its floor extension");
 			SellIronCrates(14);
 			Require(world.Money == 295 && ResearchSystem.CompleteCredit("P02"), "Fourteen iron crates did not fund metal forming");
 			// Move the empty market one cell down the line by undoing its placement at full price.
 			Require(world.UndoEdit(), "Could not move the empty market");
-			Place(world, BuildingKind.Market, new(5, 7), 2);
-			var press = Place(world, BuildingKind.Processor, new(6, 7), 2);
+			Place(world, BuildingKind.Market, FactoryWorld.PlotCenter(0) + new Vector2I(-2, 0), 2);
+			var press = Place(world, BuildingKind.Processor, FactoryWorld.PlotCenter(0) + new Vector2I(-1, 0), 2);
 			Require(press.TrySelectRecipe("iron_plate") && world.Money == 45, "Could not afford the plate line");
 			int researchBudget = StationTechnologies.Where(id => id != "P02").Sum(FundsCost);
 			BuildingKind[] newEquipment = [BuildingKind.IronSource, BuildingKind.CopperSource, BuildingKind.SingularityOreSource,
@@ -314,12 +318,12 @@ public partial class ResearchSystem : Node
 			Require(world.TryPlace(BuildingKind.Processor, press.Cell, 3) && press.TrySelectRecipe("iron_rotor") &&
 				world.TryPlace(BuildingKind.Furnace, furnace.Cell, 3) && furnace.TrySelectRecipe("refined_singularity_crystal"),
 				"Could not reconfigure the starter machines");
-			Place(world, BuildingKind.IronSource, new(6, 9), 3);
-			Require(Place(world, BuildingKind.Furnace, new(6, 8), 3).TrySelectRecipe(RecipeManager.IronSmeltingId), "Cannot smelt iron");
-			Place(world, BuildingKind.CopperSource, new(9, 5), 2);
-			Place(world, BuildingKind.Furnace, new(8, 5), 2);
-			Require(Place(world, BuildingKind.Processor, new(7, 5), 2).TrySelectRecipe("copper_wire"), "Cannot draw copper wire");
-			var coiler = Place(world, BuildingKind.Assembler, new(6, 5), 1);
+			Place(world, BuildingKind.IronSource, FactoryWorld.PlotCenter(0) + new Vector2I(-1, 2), 3);
+			Require(Place(world, BuildingKind.Furnace, FactoryWorld.PlotCenter(0) + new Vector2I(-1, 1), 3).TrySelectRecipe(RecipeManager.IronSmeltingId), "Cannot smelt iron");
+			Place(world, BuildingKind.CopperSource, FactoryWorld.PlotCenter(0) + new Vector2I(2, -2), 2);
+			Place(world, BuildingKind.Furnace, FactoryWorld.PlotCenter(0) + new Vector2I(1, -2), 2);
+			Require(Place(world, BuildingKind.Processor, FactoryWorld.PlotCenter(0) + new Vector2I(0, -2), 2).TrySelectRecipe("copper_wire"), "Cannot draw copper wire");
+			var coiler = Place(world, BuildingKind.Assembler, FactoryWorld.PlotCenter(0) + new Vector2I(-1, -2), 1);
 			Require(coiler.TrySelectRecipe("copper_coil") && !coiler.CanAcceptAt(0, ItemManager.Instance.Create(ItemManager.CopperIngotId)),
 				"The coil assembler must take wire, not ingots");
 			for (int tick = 0; tick < 200 && !coiler.IsProducing; tick++) world.AdvanceTicks(1);
@@ -327,9 +331,9 @@ public partial class ResearchSystem : Node
 				"Two copper wires must start one 60-tick coil batch");
 			world.AdvanceTicks(60);
 			Require(coiler.GetOutputSlot(0) is { Count: 1, Item.Id: "copper_coil" }, "The first wire batch did not yield one coil");
-			Require(Place(world, BuildingKind.Assembler, new(6, 6)).TrySelectRecipe("electric_motor"), "Could not build the motor line");
-			Place(world, BuildingKind.SingularityOreSource, new(7, 8), 3);
-			var assembly = Place(world, BuildingKind.Assembler, new(7, 6));
+			Require(Place(world, BuildingKind.Assembler, FactoryWorld.PlotCenter(0) + new Vector2I(-1, -1)).TrySelectRecipe("electric_motor"), "Could not build the motor line");
+			Place(world, BuildingKind.SingularityOreSource, FactoryWorld.PlotCenter(0) + new Vector2I(0, 1), 3);
+			var assembly = Place(world, BuildingKind.Assembler, FactoryWorld.PlotCenter(0) + new Vector2I(0, -1));
 			Require(assembly.TrySelectRecipe(ResearchManager.TransceiverId), "Cannot assemble a transceiver before K03");
 			for (int tick = 0; tick < 1200 && assembly.OutputCount == 0; tick++) world.AdvanceTicks(1);
 			Require(assembly.GetOutputSlot(0) is { Count: 1, Item.Id: ResearchManager.TransceiverId } && !Unlocked("K03") && !Unlocked("L02") &&
@@ -337,7 +341,7 @@ public partial class ResearchSystem : Node
 				"Three ores must yield the construction component before research starts");
 			Require(ResearchSystem.CompleteCredit("K03") && world.Money == saleBalance - budget + MachineManager.Instance.GetInfo(BuildingKind.ResearchLab).PlacementPrice && !research.TryEnqueue("M08"),
 				"Buying the sixth technology did not leave enough to build the station or enabled the queue early");
-			var lab = Place(world, BuildingKind.ResearchLab, new(8, 6));
+			var lab = Place(world, BuildingKind.ResearchLab, FactoryWorld.PlotCenter(0) + new Vector2I(1, -1));
 			Require(lab.PendingPurchase && !research.TryEnqueue("M08"), "An unsupplied station plan enabled research");
 			for (int tick = 0; tick < 200 && lab.PendingPurchase; tick++) world.AdvanceTicks(1);
 			Require(!lab.PendingPurchase && lab.InputCount == 0 && world.Money == saleBalance - budget && research.StoredData == 0 && research.SpeedPerTick == 1,
@@ -353,18 +357,19 @@ public partial class ResearchSystem : Node
 		research.Reset();
 		research.ImportUnlocks([.. StationTechnologies, "T00"]);
 		var initial = FactoryWorld.CreateForSession(manager).Serialize();
-		initial.Money = 13_421_772_045L; // Eight plots plus the station.
+		initial.Money = Credits.ParseExact("14411518807585586445"); // All eighteen plots plus the station.
 		var world = FactoryWorld.Deserialize(initial);
 		manager.AttachSession(1, "land research", 0, world);
 		try
 		{
-			BuildStation(world, new(5, 5));
+			BuildStation(world, FactoryWorld.PlotCenter(0) + new Vector2I(-1, -1));
 			string[] ids = ["T01", "T02", "T03", "T04"];
-			long price = 5_600;
-			int[] order = [7, 4, 0, 6, 3, 1, 5, 2];
-			Require(!world.TryPurchasePlot(0) && !world.TryPlace(BuildingKind.Belt, new(5, 4), 0), "Unresearched land was available");
+			Credits price = 5_600;
+			int[] limits = [0, 0, 3, 9, 18];
+			int[] order = [1, 4, 3, 15, 5, 16, 11, 2, 7, 6, 8, 17, 18, 12, 9, 13, 10, 14];
+			Require(!world.TryPurchasePlot(0) && !world.TryPlace(BuildingKind.Belt, new(0, 14), 0), "Unresearched land was available");
 			BlueprintBuildingData[] stamp = [new() { Kind = BuildingKind.Belt }, new() { Kind = BuildingKind.Belt, X = 1 }];
-			Require(!world.EditPlaceGroup(stamp, new(9, 6)) && world.At(new(9, 6)) == null, "A stamp crossed into an unowned plot");
+			Require(!world.EditPlaceGroup(stamp, FactoryWorld.PlotCenter(0) + new Vector2I(2, -1)) && world.At(FactoryWorld.PlotCenter(0) + new Vector2I(2, -1)) == null, "A stamp crossed into an unowned plot");
 			for (int i = 0; i < ids.Length; i++)
 			{
 				var node = ResearchManager.GetNode(ids[i]);
@@ -375,24 +380,25 @@ public partial class ResearchSystem : Node
 					if (i == 2) CompleteResearch("M30", "M23", "M24", "P07", "K05");
 					if (i == 3) CompleteResearch("M20", "M22", "M28", "M26", "P05", "K06");
 				}
-				Require(research.UnlockedLandPairs == i && research.TryEnqueue(node.Id), $"Could not start expansion {node.Id}");
+				Require(research.PlotPurchaseLimit == limits[i] && research.TryEnqueue(node.Id), $"Could not start expansion {node.Id}");
 				FundAndAdvance(node.RequiredData - 1);
-				Require(research.UnlockedLandPairs == i && (i + 1 == ids.Length || !research.TryEnqueue(ids[i + 1])),
+				Require(research.PlotPurchaseLimit == limits[i] && (i + 1 == ids.Length || !research.TryEnqueue(ids[i + 1])),
 					$"Unfinished expansion {node.Id} unlocked land or dependent research");
 				FundAndAdvance(1);
-				if (i == 0)
+				Require(research.CoreSize == (i == 0 ? 7 : 9) && research.PlotPurchaseLimit == limits[i + 1], $"Wrong expansion: {node.Id}");
+				if (i == 1)
 				{
-					Require(world.AvailablePlotPurchases == 2 && Enumerable.Range(0, 8).All(world.CanPurchasePlot),
-						"The first research did not offer every plot");
+					Require(Enumerable.Range(1, 18).Where(world.CanPurchasePlot).SequenceEqual([1, 2, 9, 10]) && !world.TryPurchasePlot(4),
+						"Only the four adjacent plots should be offered");
 					var poorData = world.Serialize();
 					poorData.Money = 5_599;
 					var poor = FactoryWorld.Deserialize(poorData);
-					Require(!poor.TryPurchasePlot(7) && poor.AvailablePlotPurchases == 2 && poor.Money == 5_599,
+					Require(!poor.TryPurchasePlot(1) && poor.AvailablePlotPurchases == 3 && poor.Money == 5_599,
 						"An unaffordable plot consumed a purchase opportunity");
 				}
-				if (i == 1) Require(world.AvailablePlotPurchases == 4, "Unused opportunities did not accumulate");
-				int start = i == 1 ? 0 : i * 2;
-				int end = i == 0 ? 0 : i * 2 + 2;
+				if (i == 2) Require(world.AvailablePlotPurchases == 7, "Unused opportunities did not accumulate");
+				int start = world.PurchasedPlotCount;
+				int end = i == 1 ? 2 : limits[i + 1];
 				for (int purchase = start; purchase < end; purchase++)
 				{
 					int plot = order[purchase];
@@ -402,24 +408,26 @@ public partial class ResearchSystem : Node
 					Require(world.NextPlotPrice == price && !world.CanPlace(BuildingKind.Belt, cell, 0) && world.TryPurchasePlot(plot) &&
 						!world.TryPurchasePlot(plot) && world.Money == before - price && world.AvailablePlotPurchases == remaining - 1 &&
 						world.CanPlace(BuildingKind.Belt, cell, 0), $"Incorrect cost, ownership or opportunity buying plot {plot}");
+					int corridors = Enumerable.Range(0, FactoryWorld.CorridorCount).Count(world.CorridorUnlocked);
+					Require(world.Buildings.Count(b => b.Kind == BuildingKind.CorridorPort) == 6 * corridors,
+						$"Missing or duplicate corridor devices after purchasing plot {plot}");
 					price *= 8;
 					if (purchase == 0)
 					{
 						var restored = FactoryWorld.Deserialize(world.Serialize());
-						Require(restored.OwnsPlot(7) && restored.AvailablePlotPurchases == 3 && restored.CanPurchasePlot(4) &&
+						Require(restored.OwnsPlot(1) && restored.AvailablePlotPurchases == 2 && restored.CanPurchasePlot(4) && !restored.CanPurchasePlot(3) &&
 							restored.NextPlotPrice == price, "Reload lost ownership, opportunities or the next price");
 					}
 				}
-				if (i > 0) Require(world.AvailablePlotPurchases == 0 && Enumerable.Range(0, 8).All(plot => !world.CanPurchasePlot(plot)),
+				if (i != 1) Require(world.AvailablePlotPurchases == 0 && Enumerable.Range(1, 18).All(plot => !world.CanPurchasePlot(plot)),
 					"Exhausted opportunities still allowed a purchase");
 			}
-			Require(research.UnlockedLandPairs == 4 && world.PurchasedPlotCount == 8 && world.Money == 0 &&
-				world.CanPlace(BuildingKind.Belt, new(14, 14), 0) && !world.CanPlace(BuildingKind.Belt, new(15, 14), 0),
-				"Full expansion did not stop at 15×15");
+			Require(world.PurchasedPlotCount == 18 && world.Money == 0 && world.NextPlotPrice == 0 &&
+				world.CanPlace(BuildingKind.Belt, FactoryWorld.PlotOrigin(14), 0) && !world.CanPlace(BuildingKind.Belt, Vector2I.Zero, 0),
+				"Full expansion did not stop at the map bounds");
 		}
 		finally { manager.EndSession(); research.Reset(); }
 	}
-
 	private static void TestBulkResourceCrates()
 	{
 		var research = ResearchManager.Instance;
@@ -1386,45 +1394,61 @@ public partial class ResearchSystem : Node
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			var floor = board.GetNode<TileMapLayer>("Floor");
 			// A restored or debug-edited tree can grant outer plots without expanding the central floor.
-			research.ImportUnlocks(["T01"], applyGrants: false);
-			var rim = new Vector2I(5, 5);
+			research.ImportUnlocks(["T03"], applyGrants: false);
+			var rim = FactoryWorld.PlotCenter(0) + new Vector2I(-2, -2);
 			var balance = world.Money;
 			Click(GetViewport(), floor.GetGlobalTransformWithCanvas() * floor.MapToLocal(rim));
 			Require(board.HoverCell != rim && !world.TryPurchasePlot(world.OuterPlotAt(rim)) && !world.OwnsCell(rim) &&
-				world.Money == balance && world.AvailablePlotPurchases == 2 && world.PurchasedPlotCount == 0,
+				world.Money == balance && world.AvailablePlotPurchases == 0 && world.PurchasedPlotCount == 0,
 				"An unexpanded central rim accepted a purchase or consumed an outer plot allowance");
 			research.ImportUnlocks(StationTechnologies);
-			Require(floor.GetUsedCells().Count == 9 && world.OwnsCell(new(6, 6)) && !world.OwnsCell(new(5, 5)) &&
+			Require(floor.GetUsedCells().Count == 9 && world.OwnsCell(FactoryWorld.PlotCenter(0) + new Vector2I(-1, -1)) && !world.OwnsCell(FactoryWorld.PlotCenter(0) + new Vector2I(-2, -2)) &&
 				world.AvailablePlotPurchases == 0 && research.TryEnqueue("T00"), "New workshop did not start with a 3×3 floor and a credit extension");
 			SpendBank(FundsCost("T00") - 1);
-			Require(!world.CanPlace(BuildingKind.Belt, new(5, 5), 0), "Unfinished research extended the floor");
+			Require(!world.CanPlace(BuildingKind.Belt, FactoryWorld.PlotCenter(0) + new Vector2I(-2, -2), 0), "Unfinished research extended the floor");
 			SpendBank(1);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-			Require(floor.GetUsedCells().Count == 25 && world.Money == 5_599 && world.CanPlace(BuildingKind.Belt, new(5, 5), 0) &&
+			Require(floor.GetUsedCells().Count == 25 && world.Money == 5_599 && world.CanPlace(BuildingKind.Belt, FactoryWorld.PlotCenter(0) + new Vector2I(-2, -2), 0) &&
 				world.AvailablePlotPurchases == 0, "Extension failed to reveal the 5×5 floor at the research price");
-			Vector2 point = board.GetGlobalTransformWithCanvas() * (new Vector2(12.5f, 12.5f) * FactoryBoard.CellSize);
+			var camera = workshop.GetNode<Camera2D>("World/Camera2D");
+			Vector2 Focus(int plot)
+			{
+				var target = floor.MapToLocal(FactoryWorld.PlotCenter(plot));
+				camera.Position = floor.ToGlobal(target);
+				camera.ForceUpdateScroll();
+				return floor.GetGlobalTransformWithCanvas() * target;
+			}
+			Vector2 point = Focus(1);
 			Click(GetViewport(), point);
-			Require(!world.OwnsPlot(3) && world.Money == 5_599, "Clicking land before expansion research charged the factory");
+			Require(!world.OwnsPlot(1) && world.Money == 5_599, "Clicking land before expansion research charged the factory");
 			research.ImportUnlocks([.. StationTechnologies, "T00", "T01"]);
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Require(floor.GetUsedCells().Count == 49 && world.AvailablePlotPurchases == 0, "7×7 core opened outer plots");
+			research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04", "T00", "T01", "T02"]);
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			point = Focus(1);
 			Click(GetViewport(), point);
-			Require(!world.OwnsPlot(3) && world.Money == 5_599 && world.AvailablePlotPurchases == 2,
+			Require(!world.OwnsPlot(1) && world.Money == 5_599 && world.AvailablePlotPurchases == 3,
 				"An unaffordable click charged the factory or consumed a purchase opportunity");
 			world.CreditPlayerSale(44_801);
 			Click(GetViewport(), point);
-			Require(world.Money == 44_800 && world.CanPlace(BuildingKind.Belt, new(12, 12), 0) && world.OwnsPlot(3) &&
-				!world.OwnsPlot(0) && world.AvailablePlotPurchases == 1 && floor.GetUsedCells().Count == 50,
-				"One click did not purchase exactly the selected plot at its displayed price");
+			Require(world.Money == 44_800 && world.CanPlace(BuildingKind.Belt, FactoryWorld.PlotOrigin(1), 0) && world.OwnsPlot(1) &&
+				!world.OwnsPlot(2) && world.AvailablePlotPurchases == 2 && floor.GetUsedCells().Count == 106,
+				$"One click did not purchase exactly the selected plot at its displayed price (point={point}, hover={board.HoverCell}, canBuy={world.CanPurchasePlot(1)}, owns={world.OwnsPlot(1)}, money={world.Money}, avail={world.AvailablePlotPurchases}, floor={floor.GetUsedCells().Count})");
 			Click(GetViewport(), point);
-			Require(world.Money == 44_800 && world.AvailablePlotPurchases == 1, "Clicking again during the reveal charged twice");
-			Vector2 secondPoint = board.GetGlobalTransformWithCanvas() * (new Vector2(2.5f, 2.5f) * FactoryBoard.CellSize);
+			Require(world.Money == 44_800 && world.AvailablePlotPurchases == 2, "Clicking again during the reveal charged twice");
+			Vector2 secondPoint = Focus(2);
 			Click(GetViewport(), secondPoint);
-			Require(world.Money == 0 && world.OwnsPlot(7) && world.AvailablePlotPurchases == 0 &&
-				floor.GetUsedCells().Count == 75 && world.TryPlace(BuildingKind.Belt, new(12, 12), 0),
-				"Exhausting opportunities did not retain both purchased plots");
-			Vector2 exhaustedPoint = board.GetGlobalTransformWithCanvas() * (new Vector2(2.5f, 12.5f) * FactoryBoard.CellSize);
+			Require(world.Money == 0 && world.OwnsPlot(2) && world.AvailablePlotPurchases == 1 &&
+				floor.GetUsedCells().Count == 131 && world.TryPlace(BuildingKind.Belt, FactoryWorld.PlotOrigin(1), 0),
+				"Second purchase did not retain both purchased plots");
+			world.CreditPlayerSale(world.NextPlotPrice + MachineManager.Instance.GetInfo(BuildingKind.Belt).PlacementPrice);
+			Click(GetViewport(), Focus(4));
+			Require(world.OwnsPlot(4) && world.AvailablePlotPurchases == 0, "Third purchase did not exhaust the grant");
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Vector2 exhaustedPoint = Focus(3);
 			Click(GetViewport(), exhaustedPoint);
-			Require(!world.OwnsPlot(5) && world.PurchasedPlotCount == 2, "A click bought land without a purchase opportunity");
+			Require(!world.OwnsPlot(3) && world.PurchasedPlotCount == 3, "A click bought land without a purchase opportunity");
 		}
 		finally
 		{
@@ -1616,7 +1640,7 @@ public partial class ResearchSystem : Node
 				RequireHighlight(id);
 			}
 			var features = (Label)tree.FindChild("UnlockedFeatures", true, false);
-			string plots = L10n.Format("ui.buy_more_plots_allowances_stack_land_costs_extra", 2);
+			string plots = L10n.Format("ui.buy_more_plots_allowances_stack_land_costs_extra", 3);
 			string backpackStack = L10n.Format("ui.items_per_slot", 10, 20);
 			void RequireFeatures(params string[] expected) => Require(features.IsVisibleInTree() == (expected.Length != 0) &&
 				features.Text == string.Join("\n", expected), $"Unexpected visible feature rewards: '{features.Text}'");
@@ -1705,12 +1729,12 @@ public partial class ResearchSystem : Node
 			Require(!Unlocked("K04") && !enqueue.Disabled && requiredLabel.Text.Contains(DataCost("L05").ToString()),
 				"Buyer research could not be started as soon as the station was built");
 			await Pick("T00");
-			RequireFeatures(L10n.Text("ui.central_plot_expansion"));
+			RequireFeatures(L10n.Format("ui.central_plot_expansion", 3, 5));
 			Click(viewport, enqueue);
 			SpendBank(FundsCost("T00"));
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			await Pick("T01");
-			RequireFeatures(plots);
+			RequireFeatures(L10n.Format("ui.central_plot_expansion", 5, 7));
 			await Pick("M29");
 			RequireFeatures(L10n.Format("ui.data_capacity", (Credits)1000, (Credits)3000));
 			Click(viewport, enqueue);
@@ -1832,6 +1856,18 @@ public partial class ResearchSystem : Node
 			}
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			Require(!Input.IsPhysicalKeyPressed(Key.D), "Pan input was still pressed before switching workspaces");
+			CompleteResearch("T01");
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			await Pick("T02");
+			RequireFeatures(L10n.Format("ui.central_plot_expansion", 7, 9), plots);
+			CompleteResearch("T02");
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			await Pick("T03");
+			RequireFeatures(L10n.Format("ui.buy_more_plots_allowances_stack_land_costs_extra", 6));
+			CompleteResearch("T03");
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			await Pick("T04");
+			RequireFeatures(L10n.Text("ui.all_plot_purchases"));
 			await Pick("L02");
 			Credits moneyBeforeBag = world.Money;
 			Click(viewport, enqueue);
@@ -1973,16 +2009,16 @@ public partial class ResearchSystem : Node
 			saveManager.SaveDirectoryPath = directory;
 			Require(saveManager.TryStartNewSavedSession(1, "research round trip"), "Could not start a new saved session");
 			var world = manager.ActiveWorld!;
-			Require(world.Width == 15 && world.Height == 15 && world.PurchasedPlotCount == 0 && world.Money == 200 && world.Buildings.Count == 0,
+			Require(world.Width == FactoryWorld.MapWidth && world.Height == FactoryWorld.MapHeight && world.PurchasedPlotCount == 0 && world.Money == 200 && world.Buildings.Count == 0,
 				"Fresh session did not start on an empty land map with 200 credits");
 			Require(Unlocked("K00") && !research.TryEnqueue("K00") && !research.TryEnqueue("K03") && world.Money == 200,
 				"A starting or out-of-order technology changed the queue or balance");
 			Require(world.Money < FundsCost("P03") && research.TryEnqueue("P03") && world.Money == 200,
 				"A fresh factory must be able to start a credit project below its full price");
 			research.Reset();
-			var supply = Place(world, BuildingKind.CopperSource, new(6, 6));
-			Place(world, BuildingKind.Furnace, new(7, 6));
-			Place(world, BuildingKind.Market, new Vector2I(8, 6));
+			var supply = Place(world, BuildingKind.CopperSource, FactoryWorld.PlotCenter(0) + new Vector2I(-1, -1));
+			Place(world, BuildingKind.Furnace, FactoryWorld.PlotCenter(0) + new Vector2I(0, -1));
+			Place(world, BuildingKind.Market, FactoryWorld.PlotCenter(0) + new Vector2I(1, -1));
 			Require(supply.RemainingStock == 10 && world.Money == 135 && manager.Funds == 135,
 				"The first production line did not consume 65 credits and start with ten ore");
 			world.AdvanceTicks(1200);
@@ -2020,7 +2056,7 @@ public partial class ResearchSystem : Node
 				MachineManager.Instance.IsUnlocked(BuildingKind.Assembler) && MachineManager.Instance.IsUnlocked(BuildingKind.ResearchLab) &&
 				ItemManager.Instance.IsUnlocked(ResearchManager.TransceiverId) && RecipeManager.Instance.IsUnlocked(RecipeManager.StudyRecipeId),
 				"Paid research did not grant its equipment and wildcard study at the expected price");
-			var lab = BuildStation(world, new Vector2I(7, 7));
+			var lab = BuildStation(world, FactoryWorld.PlotCenter(0));
 			Require(world.Money == 0 && !lab.PendingPurchase && !Unlocked("M08") && !Unlocked("M09") && !Unlocked("M23"),
 				"Commissioning the station with its transceiver charged the wrong price or granted research");
 			CompleteResearch(EngineTechnologies);

@@ -10,6 +10,7 @@ public partial class InspectorLayout : Node
 		try
 		{
 			await CheckCrossingInspector();
+			await CheckCorridorPortInspector();
 			var area = new Control { Size = new Vector2(1080, 480) };
 			AddChild(area);
 			var hud = WorkshopHud.Create();
@@ -164,6 +165,56 @@ public partial class InspectorLayout : Node
 			MachineManager.Instance.SetUnlocked(BuildingKind.Crossing, tierBase, wasUnlocked);
 		}
 	}
+
+	private async Task CheckCorridorPortInspector()
+	{
+		var viewport = new SubViewport { Size = new Vector2I(1080, 720), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+		AddChild(viewport);
+		var research = ResearchManager.Instance;
+		var unlocks = research.ExportUnlocks();
+		try
+		{
+			research.ImportUnlocks([.. unlocks, ResearchManager.BackpackTechnology]);
+			var world = FactoryWorld.Deserialize(new FactoryWorldSaveData
+			{
+				Width = FactoryWorld.MapWidth, Height = FactoryWorld.MapHeight,
+				PurchasedPlots = (1u << FactoryWorld.PlotCount) - 1,
+			});
+			var device = world.At(FactoryWorld.CorridorAt(0).CapA)!;
+			var cargo = ItemManager.Instance.Create(ItemManager.IronIngotId, packingLevel: 1);
+			if (device.PutStock(StockArea.Output, 0, cargo, 1, world.CurrentTick) != 1)
+				throw new InvalidOperationException("Could not fill the teleporter output.");
+			var hud = WorkshopHud.Create();
+			viewport.AddChild(hud);
+			hud.StockWorld = world;
+			hud.StockChanged += () => hud.SetInspection(device, 0);
+			hud.SetInspection(device, 0);
+			await SettleLayout();
+			var diagram = hud.FindChild("CorridorPortPorts", owned: false);
+			string[] arms = ["West", "North", "East", "South"];
+			for (int i = 0; i < arms.Length; i++)
+			{
+				var toggle = diagram.GetNode(arms[i]).GetChild<VerticalSwitch>(0);
+				if (toggle.ButtonPressed != (i == 0)) throw new InvalidOperationException($"Wrong initial {arms[i]} switch.");
+				Click(viewport, toggle.GetGlobalRect().GetCenter());
+				if (device.IsInputPortActive(i) != (i != 0) || device.IsOutputEnabled(i) != (i != 0))
+					throw new InvalidOperationException($"Clicking {arms[i]} did not switch both directions.");
+			}
+			var slot = (ItemInfo)hud.FindChild("InspectorStockView", owned: false).FindChild("Slot", owned: false);
+			Click(viewport, slot.GetGlobalRect().GetCenter());
+			if (world.Inventory.Hand.Item?.PackingLevel != 1 || device.OutputCount != 0 || slot.ItemId != null)
+				throw new InvalidOperationException("Could not withdraw packed teleporter cargo.");
+			Click(viewport, slot.GetGlobalRect().GetCenter());
+			if (world.Inventory.Hand.Item != null || device.GetOutputSlot(0).Item?.PackingLevel != 1 || slot.ItemId != cargo.Id)
+				throw new InvalidOperationException("Could not put cargo back in the shared output.");
+		}
+		finally
+		{
+			viewport.QueueFree();
+			research.ImportUnlocks(unlocks);
+		}
+
+		}
 
 	private static void Click(Viewport viewport, Vector2 point)
 	{

@@ -41,9 +41,11 @@ public partial class ResearchManager
 			}
 			return false;
 		}
+		int coreSize = CoreSizeFor(grants);
 		foreach (var building in world.Buildings)
 		{
-			if (!world.OwnsFootprint(building.Cell, building.Size, grants[(int)ResearchFeature.CentralPlotExpansion] != 0))
+			if (building.Kind == BuildingKind.CorridorPort) continue;
+			if (!world.OwnsFootprint(building.Cell, building.Size, coreSize))
 			{
 				error = L10n.Format("ui.clear_central_plot_before_relocking", world.MapCoordinate(building.Cell));
 				return false;

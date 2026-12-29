@@ -3,7 +3,12 @@ using Godot;
 public enum ResearchCategory { Main, Resource, Logistics, Trade, Industry }
 
 // Stable enum values are serialized in research assets and prototype snapshots.
-public enum ResearchFeature { PlotPurchases = 1, Backpack = 2, BackpackSlots = 3, BackpackStack = 4, DataStorage = 5, DataStorageII = 6, DataStorageIII = 7, CentralPlotExpansion = 8 }
+public enum ResearchFeature
+{
+	PlotPurchases = 1, Backpack = 2, BackpackSlots = 3, BackpackStack = 4,
+	DataStorage = 5, DataStorageII = 6, DataStorageIII = 7,
+	CentralPlotExpansion = 8, CoreSeven = 9, CoreNine = 10, ExtraPlotPurchases = 11, AllPlots = 12
+}
 
 [GlobalClass]
 public partial class ResearchResource : Resource

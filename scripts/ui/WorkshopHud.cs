@@ -786,6 +786,25 @@ public partial class WorkshopHud : Control
 		else if (building.Kind == BuildingKind.Splitter)
 			stock = _splitterView = SplitterView.Create(building, TrackPicker, interact,
 				() => ConfigurationChanged?.Invoke());
+		else if (building.Kind == BuildingKind.CorridorPort)
+		{
+			var diagram = PortDiagram.Create(building, (facing, port) =>
+			{
+				var toggle = VerticalSwitch.Create();
+				toggle.TooltipText = $"{PortSide(facing)} · {L10n.Text("ui.two_way_port")}";
+				toggle.SetPressedNoSignal(building.IsOutputConfigured(port));
+				toggle.Toggled += enabled =>
+				{
+					building.SetOutputEnabled(port, enabled);
+					SoundTriggers.Pulse(SoundCue.Configure);
+					ConfigurationChanged?.Invoke();
+				};
+				return toggle;
+			});
+			_inspectorBody.AddChild(diagram);
+			_inspectorDynamic.Add(diagram);
+			stock = _stockView = InspectorStockView.Create(building, interact);
+		}
 		else if (building.Kind == BuildingKind.Crossing)
 			stock = _crossingView = CrossingView.Create(building, interact, () =>
 			{
@@ -936,6 +955,7 @@ public partial class WorkshopHud : Control
 		{
 			BuildingKind.Warehouse => L10n.Format("ui.stock", building.InputCount, building.InputCapacity),
 			BuildingKind.Market => L10n.Text("ui.trade_status"),
+			BuildingKind.CorridorPort => L10n.Text("ui.two_way_port"),
 			BuildingKind.Crossing => L10n.Format("ui.route_3", building.Definition.Variant % 3 + 1, building.Definition.TransportRate),
 			BuildingKind.Belt => L10n.Format("ui.capacity_items_min", building.Definition.ItemsPerMinute),
 			_ => L10n.Text("ui.cargo")

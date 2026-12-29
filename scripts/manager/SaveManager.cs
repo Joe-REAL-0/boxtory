@@ -53,10 +53,14 @@ public sealed class BuildingSaveData
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public long BeltAReadyTick { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public long BeltIntakeReadyTick { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public int BeltNextInput { get; set; }
 	public int BeltIntakePort { get; set; } = -1;
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public ItemSaveData?[]? SplitterOutputs { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public ItemSaveData?[]? PortOutputs { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public JunctionMotionSaveData?[]? JunctionMotions { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -132,25 +136,13 @@ public sealed class InFlightDeliverySaveData
 	public float DockDistance { get; set; }
 }
 
-public sealed class DockMotionSaveData
-{
-	public int SenderX { get; set; }
-	public int SenderY { get; set; }
-	public string? SenderDevice { get; set; }
-	public int SenderPort { get; set; }
-	public string ItemId { get; set; } = string.Empty;
-	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-	public int PackingLevel { get; set; }
-	public long StartTick { get; set; }
-}
-
 /// <summary>JSON DTO for the factory board simulation world.</summary>
 public sealed class FactoryWorldSaveData
 {
 	public int Width { get; set; } = FactoryWorld.DefaultWidth;
 	public int Height { get; set; } = FactoryWorld.DefaultHeight;
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-	public byte? PurchasedPlots { get; set; }
+	public uint? PurchasedPlots { get; set; }
 	public Credits Money { get; set; } = FactoryWorld.StartingMoney;
 	public Credits Earned { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -166,8 +158,6 @@ public sealed class FactoryWorldSaveData
 	public long WorldTick { get; set; }
 	public List<BuildingSaveData> Buildings { get; set; } = new();
 	public List<InFlightDeliverySaveData> InFlightDeliveries { get; set; } = new();
-	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-	public List<DockMotionSaveData>? WaitingDocks { get; set; }
 }
 
 public readonly record struct MachineUnlockSaveData(BuildingKind Kind, int Variant, bool Unlocked);

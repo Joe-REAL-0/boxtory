@@ -54,7 +54,7 @@ public partial class ResearchManager : Node
 	internal const string BackpackTechnology = "L02";
 	internal const string BackpackSlotsTechnology = "L09";
 	internal const string BackpackStackTechnology = "L10";
-	internal const int PlotPurchasesPerGrant = 2;
+	internal const int FirstPlotGrant = 3, ExtraPlotGrant = 6;
 	internal const int InitialBackpackSlots = 4, ExpandedBackpackSlots = 8;
 	internal const int InitialBackpackStack = 10, ExpandedBackpackStack = 20;
 	private static int BackpackSlotsFor(ReadOnlySpan<int> grants) => grants[(int)ResearchFeature.Backpack] == 0 ? 0 :
@@ -63,10 +63,13 @@ public partial class ResearchManager : Node
 	internal int BackpackSlotCount => BackpackSlotsFor(_featureGrants);
 	internal int BackpackStackCapacity => BackpackStackFor(_featureGrants);
 	internal const string CentralPlotTechnology = "T00";
-	internal bool CentralPlotExpanded => HasFeature(ResearchFeature.CentralPlotExpansion);
+	private static int CoreSizeFor(ReadOnlySpan<int> grants) => grants[(int)ResearchFeature.CoreNine] > 0 ? FactoryWorld.MaxCoreSize :
+		grants[(int)ResearchFeature.CoreSeven] > 0 ? 7 : grants[(int)ResearchFeature.CentralPlotExpansion] > 0 ? 5 : FactoryWorld.StartingFloorSize;
+	internal int CoreSize => CoreSizeFor(_featureGrants);
 	private static readonly string[] LandExpansionIds = ["T01", "T02", "T03", "T04"];
 	internal static ReadOnlySpan<string> LandExpansionTechnologies => LandExpansionIds;
-	public int UnlockedLandPairs => _featureGrants[(int)ResearchFeature.PlotPurchases];
+	internal int PlotPurchaseLimit => HasFeature(ResearchFeature.AllPlots) ? FactoryWorld.PlotCount - 1 :
+		_featureGrants[(int)ResearchFeature.PlotPurchases] * FirstPlotGrant + _featureGrants[(int)ResearchFeature.ExtraPlotPurchases] * ExtraPlotGrant;
 	internal bool PhaseOneComplete => _unlocked.Contains(DemoFinaleTechnology);
 	internal bool HasResearchStation
 	{

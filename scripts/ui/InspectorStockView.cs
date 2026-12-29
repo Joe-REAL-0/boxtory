@@ -29,7 +29,7 @@ internal sealed partial class InspectorStockView : VBoxContainer
 		_interact = interact;
 		_grid = GetNode<GridContainer>("Grid");
 		_empty = GetNode<Label>("Empty");
-		if (building.Kind is BuildingKind.Market or BuildingKind.Buyer)
+		if (building.Kind is BuildingKind.Market or BuildingKind.Buyer or BuildingKind.CorridorPort)
 			_grid.Columns = 1;
 		Refresh(building);
 	}
@@ -81,6 +81,11 @@ internal sealed partial class InspectorStockView : VBoxContainer
 				ShowItem(output.Item?.Id, output.Count, L10n.Text("ui.ready_to_ship"), StockArea.Output, i,
 					packingLevel: output.Item?.PackingLevel ?? 0);
 			}
+		}
+		else if (building.Kind == BuildingKind.CorridorPort)
+		{
+			var output = building.GetOutputSlot(0);
+			ShowItem(output.Item?.Id, output.Count, L10n.Text("ui.output_slot"), StockArea.Output, packingLevel: output.Item?.PackingLevel ?? 0);
 		}
 		else if (building.Kind == BuildingKind.Belt)
 		{

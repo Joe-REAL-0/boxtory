@@ -47,7 +47,7 @@ public partial class SessionPersistence : Node
             var research = ResearchManager.Instance;
             Require(ResearchSystem.StationTechnologies.All(ResearchSystem.CompleteCredit),
                 "Could not unlock the research station");
-            ResearchSystem.BuildStation(world, new(7, 6));
+            ResearchSystem.BuildStation(world, FactoryWorld.PlotCenter(0) + new Vector2I(0, -1));
             Require(!research.IsUnlocked(ResearchManager.GetNode(ResearchManager.DataStorageTechnology)) && research.StoredDataCapacity == 1000 &&
                 research.TryEnqueue(ResearchManager.DataStorageTechnology), "New session inherited expanded storage or could not research it");
             ResearchSystem.FundAndAdvance(1000);
@@ -74,7 +74,7 @@ public partial class SessionPersistence : Node
             ResearchSystem.SpendBank(123);
             Require(research.ApplyData(123) == 123 && research.StoredData == 3000, "Could not refill the bank after the credit project tick");
             research.SetResearchValue("gravity_wave_transceiver", 91);
-            Require(world.TryPlace(BuildingKind.Buyer, new(6, 8), 0), "Could not place saved buyer");
+            Require(world.TryPlace(BuildingKind.Buyer, FactoryWorld.PlotCenter(0) + new Vector2I(-1, 1), 0), "Could not place saved buyer");
             gm.AdvancePlayTime(350);
             gm.IsPaused = true;
             gm.AdvancePlayTime(1);
@@ -107,6 +107,7 @@ public partial class SessionPersistence : Node
             world = gm.ActiveWorld!;
             gm.IsPaused = true;
 
+
             var buyer = committed.World.Buildings.Single(b => b.Kind == BuildingKind.Buyer);
             buyer.InputSlotFilters = [ItemManager.CopperIngotId];
             try
@@ -123,7 +124,7 @@ public partial class SessionPersistence : Node
             Require(restored.Money == world.Money, "Loading a selected purchase charged the buyer before the first tick");
             restored.AdvanceTicks(1);
             Require(restored.Money == world.Money - 4 * ItemManager.Instance.GetInfo(ItemManager.IronOreId).Value &&
-                restored.At(new(6, 8)) is { OutputCount: 4 } station && station.DisplayOutput()?.Id == ItemManager.IronOreId,
+                restored.At(FactoryWorld.PlotCenter(0) + new Vector2I(-1, 1)) is { OutputCount: 4 } station && station.DisplayOutput()?.Id == ItemManager.IronOreId,
                 "Restored buyer did not purchase four items");
             var activeWorld = new FactoryWorld(3, 3, freeBuild: true);
             Require(activeWorld.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place active buyer");

@@ -10,14 +10,15 @@ public partial class FactoryBoard : Control
 	private int BoardHeight => _world?.Height ?? FactoryWorld.DefaultHeight;
 	private TileMapLayer? _floor;
 	private Node2D? _land;
-	private (FactoryWorld? World, int Owned, bool Expanded, bool Offered) _landState;
+	private (FactoryWorld? World, int Owned, int CoreSize, bool Offered) _landState;
 	private string _plotPrice = "";
 	private static Texture2D? _plotLock;
-	private static readonly Color LockedPlotColor = new("303236");
+	private static readonly Color LockedPlotColor = new("9FB0C0");
 	private const float PlotFlashSeconds = 0.32f, PlotRevealSeconds = 0.55f;
 	private struct PlotFeedback { internal float Remaining; internal string? PaidPrice; }
 	private PlotFeedback[]? _plotFeedback;
 	private bool _animatingPlots;
+	private byte[]? _corridorFlowState;
 	private int _blueprintBoxLevel;
 	internal BlueprintPreview? Preview { get; set; }
 	public int BlueprintBoxLevel
@@ -37,6 +38,7 @@ public partial class FactoryBoard : Control
 	private Node2D? _machinery;
 	private Node2D? _powerControls;
 	private Node2D? _overlay;
+	private Node2D? _placementGhost;
 	private Node2D? _ports;
 	private Node2D? _items;
 	private double _itemTickFraction;
@@ -55,6 +57,7 @@ public partial class FactoryBoard : Control
 		_itemTick = tick;
 		if (IsVisibleInTree()) _items?.QueueRedraw();
 	}
+
 	private BuildingKind? _selected;
 	internal string? PlacementBlueprintId { get; set; }
 	internal BoxBlueprint? PlacementBlueprint => BlueprintManager.Instance?.Get(PlacementBlueprintId);
@@ -101,7 +104,6 @@ public partial class FactoryBoard : Control
 		internal ConstructionMaterials? Materials;
 	}
 	private readonly Dictionary<PlacedBuilding, PurchaseGhost> _ghosts = new();
-	private readonly HashSet<PlacedBuilding> _fadingPurchases = new();
 	private readonly List<PlacedBuilding> _removedGhosts = new();
 	private IReadOnlyList<PlacedBuilding> _groupSelection = Array.Empty<PlacedBuilding>();
 	private Rect2I? _selectionBox;
@@ -148,7 +150,8 @@ public partial class FactoryBoard : Control
 			{
 				if (IsInsideTree() && _world != null) DisconnectWorld(_world);
 				ClearIncomeLabels();
-				ClearPurchaseTweens();
+				ClearPurchaseGhosts();
+				ClearIntroAnimations();
 				_plotFeedback = null;
 				_animatingPlots = false;
 				_world = value;
@@ -193,22 +196,25 @@ public partial class FactoryBoard : Control
 		PrototypeCatalog.Changed -= InvalidateDrawDefinitions;
 		GameManager.Instance.SettingsChanged -= RefreshProductionLights;
 		if (_world != null) DisconnectWorld(_world);
-		ClearPurchaseTweens();
+		ClearPurchaseGhosts();
+		ClearIntroAnimations();
 		ClearIncomeLabels();
 	}
 
 	private void ConnectWorld(FactoryWorld world)
 	{
 		world.FundsGained += OnFundsGained;
-		world.PurchaseCompleted += OnPurchaseCompleted;
+		world.PurchaseCompleted += OnBuildingPlaced;
 		world.BuildingPowerChanged += OnBuildingPowerChanged;
+		world.BuildingPlaced += OnBuildingPlaced;
 	}
 
 	private void DisconnectWorld(FactoryWorld world)
 	{
 		world.FundsGained -= OnFundsGained;
-		world.PurchaseCompleted -= OnPurchaseCompleted;
+		world.PurchaseCompleted -= OnBuildingPlaced;
 		world.BuildingPowerChanged -= OnBuildingPowerChanged;
+		world.BuildingPlaced -= OnBuildingPlaced;
 	}
 
 	private void OnBuildingPowerChanged(PlacedBuilding building) => Refresh();
@@ -223,6 +229,7 @@ public partial class FactoryBoard : Control
 
 	public override void _Process(double delta)
 	{
+		UpdateIntroAnimations(delta);
 		if (_animatingPlots)
 		{
 			_animatingPlots = false;
@@ -233,6 +240,11 @@ public partial class FactoryBoard : Control
 				_animatingPlots |= effect.Remaining > 0;
 			}
 			_land!.QueueRedraw();
+		}
+		if (IsVisibleInTree() && (_selected != null || PlacementGroup is { Count: > 0 }))
+		{
+			_overlay?.QueueRedraw();
+			_placementGhost?.QueueRedraw();
 		}
 		if (!DeleteMode || _hover == Outside || !IsVisibleInTree()) return;
 		var pointer = GetLocalMousePosition();
@@ -266,13 +278,8 @@ public partial class FactoryBoard : Control
 	private PurchaseGhost Ghost(PlacedBuilding building)
 	{
 		if (_ghosts.TryGetValue(building, out var node)) return node;
-		node = new PurchaseGhost { ZIndex = 4, SelfModulate = new Color(0.30f, 0.68f, 1f, 0.54f) };
-		node.Draw += () => {
-			var rect = Footprint(building.Cell, building.Size);
-			if (building.Kind == BuildingKind.Belt) DrawBelt(node, rect, BeltMask(building.Cell, building.Rotation, building.Mirrored), building.Rotation, building.Mirrored, building.Definition.Variant);
-			else DrawMachine(node, building.Kind, rect, building.Rotation, variant: building.Definition.Variant, mirrored: building.Mirrored);
-			if (building.Blueprint is { } blueprint) DrawBoxBlueprint(node, rect, blueprint);
-		};
+		node = new PurchaseGhost { ZIndex = 4, SelfModulate = GhostTint };
+		node.Draw += () => DrawDeployGhost(node, building);
 		_ghosts.Add(building, node);
 		AddChild(node);
 		return node;
@@ -299,33 +306,16 @@ public partial class FactoryBoard : Control
 		node.Materials.Position = (area.GetCenter() - size * (scale / 2)).Round();
 	}
 
-	private void OnPurchaseCompleted(PlacedBuilding building)
-	{
-		if (_world?.At(building.Cell) != building) return;
-		var node = Ghost(building);
-		node.Materials?.Hide();
-		_fadingPurchases.Add(building);
-		var tween = node.CreateTween();
-		tween.TweenProperty(node, "self_modulate", Colors.White, 0.65).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
-		tween.TweenCallback(Callable.From(() => {
-			if (_ghosts.GetValueOrDefault(building) != node) return;
-			RemoveGhost(building);
-			Refresh();
-		}));
-		Refresh();
-	}
 	private void RemoveGhost(PlacedBuilding building)
 	{
 		if (!_ghosts.Remove(building, out var node)) return;
-		_fadingPurchases.Remove(building);
 		node.Hide();
 		node.QueueFree();
 	}
-	private void ClearPurchaseTweens()
+	private void ClearPurchaseGhosts()
 	{
 		foreach (var node in _ghosts.Values) { node.Hide(); node.QueueFree(); }
 		_ghosts.Clear();
-		_fadingPurchases.Clear();
 	}
 
 
@@ -343,6 +333,7 @@ public partial class FactoryBoard : Control
 		_floor = CreateFloor(BoardWidth, BoardHeight, _world);
 		AddChild(_floor);
 		_land = new Node2D { Name = "LandPlots", ZIndex = 1 };
+		_land.Draw += DrawCorridors;
 		_land.Draw += DrawLandPlots;
 		AddChild(_land);
 		AddChild(new Node2D { Name = "WaterPipes", ZIndex = 1 });
@@ -358,6 +349,9 @@ public partial class FactoryBoard : Control
 		_items = new Node2D { Name = "Items", ZIndex = 3 };
 		_items.Draw += DrawItems;
 		AddChild(_items);
+		_placementGhost = new Node2D { Name = "PlacementGhost", ZIndex = 5, SelfModulate = GhostTint };
+		_placementGhost.Draw += DrawPlacementGhost;
+		AddChild(_placementGhost);
 		_overlay = new Node2D { Name = "Highlights", ZIndex = 6 };
 		_overlay.Draw += DrawOverlay;
 		AddChild(_overlay);
@@ -385,7 +379,7 @@ public partial class FactoryBoard : Control
 		if (_world != null && IsInsideTree())
 		{
 			foreach (var entry in _ghosts)
-				if (_world.At(entry.Key.Cell) != entry.Key || (entry.Key.PendingPurchase && _fadingPurchases.Contains(entry.Key)))
+				if (_world.At(entry.Key.Cell) != entry.Key || !entry.Key.PendingPurchase)
 					_removedGhosts.Add(entry.Key);
 			foreach (var removed in _removedGhosts) RemoveGhost(removed);
 			_removedGhosts.Clear();
@@ -397,6 +391,7 @@ public partial class FactoryBoard : Control
 		_machinery?.QueueRedraw();
 		if (PowerMode) _powerControls?.QueueRedraw();
 		_overlay?.QueueRedraw();
+		_placementGhost?.QueueRedraw();
 		_items?.QueueRedraw();
 		_ports?.QueueRedraw();
 	}
@@ -405,10 +400,11 @@ public partial class FactoryBoard : Control
 	{
 		if (_land == null) return;
 		var world = _world is { HasLandPlots: true } ? _world : null;
-		var state = (World: world, Owned: world?.PurchasedPlotCount ?? 0, Expanded: world != null && ResearchManager.Instance.CentralPlotExpanded,
+		if (SyncCorridorFlow(world)) _land.QueueRedraw();
+		var state = (World: world, Owned: world?.PurchasedPlotCount ?? 0, CoreSize: world == null ? 0 : ResearchManager.Instance.CoreSize,
 			Offered: world?.AvailablePlotPurchases > 0);
 		if (_landState == state) return;
-		bool ownershipChanged = world != _landState.World || state.Owned != _landState.Owned || state.Expanded != _landState.Expanded;
+		bool ownershipChanged = world != _landState.World || state.Owned != _landState.Owned || state.CoreSize != _landState.CoreSize;
 		_landState = state;
 		if (ownershipChanged && _floor != null && world != null)
 			for (int y = 0; y < world.Height; y++)
@@ -422,16 +418,213 @@ public partial class FactoryBoard : Control
 		_land.QueueRedraw();
 	}
 
+	private bool SyncCorridorFlow(FactoryWorld? world)
+	{
+		int lanes = FactoryWorld.CorridorCount * FactoryWorld.CorridorWidth;
+		if (world == null)
+		{
+			if (_corridorFlowState == null) return false;
+			_corridorFlowState = null;
+			return true;
+		}
+		bool changed = _corridorFlowState == null || _corridorFlowState.Length != lanes;
+		if (changed) _corridorFlowState = new byte[lanes];
+		for (int corridor = 0; corridor < FactoryWorld.CorridorCount; corridor++)
+			for (int lateral = 0; lateral < FactoryWorld.CorridorWidth; lateral++)
+			{
+				int slot = corridor * FactoryWorld.CorridorWidth + lateral;
+				int mask = world.CorridorLaneFlowMask(corridor, lateral);
+				if (_corridorFlowState![slot] == mask) continue;
+				_corridorFlowState[slot] = (byte)mask;
+				changed = true;
+			}
+		return changed;
+	}
+
 	internal void FlashPlot(int plot) => StartPlotFeedback(plot, PlotFlashSeconds, null);
 
 	internal void RevealPlot(int plot, Credits paid) => StartPlotFeedback(plot, PlotRevealSeconds, $"¥{paid}");
 
 	private void StartPlotFeedback(int plot, float seconds, string? paidPrice)
 	{
-		_plotFeedback ??= new PlotFeedback[FactoryWorld.PlotNames.Length];
+		_plotFeedback ??= new PlotFeedback[FactoryWorld.PlotCount];
 		_plotFeedback[plot] = new PlotFeedback { Remaining = seconds, PaidPrice = paidPrice };
 		_animatingPlots = true;
 		_land!.QueueRedraw();
+	}
+
+	private void DrawCorridors()
+	{
+		if (_world is not { HasLandPlots: true } world) return;
+		var style = StyleManager.Instance;
+		var canvas = _land!;
+		for (int i = 0; i < FactoryWorld.CorridorCount; i++)
+		{
+			var corridor = FactoryWorld.CorridorAt(i);
+			if (!world.CorridorUnlocked(i))
+			{
+				var reserved = Footprint(corridor.Origin, corridor.Size);
+				canvas.DrawRect(reserved, new Color(style.SurfaceRecessed, 0.45f));
+				style.DrawHazardHatching(canvas, reserved.Grow(-3),
+					new Color(style.BorderStruct, 0.3f), 10f, 2f);
+				canvas.DrawRect(reserved, new Color(style.BorderStruct, 0.5f), false, 1);
+				continue;
+			}
+			DrawCorridorDeck(canvas, corridor, style, world, i);
+		}
+	}
+
+	private static void DrawCorridorDeck(CanvasItem canvas, FactoryWorld.Corridor corridor, StyleManager style, FactoryWorld world, int index)
+	{
+		const float cell = CellSize;
+		var origin = Footprint(corridor.Origin, corridor.Size).Position;
+		float totalAlong = (corridor.Length + 2) * cell;
+		float bodyAlong0 = cell;
+		float bodyAlong1 = totalAlong - cell;
+		float bodyLateral0 = cell;
+		float bodyLateral1 = (1 + FactoryWorld.CorridorWidth) * cell;
+
+		// Flange plates sit flush against the plot edge; the body joins their middle three cells.
+		DrawCorridorFlange(canvas, corridor, origin, 0, style);
+		DrawCorridorFlange(canvas, corridor, origin, totalAlong - cell, style);
+		var body = CorridorPart(corridor, origin, bodyAlong0, bodyLateral0,
+			bodyAlong1 - bodyAlong0, bodyLateral1 - bodyLateral0);
+		DrawCorridorPlate(canvas, body, style.CorridorDeck, style.CorridorDeckHighlight,
+			style.CorridorDeckShadow, style.OutlineHard);
+
+		// Two expansion seams on the outer rails, with rivets either side.
+		for (int seam = 1; seam <= 2; seam++)
+		{
+			float seamAlong = bodyAlong0 + Mathf.Round(corridor.Length * seam / 3f) * cell;
+			var seamRect = CorridorPart(corridor, origin, seamAlong, bodyLateral0 + 2f, 1f,
+				bodyLateral1 - bodyLateral0 - 4f);
+			canvas.DrawRect(seamRect, new Color(style.CorridorFlangeSeam, 0.55f));
+			foreach (float du in new[] { -4f, 3f })
+			foreach (float dv in new[] { 1f, bodyLateral1 - bodyLateral0 - 3f })
+				canvas.DrawRect(CorridorPart(corridor, origin, seamAlong + du, bodyLateral0 + dv, 2f, 2f),
+					style.CorridorDeckShadow);
+		}
+
+		// Three independent recessed tracks; each lane carries its own flow arrow.
+		for (int lateral = 0; lateral < FactoryWorld.CorridorWidth; lateral++)
+		{
+			float lateralCenter = bodyLateral0 + lateral * cell + cell * 0.5f;
+			var track = CorridorPart(corridor, origin, bodyAlong0 + 2f, lateralCenter - 7f,
+				bodyAlong1 - bodyAlong0 - 4f, 14f);
+			canvas.DrawRect(track, style.SurfaceRecessed);
+			canvas.DrawRect(track, new Color(style.BorderStruct, 0.9f), false, 1f);
+			canvas.DrawRect(new Rect2(track.Position.X + 1f, track.Position.Y + 1f, track.Size.X - 2f, 1f),
+				style.BevelDark);
+
+			// The track meets the full-cell housings at the flange edges.
+			var neckA = CorridorPart(corridor, origin, bodyAlong0, lateralCenter - 6f, 3f, 12f);
+			var neckB = CorridorPart(corridor, origin, bodyAlong1 - 3f, lateralCenter - 6f, 3f, 12f);
+			DrawCorridorMouth(canvas, neckA, corridor.Horizontal, style);
+			DrawCorridorMouth(canvas, neckB, corridor.Horizontal, style);
+
+			var a = CorridorPoint(corridor, origin, bodyAlong0 + 2f, lateralCenter);
+			var b = CorridorPoint(corridor, origin, bodyAlong1 - 2f, lateralCenter);
+			int flowMask = world.CorridorLaneFlowMask(index, lateral);
+			bool forward = (flowMask & 1) != 0;
+			bool backward = (flowMask & 2) != 0;
+			if (forward && backward)
+			{
+				var side = (b - a).Normalized().Orthogonal() * 5f;
+				DrawFlowArrow(canvas, a - side, b - side, style.SignalCyan);
+				DrawFlowArrow(canvas, b + side, a + side, style.SignalCyan);
+			}
+			else if (backward) DrawFlowArrow(canvas, b, a, style.SignalCyan);
+			else if (forward) DrawFlowArrow(canvas, a, b, style.SignalCyan);
+		}
+	}
+
+	private static Rect2 CorridorPart(FactoryWorld.Corridor corridor, Vector2 origin,
+		float along, float lateral, float alongSize, float lateralSize) =>
+		corridor.Horizontal
+			? new Rect2(origin.X + along, origin.Y + lateral, alongSize, lateralSize)
+			: new Rect2(origin.X + lateral, origin.Y + along, lateralSize, alongSize);
+
+	private static Vector2 CorridorPoint(FactoryWorld.Corridor corridor, Vector2 origin,
+		float along, float lateral) =>
+		corridor.Horizontal
+			? new Vector2(origin.X + along, origin.Y + lateral)
+			: new Vector2(origin.X + lateral, origin.Y + along);
+
+	private static void DrawCorridorPlate(CanvasItem canvas, Rect2 rect, Color fill,
+		Color highlight, Color shadow, Color border)
+	{
+		canvas.DrawRect(rect, fill);
+		if (rect.Size.X > 2f && rect.Size.Y > 2f)
+		{
+			canvas.DrawRect(new Rect2(rect.Position.X + 1f, rect.Position.Y + 1f, rect.Size.X - 2f, 2f), highlight);
+			canvas.DrawRect(new Rect2(rect.Position.X + 1f, rect.End.Y - 3f, rect.Size.X - 2f, 2f), shadow);
+		}
+		canvas.DrawRect(rect, border, false, 1f);
+	}
+
+	private static void DrawCorridorFlange(CanvasItem canvas, FactoryWorld.Corridor corridor,
+		Vector2 origin, float flangeAlong, StyleManager style)
+	{
+		const float cell = CellSize;
+		float totalLateral = FactoryWorld.CorridorInterfaceWidth * cell;
+		var plate = CorridorPart(corridor, origin, flangeAlong, 0f, cell, totalLateral);
+		DrawCorridorPlate(canvas, plate, style.CorridorFlange,
+			style.CorridorFlange.Lightened(0.24f), style.CorridorFlange.Darkened(0.18f), style.OutlineHard);
+
+		for (int i = 1; i < FactoryWorld.CorridorInterfaceWidth; i++)
+			canvas.DrawRect(CorridorPart(corridor, origin, flangeAlong, i * cell, cell, 1f),
+				style.CorridorFlangeSeam);
+
+		// The outer cells are square latch seats; only the middle three carry live ports.
+		foreach (int i in new[] { 0, FactoryWorld.CorridorInterfaceWidth - 1 })
+		{
+			float centerAlong = flangeAlong + cell * 0.5f;
+			float centerLateral = i * cell + cell * 0.5f;
+			var housing = CorridorPart(corridor, origin, centerAlong - 12f, centerLateral - 12f, 24f, 24f);
+			canvas.DrawRect(housing, style.CorridorFlange.Darkened(0.08f));
+			canvas.DrawRect(housing, style.OutlineHard, false, 1f);
+			var recess = CorridorPart(corridor, origin, centerAlong - 8f, centerLateral - 8f, 16f, 16f);
+			style.DrawRecessedWell(canvas, recess, style.SurfaceRecessed, style.BevelLight.Darkened(0.35f));
+			var slot = CorridorPart(corridor, origin, centerAlong - 2f, centerLateral - 5f, 4f, 10f);
+			canvas.DrawRect(slot, style.CorridorDeckShadow);
+			canvas.DrawRect(slot, style.OutlineHard, false, 1f);
+			foreach (float du in new[] { -11f, 9f })
+			foreach (float dv in new[] { -11f, 9f })
+				canvas.DrawRect(CorridorPart(corridor, origin, centerAlong + du, centerLateral + dv, 2f, 2f),
+					style.CorridorDeckHighlight);
+		}
+	}
+
+	private static void DrawCorridorMouth(CanvasItem canvas, Rect2 rect, bool horizontal, StyleManager style)
+	{
+		canvas.DrawRect(rect, style.SurfaceRecessed);
+		var rim = new Color(style.BorderStruct, 0.9f);
+		if (horizontal)
+		{
+			canvas.DrawLine(new(rect.Position.X, rect.Position.Y), new(rect.End.X, rect.Position.Y), rim, 1f);
+			canvas.DrawLine(new(rect.Position.X, rect.End.Y), new(rect.End.X, rect.End.Y), rim, 1f);
+		}
+		else
+		{
+			canvas.DrawLine(new(rect.Position.X, rect.Position.Y), new(rect.Position.X, rect.End.Y), rim, 1f);
+			canvas.DrawLine(new(rect.End.X, rect.Position.Y), new(rect.End.X, rect.End.Y), rim, 1f);
+		}
+	}
+
+	private static void DrawFlowArrow(CanvasItem canvas, Vector2 a, Vector2 b, Color color)
+	{
+		const float width = 2f;
+		const int count = 5;
+		var step = (b - a) / count;
+		var along = step.Normalized();
+		var side = along.Orthogonal() * 4.5f;
+		var halfDepth = along * 3f;
+		for (int i = 0; i < count; i++)
+		{
+			var center = a + step * (i + 0.5f);
+			canvas.DrawLine(center + halfDepth, center - halfDepth + side, color, width, true);
+			canvas.DrawLine(center + halfDepth, center - halfDepth - side, color, width, true);
+		}
 	}
 
 	private void DrawLandPlots()
@@ -439,11 +632,11 @@ public partial class FactoryBoard : Control
 		if (_world is not { HasLandPlots: true } world || !(_landState.Offered || _animatingPlots)) return;
 		var style = StyleManager.Instance;
 		var canvas = _land!;
-		for (int plot = 0; plot < FactoryWorld.PlotNames.Length; plot++)
+		for (int plot = 1; plot < FactoryWorld.PlotCount; plot++)
 		{
 			var effect = _plotFeedback?[plot] ?? default;
 			bool revealing = world.OwnsPlot(plot);
-			if (revealing ? effect.Remaining <= 0 || effect.PaidPrice == null : !_landState.Offered) continue;
+			if (revealing ? effect.Remaining <= 0 || effect.PaidPrice == null : !world.CanPurchasePlot(plot)) continue;
 			var rect = Footprint(FactoryWorld.PlotOrigin(plot), Vector2I.One * FactoryWorld.PlotSize);
 			float cover = revealing ? Mathf.SmoothStep(0f, 1f, effect.Remaining / PlotRevealSeconds) : 1f;
 			float ink = revealing ? Mathf.SmoothStep(0.4f, 1f, effect.Remaining / PlotRevealSeconds) : 1f;
@@ -451,7 +644,7 @@ public partial class FactoryBoard : Control
 			canvas.DrawRect(rect, new Color(style.OutlineHard, cover));
 			canvas.DrawRect(rect.Grow(-1), new Color(LockedPlotColor.Lerp(style.SignalCoral, flash), cover));
 			var center = rect.GetCenter();
-			var foreground = new Color(Colors.White, ink);
+			var foreground = new Color(style.OutlineHard, ink);
 			canvas.DrawTexture(_plotLock ??= GD.Load<Texture2D>("res://assets/research_lock.svg"), center - new Vector2(12, 24), foreground);
 			canvas.DrawString(style.MonoBoldFont, new Vector2(rect.Position.X, center.Y + 21),
 				revealing ? effect.PaidPrice! : _plotPrice, HorizontalAlignment.Center, rect.Size.X, 14, foreground);
@@ -468,12 +661,23 @@ public partial class FactoryBoard : Control
 			foreach (var belt in preview.DrainBelts)
 				if (belt != null) DrawBeltItems(belt);
 		}
-		foreach (var building in _world.Buildings)
+		for (int i = 0; i < _world.Buildings.Count; i++)
 		{
-			if (building.PendingPurchase || _ghosts.ContainsKey(building)) continue;
+			var building = _world.Buildings[i];
+			if (IsBuildingHidden(building)) continue;
 			if (building.Kind == BuildingKind.Belt)
 			{
 				DrawBeltItems(building);
+				continue;
+			}
+			if (building.Kind == BuildingKind.CorridorPort)
+			{
+				// A single shared slot feeds four outlets, without junction motion lanes.
+				var socket = (Vector2)building.Cell + Vector2.One * 0.5f;
+				if (building.GetOutputSlot(0).Item is { } waiting) DrawItem(_items!, waiting, socket);
+				for (int port = 0; port < building.OutputPorts.Count; port++)
+					if (_world.TryGetDelivery(building, port, out var cargo, out var offset, _itemTickFraction))
+						DrawItem(_items!, cargo, socket + offset);
 				continue;
 			}
 			if (building.Definition.IsTransport)
@@ -481,31 +685,20 @@ public partial class FactoryBoard : Control
 				DrawJunctionItems(building);
 				continue;
 			}
+			if (building.OutputPorts.Count == 0) continue;
 			var center = (Vector2)building.Cell + (Vector2)building.Size * 0.5f;
 
 			for (int port = 0; port < building.OutputPorts.Count; port++)
 			{
-				if (_world.TryGetMachineBeltDock(building, port, out var dockItem, out float distance, _itemTickFraction))
-				{
-					if (dockItem != null)
-					{
-						var outlet = building.OutputPorts[port];
-						DrawItem(_items!, dockItem, (Vector2)outlet.Cell + Vector2.One * 0.5f + (Vector2)outlet.Facing * distance);
-					}
-					continue;
-				}
-				if (!_world.TryGetDelivery(building, port, out var shipment, out var offset, _itemTickFraction))
-				{
-					if (building.Definition.IsBox && _world.BoxBeltOffer(building, port) is { } offered)
-					{
-						var exit = building.OutputPorts[port];
-						DrawItem(_items!, offered, (Vector2)exit.Cell + Vector2.One * 0.5f + (Vector2)exit.Facing * 0.5f);
-					}
-					continue;
-				}
-				// Direct machine transfers have no visible cargo; only logistics deliveries do.
-				if (!_world.IsLogisticsDelivery(building, port)) continue;
-				DrawItem(_items!, shipment, center + offset);
+				if (_world.TryGetDelivery(building, port, out var shipment, out var offset, _itemTickFraction) &&
+					_world.IsLogisticsDelivery(building, port))
+					DrawItem(_items!, shipment, center + offset);
+
+				// Use the leaf slot's clock, but the visible building's transformed exit.
+				var next = _world.MachineOutputMotion(building, port, _itemTickFraction, out float progress);
+				if (next == null) continue;
+				var exit = PortEdgeCenter(building.OutputPorts[port]) / CellSize;
+				DrawItem(_items!, next, center.Lerp(exit, progress));
 			}
 		}
 	}
@@ -544,7 +737,11 @@ public partial class FactoryBoard : Control
 		var center = (Vector2)belt.Cell + Vector2.One * 0.5f;
 		var facing = (Vector2)belt.OutputPorts[0].Facing;
 		for (int port = 0; port < belt.BeltInputSlots.Count; port++)
-			if (belt.BeltInputSlots[port] is { } input) DrawItem(_items!, input, center);
+			if (belt.BeltInputSlots[port] is { } input)
+			{
+				var entry = (Vector2)belt.InputPorts[belt.DirectionalPort(port)].Facing;
+				DrawItem(_items!, input, center + entry * belt.BeltIntakeOffset(_world!.CurrentTick, _itemTickFraction));
+			}
 		if (belt.BeltMovingItem is { } moving)
 			DrawItem(_items!, moving, center + facing * _world!.BeltAVisualOffset(belt, _itemTickFraction));
 		if (belt.GetOutputSlot(0).Item is { } output) DrawItem(_items!, output, center + facing * 0.5f);
@@ -571,15 +768,15 @@ public partial class FactoryBoard : Control
 	{
 		var tileSize = Vector2I.One * CellSize;
 		using var image = Image.CreateEmpty(CellSize * 2, CellSize, false, Image.Format.Rgba8);
-		image.Fill(StyleManager.Instance.BoardGridLine);
+		image.Fill(StyleManager.Instance.PlotGridLine);
 		for (int variant = 0; variant < 2; variant++)
 		{
 			int x = variant * CellSize;
-			var tileFill = variant == 0 ? StyleManager.Instance.BoardTileA : StyleManager.Instance.BoardTileB;
+			var tileFill = variant == 0 ? StyleManager.Instance.PlotTileA : StyleManager.Instance.PlotTileB;
 			image.FillRect(new Rect2I(x + 1, 1, CellSize - 1, CellSize - 1), tileFill);
 			// Subtle center blueprint calibration dot (2x2px aligned to 2px grid)
 			int mid = CellSize / 2;
-			image.FillRect(new Rect2I(x + mid - 1, mid - 1, 2, 2), StyleManager.Instance.BoardGridLine.Darkened(0.18f));
+			image.FillRect(new Rect2I(x + mid - 1, mid - 1, 2, 2), StyleManager.Instance.PlotGridLine.Darkened(0.18f));
 		}
 		var atlas = new TileSetAtlasSource { Texture = ImageTexture.CreateFromImage(image), TextureRegionSize = tileSize };
 		atlas.CreateTile(Vector2I.Zero);
@@ -653,10 +850,9 @@ public partial class FactoryBoard : Control
 		if (_world == null) return;
 		for (int i = 0; i < _world.Buildings.Count; i++)
 		{
-			var belt = _world.Buildings[i];
-			if (belt.Kind != BuildingKind.Belt || belt.PendingPurchase || _ghosts.ContainsKey(belt)) continue;
-			var rect = Footprint(belt.Cell, belt.Size);
-			DrawBelt(_belts!, rect, BeltMask(belt.Cell, belt.Rotation, belt.Mirrored, belt.LogisticsInputOnly), belt.Rotation, belt.Mirrored, belt.Definition.Variant);
+			var building = _world.Buildings[i];
+			if (building.Kind != BuildingKind.Belt || IsBuildingHidden(building)) continue;
+			DrawBuilding(_belts!, building);
 		}
 	}
 
@@ -674,6 +870,7 @@ public partial class FactoryBoard : Control
 		var settings = GameManager.Instance.Settings;
 		foreach (var building in _world.Buildings)
 		{
+			if (IsBuildingHidden(building)) continue;
 			var rect = Footprint(building.Cell, building.Size);
 			var key = new Rect2(rect.End.X - 14, rect.Position.Y + 2, 12, 12);
 			BuildingPowerButton.DrawKey(canvas, key, building.PoweredOn);
@@ -685,35 +882,44 @@ public partial class FactoryBoard : Control
 	private void DrawMachinery()
 	{
 		var canvas = _machinery!;
-		if (_world != null)
+		if (_world == null) return;
+		for (int i = 0; i < _world.Buildings.Count; i++)
 		{
-			for (int i = 0; i < _world.Buildings.Count; i++)
-			{
-				var building = _world.Buildings[i];
-				if (building.Kind == BuildingKind.Belt || building.PendingPurchase || _ghosts.ContainsKey(building)) continue;
-				var rect = Footprint(building.Cell, building.Size);
-				bool producing = building.IsProducing;
-				DrawMachine(canvas, building.Kind, rect, building.Rotation, producing, variant: building.Definition.Variant, mirrored: building.Mirrored, placed: building);
-				if (building.Definition.IsTransport) continue;
-				if (building.Definition.SourceItemId != null)
-				{
-					const int inset = 3, height = 9;
-					var tagRect = new Rect2(rect.Position.X + inset, rect.End.Y - inset - height, rect.Size.X - 2 * inset, height);
-					canvas.DrawRect(tagRect, new Color(StyleManager.Instance.OutlineHard, 0.82f));
-					canvas.DrawString(
-						StyleManager.Instance.MonoBoldFont,
-						tagRect.Position + new Vector2(0, 7),
-						building.RemainingStock.ToString(),
-						HorizontalAlignment.Center,
-						tagRect.Size.X,
-						8,
-						StyleManager.Instance.InkPrimary);
-				}
-				bool showLight = !PowerMode && GameManager.Instance.Settings.ShowsProductionLight(building);
-				if (building.Blueprint is { } blueprint) DrawBoxBlueprint(canvas, rect, blueprint, showLight);
-				if (showLight) DrawProductionLight(canvas, building.PoweredOn, producing, rect.End - new Vector2(10, 10));
-			}
+			var building = _world.Buildings[i];
+			if (building.Kind == BuildingKind.Belt || IsBuildingHidden(building)) continue;
+			DrawBuilding(canvas, building);
 		}
+	}
+
+	private void DrawBuilding(CanvasItem canvas, PlacedBuilding building)
+	{
+		var rect = Footprint(building.Cell, building.Size);
+		if (building.Kind == BuildingKind.Belt)
+		{
+			DrawBelt(canvas, rect, BeltMask(building.Cell, building.Rotation, building.Mirrored, building.LogisticsInputOnly),
+				building.Rotation, building.Mirrored, building.Definition.Variant);
+			return;
+		}
+		bool producing = building.IsProducing;
+		DrawMachine(canvas, building.Kind, rect, building.Rotation, producing, variant: building.Definition.Variant, mirrored: building.Mirrored, placed: building);
+		if (building.Definition.IsTransport) return;
+		if (building.Definition.SourceItemId != null)
+		{
+			const int inset = 3, height = 9;
+			var tagRect = new Rect2(rect.Position.X + inset, rect.End.Y - inset - height, rect.Size.X - 2 * inset, height);
+			canvas.DrawRect(tagRect, new Color(StyleManager.Instance.OutlineHard, 0.82f));
+			canvas.DrawString(
+				StyleManager.Instance.MonoBoldFont,
+				tagRect.Position + new Vector2(0, 7),
+				building.RemainingStock.ToString(),
+				HorizontalAlignment.Center,
+				tagRect.Size.X,
+				8,
+				StyleManager.Instance.InkPrimary);
+		}
+		bool showLight = !PowerMode && GameManager.Instance.Settings.ShowsProductionLight(building);
+		if (building.Blueprint is { } blueprint) DrawBoxBlueprint(canvas, rect, blueprint, showLight);
+		if (showLight) DrawProductionLight(canvas, building.PoweredOn, producing, rect.End - new Vector2(10, 10));
 	}
 
 	private void DrawOverlay()
@@ -749,11 +955,13 @@ public partial class FactoryBoard : Control
 				var item = group[i];
 				var cell = _hover + new Vector2I(item.X, item.Y);
 				var rect = Footprint(cell, DrawDefinition(item.Kind, item.Variant).RotatedSize(item.Rotation));
-				DrawMachine(canvas, item.Kind, rect, item.Rotation, variant: item.Variant, mirrored: item.Mirrored);
-				if ((BlueprintManager.Instance?.Get(item.BlueprintId) ?? item.StampBlueprint) is { } groupBlueprint)
-					DrawBoxBlueprint(canvas, rect, groupBlueprint);
-				var color = groupValid ? StyleManager.Instance.SignalCyan : StyleManager.Instance.SignalCoral;
-				canvas.DrawRect(rect, new Color(color, 0.35f));
+				if (groupValid)
+					StyleManager.Instance.DrawCornerBrackets(canvas, rect.Grow(-1), StyleManager.Instance.SignalCyan, 10f, 2f);
+				else
+				{
+					canvas.DrawRect(rect.Grow(-1), new Color(StyleManager.Instance.SignalCoralBacking, 0.58f));
+					StyleManager.Instance.DrawHazardHatching(canvas, rect.Grow(-2), new Color(StyleManager.Instance.SignalCoral, 0.36f), 8f, 2f);
+				}
 			}
 			for (int i = 0; i < group.Count; i++)
 			{
@@ -766,6 +974,7 @@ public partial class FactoryBoard : Control
 		if (DeleteMode)
 		{
 			var target = _world?.At(_hover);
+			if (target?.Kind == BuildingKind.CorridorPort) return;
 			var targetRect = Footprint(target?.Cell ?? _hover, target?.Size ?? Vector2I.One);
 			var inner = targetRect.Grow(-2);
 			canvas.DrawRect(inner, new Color(StyleManager.Instance.SignalCoralBacking, 0.55f));
@@ -812,14 +1021,7 @@ public partial class FactoryBoard : Control
 		var blueprint = PlacementBlueprint;
 		bool valid = (PlacementBlueprintId == null || blueprint != null) && _world?.CanEditPlace(definition, _hover, _rotation, blueprint) == true;
 
-		if (valid)
-		{
-			if (kind == BuildingKind.Belt) DrawBelt(canvas, preview, BeltMask(_hover, _rotation, _mirrored), _rotation, _mirrored, definition.Variant);
-			else DrawMachine(canvas, definition.Kind, preview, _rotation, variant: definition.Variant, mirrored: _mirrored);
-			if (definition.IsBox && blueprint != null) DrawBoxBlueprint(canvas, preview, blueprint);
-			canvas.DrawRect(preview, new Color(StyleManager.Instance.BgCanvas, 0.36f));
-			canvas.DrawRect(preview, new Color(StyleManager.Instance.SignalCyan, 0.12f));
-		}
+		if (valid) StyleManager.Instance.DrawCornerBrackets(canvas, preview.Grow(-1), StyleManager.Instance.SignalCyan, 10f, 2f);
 		else
 		{
 			canvas.DrawRect(preview.Grow(-1), new Color(StyleManager.Instance.SignalCoralBacking, 0.58f));
@@ -828,6 +1030,38 @@ public partial class FactoryBoard : Control
 
 		DrawPreviewPorts(canvas, definition, _hover, _rotation, _mirrored, blueprint);
 	}
+	private void DrawPlacementGhost()
+	{
+		var canvas = _placementGhost!;
+		if (_hover == Outside || SelectionBox != null || DeleteMode) return;
+		if (PlacementGroup is { Count: > 0 } group)
+		{
+			if (_world?.CanEditPlace(group, _hover) != true) return;
+			for (int i = 0; i < group.Count; i++)
+			{
+				var item = group[i];
+				var cell = _hover + new Vector2I(item.X, item.Y);
+				if (_world.At(cell)?.Kind == item.Kind) continue;
+				var rect = Footprint(cell, DrawDefinition(item.Kind, item.Variant).RotatedSize(item.Rotation));
+				DrawMachine(canvas, item.Kind, rect, item.Rotation, variant: item.Variant, mirrored: item.Mirrored);
+				if ((BlueprintManager.Instance?.Get(item.BlueprintId) ?? item.StampBlueprint) is { } groupBlueprint)
+					DrawBoxBlueprint(canvas, rect, groupBlueprint);
+			}
+			return;
+		}
+		if (_selected is not BuildingKind kind) return;
+		var definition = DrawDefinition(kind, _variant);
+		var blueprint = PlacementBlueprint;
+		if ((PlacementBlueprintId != null && blueprint == null) || _world?.CanEditPlace(definition, _hover, _rotation, blueprint) != true) return;
+		// A matching placement can still be rotated, but must not tint the finished building.
+		if (_world.MatchingBuilding(definition, _hover) is { } existing &&
+			existing.Rotation == _rotation && existing.Mirrored == _mirrored) return;
+		var preview = Footprint(_hover, definition.RotatedSize(_rotation));
+		if (kind == BuildingKind.Belt) DrawBelt(canvas, preview, BeltMask(_hover, _rotation, _mirrored), _rotation, _mirrored, definition.Variant);
+		else DrawMachine(canvas, definition.Kind, preview, _rotation, variant: definition.Variant, mirrored: _mirrored);
+		if (definition.IsBox && blueprint != null) DrawBoxBlueprint(canvas, preview, blueprint);
+	}
+
 
 	private static void InvalidateDrawDefinitions()
 	{
@@ -855,7 +1089,12 @@ public partial class FactoryBoard : Control
 		float scale = Mathf.Min(rect.Size.X / rotatedSize.X, rect.Size.Y / rotatedSize.Y);
 		if (scale <= 0) return;
 		var center = rect.GetCenter();
-		if (definition.IsTransport)
+		if (kind == BuildingKind.CorridorPort)
+		{
+			canvas.DrawSetTransform(center, 0, Vector2.One * scale);
+			canvas.DrawTexture(MachineManager.Instance.MachineArt(kind), -Vector2.One * (CellSize / 2));
+		}
+		else if (definition.IsTransport)
 		{
 			var artScale = new Vector2(mirrored ? -scale : scale, scale);
 			int state = definition.Kind == BuildingKind.Crossing

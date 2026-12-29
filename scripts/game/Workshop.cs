@@ -1,5 +1,6 @@
 #nullable enable
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Godot;
 
 public partial class Workshop : Node2D
@@ -139,6 +140,7 @@ public partial class Workshop : Node2D
 		_hud.SetPlayTime(GameManager.Instance.PlayTimeTicks);
 		_hud.SetTimePaused(_timePaused);
 		_hud.ShowLoadWarnings(_world.LoadWarnings);
+		PlaySessionIntro(GameManager.Instance.ConsumeSessionIntro());
 	}
 
 	internal void ShowWorkspace(WorkspaceKind kind)
@@ -210,6 +212,7 @@ public partial class Workshop : Node2D
 
 	public override void _PhysicsProcess(double delta)
 	{
+		if (_introPlaying) return;
 		var game = GameManager.Instance;
 		if (_escapeMenu.Visible || _timePaused || game.IsPaused) return;
 		_worldChanged |= _world.AdvanceTicks(1);
@@ -218,6 +221,7 @@ public partial class Workshop : Node2D
 
 	public override void _Process(double delta)
 	{
+		if (_introPlaying) return;
 		if (_workspace == WorkspaceKind.Factory)
 			_board.UpdateItemAnimation(_escapeMenu.Visible || _timePaused || GameManager.Instance.IsPaused
 				? null : Engine.GetPhysicsInterpolationFraction());
@@ -273,7 +277,7 @@ public partial class Workshop : Node2D
 	private Vector2I CellAt(Vector2 pointer)
 	{
 		var cell = _floor.LocalToMap(_floor.GetGlobalTransformWithCanvas().AffineInverse() * pointer);
-		if (_world.OwnsCell(cell)) return cell;
+		if (_world.OwnsCell(cell) || _world.At(cell)?.Kind == BuildingKind.CorridorPort) return cell;
 		int plot = _world.OuterPlotAt(cell);
 		return plot >= 0 && _world.CanPurchasePlot(plot) ? cell : Outside;
 	}
@@ -288,7 +292,7 @@ public partial class Workshop : Node2D
 
 	public override void _Input(InputEvent e)
 	{
-		if (_escapeMenu.Visible || _blueprints.IsLibraryOpen || ActiveHud.IsPickerOpen) return;
+		if (_introPlaying || _escapeMenu.Visible || _blueprints.IsLibraryOpen || ActiveHud.IsPickerOpen) return;
 		if (e is InputEventKey { Keycode: Key.Space } space &&
 			GetViewport().GuiGetFocusOwner() is not LineEdit)
 		{
@@ -336,6 +340,7 @@ public partial class Workshop : Node2D
 
 	public override void _UnhandledInput(InputEvent e)
 	{
+		if (_introPlaying) return;
 		if (_escapeMenu.Visible)
 		{
 			if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } && _escapeMenu.HandleEscapeKey())
@@ -574,7 +579,7 @@ public partial class Workshop : Node2D
 		}
 		SoundTriggers.Pulse(SoundCue.LandPurchase, FactoryWorld.PlotOrigin(plot));
 		_board.RevealPlot(plot, price);
-		_hud.ShowNotice(L10n.Format("game.bought_the_plot_plots_owned_9", L10n.Text(FactoryWorld.PlotNames[plot]), _world.PurchasedPlotCount + 1));
+		_hud.ShowNotice(L10n.Format("game.plot_purchased", L10n.Text(FactoryWorld.PlotName(plot)), _world.PurchasedPlotCount, FactoryWorld.PlotCount - 1));
 		RefreshWorld();
 	}
 
@@ -750,7 +755,7 @@ public partial class Workshop : Node2D
 	{
 		int plot = _world.OuterPlotAt(cell);
 		int requested = TutorialManager.Instance.FocusCell is { } focus ? _world.OuterPlotAt(focus) : -1;
-		return _world.OwnsPlot(plot) && (!_world.OwnsPlot(requested) || requested == plot);
+		return plot > 0 && _world.OwnsPlot(plot) && (!_world.OwnsPlot(requested) || requested == plot);
 	}
 
 	private PlacedBuilding? GuidedBuilding(BuildingKind kind, bool installed = false)
@@ -833,8 +838,10 @@ public partial class Workshop : Node2D
 			case TutorialGoal.PlaceBeltOnExpansion:
 				if (_world.PurchasedPlotCount == 0)
 				{
-					if (!_world.CanPurchasePlot(0)) return null;
-					return _hud.TutorialModeTarget(HudMode.Inspect) ?? BoardTarget(FactoryWorld.PlotOrigin(0), Vector2I.One * FactoryWorld.PlotSize);
+					for (int plot = 1; plot < FactoryWorld.PlotCount; plot++)
+						if (_world.CanPurchasePlot(plot))
+							return _hud.TutorialModeTarget(HudMode.Inspect) ?? BoardTarget(FactoryWorld.PlotOrigin(plot), Vector2I.One * FactoryWorld.PlotSize);
+					return null;
 				}
 				return PlacementTarget(BuildingKind.Belt, expansion: true);
 			case TutorialGoal.PlaceResearchStation: return PlacementTarget(BuildingKind.ResearchLab);
@@ -989,7 +996,7 @@ public partial class Workshop : Node2D
 			var port = ports[i].InWorld(Vector2I.Zero, definition.Size, _rotation, _board.PlacementMirrored);
 			if (port.Facing != facing.Facing) continue;
 			var cell = facing.Cell - port.Cell;
-			if (!_world.OwnsFootprint(cell, definition.RotatedSize(_rotation), ResearchManager.Instance.CentralPlotExpanded)) return null;
+			if (!_world.OwnsFootprint(cell, definition.RotatedSize(_rotation))) return null;
 			if (_world.At(cell) is { } existing && existing.Kind == kind && existing.Definition.Variant != definition.Variant)
 				return _hud.TutorialVariantTarget;
 			if (kind == BuildingKind.Furnace && downstream && definition.OutputPorts.Count > 0 &&
@@ -1009,7 +1016,7 @@ public partial class Workshop : Node2D
 		var center = new Vector2I(_world.Width / 2, _world.Height / 2);
 		if (startingSource) center += Vector2I.Left;
 		if (expansion && TutorialManager.Instance.FocusCell is { } focus && TutorialExpansion(focus))
-			center = FactoryWorld.PlotOrigin(_world.OuterPlotAt(focus)) + Vector2I.One * (FactoryWorld.PlotSize / 2);
+			center = FactoryWorld.PlotCenter(_world.OuterPlotAt(focus));
 		// Reusing a machine still takes a placement click; never advance just for opening a lesson in a built factory.
 		if (startingSource || kind == BuildingKind.Furnace)
 			for (int i = 0; i < _world.Buildings.Count; i++)
@@ -1203,6 +1210,108 @@ public partial class Workshop : Node2D
 			previous.GetFocusModeWithOverride() != Control.FocusModeEnum.None)
 			previous.GrabFocus();
 		_focusBeforeMenu = null;
+	}
+
+	private bool _introPlaying;
+
+	private void PlaySessionIntro(SessionIntroKind kind)
+	{
+		if (kind == SessionIntroKind.None) return;
+		_introPlaying = true;
+		HideUiForIntro();
+		if (kind == SessionIntroKind.New)
+		{
+			_board.HideMapForIntro();
+			_ = PlayBootSequence();
+		}
+		else BeginSessionReveal();
+	}
+
+	private async System.Threading.Tasks.Task PlayBootSequence()
+	{
+		var layer = new CanvasLayer { Name = "BootOverlay", Layer = 64 };
+		var root = new Control { MouseFilter = Control.MouseFilterEnum.Stop };
+		root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+		layer.AddChild(root);
+		var backdrop = new ColorRect { Color = StyleManager.Instance.BgCanvas };
+		backdrop.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+		root.AddChild(backdrop);
+		var label = new Label
+		{
+			Text = L10n.Text("ui.fmos_initializing"),
+			HorizontalAlignment = HorizontalAlignment.Center,
+			VerticalAlignment = VerticalAlignment.Center,
+			MouseFilter = Control.MouseFilterEnum.Ignore,
+		};
+		label.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+		label.AddThemeFontOverride("font", GD.Load<Font>("res://assets/ui/mono_bold_font.tres"));
+		label.AddThemeFontSizeOverride("font_size", 22);
+		label.AddThemeColorOverride("font_color", StyleManager.Instance.SignalCyan);
+		root.AddChild(label);
+		AddChild(layer);
+		await ToSignal(GetTree().CreateTimer(1.4, processAlways: false, processInPhysics: false, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
+		if (!IsInsideTree()) return;
+		var tween = layer.CreateTween();
+		tween.TweenProperty(root, "modulate:a", 0f, 0.3);
+		await ToSignal(tween, Tween.SignalName.Finished);
+		layer.QueueFree();
+		if (!IsInsideTree()) return;
+		BeginSessionReveal();
+	}
+
+	private void BeginSessionReveal()
+	{
+		_board.PlayReveal();
+		PlayUiReveal();
+		_introPlaying = false;
+	}
+
+	private Tween? _uiRevealTween;
+	private readonly List<CanvasItem> _introUiItems = new();
+
+	private static void CollectVisibleUi(Node root, List<CanvasItem> items)
+	{
+		foreach (Node child in root.GetChildren())
+		{
+			if (child is CanvasLayer layer) CollectVisibleUi(layer, items);
+			else if (child is Control { Visible: true } control) items.Add(control);
+		}
+	}
+
+	private void CollectSessionUi()
+	{
+		_introUiItems.Clear();
+		if (_sessionUi.GetNodeOrNull<Control>("SessionOverlay") is { } overlay)
+			CollectVisibleUi(overlay, _introUiItems);
+		CollectVisibleUi(_hud, _introUiItems);
+		if (_backpack.IsVisibleInTree()) _introUiItems.Add(_backpack);
+	}
+
+	private void HideUiForIntro()
+	{
+		_uiRevealTween?.Kill();
+		_uiRevealTween = null;
+		CollectSessionUi();
+		foreach (var item in _introUiItems)
+		{
+			var color = item.Modulate;
+			item.Modulate = new Color(color.R, color.G, color.B, 0f);
+		}
+	}
+
+	private void PlayUiReveal()
+	{
+		if (_introUiItems.Count == 0) CollectSessionUi();
+		_uiRevealTween?.Kill();
+		_uiRevealTween = CreateTween().SetParallel().SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
+		for (int i = 0; i < _introUiItems.Count; i++)
+		{
+			var item = _introUiItems[i];
+			if (!GodotObject.IsInstanceValid(item)) continue;
+			var color = item.Modulate;
+			item.Modulate = new Color(color.R, color.G, color.B, 0f);
+			_uiRevealTween.TweenProperty(item, "modulate:a", 1f, 0.28).SetDelay(0.12 + i * 0.07);
+		}
 	}
 
 	public bool IsEscapeMenuOpen() => _escapeMenu.Visible;
