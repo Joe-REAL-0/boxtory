@@ -128,7 +128,7 @@ public partial class EmergencyFinance : Node
         var world = game.ActiveWorld!;
         var research = ResearchManager.Instance;
         research.ImportUnlocks(ResearchSystem.StationTechnologies);
-        ResearchSystem.BuildStation(world, new(7, 6));
+        ResearchSystem.BuildStation(world, FactoryWorld.PlotCenter(0) + new Vector2I(0, -1));
         world.AdvanceTicks(100);
         Require(research.TryEnqueue("M08"), "Could not enqueue data research");
         research.ApplyData(40);
@@ -137,7 +137,7 @@ public partial class EmergencyFinance : Node
             "Expected an active, funded project when taking the loan");
 
         // A sale while the purchase is outstanding leaves 285; only undoing the purchase brings cash to 300.
-        var market = new Vector2I(6, 7);
+        var market = FactoryWorld.PlotCenter(0) + new Vector2I(-1, 0);
         Require(world.EditPlace(new BlueprintBuildingData { Kind = BuildingKind.Market, Rotation = 2 }, market), "Could not stage a refundable market purchase");
         world.CreditPlayerSale(180);
         Require(world.UndoEdit() && world.HasEmergencyLoan && world.Money == 300, "A construction refund unlocked research");
@@ -146,7 +146,7 @@ public partial class EmergencyFinance : Node
         Require(world.HasEmergencyLoan && research.CurrentProject?.Id == "M08" && research.CurrentProgress == 20 &&
             research.StoredData == 20 && world.ResearchDataPerSecond == 0, "A loaded loan allowed data spending or lost progress");
 
-        var furnace = new Vector2I(7, 7);
+        var furnace = FactoryWorld.PlotCenter(0);
         Require(world.TryPlace(BuildingKind.Furnace, furnace, 2) && world.At(furnace)!.TrySelectRecipe(RecipeManager.IronSmeltingId) &&
             world.TryPlace(BuildingKind.Market, market, 2), "Loan prevented building the repayment line");
         const int crates = 5;
@@ -156,7 +156,7 @@ public partial class EmergencyFinance : Node
         Credits earnedBeforeSupply = world.Earned;
         for (int crate = 0; crate < crates; crate++)
         {
-            Require(world.TryPlace(BuildingKind.IronSource, new(8, 7), 2), "Loan prevented supplying the furnace");
+            Require(world.TryPlace(BuildingKind.IronSource, FactoryWorld.PlotCenter(0) + new Vector2I(1, 0), 2), "Loan prevented supplying the furnace");
             world.AdvanceTicks(1200);
             if (crate < crates - 1) Require(world.HasEmergencyLoan && research.CurrentProgress == 20 && research.StoredData == 20,
                 "Factory sales below the repayment threshold resumed research");
@@ -209,7 +209,7 @@ public partial class EmergencyFinance : Node
         var research = ResearchManager.Instance;
         var world = game.ActiveWorld!;
         research.ImportUnlocks(ResearchSystem.StationTechnologies);
-        ResearchSystem.BuildStation(world, new(7, 7));
+        ResearchSystem.BuildStation(world, FactoryWorld.PlotCenter(0));
         Require(research.TryEnqueue("M08") && research.TryEnqueue("L02"), "Could not start mixed data/credit queue");
         Require(research.TryEnqueue("M09") && research.TryEnqueue("M29") && research.TryEnqueue("L05"), "Could not stage a fifth queued project");
         int partial = ResearchManager.GetNode("M08").RequiredData - 2;

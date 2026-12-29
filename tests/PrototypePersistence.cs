@@ -38,10 +38,13 @@ public partial class PrototypePersistence : Node
             var research = ResearchManager.Instance;
             Require(ResearchSystem.CompleteCredit("T00") && ResearchSystem.StationTechnologies.All(ResearchSystem.CompleteCredit),
                 "Could not extend the floor and unlock the research station");
-            ResearchSystem.BuildStation(originalWorld, new(8, 6));
-            Require(originalWorld.TryPlace(BuildingKind.Furnace, new(6, 6), 0), "Cannot create saved machine");
-            Require(originalWorld.At(new(6, 6))!.TrySelectRecipe(RecipeManager.CopperSmeltingId), "Cannot configure saved machine");
-            Require(originalWorld.At(new(6, 6))!.Machine!.Accept(ItemManager.Instance.Create(ItemManager.CopperOreId)), "Cannot stage saved inventory");
+            var centerCell = FactoryWorld.PlotCenter(0) - Vector2I.One * 2;
+            var labCell = centerCell + new Vector2I(3, 1);
+            var furnaceCell = centerCell + new Vector2I(1, 1);
+            ResearchSystem.BuildStation(originalWorld, labCell);
+            Require(originalWorld.TryPlace(BuildingKind.Furnace, furnaceCell, 0), "Cannot create saved machine");
+            Require(originalWorld.At(furnaceCell)!.TrySelectRecipe(RecipeManager.CopperSmeltingId), "Cannot configure saved machine");
+            Require(originalWorld.At(furnaceCell)!.Machine!.Accept(ItemManager.Instance.Create(ItemManager.CopperOreId)), "Cannot stage saved inventory");
 
             var changed = PrototypeCatalog.Capture();
             changed.Items.Single(i => i.Id == ItemManager.CopperOreId).Value = 17;
@@ -75,8 +78,8 @@ public partial class PrototypePersistence : Node
                 MachineManager.Instance.IsUnlocked(BuildingKind.Buyer) &&
                 MachineManager.Instance.Create(BuildingKind.Furnace).Price == baseline.Machines.Single(m => m.Kind == BuildingKind.Furnace).Price,
                 "Current save lost independent locks or replaced the resource price");
-            Require(loaded!.At(new(6, 6))!.Definition.Price == baseline.Machines.Single(m => m.Kind == BuildingKind.Furnace).Price &&
-                loaded.At(new(6, 6))!.GetInputSlot(0).Item?.Value == baseline.Items.Single(i => i.Id == ItemManager.CopperOreId).Value,
+            Require(loaded!.At(furnaceCell)!.Definition.Price == baseline.Machines.Single(m => m.Kind == BuildingKind.Furnace).Price &&
+                loaded.At(furnaceCell)!.GetInputSlot(0).Item?.Value == baseline.Items.Single(i => i.Id == ItemManager.CopperOreId).Value,
                 "World was reconstructed without current resource definitions");
             RequireResourceDefinitions(baseline);
             Require(research.ExportUnlocks().ToHashSet().SetEquals(savedDocument.UnlockedResearch!), "Load lost completed research");
@@ -101,12 +104,12 @@ public partial class PrototypePersistence : Node
                 !RecipeManager.Instance.IsUnlocked(RecipeManager.CopperSmeltingId), "Legacy definitions overrode resources or lost independent locks");
 			RecipeManager.Instance.SetUnlocked(RecipeManager.CopperSmeltingId, true);
 			Credits itemLockFunds = 0;
-			loaded!.At(new(6, 6))!.Machine!.Start(ref itemLockFunds);
-			Require(!loaded.At(new(6, 6))!.IsProducing, "Unlocked recipe produced a locked item");
+			loaded!.At(furnaceCell)!.Machine!.Start(ref itemLockFunds);
+			Require(!loaded.At(furnaceCell)!.IsProducing, "Unlocked recipe produced a locked item");
 			RecipeManager.Instance.SetUnlocked(RecipeManager.CopperSmeltingId, false);
             Credits funds = 0;
-            loaded.At(new(6, 6))!.Machine!.Start(ref funds);
-            Require(!loaded.At(new(6, 6))!.IsProducing, "Locked recipe started production");
+            loaded.At(furnaceCell)!.Machine!.Start(ref funds);
+            Require(!loaded.At(furnaceCell)!.IsProducing, "Locked recipe started production");
             RequireResourceDefinitions(baseline);
             Require(research.ExportUnlocks().ToHashSet().SetEquals(savedDocument.UnlockedResearch!), "Load lost completed research");
             foreach (string id in new[] { "M08", "M09", "M15", "M16", "M17", "M18", "P04" })
@@ -120,13 +123,13 @@ public partial class PrototypePersistence : Node
                 !RecipeManager.Instance.IsUnlocked(RecipeManager.CopperSmeltingId), "K04 did not use its resource-defined grants");
             ItemManager.Instance.SetUnlocked(ItemManager.CopperIngotId, true);
             RecipeManager.Instance.SetUnlocked(RecipeManager.CopperSmeltingId, true);
-            loaded.At(new(6, 6))!.Machine!.Start(ref funds);
-            Require(loaded.At(new(6, 6))!.ProcessingDurationTicks == baseline.Recipes.Single(r => r.Id == RecipeManager.CopperSmeltingId).DurationTicks,
+            loaded.At(furnaceCell)!.Machine!.Start(ref funds);
+            Require(loaded.At(furnaceCell)!.ProcessingDurationTicks == baseline.Recipes.Single(r => r.Id == RecipeManager.CopperSmeltingId).DurationTicks,
                 "New batch used the legacy recipe duration");
             Require(saves.SaveCurrentGame(), "Cannot save newly unlocked active process");
 			ItemManager.Instance.SetUnlocked(ItemManager.CopperOreId, false);
 			RecipeManager.Instance.SetUnlocked(RecipeManager.CopperSmeltingId, false);
-			Require(saves.SaveCurrentGame() && saves.TryLoadGame(1, out loaded) && loaded!.At(new(6, 6))!.IsProducing,
+			Require(saves.SaveCurrentGame() && saves.TryLoadGame(1, out loaded) && loaded!.At(furnaceCell)!.IsProducing,
 				"A newly locked recipe or input discarded already active work on reload");
 			ItemManager.Instance.SetUnlocked(ItemManager.CopperOreId, true);
 			RecipeManager.Instance.SetUnlocked(RecipeManager.CopperSmeltingId, true);
@@ -288,6 +291,7 @@ public partial class PrototypePersistence : Node
     {
         var doc = saves.ReadSaveDocument(slot)!;
         doc.Version = version;
+        FlattenToLegacyLand(doc.World);
         var factory = doc.Prototypes = PrototypeCatalog.CaptureFactory();
         foreach (var item in factory.Items)
         {
@@ -301,6 +305,57 @@ public partial class PrototypePersistence : Node
         doc.MachineUnlocks = null;
         doc.ResearchValues = null;
         return doc;
+    }
+
+    // Fixtures represent pre-cross saves, so the captured cross-layout world is
+    // rewritten back to the old 3×3 grid before the version is downgraded.
+    private static void FlattenToLegacyLand(FactoryWorldSaveData world)
+    {
+        if (world.Width != FactoryWorld.MapWidth || world.Height != FactoryWorld.MapHeight || !world.PurchasedPlots.HasValue) return;
+        Vector2I[] ring = [new(1, 0), new(2, 0), new(2, 1), new(2, 2), new(1, 2), new(0, 2), new(0, 1), new(0, 0)];
+        int[] newIndexByOld = [9, 6, 7, 8, 10, 5, 4, 3];
+        Vector2I Delta(int plot)
+        {
+            if (plot == 0) return new Vector2I(7, 7) - FactoryWorld.PlotCenter(0);
+            for (int old = 0; old < 8; old++)
+                if (newIndexByOld[old] == plot)
+                    return ring[old] * FactoryWorld.PlotSize - FactoryWorld.PlotOrigin(plot);
+            return Vector2I.Zero;
+        }
+        Vector2I Cell(Vector2I cell) => cell + Delta(FactoryWorld.PlotAt(cell));
+        uint flags = world.PurchasedPlots.Value;
+        uint legacyFlags = 0;
+        for (int old = 0; old < 8; old++)
+            if ((flags & (1u << newIndexByOld[old])) != 0) legacyFlags |= 1u << old;
+        world.PurchasedPlots = legacyFlags;
+        world.Width = world.Height = FactoryWorld.PlotSize * 3;
+        foreach (var building in world.Buildings)
+        {
+            var p = Cell(new Vector2I(building.CellX, building.CellY));
+            building.CellX = p.X; building.CellY = p.Y;
+        }
+        foreach (var shipment in world.InFlightDeliveries)
+        {
+            var p = Cell(new Vector2I(shipment.SenderX, shipment.SenderY));
+            shipment.SenderX = p.X; shipment.SenderY = p.Y;
+            p = Cell(new Vector2I(shipment.ReceiverX, shipment.ReceiverY));
+            shipment.ReceiverX = p.X; shipment.ReceiverY = p.Y;
+        }
+    }
+
+    // Expected cross-layout position of a cell written in an old 15×15 fixture.
+    private static Vector2I LegacyCell(int x, int y)
+    {
+        var cell = new Vector2I(x, y);
+        int px = cell.X / FactoryWorld.PlotSize, py = cell.Y / FactoryWorld.PlotSize;
+        if (px == 1 && py == 1)
+            return cell + FactoryWorld.PlotCenter(0) - new Vector2I(7, 7);
+        int[] oldIndexByLocation = [7, 0, 1, 6, -1, 2, 5, 4, 3];
+        int[] newIndexByOld = [9, 6, 7, 8, 10, 5, 4, 3];
+        int old = oldIndexByLocation[py * 3 + px];
+        if (old < 0) return cell;
+        Vector2I[] ring = [new(1, 0), new(2, 0), new(2, 1), new(2, 2), new(1, 2), new(0, 2), new(0, 1), new(0, 0)];
+        return cell + FactoryWorld.PlotOrigin(newIndexByOld[old]) - ring[old] * FactoryWorld.PlotSize;
     }
 
     private static GameSaveDocument ReadLegacyBase(SaveManager saves, int slot = 1)
@@ -336,7 +391,7 @@ public partial class PrototypePersistence : Node
             RequireResourceDefinitions(baseline);
             var research = ResearchManager.Instance;
             Require(Unlocked(owner.Id) && !Unlocked(storage.Id) && !Unlocked(land.Id) &&
-                research.StoredDataCapacity == ResearchManager.BaseStoredDataCapacity && research.UnlockedLandPairs == 0,
+                research.StoredDataCapacity == ResearchManager.BaseStoredDataCapacity && research.PlotPurchaseLimit == 0,
                 "Obsolete v21 feature grants changed storage capacity or land purchases");
         }
     }
@@ -386,8 +441,8 @@ public partial class PrototypePersistence : Node
                 var added = ResearchManager.GetNode(storageId);
                 var world = GameManager.Instance.ActiveWorld!;
                 RequireResourceDefinitions(baseline);
-                Require(world.Inventory.SlotCount == (stationUnlocked ? 8 : 0) && research.UnlockedLandPairs == (stationUnlocked ? 2 : 0) &&
-                    (!stationUnlocked || world.OwnsPlot(7) && world.AvailablePlotPurchases == 3 &&
+                Require(world.Inventory.SlotCount == (stationUnlocked ? 8 : 0) && research.PlotPurchaseLimit == (stationUnlocked ? 3 : 0) &&
+                    (!stationUnlocked || world.OwnsPlot(3) && world.AvailablePlotPurchases == 2 &&
                         world.Inventory.Slot(4) is { Count: 6, Item.Id: ItemManager.IronOreId }),
                     "Migrating missing v19 feature metadata lost backpack stock, purchased land, or research grants");
                 Require(research.IsUnlocked(added) == expanded &&
@@ -549,12 +604,12 @@ public partial class PrototypePersistence : Node
             ResearchManager.GetNode("K07").Prerequisites.SequenceEqual(new[] { "K06" }), "v20 lost an admitted packing project or granted its optional branch");
         Require(ResearchManager.GetNode(packing.Id).Description == packingDescription && research.GetResearchValue(FoldingEngines.Level1Id) == 340 &&
             ResearchManager.GetNode(ResearchManager.DataStorageTechnology).Features.SequenceEqual(new[] { ResearchFeature.DataStorage }) && world!.Money == old.World.Money &&
-            world.At(new(8, 8)) is { ProcessingElapsedTicks: 11, ProcessingDurationTicks: 40, InputCount: 3 } &&
+            world.At(LegacyCell(8, 8)) is { ProcessingElapsedTicks: 11, ProcessingDurationTicks: 40, InputCount: 3 } &&
             RecipeManager.Instance.GetInfo(fast).DurationTicks == 80 && !RecipeManager.Instance.IsUnlocked(fast),
             "v20 did not restore current research definitions alongside saved item values, recipe locks, credits and claimed work");
         Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out world), "Could not round-trip the migrated v20 queue and assembly");
         world!.AdvanceTicks(29);
-        var machine = world.At(new(8, 8))!;
+        var machine = world.At(LegacyCell(8, 8))!;
         Require(machine.DisplayOutput()?.Id == FoldingEngines.Level1Id && machine.GetInputSlot(1) is { Count: 1, Item.Id: "folding_iris" } &&
             machine.InputCount == 1 && research.CurrentProgress == 596 && research.StoredData == 52,
             "The old iris job must finish its committed ingredients while queued research consumes one data per tick");
@@ -575,7 +630,7 @@ public partial class PrototypePersistence : Node
         saved.Machines.Single(model => model.Kind == BuildingKind.Packer).Unlocked = true;
         old.World.Buildings.Add(new() { Kind = BuildingKind.Packer, CellX = 5, CellY = 5, Processing = new() });
         SaveFixture();
-        Require(saves.TryLoadGame(2, out world) && world!.At(new(5, 5)) is { Kind: BuildingKind.Packer, PendingPurchase: false } &&
+        Require(saves.TryLoadGame(2, out world) && world!.At(LegacyCell(5, 5)) is { Kind: BuildingKind.Packer, PendingPurchase: false } &&
             world.Money == old.World.Money && ItemManager.Instance.IsUnlocked(drive) && RecipeManager.Instance.IsUnlocked(drive) &&
             MachineManager.Instance.IsUnlocked(BuildingKind.Packer) && !Unlocked("K05") && !Unlocked("P06"),
             "A separately enabled packer lost its component supply, gained unrelated grants or was charged again");
@@ -603,20 +658,20 @@ public partial class PrototypePersistence : Node
         string path = saves.GetSlotFilePath(2);
         File.WriteAllBytes(path, LegacyBytes(old));
         var research = ResearchManager.Instance;
-        Require(saves.TryLoadGame(2, out var world) && world!.At(new(8, 6)) is { InputCount: 2, ProcessingElapsedTicks: 0, ProcessingDurationTicks: 400 } &&
+        Require(saves.TryLoadGame(2, out var world) && world!.At(LegacyCell(8, 6)) is { InputCount: 2, ProcessingElapsedTicks: 0, ProcessingDurationTicks: 400 } &&
             research.CurrentProject?.Id == "M18" && research.CurrentProgress == 70 && research.StoredData == ResearchManager.LegacyStoredDataCapacity &&
             research.GetResearchValue(Transceiver) == twiceStudied && research.GetResearchValue(ItemManager.CopperOreId) == 50 &&
             research.GetResearchValue(ItemManager.CopperIngotId) == 100 && research.GetResearchValue(ItemManager.IronOreId) == 75,
             "Legacy study must retain its sample and research state while restarting as acceleration fuel");
         Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out world) && research.GetResearchValue(Transceiver) == twiceStudied &&
             !File.ReadAllText(path).Contains(LegacyStudy), "Resaving repeated the decay migration or retained a per-item recipe reference");
-        var station = world!.At(new(8, 6))!;
+        var station = world!.At(LegacyCell(8, 6))!;
         world.AdvanceTicks(83);
         Require(station.ProcessingElapsedTicks == 83 && station.InputCount == 2 && station.Machine!.IsAccelerating &&
             !station.Machine.StudyPausedForStorage && research.CurrentProgress == 236 && research.StoredData == 4834,
             "Migrated acceleration must run through full storage and pace the existing queue");
         Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out world), "Could not round-trip migrated acceleration");
-        station = world!.At(new(8, 6))!;
+        station = world!.At(LegacyCell(8, 6))!;
         Require(station.ProcessingElapsedTicks == 83, "Resaving restarted already migrated fuel");
         world.AdvanceTicks(317);
         Require(station.InputCount == 2 && station.ProcessingElapsedTicks == 165 && research.StoredData == 4670 &&
@@ -627,13 +682,13 @@ public partial class PrototypePersistence : Node
         placed.Processing = null;
         placed.Machine = new() { Jobs = [new() { RecipeIndex = 0, ElapsedSeconds = 0.25 }] };
         File.WriteAllBytes(path, LegacyBytes(old));
-        Require(saves.TryLoadGame(2, out world) && world!.At(new(8, 6)) is { InputCount: 1, ProcessingElapsedTicks: 0, ProcessingDurationTicks: 400 } lab &&
+        Require(saves.TryLoadGame(2, out world) && world!.At(LegacyCell(8, 6)) is { InputCount: 1, ProcessingElapsedTicks: 0, ProcessingDurationTicks: 400 } lab &&
             lab.Machine!.IsAccelerating && !lab.Machine.StudyPausedForStorage && lab.GetInputSlot(0).Item?.Id == Transceiver,
             "Legacy indexed job must restore its claimed fuel and restart acceleration once");
         research.SetResearchValue(Transceiver, 0);
         research.SetResearchValue(ItemManager.CopperOreId, 20);
         world!.AdvanceTicks(1);
-        Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out world) && world!.At(new(8, 6)) is { InputCount: 1, IsProducing: true, ProcessingElapsedTicks: 1 } &&
+        Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out world) && world!.At(LegacyCell(8, 6)) is { InputCount: 1, IsProducing: true, ProcessingElapsedTicks: 1 } &&
             research.GetResearchValue(Transceiver) == 0 && research.GetResearchValue(ItemManager.CopperOreId) == 20,
             "Fuel at zero research value must keep its saved progress and preserve independent item values");
     }
@@ -679,7 +734,7 @@ public partial class PrototypePersistence : Node
             saved.World.Buildings.Add(box);
             File.WriteAllBytes(saves.GetSlotFilePath(2), LegacyBytes(saved));
             Require(saves.TryLoadGame(2, out var world) && world!.LoadWarnings.Count == 0 &&
-                world.At(new(5, 5))?.Box?.Devices.Values.Single() is { InputCount: 1, IsProducing: false, ProcessingElapsedTicks: 0, ProcessingDurationTicks: 400 },
+                world.At(LegacyCell(5, 5))?.Box?.Devices.Values.Single() is { InputCount: 1, IsProducing: false, ProcessingElapsedTicks: 0, ProcessingDurationTicks: 400 },
                 "Legacy boxed study must retain its claim as paused acceleration fuel when no project is queued");
             layout = new FactoryWorld(3, 3, freeBuild: true);
             Require(layout.TryPlace(BuildingKind.ResearchLab, labCell, 0), "Could not build the player's edited station layout");
@@ -722,16 +777,16 @@ public partial class PrototypePersistence : Node
             } });
         File.WriteAllBytes(saves.GetSlotFilePath(2), LegacyBytes(old));
         Require(saves.TryLoadGame(2, out var world) && world!.Money == old.World.Money && Unlocked("L02") && Unlocked("L06") &&
-            world.At(new(8, 8)) is { IsProducing: true, ProcessingElapsedTicks: 47 }, "Legacy upload rights or transceiver work were lost");
+            world.At(LegacyCell(8, 8)) is { IsProducing: true, ProcessingElapsedTicks: 47 }, "Legacy upload rights or transceiver work were lost");
         world!.AdvanceTicks(40);
-        var migratedUploader = world.At(new(5, 5))!;
+        var migratedUploader = world.At(LegacyCell(5, 5))!;
         Require(migratedUploader.InputCount == 3 && world.Inventory.BagEngines.Total == 0, "A targetless uploader drained migrated cargo");
         migratedUploader.Machine!.UploadTargetSlot = 0;
         world.AdvanceTicks(4);
         migratedUploader.Machine.UploadTargetSlot = 1;
         world.AdvanceTicks(4);
-        Require(world.Inventory.BagEngines == new EngineStock(2, 1) && world.At(new(5, 5))!.InputCount == 0 &&
-            world.At(new(8, 8))!.GetOutputSlot(0) is { Count: 1, Item.Id: sample } &&
+        Require(world.Inventory.BagEngines == new EngineStock(2, 1) && world.At(LegacyCell(5, 5))!.InputCount == 0 &&
+            world.At(LegacyCell(8, 8))!.GetOutputSlot(0) is { Count: 1, Item.Id: sample } &&
             RecipeManager.Instance.GetInfo(sample).Inputs.Select(i => i.ResourceId).SequenceEqual(new[] { "electric_motor", "refined_singularity_crystal" }),
             "Migration did not deliver buffered engines and finish the in-progress sample under the new catalog");
         Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out world) && world!.Inventory.BagEngines == new EngineStock(2, 1),
@@ -769,7 +824,7 @@ public partial class PrototypePersistence : Node
                 ResearchManager.Instance.StoredData == 1700 && ResearchManager.Instance.GetResearchValue(Transceiver) == 300 - 2 * ResearchManager.ResearchValueStep &&
                 RecipeManager.Instance.IsUnlocked(upload) && RecipeManager.Instance.TryGetInfo(RecipeManager.StudyRecipeId, out _),
                 $"Target-slot v{version} failed to migrate research, funds or upload rights without rewriting the slot");
-            Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out world) && world!.At(new(5, 5)) is { } uploader &&
+            Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out world) && world!.At(LegacyCell(5, 5)) is { } uploader &&
                 uploader.GetInputSlotFilter(1) == cargo && uploader.GetInputSlot(1) is { Count: 2, Item.PackingLevel: 1, Item.Id: cargo },
                 $"Migrating target-slot v{version} lost the packed cargo or its input filter");
         }
@@ -877,16 +932,16 @@ public partial class PrototypePersistence : Node
         File.WriteAllBytes(path, original);
         var research = ResearchManager.Instance;
         Require(!saves.GetSlotSummary(2).IsIncompatible && saves.TryLoadGame(2, out var migrated) &&
-            migrated!.PurchasedPlotCount == 0 && migrated.At(new(6, 6))?.Kind == BuildingKind.Furnace &&
+            migrated!.PurchasedPlotCount == 0 && migrated.At(LegacyCell(6, 6))?.Kind == BuildingKind.Furnace &&
             !migrated.CanPlace(BuildingKind.Belt, Vector2I.Zero, 0), "A v12 factory did not migrate into its central plot");
         Require(ResearchManager.GetNode("P03").Column == 2 && ResearchManager.GetNode("P03").Description != custom.Description &&
-            research.CurrentProject?.Id == "M18" && research.CurrentProgress == 25 && research.UnlockedLandPairs == 0,
+            research.CurrentProject?.Id == "M18" && research.CurrentProgress == 25 && research.PlotPurchaseLimit == 0,
             "A v12 save overrode the current industry layout or lost a valid project or unlock");
         Require(expansion.Select(ResearchManager.GetNode).All(node => !research.IsUnlocked(node)) && research.TryEnqueue("T01"),
             "A migrated slot cannot begin the new research chain");
         ResearchSystem.FundAndAdvance(ResearchManager.GetNode("M18").RequiredData - 25 + ResearchManager.GetNode("T01").RequiredData);
         Require(File.ReadAllBytes(path).AsSpan().SequenceEqual(original) && saves.SaveCurrentGame() && saves.TryLoadGame(2, out _) &&
-            research.UnlockedLandPairs == 1 && !research.TryEnqueue("T02"), "Expansion progress or its new K04 gate did not survive the next save");
+            research.CoreSize == 7 && research.PlotPurchaseLimit == 0 && !research.TryEnqueue("T02"), "Expansion progress or its new K04 gate did not survive the next save");
         foreach (string id in new[] { "P04", "K04" })
         {
             Require(research.TryEnqueue(id), $"Could not start {id} on the migrated factory");
@@ -915,13 +970,13 @@ public partial class PrototypePersistence : Node
         industrial.Prototypes.Research.Single(node => node.Id == "T01").Column = 12;
         File.WriteAllBytes(path, LegacyBytes(industrial));
         Require(saves.TryLoadGame(2, out var upgraded) && expansion.Select(ResearchManager.GetNode).All(node =>
-                node.Category == ResearchCategory.Trade && L10n.Text(node.Description).Contains("购买机会")) &&
-            research.UnlockedLandPairs == 1 && research.CurrentProject?.Id == "T02" && research.CurrentProgress == 123 &&
-            upgraded!.OwnsPlot(7) && upgraded.AvailablePlotPurchases == 1 && upgraded.CanPurchasePlot(3) &&
+                node.Category == ResearchCategory.Trade) &&
+            research.CoreSize == 7 && research.PlotPurchaseLimit == 0 && research.CurrentProject?.Id == "T02" && research.CurrentProgress == 123 &&
+            upgraded!.OwnsPlot(3) && upgraded.AvailablePlotPurchases == 0 && !upgraded.CanPurchasePlot(8) &&
             upgraded.Money == industrial.World.Money && ResearchManager.GetNode("L05").Column == 12 &&
             ResearchManager.GetNode("P03").Column == 2 && !MachineManager.Instance.IsUnlocked(BuildingKind.Uploader),
             "Loading a plot-branch v13 lost expansions or funds, changed the current layout, or granted optional uploader access");
-        Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out upgraded) && upgraded!.OwnsPlot(7) &&
+        Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out upgraded) && upgraded!.OwnsPlot(3) &&
             upgraded.Money == industrial.World.Money && research.CurrentProgress == 123, "Resaving repeated the v13 migration");
     }
 
@@ -952,8 +1007,8 @@ public partial class PrototypePersistence : Node
         old.StoredResearchData = 456;
         File.WriteAllBytes(saves.GetSlotFilePath(2), LegacyBytes(old));
         var research = ResearchManager.Instance;
-        Require(saves.TryLoadGame(2, out var world) && world!.At(new(6, 6))?.Kind == BuildingKind.Furnace &&
-            world.PurchasedPlotCount == 0 && MigratedStock(world, 0, 2) && research.UnlockedLandPairs == 0 &&
+        Require(saves.TryLoadGame(2, out var world) && world!.At(LegacyCell(6, 6))?.Kind == BuildingKind.Furnace &&
+            world.PurchasedPlotCount == 0 && MigratedStock(world, 0, 2) && research.PlotPurchaseLimit == 0 &&
             ResearchManager.GetNode("L05").Column == 12 && ResearchManager.GetNode("T01").Column == 13 &&
             research.CurrentProject is { Id: "L05", RequiredData: 800 } && research.CurrentProgress == 799 && research.StoredData == 456,
             "A mainline v15 slot lost its floor, engines or clamped research progress, or overrode the current layout");
@@ -973,7 +1028,7 @@ public partial class PrototypePersistence : Node
         File.WriteAllBytes(saves.GetSlotFilePath(2), LegacyBytes(old));
 
         Require(!saves.GetSlotSummary(2).IsIncompatible && saves.TryLoadGame(2, out var world) && world!.Money == old.World.Money &&
-            world.At(new(5, 5))?.RemainingStock == 7 && !MachineManager.Instance.IsUnlocked(BuildingKind.GoldSource, 2),
+            world.At(LegacyCell(5, 5))?.RemainingStock == 7 && !MachineManager.Instance.IsUnlocked(BuildingKind.GoldSource, 2),
             "Crate migration rejected a v13 slot, changed its stock, or granted a locked ore");
         var bulk = MachineManager.Instance.Create(BuildingKind.CopperSource, 2);
         Require(!bulk.Locked && bulk.PlacementPrice == 1000 * ItemManager.Instance.GetInfo(ItemManager.CopperOreId).Value,
@@ -1035,11 +1090,11 @@ public partial class PrototypePersistence : Node
         plots.World.PurchasedPlots = 128;
         plots.World.Buildings.Add(new() { Kind = BuildingKind.CopperSource, CellX = 1, CellY = 1, RemainingStock = 7 });
         File.WriteAllBytes(path, LegacyBytes(plots));
-        Require(saves.TryLoadGame(2, out var world) && world!.PurchasedPlotCount == 1 && world.OwnsPlot(7) &&
-            world.At(new(1, 1))?.RemainingStock == 7 && world.At(new(6, 6))?.Kind == BuildingKind.Furnace &&
+        Require(saves.TryLoadGame(2, out var world) && world!.PurchasedPlotCount == 1 && world.OwnsPlot(3) &&
+            world.At(LegacyCell(1, 1))?.RemainingStock == 7 && world.At(LegacyCell(6, 6))?.Kind == BuildingKind.Furnace &&
             world.Money == plots.World.Money && world.Earned == plots.World.Earned && world.Inventory.SlotCount == 0 &&
             ResearchManager.GetNode("L04").Column == 13 && ResearchManager.GetNode("L09").Column == 12 &&
-            research.UnlockedLandPairs == 1 && research.CurrentProject is { Id: "T02", RequiredData: 1500 } project && project.Description != study.Description &&
+            research.CoreSize == 7 && research.PlotPurchaseLimit == 0 && research.CurrentProject is { Id: "T02", RequiredData: 1500 } project && project.Description != study.Description &&
             research.CurrentProgress == 319 && research.StoredData == 41, "Plot v16 lost its floor, credits or progress, or overrode current research definitions");
 
         var backpack = HistoricalProgressionDocument(saves);
@@ -1058,11 +1113,11 @@ public partial class PrototypePersistence : Node
         json["world"]!["earned"] = 827;
         File.WriteAllText(path, json.ToJsonString());
         Require(saves.TryLoadGame(2, out world) && world!.HasLandPlots && world.PurchasedPlotCount == 0 &&
-            world.At(new(6, 6))?.Kind == BuildingKind.Furnace && world.Money == 1250 && world.Earned == 827 &&
+            world.At(LegacyCell(6, 6))?.Kind == BuildingKind.Furnace && world.Money == 1250 && world.Earned == 827 &&
             world.Inventory.BagEngines == new EngineStock(2, 0) && world.Inventory.SlotCount == 4 && world.Inventory.Slot(0) is { Count: 5, Item.Id: ItemManager.IronOreId } &&
-            research.UnlockedLandPairs == 0 && research.CurrentProject?.Id == "L09" && research.CurrentProgress == 271 && research.StoredData == 33 &&
+            research.PlotPurchaseLimit == 0 && research.CurrentProject?.Id == "L09" && research.CurrentProgress == 271 && research.StoredData == 33 &&
             saves.SaveCurrentGame() && saves.ReadSaveDocument(2)!.Version == SaveManager.CurrentSaveVersion && saves.TryLoadGame(2, out world) &&
-            world!.At(new(6, 6))?.Kind == BuildingKind.Furnace && world.Inventory.Slot(0).Count == 5 &&
+            world!.At(LegacyCell(6, 6))?.Kind == BuildingKind.Furnace && world.Inventory.Slot(0).Count == 5 &&
             world.Inventory.BagEngines == new EngineStock(2, 0) && research.TryEnqueue("T01"),
             "Backpack v16 lost inventory, engines, numeric credits or queue; or its floor was recentered twice");
     }
@@ -1096,7 +1151,7 @@ public partial class PrototypePersistence : Node
         File.WriteAllText(saves.GetSlotFilePath(2), legacy);
 
         Require(saves.TryLoadGame(2, out var world) && world!.Inventory.Slot(0) is { Count: 7, Item.Id: "copper_wire" } &&
-            world.At(new(8, 6))?.SelectedRecipeId == "copper_wire", $"Loading v{version} lost inventory or the selected processor recipe");
+            world.At(LegacyCell(8, 6))?.SelectedRecipeId == "copper_wire", $"Loading v{version} lost inventory or the selected processor recipe");
         foreach (var (id, ingot, amount, ticks) in new[] { ("iron_plate", "iron_ingot", 1, 20), ("copper_wire", "copper_ingot", 2, 40), ("copper_foil", "copper_ingot", 4, 120) })
         {
             var recipe = RecipeManager.Instance.GetInfo(id);
@@ -1106,7 +1161,7 @@ public partial class PrototypePersistence : Node
         }
         var wire = ItemManager.Instance.GetInfo("copper_wire");
         var sale = RecipeManager.Instance.GetInfo("sale:copper_wire");
-        Require(world!.At(new(8, 6))!.Definition.OutputStackLimit == 4 && L10n.Text(wire.Name) == L10n.Text("item.copper_wire.name"),
+        Require(world!.At(LegacyCell(8, 6))!.Definition.OutputStackLimit == 4 && L10n.Text(wire.Name) == L10n.Text("item.copper_wire.name"),
             $"Loading v{version} lost the processor capacity or copper wire display name");
         Require(wire.Value == 4 && sale.Inputs.Single() is { ResourceId: "copper_wire", Amount: 1 } &&
             sale.Outputs.Single() is { ResourceId: RecipeManager.FundsId, Amount: 4 },
@@ -1145,10 +1200,10 @@ public partial class PrototypePersistence : Node
             "Migration lost legacy box technology, queue order or in-progress research");
         Require(ItemManager.Instance.IsUnlocked(crystal) && RecipeManager.Instance.GetInfo("singularity_wafer").Inputs
             .Any(input => input.ResourceId == crystal), "Migration did not add the refined crystal or update wafer manufacturing");
-        Require(loaded!.At(new(5, 9)) is { IsProducing: true, ProcessingElapsedTicks: 7, InputCount: 2 } wafer &&
+        Require(loaded!.At(LegacyCell(5, 9)) is { IsProducing: true, ProcessingElapsedTicks: 7, InputCount: 2 } wafer &&
             wafer.GetInputSlot(0).Item?.Id == crystal, "Wafer cutover discarded the old processor's active job or stock");
         Require(File.ReadAllBytes(path).AsSpan().SequenceEqual(legacy) && saves.SaveCurrentGame() &&
-            saves.ReadSaveDocument(2)!.Version == SaveManager.CurrentSaveVersion && research.UnlockedLandPairs == 0 && research.TryEnqueue("T01"),
+            saves.ReadSaveDocument(2)!.Version == SaveManager.CurrentSaveVersion && research.PlotPurchaseLimit == 0 && research.TryEnqueue("T01"),
             "Migration rewrote the source before saving or did not preserve access to expansion research");
     }
 
@@ -1161,8 +1216,8 @@ public partial class PrototypePersistence : Node
         old.World = new FactoryWorldSaveData { Money = 200, Buildings = [new() { Kind = BuildingKind.BoxLv2 }] };
         File.WriteAllBytes(saves.GetSlotFilePath(2), LegacyBytes(old));
 
-        Require(saves.TryLoadGame(2, out var world) && world!.At(new(5, 5))?.Kind == BuildingKind.BoxLv2 &&
-            world.Money == 200 && world.Inventory.BagEngines.Total == 0 && world.RemovalRefund(world.At(new(5, 5))!) == 0,
+        Require(saves.TryLoadGame(2, out var world) && world!.At(LegacyCell(5, 5))?.Kind == BuildingKind.BoxLv2 &&
+            world.Money == 200 && world.Inventory.BagEngines.Total == 0 && world.RemovalRefund(world.At(LegacyCell(5, 5))!) == 0,
             "Loading a pre-engine world charged or refunded its existing box shell");
         var research = ResearchManager.Instance;
         Require(research.IsUnlocked(ResearchManager.GetNode("P04")) && research.IsUnlocked(ResearchManager.GetNode("P05")) &&
@@ -1239,8 +1294,8 @@ public partial class PrototypePersistence : Node
                 ResearchManager.GetNode("L05").RequiredData == 800,
                 "Iris migration lost saved item or recipe overrides, or restored obsolete research definitions");
             Require(world!.Money == 211 && MigratedStock(world, 1, 0) &&
-                world.At(new(7, 5)) is { IsProducing: true, ProcessingElapsedTicks: 9, ProcessingDurationTicks: 75 } &&
-                world.At(new(5, 5)) is { IsProducing: true, ProcessingElapsedTicks: 9, InputCount: 100 } &&
+                world.At(LegacyCell(7, 5)) is { IsProducing: true, ProcessingElapsedTicks: 9, ProcessingDurationTicks: 75 } &&
+                world.At(LegacyCell(5, 5)) is { IsProducing: true, ProcessingElapsedTicks: 9, InputCount: 100 } &&
                 MachineManager.Instance.Create(BuildingKind.Packer).Price == 30 &&
                 RecipeManager.Instance.GetInfo("box_housing").Inputs.Single().Amount == 1,
                 "Migration changed existing machine work, deployment balance or inactive housing quantity");
@@ -1255,7 +1310,7 @@ public partial class PrototypePersistence : Node
                 research.Queue.SequenceEqual(new[] { "K05", "L05" }) && research.CurrentProgress == 123 && MigratedStock(world!, 1, 0),
                 "Resaving repeated the iris split or retrocharged the installed packer");
             world!.AdvanceTicks(31);
-            Require(world.At(new(5, 5))!.DisplayOutput()?.PackingLevel == 1 && MigratedStock(world, 1, 0) && world.Money == 211,
+            Require(world.At(LegacyCell(5, 5))!.DisplayOutput()?.PackingLevel == 1 && MigratedStock(world, 1, 0) && world.Money == 211,
                 "Restored legacy packer lost its in-flight work or consumed an engine at runtime");
         }
 
@@ -1317,11 +1372,11 @@ public partial class PrototypePersistence : Node
             }]
         };
         File.WriteAllBytes(saves.GetSlotFilePath(2), LegacyBytes(activeHousing));
-        Require(saves.TryLoadGame(2, out var housingWorld) && housingWorld!.At(new(5, 5)) is { IsProducing: true, InputCount: 12 } &&
+        Require(saves.TryLoadGame(2, out var housingWorld) && housingWorld!.At(LegacyCell(5, 5)) is { IsProducing: true, InputCount: 12 } &&
             RecipeManager.Instance.GetInfo("box_housing").Inputs.Single().Amount == 1,
             "Housing cutover invalidated an active job's committed ingredients or full input stack");
         housingWorld!.AdvanceTicks(31);
-        Require(housingWorld.At(new(5, 5)) is { InputCount: 10, OutputCount: 1 }, "Restored housing job consumed the wrong saved quantity");
+        Require(housingWorld.At(LegacyCell(5, 5)) is { InputCount: 10, OutputCount: 1 }, "Restored housing job consumed the wrong saved quantity");
 
         var customHousing = PreIrisDocument(saves, SaveManager.PreIrisSaveVersion);
         customHousing.Prototypes!.Recipes.Single(recipe => recipe.Id == "box_housing").Inputs.Single().Amount = 3;
@@ -1435,12 +1490,12 @@ public partial class PrototypePersistence : Node
                 MachineManager.Instance.Create(BuildingKind.Processor).OutputStackLimit == 4,
                 "A mainline v22 save lost legacy stock, upload rights or the metal rebalance");
             if (!unlocked) continue;
-            var device = world!.At(new(6, 6))!;
+            var device = world!.At(LegacyCell(6, 6))!;
             world.AdvanceTicks(4);
             Require(device.InputCount == 2 && device.Machine!.UploadTargetSlot == null, "A migrated v22 uploader chose a target on its own");
             device.Machine!.UploadTargetSlot = 1;
             world.AdvanceTicks(4);
-            Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out world) && world!.At(new(6, 6))?.Machine?.UploadTargetSlot == 1 &&
+            Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out world) && world!.At(LegacyCell(6, 6))?.Machine?.UploadTargetSlot == 1 &&
                 world.Inventory.Slot(1) is { Count: 2, Item.PackingLevel: 1 } && world.Inventory.BagEngines == new EngineStock(2, 0),
                 "Resaving a v22 factory lost its target, packed cargo or legacy stock");
         }
@@ -1467,12 +1522,12 @@ public partial class PrototypePersistence : Node
         File.WriteAllBytes(saves.GetSlotFilePath(2), LegacyBytes(doc));
         Require(saves.TryLoadGame(2, out var world) && Unlocked("L06") && Unlocked("P07") && ItemManager.Instance.IsUnlocked(InstallationParts.SmallEngineId) &&
             ResearchManager.Instance.GetResearchValue(Transceiver) == 300 - ResearchManager.ResearchValueStep && world!.Money == 0 &&
-            world.Inventory.BagEngines == new EngineStock(1, 0) && world.At(new(5, 5)) is { PendingPurchase: true } plan && plan.PendingPurchasePrice == 47 &&
-            plan.DeliveredParts.IsEmpty && plan.PendingPartsDemand == new InstallationParts(default, 1) && world.At(new(7, 5))!.Machine!.UploadTargetSlot == 2,
+            world.Inventory.BagEngines == new EngineStock(1, 0) && world.At(LegacyCell(5, 5)) is { PendingPurchase: true } plan && plan.PendingPurchasePrice == 47 &&
+            plan.DeliveredParts.IsEmpty && plan.PendingPartsDemand == new InstallationParts(default, 1) && world.At(LegacyCell(7, 5))!.Machine!.UploadTargetSlot == 2,
             "A plan-branch v20 slot lost its paid unlocks, engine deposit, quoted price, uploader target or research decay");
         world!.AdvanceTicks(5);
         Require(world.Inventory.Slot(2) is { Count: 2, Item.PackingLevel: 1 } && saves.SaveCurrentGame() && saves.TryLoadGame(2, out world) &&
-            world!.Inventory.BagEngines == new EngineStock(1, 0) && world.At(new(5, 5))!.PendingPartsDemand.SmallEngines == 1,
+            world!.Inventory.BagEngines == new EngineStock(1, 0) && world.At(LegacyCell(5, 5))!.PendingPartsDemand.SmallEngines == 1,
             "Resaving a migrated plan repeated the old deposit refund or lost its pending demand");
 
         // A compiled box plan records its whole installation: only engines exceeding its shell demand are returned.
@@ -1565,8 +1620,6 @@ public partial class PrototypePersistence : Node
             shipment.SenderX -= offset; shipment.SenderY -= offset;
             shipment.ReceiverX -= offset; shipment.ReceiverY -= offset;
         }
-        if (world.WaitingDocks != null)
-            foreach (var dock in world.WaitingDocks) { dock.SenderX -= offset; dock.SenderY -= offset; }
     }
 
     private static GameSaveDocument PreIrisDocument(SaveManager saves, int version, bool withBackpack = false, bool withPlots = false)
@@ -1693,7 +1746,7 @@ public partial class PrototypePersistence : Node
 		Require(building.Version == 30, "Loading a legacy slot must not silently rewrite its stored document");
 		Require(saves.SaveCurrentGame() && saves.TryLoadGame(2, out world), "Could not resave the committed diamond batch");
 		world!.AdvanceTicks(1);
-		Require(world.At(new(8, 8)) is { InputCount: 0, OutputCount: 1 } processor && processor.DisplayOutput()?.Id == diamond.Id,
+		Require(world.At(LegacyCell(8, 8)) is { InputCount: 0, OutputCount: 1 } processor && processor.DisplayOutput()?.Id == diamond.Id,
 			"Resaving lost the original two-graphite claim or the remaining tick");
 	}
 

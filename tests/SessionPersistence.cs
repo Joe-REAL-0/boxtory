@@ -48,7 +48,7 @@ public partial class SessionPersistence : Node
             var research = ResearchManager.Instance;
             Require(ResearchSystem.StationTechnologies.All(ResearchSystem.CompleteCredit),
                 "Could not unlock the research station");
-            ResearchSystem.BuildStation(world, new(7, 6));
+            ResearchSystem.BuildStation(world, FactoryWorld.PlotCenter(0) + new Vector2I(0, -1));
             Require(!research.IsUnlocked(ResearchManager.GetNode(ResearchManager.DataStorageTechnology)) && research.StoredDataCapacity == 1000 &&
                 research.TryEnqueue(ResearchManager.DataStorageTechnology), "New session inherited expanded storage or could not research it");
             ResearchSystem.FundAndAdvance(1000);
@@ -81,7 +81,7 @@ public partial class SessionPersistence : Node
             Require(research.TryEnqueue("L04") && research.TryEnqueue("M30"), "Could not queue rollback fixture");
             ResearchSystem.SpendBank(123);
             research.SetResearchValue("gravity_wave_transceiver", 91);
-            Require(world.TryPlace(BuildingKind.Buyer, new(6, 8), 0), "Could not place saved buyer");
+            Require(world.TryPlace(BuildingKind.Buyer, FactoryWorld.PlotCenter(0) + new Vector2I(-1, 1), 0), "Could not place saved buyer");
             gm.AdvancePlayTime(350);
             gm.IsPaused = true;
             gm.AdvancePlayTime(1);
@@ -109,19 +109,39 @@ public partial class SessionPersistence : Node
             committed.Prototypes = PrototypeCatalog.Capture();
             committed.Prototypes.Recipes.Add(new() { Id = legacySupply, DurationTicks = 13, Outputs = [new() { ResourceId = ItemManager.CopperOreId, Amount = 1 }] });
             foreach (var crate in committed.Prototypes.Machines.Where(machine => machine.Kind == BuildingKind.CopperSource)) crate.RecipeIds.Add(legacySupply);
+            // Fixture is a pre-cross-land save: 15×15 grid with the central plot at (5,5).
+            var legacyOffset = FactoryWorld.PlotCenter(0) - new Vector2I(7, 7);
+            committed.World.Width = FactoryWorld.PlotSize * 3;
+            committed.World.Height = FactoryWorld.PlotSize * 3;
+            foreach (var building in committed.World.Buildings) { building.CellX -= legacyOffset.X; building.CellY -= legacyOffset.Y; }
+            foreach (var shipment in committed.World.InFlightDeliveries)
+            {
+                shipment.SenderX -= legacyOffset.X; shipment.SenderY -= legacyOffset.Y;
+                shipment.ReceiverX -= legacyOffset.X; shipment.ReceiverY -= legacyOffset.Y;
+            }
             committed.World.Buildings.Add(new() { Kind = BuildingKind.CopperSource, CellX = 9, CellY = 9, RemainingStock = 3 });
             File.WriteAllText(saves.GetSlotFilePath(2), JsonSerializer.Serialize(committed, SaveManager.JsonOptions));
             Require(gm.CurrentSaveSlot == 2 && committed.SaveName == "Renamed" && committed.PlayTimeTicks == 350 && committed.World.Money == world.Money, "Save-as retry wrote the wrong session");
             Require(saves.TryLoadGame(2, out _) && research.TryEnqueue("L02") && research.TryWithdraw("M30") && research.CurrentProgress == 123 &&
                 research.TryWithdraw("L04") && research.CurrentProgress == 17 && research.GetProgress(ResearchManager.GetNode("L04")) == 123,
                 "Switching heads after save-as transferred or erased another node's progress");
-            Require(research.CentralPlotExpanded && !RecipeManager.Instance.TryGetInfo(legacySupply, out _) && gm.ActiveWorld!.At(new(9, 9)) is { RemainingStock: 3 } crateStock &&
-                crateStock.Definition.Recipes.Count == 0, "Loading the old 5×5 workshop lost floor space, crate stock or retired the wrong recipe");
+            Require(research.CoreSize == 5 && !RecipeManager.Instance.TryGetInfo(legacySupply, out _) && gm.ActiveWorld!.At(FactoryWorld.PlotCenter(0) + new Vector2I(2, 2)) is { RemainingStock: 3 } crateStock &&
+                crateStock.Definition.Recipes.Count == 0, "Loading the old 15×15 workshop lost floor space, crate stock or retired the wrong recipe");
             gm.ActiveWorld!.AdvanceTicks(1);
             Require(research.CurrentProgress == 18 && gm.Funds == world.Money - 1, "Resuming a credit project recharged old work");
             Require(saves.TryLoadGame(2, out _) && research.StoredData == 4000, "Resaving or reloading lost the remaining legacy surplus");
             world = gm.ActiveWorld!;
             gm.IsPaused = true;
+
+            // The in-memory fixture document is still in legacy coordinates; bring it to the station layout.
+            committed.World.Width = FactoryWorld.MapWidth;
+            committed.World.Height = FactoryWorld.MapHeight;
+            foreach (var building in committed.World.Buildings) { building.CellX += legacyOffset.X; building.CellY += legacyOffset.Y; }
+            foreach (var shipment in committed.World.InFlightDeliveries)
+            {
+                shipment.SenderX += legacyOffset.X; shipment.SenderY += legacyOffset.Y;
+                shipment.ReceiverX += legacyOffset.X; shipment.ReceiverY += legacyOffset.Y;
+            }
 
             var buyer = committed.World.Buildings.Single(b => b.Kind == BuildingKind.Buyer);
             buyer.InputSlotFilters = [ItemManager.CopperIngotId];
@@ -139,7 +159,7 @@ public partial class SessionPersistence : Node
             Require(restored.Money == world.Money, "Loading a selected purchase charged the buyer before the first tick");
             restored.AdvanceTicks(1);
             Require(restored.Money == world.Money - 4 * ItemManager.Instance.GetInfo(ItemManager.IronOreId).Value &&
-                restored.At(new(6, 8)) is { OutputCount: 4 } station && station.DisplayOutput()?.Id == ItemManager.IronOreId,
+                restored.At(FactoryWorld.PlotCenter(0) + new Vector2I(-1, 1)) is { OutputCount: 4 } station && station.DisplayOutput()?.Id == ItemManager.IronOreId,
                 "Restored buyer did not purchase four items");
             var activeWorld = new FactoryWorld(3, 3, freeBuild: true);
             Require(activeWorld.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place active buyer");
@@ -198,6 +218,7 @@ public partial class SessionPersistence : Node
             Require(deliveredBelt.BeltMovingItem?.Id == ItemManager.CopperOreId && deliveredBelt.GetInputSlot(0).Count == 0,
                 "Restored in-flight purchase was rerouted to the newly selected recipe or failed to enter belt motion");
 
+            CheckCrossMapMigration(saves, fresh);
             GD.Print("Session persistence: fixed ticks, legacy rejection, save-as rollback, resource stock and active/buffered/in-flight buyer restoration passed.");
             GetTree().Quit();
         }
@@ -212,6 +233,25 @@ public partial class SessionPersistence : Node
             saves.SaveDirectoryPath = originalDirectory;
             directory.Delete(recursive: true);
         }
+    }
+
+    private static void CheckCrossMapMigration(SaveManager saves, GameSaveDocument cross)
+    {
+        cross.Version = 34;
+        cross.UnlockedResearch!.AddRange(["T00", "T01", "T02"]);
+        cross.World.Width = cross.World.Height = 43;
+        cross.World.PurchasedPlots = (1u << 1) | (1u << 4);
+        cross.World.Buildings.Add(new() { Kind = BuildingKind.CopperSource, CellX = 4, CellY = 21, RemainingStock = 3 });
+        cross.World.Buildings.Add(new() { Kind = BuildingKind.CorridorPort, CellX = 13, CellY = 21, DisabledOutputMask = 15 });
+        File.WriteAllBytes(saves.GetSlotFilePath(1), JsonSerializer.SerializeToUtf8Bytes(cross, SaveManager.JsonOptions));
+        Require(saves.TryLoadGame(1, out var migrated) && migrated!.AvailablePlotPurchases == 1 && migrated.CanPurchasePlot(3) &&
+            migrated.At(FactoryWorld.PlotCenter(4) + Vector2I.Right * 2)?.RemainingStock == 3,
+            "The old west wing lost its crate, ownership or purchase allowance");
+        var corridor = FactoryWorld.CorridorAt(0);
+        Require(saves.SaveCurrentGame() && saves.TryLoadGame(1, out var restored) &&
+            restored!.At(corridor.CapB + Vector2I.Down) is { } exit && !exit.IsOutputConfigured(2) &&
+            exit.TransferPartner == restored.At(corridor.CapA + Vector2I.Down),
+            "Migrating the west corridor reset the closed face or broke its partner");
     }
 
     private static void CheckAutosaveOrdering(SaveManager saves, GameManager game)

@@ -16,10 +16,10 @@ public partial class BeltMotionFrames : Node
     {
         try
         {
-            ResearchManager.Instance.ImportUnlocks(null);
+            ResearchManager.Instance.ImportUnlocks([.. ResearchSystem.AllMachineTechnologies, "T00", "T01", "T02"]);
             for (int tier = 1; tier < 3; tier++) MachineManager.Instance.SetUnlocked(BuildingKind.Belt, tier, true);
             // Fixed viewport: window size, DPI scaling and editor embedding cannot change the samples.
-            var viewport = new SubViewport { Size = new(1340, 1920), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+            var viewport = new SubViewport { Size = new(1340, 2070), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
             AddChild(viewport);
             AddChild(new TextureRect { Texture = viewport.GetTexture(), Size = viewport.Size });
             for (int tier = 0; tier < 3; tier++)
@@ -53,7 +53,6 @@ public partial class BeltMotionFrames : Node
             }
             var previewOrigin = new Vector2I(812, 556);
             SamplePreview(viewport, previewOrigin);
-            // The ore sprite must clear the machine port before its leading edge is measurable.
             SampleMachineExit(viewport, 1, 0, 5, 0.25);
             SampleMachineExit(viewport, 2, 1, 3, 0.25);
             SampleMachineExit(viewport, 3, 2, 1, 0.75);
@@ -80,13 +79,52 @@ public partial class BeltMotionFrames : Node
             }
             SampleCornerCrossing(viewport, new(32, 1650), variant: 1, rotation: 0, mirrored: false);
             SampleCornerCrossing(viewport, new(700, 1650), variant: 2, rotation: 1, mirrored: true);
+            SampleFurnaceOutput(viewport);
+            var corridor = FactoryWorld.CorridorAt(0);
+            var ports = new SubViewport { Size = corridor.Size * Cell, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+            AddChild(ports);
+            var land = FactoryWorld.Deserialize(new FactoryWorldSaveData
+            {
+                Width = FactoryWorld.MapWidth, Height = FactoryWorld.MapHeight,
+                Money = 10_000_000,
+                PurchasedPlots = (1u << FactoryWorld.PlotCount) - 1,
+            });
+            var cap = corridor.CapA;
+            var cargo = ItemManager.Instance.Create(ItemManager.CopperOreId);
+            if (land.At(cap)!.PutStock(StockArea.Output, 0, cargo, 1, land.CurrentTick) != 1)
+                throw new InvalidOperationException("Could not load the teleporter.");
+            // Show both flow directions and an idle track in the corridor capture.
+            var middle = corridor.CapA + Vector2I.Down;
+            var opposite = corridor.CapB + Vector2I.Down;
+            if (!land.TryPlace(BuildingKind.CopperSource, middle + Vector2I.Left, 0) ||
+                !land.TryPlace(BuildingKind.Belt, opposite + Vector2I.Right, 0) ||
+                !land.TryPlace(BuildingKind.IronSource, opposite + Vector2I.Down + Vector2I.Right, 2) ||
+                !land.TryPlace(BuildingKind.Belt, middle + Vector2I.Down + Vector2I.Left, 2))
+                throw new InvalidOperationException("Could not connect corridor lanes.");
+            land.AdvanceTicks(1);
+            ports.AddChild(new FactoryBoard { World = land, Position = -corridor.Origin * Cell, Scale = Vector2.One * ScaleFactor });
 
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            using var deck = ports.GetTexture().GetImage();
+            var loaded = (cap - corridor.Origin) * Cell;
+            CheckHousing(deck, loaded, (corridor.CapB - corridor.Origin) * Cell);
+            using var housing = MachineManager.Instance.MachineArt(BuildingKind.CorridorPort).GetImage();
+            if (housing.GetSize() != new Vector2I(32, 32))
+                throw new InvalidOperationException("Teleporter art must be a single 32×32 tile.");
+            for (int y = 0; y < Cell; y++)
+            for (int x = 0; x < Cell; x++)
+            {
+                var pixel = new Vector2I(x, y);
+                if (deck.GetPixelv(loaded + pixel).ToRgba32() != housing.GetPixelv(pixel / ScaleFactor).ToRgba32())
+                    throw new InvalidOperationException($"Teleporter tile mismatch at {pixel}.");
+            }
             using var frame = viewport.GetTexture().GetImage();
             string directory = ProjectSettings.GlobalizePath("res://.godot/belt-animation-audit");
             Directory.CreateDirectory(directory);
             var result = frame.SavePng(Path.Combine(directory, "synchronized-motion.png"));
+            if (result != Error.Ok) throw new InvalidOperationException(result.ToString());
+            result = deck.SavePng(Path.Combine(directory, "corridor.png"));
             if (result != Error.Ok) throw new InvalidOperationException(result.ToString());
             using var ore = FactoryBoard.GetItemTexture(ItemManager.CopperOreId).GetImage();
             using var ingot = FactoryBoard.GetItemTexture(ItemManager.IronIngotId).GetImage();
@@ -96,23 +134,23 @@ public partial class BeltMotionFrames : Node
                 CheckSprite(frame, origin, ore, ingot, oreX, preview ? null : ingotX, "ore");
                 CheckSprite(frame, origin, ingot, ore, ingotX, preview ? oreX : null, "ingot");
             }
-            var oreColors = DistinctColors(ore, ingot);
-            int previousEdge = -1;
-            for (int column = 0; column < 5; column++)
-            {
-                var origin = MachineExitOrigin(column);
-                int edge = -1;
-                for (int x = SocketEndX; x < 2 * Cell; x++)
-                    for (int y = Cell / 4; y < 3 * Cell / 4; y++)
-                        if (oreColors.Contains(frame.GetPixel(origin.X + x, origin.Y + y).ToRgba32())) edge = x;
-                // Hidden on departure; later samples advance progressively farther toward belt A.
-                if (column == 0 ? edge != -1 : column > 1 && edge <= previousEdge)
-                    throw new InvalidOperationException($"Machine exit frame {column}: ore edge {edge}, previous {previousEdge}");
-                previousEdge = edge;
-            }
-            CheckSprite(frame, MachineExitOrigin(4), ore, ingot, 1.5f, null, "arrived ore", startX: SocketEndX);
+            // One half-cell in 10, 5 or 2 ticks, measured from the shared edge.
+            float[] exits = [1, 1 + 5.25f / 20, 1 + 3.25f / 10, 1 + 1.75f / 4, 1.5f];
+            for (int column = 0; column < exits.Length; column++)
+                CheckSprite(frame, MachineExitOrigin(column), ore, ingot, exits[column], null, "machine exit", startX: SocketEndX);
             foreach (var (origin, oreX) in _dockSamples)
                 CheckSprite(frame, origin, ore, ingot, oreX, null, "docked ore", startX: SocketEndX);
+            CheckSprite(frame, FurnaceOrigin(0), ingot, ore, 0.5f, null, "unfinished ingot", startX: SocketEndX);
+            for (int column = 2; column <= 6; column++)
+                CheckHousing(frame, FurnaceOrigin(column), FurnaceOrigin(1));
+            CheckSprite(frame, FurnaceOrigin(1), ingot, ore, 1, null, "first dispatch", startX: SocketEndX);
+            CheckSprite(frame, FurnaceOrigin(2), ingot, ore, 1.25f, null, "first shipment", startX: SocketEndX);
+            // The first ingot is still on the far end of the belt. Compare only the outlet:
+            // at 95% the second ingot is one world pixel short of the dispatch position.
+            CheckFurnaceOutlet(frame, ingot, 3, 0.75f);
+            CheckFurnaceOutlet(frame, ingot, 4, 0.975f);
+            CheckSprite(frame, FurnaceOrigin(5), ingot, ore, 1, null, "second dispatch", startX: SocketEndX);
+            CheckSprite(frame, FurnaceOrigin(6), ingot, ore, 1.25f, null, "second shipment", startX: SocketEndX);
             CheckHousing(frame, junctionRow, controls);
             CheckSprite(frame, junctionRow + new Vector2I(260, 0), ore, ingot, 1.25f, null, "splitter shipment");
             CheckHousing(frame, intakeRow, controls);
@@ -135,7 +173,7 @@ public partial class BeltMotionFrames : Node
                 CheckHousing(frame, new Vector2I(32, 1650) + offset, controls + Vector2I.Right * (3 * Cell));
                 CheckHousing(frame, new Vector2I(700, 1650) + offset, controls + Vector2I.Right * (4 * Cell));
             }
-            GD.Print($"{_samples.Count} conveyor frames, 5 machine exit frames, {_dockSamples.Count} blocked exit frames and 12 junction frames passed.");
+            GD.Print($"{_samples.Count} conveyor frames, 7 furnace frames, 5 machine exit frames, {_dockSamples.Count} blocked exit frames and 12 junction frames passed.");
             GetTree().Quit();
         }
         catch (Exception error) { GD.PushError(error.ToString()); GetTree().Quit(1); }
@@ -173,6 +211,44 @@ public partial class BeltMotionFrames : Node
             board.UpdateItemAnimation(0.1);  // resuming before the next tick must not rewind it
         }
         _samples.Add((origin, ore, ingot));
+    }
+
+    private static void CheckFurnaceOutlet(Image frame, Image ingot, int column, float center)
+    {
+        int left = Mathf.RoundToInt(center * FactoryBoard.CellSize) - 8;
+        for (int x = SocketEndX / ScaleFactor; x < FactoryBoard.CellSize + 8; x++)
+        for (int y = 0; y < 16; y++)
+        {
+            var pixel = new Vector2I(x, y + 8) * ScaleFactor;
+            var background = frame.GetPixelv(FurnaceOrigin(0) + pixel);
+            var expected = x - left < 16 ? background.Blend(ingot.GetPixel(x - left, y)) : background;
+            if (frame.GetPixelv(FurnaceOrigin(column) + pixel).ToRgba32() != expected.ToRgba32())
+                throw new InvalidOperationException($"Ingot at {center} cells: wrong outlet pixel {pixel}.");
+        }
+    }
+
+    private static Vector2I FurnaceOrigin(int column) => new(32 + column * 185, 1960);
+
+    private static void SampleFurnaceOutput(SubViewport viewport)
+    {
+        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Width = 2, Height = 1, Money = 1000 });
+        if (!world.TryPlace(BuildingKind.Furnace, Vector2I.Zero, 0) || !world.TryPlace(BuildingKind.Belt, Vector2I.Right, 0) ||
+            world.At(Vector2I.Zero) is not { } furnace || !furnace.TrySelectRecipe(RecipeManager.IronSmeltingId) ||
+            world.FeedMachine(furnace, ItemManager.Instance.Create(ItemManager.IronOreId), 1) != 1)
+            throw new InvalidOperationException("Could not prime the furnace.");
+        world.AdvanceTicks(1);
+        world.AdvanceTicks(furnace.ProcessingDurationTicks - 1);
+        (int Ticks, string Caption)[] samples = [(0, "Before completion"), (1, "First dispatch"), (5, "Belt +5 ticks"),
+            (5, "Refill at 50%"), (9, "Cooldown 95%"), (1, "Second dispatch"), (5, "Belt +5 ticks")];
+        for (int i = 0; i < samples.Length; i++)
+        {
+            world.AdvanceTicks(samples[i].Ticks);
+            if (i == 3 && world.PutStock(new(furnace, furnace, StockArea.Output, 0), ItemManager.Instance.Create(ItemManager.IronIngotId), 1) != 1)
+                throw new InvalidOperationException("Could not refill the cooling furnace outlet.");
+            var origin = FurnaceOrigin(i);
+            viewport.AddChild(new Label { Text = samples[i].Caption, Position = origin - new Vector2I(0, 29) });
+            viewport.AddChild(new FactoryBoard { World = FactoryWorld.Deserialize(world.Serialize()), Position = origin, Scale = Vector2.One * ScaleFactor });
+        }
     }
 
     private static Vector2I MachineExitOrigin(int column) => new(32 + column * 260, 726);
@@ -220,26 +296,20 @@ public partial class BeltMotionFrames : Node
         }
 
         world.AdvanceTicks(1);
-        Capture("Dock starts behind source", 0.5f);
-        int approachTicks = half / 2 - 2;
-        world.AdvanceTicks(approachTicks);
-        Capture("Dock emerging", 0.5f + (approachTicks + 0.75f) / half, 0.75);
-        var approaching = world.Serialize();
-        world.AdvanceTicks(half / 2 - approachTicks);
-        Capture("Dock at boundary", 1);
+        Capture("Blocked at boundary", 1);
+        var blocked = world.Serialize();
         world.AdvanceTicks(half);
         Capture("Dock still blocked", 1, 0.75);
         Unblock();
         Capture("Dispatch from boundary", 1);
         world.AdvanceTicks(half / 2);
-        Capture("Dock shipment at half speed", 1 + 0.5f * (half / 2 + 0.75f) / half, 0.75);
+        Capture("Resumed at belt speed", 1 + 0.5f * (half / 2 + 0.75f) / half, 0.75);
         world.AdvanceTicks(half - half / 2);
         Capture("Shipment arrives at belt A", 1.5f);
 
-        world = FactoryWorld.Deserialize(approaching);
+        world = FactoryWorld.Deserialize(blocked);
         Unblock();
-        float departure = 0.5f + (approachTicks + 1f) / half;
-        Capture("Early release without a jump", departure);
+        Capture("Early release without a jump", 1);
         world.AdvanceTicks(half);
         Capture("Early shipment arrives on time", 1.5f);
     }
@@ -306,7 +376,7 @@ public partial class BeltMotionFrames : Node
         {
             var pixel = new Vector2I(x, y);
             if (frame.GetPixelv(loaded + pixel) != frame.GetPixelv(empty + pixel))
-                throw new InvalidOperationException($"Cargo visible over junction housing at {loaded + pixel}.");
+                throw new InvalidOperationException($"Cargo visible over building housing at {loaded + pixel}.");
         }
     }
 
