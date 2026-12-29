@@ -12,4 +12,4 @@ Column = 11
 RequiredData = 400
 Prerequisites = PackedStringArray("M15")
 Items = PackedStringArray("box_housing")
-Recipes = PackedStringArray("box_housing", "sale:box_housing")
+Recipes = PackedStringArray("box_housing")

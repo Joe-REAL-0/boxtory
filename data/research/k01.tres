@@ -13,4 +13,4 @@ RequiredFunds = 240
 Buildings = Array[int]([18])
 Prerequisites = PackedStringArray("K00")
 Items = PackedStringArray("singularity_crystal", "refined_singularity_crystal")
-Recipes = PackedStringArray("purchase:singularity_crystal", "sale:singularity_crystal", "sale:refined_singularity_crystal", "refined_singularity_crystal")
+Recipes = PackedStringArray("purchase:singularity_crystal", "refined_singularity_crystal")

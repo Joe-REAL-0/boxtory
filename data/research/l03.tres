@@ -10,3 +10,4 @@ Description = "research.l03.description"
 Category = 3
 Column = 0
 Buildings = Array[int]([3])
+Recipes = PackedStringArray("sale")

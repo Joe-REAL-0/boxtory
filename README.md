@@ -14,6 +14,8 @@ Boxtory 是一款 2D 工厂建造游戏。开局拥有 **3×3 的厂区**和 **2
 
 物品、机器、配方和科研节点都使用自定义 Godot `Resource`，各对象分别保存在 `data/items/`、`data/machines/`、`data/recipes/` 和 `data/research/` 中的独立 `.tres` 文件。`ItemManager`、`RecipeManager`、`MachineManager` 和 `ResearchManager` 在启动时读取 `data/catalog.tres`，统一管理原型；运行时建筑和物品通过对应 Manager 创建独立副本。
 
+手动编辑 `data/catalog.tres` 时，将所有 `ext_resource` 声明放在 `[resource]` 之前，并在 `[resource]` 内先绑定 `script`，再填写 `Recipes` 等属性。出售站科技 L03 解锁通配配方 `sale`。采购站科技 L05 解锁建筑，六种原料的 `purchase:<物品 ID>` 配方随对应物品科技解锁。
+
 Demo 目录含 36 种可解锁物品、31 条制造配方和 2 条物流转换。两种一级引擎总装工艺产出同一物品。超越晶体原矿保留锁定图鉴条目。
 
 散件信用点售价按策划表独立指定，不由配方投入成本自动推导；配方用于校验阶段利润与关键产品激励。出售配方和采购配方须与物品 `Value` 一致。当前例：奇点晶体原矿每件 4，两件精炼成一颗售价 10 的晶体；一颗晶体切成两片，每片售价 6。信用点售价不改变科研价值或出售资格。
