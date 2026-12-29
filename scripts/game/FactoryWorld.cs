@@ -37,7 +37,7 @@ public sealed partial class FactoryWorld
 	private readonly Dictionary<Outlet, Delivery> _inFlight = new();
 	private readonly record struct ProcessCargo(PlacedBuilding Owner, Outlet Outlet, Delivery Delivery);
 	private readonly PriorityQueue<ProcessCargo, (long Tick, long Sequence)> _processCargo = new();
-	// Old saves can contain physical belt cargo. Stop feeding those routes until they drain.
+	// Cargo already on a process route stops that route from folding until it drains.
 	private readonly List<(BoxRuntime Box, BlueprintProcessRoute Route)> _drainingRoutes = new();
 	private long _deliverySequence;
 	private bool _topologyDirty = true;
@@ -584,7 +584,6 @@ public sealed partial class FactoryWorld
 
 	internal void RefreshLockedBoxes()
 	{
-		Inventory.RetryDeferredEngines();
 		foreach (var building in _buildings)
 		{
 			if (!building.BlueprintLocked || building.Blueprint is not { } blueprint) continue;
@@ -919,7 +918,6 @@ public sealed partial class FactoryWorld
 	internal bool SettleArrivals()
 	{
 		_arrivals.Clear();
-		bool recovered = Inventory.RetryDeferredEngines();
 		bool purchased = SettlePendingPurchases(allowStationDelivery: true);
 		foreach (var (outlet, delivery) in _inFlight)
 		{
@@ -952,7 +950,7 @@ public sealed partial class FactoryWorld
 		foreach (var (box, route) in _drainingRoutes)
 			if (!HasPhysicalCargo(box, route)) { _topologyDirty = true; break; }
 		RefreshTopology();
-		return recovered || purchased || processArrived || _arrivals.Count != 0;
+		return purchased || processArrived || _arrivals.Count != 0;
 	}
 
 	private int CompareArrivals(Outlet a, Outlet b) => _inFlight[a].Sequence.CompareTo(_inFlight[b].Sequence);
@@ -1229,15 +1227,11 @@ public sealed partial class FactoryWorld
 			_purchasedPlots = data.PurchasedPlots,
 			Earned = data.Earned,
 		};
-		world.Inventory.Restore(data.Inventory, new(data.UploadedEnginesLv1, data.UploadedEnginesLv2));
-		if (world.Inventory.HasDeferredEngines)
-			world._loadWarnings.Add("game.some_folding_engines_from_this_save_could_not_fit_in_the_backpack_unlock");
-		world._buildingManager.CurrentTick = Math.Max(0L, data.WorldTick ?? checked((long)Math.Floor(data.WorldTime * BuildingManager.TicksPerSecond)));
+		world.Inventory.Restore(data.Inventory);
+		world._buildingManager.CurrentTick = data.WorldTick;
 		world.RestoreCashFlow(data);
 
-		var migratedMachines = new Dictionary<PlacedBuilding, bool>();
 		var resetBoxes = new HashSet<PlacedBuilding>();
-		var legacyBoxes = new HashSet<PlacedBuilding>();
 		if (data.Buildings != null)
 		{
 			foreach (var savedBuilding in data.Buildings)
@@ -1251,8 +1245,6 @@ public sealed partial class FactoryWorld
 					: !world.OwnsFootprint(building.Cell, building.Size))
 					throw new ArgumentException("Saved building extends outside the owned factory floor.");
 				world.AddBuilding(building);
-				if (!building.PendingPurchase && building.Machine != null && savedBuilding.Processing == null && savedBuilding.Machine == null)
-					migratedMachines.Add(building, savedBuilding.OutputSlots != null);
 				if (!string.IsNullOrEmpty(savedBuilding.BlueprintId) && building.Definition.IsBox)
 				{
 					bool restored = false;
@@ -1264,7 +1256,7 @@ public sealed partial class FactoryWorld
 							{
 								var definition = box.Definition;
 								if (snapshot.Definition is { } installed && installed.Revision == snapshot.Revision &&
-									snapshot.Revision != definition.Revision && !BlueprintCompiler.MatchesPreviousRevision(definition, snapshot.Revision))
+									snapshot.Revision != definition.Revision)
 								{
 									if (ResearchManager.Instance.IsBlueprintLocked(new BoxBlueprint { Compiled = installed }))
 										throw new ArgumentException("The installed blueprint contains locked machines.");
@@ -1274,15 +1266,6 @@ public sealed partial class FactoryWorld
 								{
 									PreserveInstalledDefinition = snapshot.Definition != null,
 								});
-								foreach (var (id, savedDevice) in snapshot.Devices)
-									if (!building.PendingPurchase && building.Box!.Devices[id].Machine != null && savedDevice.Processing == null && savedDevice.Machine == null)
-										migratedMachines.Add(building.Box.Devices[id], savedDevice.OutputSlots != null);
-								restored = true;
-							}
-							else if (box.Definition.PackerCount == 0 && BoxRuntime.MigrateLegacy(box.Definition, savedBuilding) is { } migrated)
-							{
-								building.RestoreBox(migrated);
-								legacyBoxes.Add(building);
 								restored = true;
 							}
 						}
@@ -1317,11 +1300,8 @@ public sealed partial class FactoryWorld
 					out var sender, out int output)) continue;
 				var outlet = new Outlet(sender, output);
 				if (world._inFlight.ContainsKey(outlet)) continue;
-				bool migrate = migratedMachines.TryGetValue(sender, out bool nativeSlotSave);
-				if (legacyBoxes.Contains(senderAddress!) && sender.Machine is { } stage && stage.ReservedShipmentCount(item) == 0)
-					migrate = nativeSlotSave = true;
-				if (!sender.RestoreOutgoingDelivery(output, item, migrate, nativeSlotSave, savedDelivery.WarehouseSourceSlot)) continue;
-				int remaining = Math.Max(1, savedDelivery.RemainingArrivalTicks ?? LegacyTravelTicks(savedDelivery.RemainingArrivalSeconds));
+				if (!sender.RestoreOutgoingDelivery(output, item, savedDelivery.WarehouseSourceSlot)) continue;
+				int remaining = Math.Max(1, savedDelivery.RemainingArrivalTicks ?? 0);
 				if (!ResolveSavedPort(receiverAddress, savedDelivery.ReceiverDevice, savedDelivery.ReceiverInputPort, true,
 					out var receiver, out int input) || !world._outgoing.TryGetValue(outlet, out var link) ||
 					link.Inlet != new Inlet(receiver, input) || (link.Resources != null && !link.Resources.Contains(item.Id)) ||
@@ -1333,15 +1313,12 @@ public sealed partial class FactoryWorld
 				bool held = !receiver.PoweredOn || !sender.PoweredOn;
 				long arrival = checked(world.CurrentTick + remaining);
 				receiver.ReserveInput(input, item, savedDelivery.UploaderDestinationSlot ?? savedDelivery.WarehouseDestinationSlot, held ? long.MaxValue : arrival);
-				int travel = savedDelivery.TravelTicks is > 0 ? savedDelivery.TravelTicks.Value :
-					Math.Max(remaining, savedDelivery.TravelSeconds > 0 ? LegacyTravelTicks(savedDelivery.TravelSeconds) : BuildingManager.TravelTicks);
+				int travel = savedDelivery.TravelTicks is > 0 ? savedDelivery.TravelTicks.Value : Math.Max(remaining, BuildingManager.TravelTicks);
 				long sequence = savedDelivery.Sequence > 0 ? savedDelivery.Sequence : world._deliverySequence + 1;
 				world._deliverySequence = Math.Max(world._deliverySequence, sequence);
 				world._inFlight.Add(outlet, new Delivery(link.Inlet, item, arrival, travel, sequence, held ? remaining : null));
 			}
 		}
-
-		static int LegacyTravelTicks(double seconds) => checked((int)Math.Ceiling(Math.Max(0, seconds) * BuildingManager.TicksPerSecond));
 
 		world._topologyDirty = true;
 		world.RefreshTopology();
@@ -1365,9 +1342,6 @@ public sealed partial class FactoryWorld
 			}
 
 		foreach (var device in world._devices) device.FinishRestoring();
-		// Slot saves can hold a waiting ingredient without an active job. Rebuild
-		// output reservations before deciding whether processing can start.
-		foreach (var machine in migratedMachines.Keys) machine.Machine!.Start(ref world._money, world);
 
 		if (bindToGameManager)
 			world.BindToGameManager(true);
@@ -1387,8 +1361,8 @@ public sealed partial class FactoryWorld
 			else
 			{
 				if ((uint)savedPort >= (input ? address.InputPorts.Count : address.OutputPorts.Count)) return false;
-				if (!TryResolvePort(address, address.RestorePortIndex(savedPort), input, out device, out port, out _)) return false;
-				if (address.Definition.IsBox && !legacyBoxes.Contains(address)) return false;
+				if (!TryResolvePort(address, savedPort, input, out device, out port, out _)) return false;
+				if (address.Definition.IsBox) return false;
 			}
 			return (uint)port < (input ? device.InputPorts.Count : device.OutputPorts.Count);
 		}

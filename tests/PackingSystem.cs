@@ -288,8 +288,12 @@ public partial class PackingSystem : Node
     private static FactoryWorld Funded(int money, int small = 0, int level1 = 0, int level2 = 0) =>
         FactoryWorld.Deserialize(new FactoryWorldSaveData
         {
-            Money = money, UploadedEnginesLv1 = level1, UploadedEnginesLv2 = level2,
-            Inventory = small == 0 ? null : new() { Slots = [SmallEngines(small)] },
+            Money = money,
+            Inventory = new() { Slots = [
+                ..(small == 0 ? Array.Empty<BufferSlotSaveData>() : [SmallEngines(small)]),
+                ..(level1 == 0 ? Array.Empty<BufferSlotSaveData>() : [new BufferSlotSaveData { ItemId = FoldingEngines.Level1Id, Count = level1 }]),
+                ..(level2 == 0 ? Array.Empty<BufferSlotSaveData>() : [new BufferSlotSaveData { ItemId = FoldingEngines.Level2Id, Count = level2 }]),
+            ] },
         });
 
     private static void DeploymentCosts()
@@ -370,15 +374,9 @@ public partial class PackingSystem : Node
             "Loading a paid packer charged it again");
         Require(funded.TryRemove(cell) && funded.Money == 15 && funded.Inventory.LooseSmallEngines == 0,
             "Packer demolition refunded an installation part");
-        var legacy = FactoryWorld.Deserialize(new FactoryWorldSaveData
-        {
-            Money = 0, Buildings = [new() { Kind = BuildingKind.Packer, CellX = 1, CellY = 1 }]
-        });
-        Require(legacy.At(cell)?.Kind == BuildingKind.Packer && legacy.Money == 0 && legacy.Inventory.BagEngines.Total == 0,
-            "Legacy packer load required a retroactive engine");
         var unpaid = FactoryWorld.Deserialize(new FactoryWorldSaveData
         {
-            Money = 30, UploadedEnginesLv1 = 1, Inventory = new() { Slots = [SmallEngines(1)] },
+            Money = 30, Inventory = new() { Slots = [SmallEngines(1), new() { ItemId = FoldingEngines.Level1Id, Count = 1 }] },
             Buildings = [new() { Kind = BuildingKind.Packer, CellX = 1, CellY = 1, PendingPurchase = true, PendingPurchasePrice = 30 }]
         });
         Require(unpaid.At(cell) is { PendingPurchase: true } && unpaid.Money == 30 && unpaid.Inventory.LooseSmallEngines == 1 &&
@@ -499,8 +497,8 @@ public partial class PackingSystem : Node
         // Mix an old upload with two different loose backpack parts in the same transaction.
         var funded = FactoryWorld.Deserialize(new FactoryWorldSaveData
         {
-            Money = 30, UploadedEnginesLv2 = 1, Inventory = new() { Slots =
-                [SmallEngines(1), new() { ItemId = FoldingEngines.Level1Id, Count = 1 }] },
+            Money = 30, Inventory = new() { Slots =
+                [SmallEngines(1), new() { ItemId = FoldingEngines.Level1Id, Count = 1 }, new() { ItemId = FoldingEngines.Level2Id, Count = 1 }] },
         });
         Require(funded.EditPlace(stamp, Vector2I.Zero) && funded.Money == 0 && funded.Inventory.BagEngines.Total == 0 && funded.Inventory.LooseSmallEngines == 0 &&
             funded.At(Vector2I.Zero)!.Box!.Devices.Values.Count(device => device.Kind == BuildingKind.Packer) == 1,
@@ -512,7 +510,7 @@ public partial class PackingSystem : Node
             loaded.At(Vector2I.Zero)!.Box!.Devices.Count == 1, "Nested reload charged or lost a paid packer");
         var full = FactoryWorld.Deserialize(new FactoryWorldSaveData
         {
-            Money = 330, UploadedEnginesLv1 = 10, Inventory = new() { Slots = [SmallEngines(10), SmallEngines(1)] },
+            Money = 330, Inventory = new() { Slots = [SmallEngines(10), SmallEngines(1), new() { ItemId = FoldingEngines.Level1Id, Count = 10 }] },
         });
         for (int i = 0; i < 10; i++)
             Require(full.TryPlace(BuildingKind.Packer, new(i % 5, i / 5 * 2), 0), "Could not place funded packer");
@@ -621,16 +619,13 @@ public partial class PackingSystem : Node
         Require(empty.TryPlace(BuildingKind.BoxLv1, Vector2I.Zero, 0), "Could not buy empty shell");
         Require(!empty.AssignBoxBlueprint(empty.At(Vector2I.Zero)!, original) && empty.At(Vector2I.Zero)!.Box == null && empty.Money == 30,
             "Empty shell installation substituted a spare box engine for the small engine");
-        var legacy = Funded(30, small: 1, level1: 1);
-        Require(legacy.EditPlace(stamp, Vector2I.Zero), "Could not seed legacy box");
-        var legacySave = legacy.Serialize();
-        legacySave.Buildings.Single().Box!.Definition = null;
-        var compatible = FactoryWorld.Deserialize(legacySave, blueprintResolver: _ => original);
-        Require(compatible.LoadWarnings.Count == 0 && compatible.At(Vector2I.Zero)!.Box != null && compatible.Money == 0 &&
-            compatible.Inventory.BagEngines.Total == 0, "Compatible old boxed packer incurred retroactive payment");
-        var changed = FactoryWorld.Deserialize(legacySave, blueprintResolver: _ => updated);
-        Require(changed.LoadWarnings.Count == 1 && changed.At(Vector2I.Zero)!.Box == null && changed.Money == 0 &&
-            changed.Inventory.BagEngines.Total == 0, "Old incompatible snapshot installed an unpaid packer on load");
+        var malformed = Funded(30, small: 1, level1: 1);
+        Require(malformed.EditPlace(stamp, Vector2I.Zero), "Could not seed box with a missing definition");
+        var malformedSave = malformed.Serialize();
+        malformedSave.Buildings.Single().Box!.Definition = null;
+        var rejected = FactoryWorld.Deserialize(malformedSave, blueprintResolver: _ => original);
+        Require(rejected.LoadWarnings.Count == 1 && rejected.At(Vector2I.Zero)!.Box == null && rejected.Money == 0 &&
+            rejected.Inventory.BagEngines.Total == 0, "Snapshot missing its installed definition was restored");
         var transport = new FactoryWorld(3, 3, freeBuild: true);
         Require(transport.TryPlace(BuildingKind.Belt, new(0, 1), 0), "Could not seed unpacked blueprint");
         var beltOnly = CompilePackerLayout(transport, original.Id);

@@ -152,7 +152,7 @@
 | 30 | `item_industrial_diamond` | 多棱工业晶体与冷色切面 | P2 |
 | 31 | `item_folding_engine` | 冷铁机壳、黑色腔室与双侧铜绕组 | P2 |
 | 32 | `item_folding_engine_mk2` | 冷铁方壳、双层腔室与中央铜脊 | P2 |
-| 33 | `item_folding_iris` | 铜鳍轮缘、中央轴孔与两侧黑色奇点薄片 | P2 |
+| 33 | `item_engine_housing` | 铜鳍轮缘、中央轴孔与两侧黑色奇点薄片 | P2 |
 | 34 | `item_opposed_crystal_core` | 铜质托座承接反向双晶 | P2 |
 | 35 | `item_small_folding_engine` | 双侧绕组与中心奇点菱核 | P2 |
 | 36 | `item_array_tuner` | 硅晶体与铜触点构成的铁壳调谐板 | P2 |
@@ -244,7 +244,7 @@ assets/
     font_pixel_5x7.fnt / .png
 ```
 
-- 当前建筑使用 `assets/machines/<原型名>.png`；设备帧宽为占地宽度 × 32，横排待机帧与可选工作帧，四周各留 2px 透明。`junction.png` 是分流器与交叉器的共用底图，轨道和出口箭头按实际端口绘制。箭杆为 2px 宽，箭头两翼沿轨道中轴对称，每阶笔画同为 2px，旋转和镜像不改变线宽。
+- `junction_states.png` uses a 12×3 grid for the 33 32×32 bitmap frames: crossing states occupy row 0 columns 0–8; splitter states occupy rows 1–2 and row 0 columns 9–11. Every input and output port has a baked directional arrow; runtime only crops a bitmap frame.
 - 物品传送装置使用 `assets/machines/corridor_port.png`，单帧 32×32，不留透明边。棋盘和详情页直接使用同一张贴图，不叠加程序绘制的机身、轨道或指示灯。
 - `processor.png` 与 `assembler.png` 为 64×32（待机、工作两张 32×32 帧）；六种资源箱为 32×32 单帧。物品原图位于 `assets/items/`（16×16）。
 - 三级传送带保留 `assets/conveyors*.png` 的帧坐标，满幅绘制。旧 `assets/production.png` 已由独立设备贴图替换；`funds.svg`、`research_data.svg` 仍用于 HUD。

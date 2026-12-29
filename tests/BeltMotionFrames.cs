@@ -186,7 +186,7 @@ public partial class BeltMotionFrames : Node
         return FactoryWorld.Deserialize(new FactoryWorldSaveData
         {
             Width = 2, Height = 1, Buildings = [
-                new() { Kind = BuildingKind.Belt, Variant = tier, BeltMotionVersion = BuildingSaveData.CurrentBeltMotionVersion,
+                new() { Kind = BuildingKind.Belt, Variant = tier,
                     BeltInputs = inputs, BeltOutputs = [output == null ? null : new() { Id = output }] }],
         });
     }
@@ -275,7 +275,7 @@ public partial class BeltMotionFrames : Node
         {
             Width = 3, Height = 1, Buildings = [
                 new() { Kind = BuildingKind.CopperSource, RemainingStock = 1 },
-                new() { Kind = BuildingKind.Belt, CellX = 1, BeltMotionVersion = BuildingSaveData.CurrentBeltMotionVersion,
+                new() { Kind = BuildingKind.Belt, CellX = 1,
                     BeltInputs = [new() { Id = ItemManager.IronIngotId }], BeltOutputs = [new() { Id = ItemManager.IronIngotId }] }],
         });
         int half = world.At(Vector2I.Right)!.Definition.HalfTransferTicks;
@@ -347,7 +347,7 @@ public partial class BeltMotionFrames : Node
         var supply = world.Serialize();
         supply.Buildings.Add(new() { Kind = BuildingKind.Belt, CellX = cell.X - beltDirection.X, CellY = cell.Y - beltDirection.Y,
             Rotation = Array.IndexOf(new[] { Vector2I.Right, Vector2I.Down, Vector2I.Left, Vector2I.Up }, beltDirection),
-            BeltMotionVersion = BuildingSaveData.CurrentBeltMotionVersion, BeltOutputs = [new() { Id = ItemManager.CopperOreId }] });
+            BeltOutputs = [new() { Id = ItemManager.CopperOreId }] });
         world = FactoryWorld.Deserialize(supply);
         crossing = world.At(cell)!;
         world.AdvanceTicks(1); // Lane A starts at the shared belt edge. Start lane B by hand at the same tick.

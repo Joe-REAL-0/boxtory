@@ -1731,8 +1731,8 @@ msgid "ui.save_failed_the_workshop_is_still_open"
 msgstr "Save failed. The workshop is still open."
 
 #: scene/prefab/hud/hud_load_warnings.tscn:6
-msgid "ui.save_migration_notes"
-msgstr "Save migration notes"
+msgid "ui.load_warnings"
+msgstr "Load warnings"
 
 #: scene/prefab/menu/save_slot_card.tscn:86
 msgid "ui.save_name"

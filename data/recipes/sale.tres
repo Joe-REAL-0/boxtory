@@ -3,17 +3,18 @@
 [ext_resource type="Script" path="res://scripts/resources/RecipeResource.cs" id="1"]
 [ext_resource type="Script" path="res://scripts/resources/AmountResource.cs" id="2"]
 
-[sub_resource type="Resource" id="Amount_0"]
+[sub_resource type="Resource" id="Input"]
 script = ExtResource("2")
-ResourceId = "folding_engine_mk2"
+Amount = 1
+WildcardIds = PackedStringArray("sellable")
 
-[sub_resource type="Resource" id="Amount_1"]
+[sub_resource type="Resource" id="Output"]
 script = ExtResource("2")
 ResourceId = "funds"
-Amount = 360
+Amount = 1
 
 [resource]
 script = ExtResource("1")
-Id = "sale:folding_engine_mk2"
-Inputs = Array[ExtResource("2")]([SubResource("Amount_0")])
-Outputs = Array[ExtResource("2")]([SubResource("Amount_1")])
+Id = "sale"
+Inputs = Array[ExtResource("2")]([SubResource("Input")])
+Outputs = Array[ExtResource("2")]([SubResource("Output")])

@@ -223,10 +223,6 @@ msgstr "T"
 msgid "game.right"
 msgstr "Right"
 
-#: scripts/game/FactoryWorld.cs:1203
-msgid "game.some_folding_engines_from_this_save_could_not_fit_in_the_backpack_unlock"
-msgstr "Some folding engines from this save could not fit in the backpack. Unlock it or make space to receive the rest automatically."
-
 #: scripts/game/FactoryWorld.Land.cs:13
 msgid "game.south"
 msgstr "South"

@@ -57,6 +57,7 @@ public partial class FactoryBoard
 	private static void DrawPreviewPorts(CanvasItem canvas, BuildingDefinition definition, Vector2I cell, int rotation,
 		bool mirrored, BoxBlueprint? blueprint = null)
 	{
+		if (definition.IsTransport) return;
 		DrawPorts(input: true, definition.InputPorts);
 		DrawPorts(input: false, definition.OutputPorts);
 
@@ -104,6 +105,7 @@ public partial class FactoryBoard
 		}
 		canvas.DrawSetTransform(Vector2.Zero);
 	}
+
 
 	private static Vector2 PortEdgeCenter(BuildingPort port) =>
 		((Vector2)port.Cell + Vector2.One * 0.5f + (Vector2)port.Facing * 0.5f) * CellSize;

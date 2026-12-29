@@ -67,8 +67,8 @@ msgstr "Folding Engine Lv.I"
 msgid "item.folding_engine_mk2.name"
 msgstr "Folding Engine Lv.II"
 
-#: data/items/folding_iris.tres:9
-msgid "item.folding_iris.name"
+#: data/items/engine_housing.tres:9
+msgid "item.engine_housing.name"
 msgstr "Engine Housing"
 
 #: data/items/gold_contacts.tres:9
@@ -151,6 +151,3 @@ msgstr "Singularity Wafer"
 msgid "item.small_folding_engine.name"
 msgstr "Small Folding Engine"
 
-#: data/items/transcendence_crystal_ore.tres:9
-msgid "item.transcendence_crystal_ore.name"
-msgstr "Transcendence Crystal Ore"

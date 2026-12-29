@@ -111,14 +111,9 @@ public partial class ItemManager : Node
 	}
 	public void ImportPrototypeSnapshot(IReadOnlyList<ItemPrototypeSnapshot> snapshot)
 	{
-		var baseline = CatalogLoader.Load().Items.ToDictionary(item => item.Id, StringComparer.Ordinal);
-		var text = new LegacyPrototypeText("item");
 		var next = new Dictionary<string, ItemDefinition>(StringComparer.Ordinal);
 		foreach (var item in snapshot)
-		{
-			string name = baseline.TryGetValue(item.Id, out var resource) ? text.Normalize(item.Name, resource.DisplayName) : item.Name;
-			next.Add(item.Id, new(item.Id, name, item.Value, item.ProcessingDifficulty, item.ResearchValue, item.PackingLevel, item.Unlocked));
-		}
+			next.Add(item.Id, new(item.Id, item.Name, item.Value, item.ProcessingDifficulty, item.ResearchValue, item.PackingLevel, item.Unlocked));
 		_prototypes.Clear();
 		foreach (var pair in next) _prototypes.Add(pair.Key, pair.Value);
 		ItemIds = new List<string>(next.Keys).AsReadOnly();

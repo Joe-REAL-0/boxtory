@@ -168,12 +168,9 @@ public partial class ResearchSystem : Node
 		research.Reset();
 		var items = ItemManager.Instance;
 		var recipes = RecipeManager.Instance;
-		const string reservedOre = "transcendence_crystal_ore";
-		Require(items.ItemIds.Count == 37 && items.TryGetInfo(reservedOre, out var ore) && !ore!.Unlocked &&
-			!MachineManager.Instance.ExportPrototypeSnapshot().Any(machine => machine.SourceItemId == reservedOre) && !recipes.TryGetInfo(RecipeManager.PurchaseId(reservedOre), out _),
-			"Expected 36 demo items and one registered but unavailable future ore");
-		Require(items.ItemIds.Contains(ItemManager.SingularityOreId) && !items.ItemIds.Contains("singularity_ore") &&
-			!items.TryGetInfo(RecipeManager.ResearchDataId, out _), "Retired ore ID or non-inventory research data leaked into the item catalog");
+		Require(items.ItemIds.Count == 36 && items.ItemIds.Contains(ItemManager.SingularityOreId) &&
+			!items.ItemIds.Contains("singularity_ore") && !items.ItemIds.Contains("transcendence_crystal_ore") &&
+			!items.TryGetInfo(RecipeManager.ResearchDataId, out _), "Retired item ID or non-inventory research data leaked into the item catalog");
 		var definitions = recipes.ExportPrototypeSnapshot();
 		var manufacturing = new[] { BuildingKind.Furnace, BuildingKind.Processor, BuildingKind.Assembler }
 			.SelectMany(kind => MachineManager.Instance.GetInfo(kind).Recipes).ToArray();
@@ -210,7 +207,7 @@ public partial class ResearchSystem : Node
 			studies[0].ResearchOutputMultiplier == 1,
 			"The station must have one wildcard study that produces research data, not cargo");
 		foreach (var (id, expected) in new (string, int)[] {
-			(ItemManager.CopperOreId, 50), (reservedOre, 50), (ItemManager.CopperIngotId, 100), ("copper_wire", 150),
+			(ItemManager.CopperOreId, 50), (ItemManager.CopperIngotId, 100), ("copper_wire", 150),
 			("copper_coil", 200), ("electric_motor", 250), (FoldingEngines.Level1Id, 1_500), ("small_folding_engine", 4_000),
 			("basic_control_board", 12_000), ("array_tuner", 24_000), (FoldingEngines.Level2Id, 48_000) })
 			Require(items.GetInfo(id).ResearchValue == expected && research.GetResearchValue(id) == expected, $"Wrong initial research value for {id}: expected {expected}");
@@ -529,7 +526,7 @@ public partial class ResearchSystem : Node
 			Require(layout.Inventory.Slot(0).Item == null && previewUploader.InputCount == 1, "Workbench simulated a real backpack upload");
 			var blueprint = new BoxBlueprint { Id = "uploader", Level = 1, Buildings = BlueprintManager.ExportWorldBuildings(layout), Compiled = compiled.Compiled };
 			research.ImportUnlocks(AllMachineTechnologies);
-			var factory = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 1 });
+			var factory = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, Inventory = new() { Slots = [new() { ItemId = FoldingEngines.Level1Id, Count = 1 }] } });
 			var box = Place(factory, BuildingKind.BoxLv1, Vector2I.Right);
 			Require(factory.AssignBoxBlueprint(box, blueprint), "Could not deploy the uploader blueprint");
 			Place(factory, BuildingKind.CopperSource, Vector2I.Zero);
@@ -547,21 +544,7 @@ public partial class ResearchSystem : Node
 		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies]);
 		Require(!MachineManager.Instance.IsUnlocked(BuildingKind.Uploader), "Engine assembly granted the optional logistics uploader");
 		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "L02", "L06"]);
-		// A full legacy backpack cannot spend pending cargo, but freeing a slot must recover it once.
-		var fullSlots = Enumerable.Range(0, research.BackpackSlotCount)
-			.Select(_ => new BufferSlotSaveData { ItemId = ItemManager.IronOreId, Count = research.BackpackStackCapacity }).ToArray();
-		var legacy = FactoryWorld.Deserialize(new FactoryWorldSaveData { UploadedEnginesLv1 = 12, UploadedEnginesLv2 = 2,
-			Inventory = new() { Slots = fullSlots } });
-		legacy = FactoryWorld.Deserialize(legacy.Serialize());
-		Require(legacy.Inventory.HasDeferredEngines && legacy.AvailableParts.Engines == default && legacy.Inventory.TakeFromBag(0, bulk: true),
-			"Deferred engines became spendable without backpack space");
-		Require(legacy.Inventory.Slot(0) is { Count: 10, Item.Id: first } && legacy.Inventory.HasDeferredEngines,
-			"Clearing one backpack slot failed to recover a physical stack of legacy engines");
-		legacy = FactoryWorld.Deserialize(legacy.Serialize());
-		var deferred = legacy.Serialize().Inventory!.DeferredEngines!;
-		Require(deferred.Length == 2 && deferred[0] is { ItemId: first, Count: 2 } && deferred[1] is { ItemId: second, Count: 2 },
-			"Reload lost or duplicated the remaining legacy engines");
-		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 9 });
+		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, Inventory = new() { Slots = [new() { ItemId = first, Count = 9 }] } });
 		var a = Place(world, BuildingKind.Assembler, Vector2I.Zero);
 		var b = Place(world, BuildingKind.Assembler, new Vector2I(0, 2));
 		var belt = Place(world, BuildingKind.Belt, Vector2I.Right);
@@ -598,7 +581,7 @@ public partial class ResearchSystem : Node
 		Require(!Place(world, BuildingKind.BoxLv1, new(4, 4)).PendingPurchase, "Could not deploy an engine");
 
 		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04", "M23", "M24", "M30", "P07", "M19", "P06", "L02", "L06"]);
-		world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 10, UploadedEnginesLv2 = 2 });
+		world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, Inventory = new() { Slots = [new() { ItemId = first, Count = 10 }, new() { ItemId = second, Count = 2 }] } });
 		var preassembly = Place(world, BuildingKind.Assembler, Vector2I.Zero);
 		var finalAssembly = Place(world, BuildingKind.Assembler, Vector2I.Right);
 		uploader = Place(world, BuildingKind.Uploader, new Vector2I(2, 0));
@@ -609,7 +592,7 @@ public partial class ResearchSystem : Node
 			!pairing.CanAcceptAt(0, ItemManager.Instance.Create("singularity_wafer", 1)) &&
 			!drive.CanAcceptAt(0, ItemManager.Instance.Create("opposed_crystal_core", 1)), "Cargo assembly must take loose parts before K05");
 		Stock(pairing, "singularity_wafer", 1);
-		Stock(pairing, "copper_foil", 1);
+        Stock(pairing, "copper_ingot", 1);
 		Stock(drive, "etched_singularity_circuit", 1);
 		Stock(drive, "iron_plate", 1);
 		world.AdvanceTicks(1);
@@ -622,8 +605,8 @@ public partial class ResearchSystem : Node
 		world.AdvanceTicks(80);
 		Require(drive.GetOutputSlot(0) is { Count: 1, Item.Id: "small_folding_engine" },
 			"Cargo drive assembly failed to produce one part");
-		Require(preassembly.TrySelectRecipe("folding_iris") && finalAssembly.TrySelectRecipe("folding_engine_iris"), "Missing P06 assembly route");
-		Require(uploader.CanAcceptAt(0, ItemManager.Instance.Create("folding_iris")) &&
+		Require(preassembly.TrySelectRecipe("engine_housing") && finalAssembly.TrySelectRecipe("folding_engine_iris"), "Missing P06 assembly route");
+		Require(uploader.CanAcceptAt(0, ItemManager.Instance.Create("engine_housing")) &&
 			!preassembly.CanAcceptAt(0, ItemManager.Instance.Create("singularity_wafer")) &&
 			!finalAssembly.CanAcceptAt(0, ItemManager.Instance.Create("electric_motor")) &&
 			!finalAssembly.CanAcceptAt(0, ItemManager.Instance.Create("box_core")) &&
@@ -636,7 +619,7 @@ public partial class ResearchSystem : Node
 		world.AdvanceTicks(25);
 		Require(finalAssembly.GetInputSlot(0) is { Count: 1, Item.Id: "small_folding_engine" },
 			"The coupler recipe should wait for its second small engine");
-		Require(!finalAssembly.IsProducing && finalAssembly.GetInputSlot(1) is { Count: 1, Item.Id: "folding_iris" },
+		Require(!finalAssembly.IsProducing && finalAssembly.GetInputSlot(1) is { Count: 1, Item.Id: "engine_housing" },
 			"Coupling must retain the casing until both engines arrive");
 		Stock(finalAssembly, "small_folding_engine", 1);
 		world = FactoryWorld.Deserialize(world.Serialize());
@@ -646,7 +629,7 @@ public partial class ResearchSystem : Node
 
 		research.Reset();
 		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04", .. AdvancedEngineTechnologies, "L02", "L06"]);
-		world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 8 });
+		world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, Inventory = new() { Slots = [new() { ItemId = first, Count = 8 }] } });
 		var press = Place(world, BuildingKind.Processor, Vector2I.Zero);
 		var tuner = Place(world, BuildingKind.Assembler, Vector2I.Right);
 		var mk2 = Place(world, BuildingKind.Assembler, new Vector2I(2, 0));
@@ -731,13 +714,13 @@ public partial class ResearchSystem : Node
 		world.AdvanceTicks(2);
 		Require(world.Inventory.Slot(1) is { Count: 1, Item.Id: ItemManager.CopperOreId, Item.PackingLevel: 1 } &&
 			uploader.InputCount == 0, "Retargeting lost or duplicated the waiting package");
-		Stock(uploader, "folding_iris", 1);
+		Stock(uploader, "engine_housing", 1);
 		uploader.Machine.UploadTargetSlot = 7;
 		world.AdvanceTicks(2);
 		Require(uploader.InputCount == 1 && world.Inventory.Slot(7).Count == 0, "Locked backpack slot consumed a coupler");
 		uploader.Machine.UploadTargetSlot = 3;
 		world.AdvanceTicks(2);
-		Require(world.Inventory.Slot(3) is { Count: 1, Item.Id: "folding_iris", Item.PackingLevel: 0 } && uploader.InputCount == 0,
+		Require(world.Inventory.Slot(3) is { Count: 1, Item.Id: "engine_housing", Item.PackingLevel: 0 } && uploader.InputCount == 0,
 			"Uploader did not preserve the coupler as an ordinary physical item");
 		research.Reset();
 
@@ -1216,7 +1199,7 @@ public partial class ResearchSystem : Node
 			buyerId = (buyer ?? throw new InvalidOperationException("The saved buyer blueprint is missing")).Id;
 			RecipeManager.Instance.SetUnlocked(purchase, false);
 			research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04", "L02"]);
-			var trading = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 300, UploadedEnginesLv1 = 1 });
+			var trading = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 300, Inventory = new() { Slots = [new() { ItemId = FoldingEngines.Level1Id, Count = 1 }] } });
 			manager.AttachSession(1, "blueprint technology gate", 0, trading);
 			var trader = Place(trading, BuildingKind.BoxLv1, new Vector2I(0, 0));
 			trading.AssignBoxBlueprint(trader, buyer);
@@ -2132,12 +2115,12 @@ public partial class ResearchSystem : Node
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
 			string path = saveManager.GetSlotFilePath(1);
-			var legacy = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(path))!.AsObject();
-			Require(legacy["version"]!.GetValue<int>() == SaveManager.CurrentSaveVersion, "New saves must identify the current catalog version");
-			legacy["version"] = 10;
-			string oldDocument = legacy.ToJsonString();
+			var document = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(path))!.AsObject();
+			Require(document["version"]!.GetValue<int>() == SaveManager.CurrentSaveVersion, "New saves must identify the current catalog version");
+			document["version"] = 10;
+			string oldDocument = document.ToJsonString();
 			System.IO.File.WriteAllText(path, oldDocument);
-			Require(!saveManager.TryLoadGame(1, out var legacyWorld) && legacyWorld == null && manager.ActiveWorld == loaded &&
+			Require(!saveManager.TryLoadGame(1, out var rejectedWorld) && rejectedWorld == null && manager.ActiveWorld == loaded &&
 				research.Queue.SequenceEqual(new[] { "K05", "L05" }) && research.CurrentProgress == 1087 && Unlocked("K03") &&
 				research.GetResearchValue(SampleId) == 15 && System.IO.File.ReadAllText(path) == oldDocument,
 				"An incompatible catalog was loaded, altered the active session or rewrote the save");

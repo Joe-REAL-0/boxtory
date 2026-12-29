@@ -12,6 +12,7 @@ public partial class MachineResource : Resource
 	[Export] public Vector2I Size { get; set; } = Vector2I.One;
 	[Export] public Godot.Collections.Array<PortResource> InputPorts { get; set; } = new();
 	[Export] public Godot.Collections.Array<PortResource> OutputPorts { get; set; } = new();
+	[Export] public bool AcceptsAllItems { get; set; }
 	[Export] public string[] AcceptedItemIds { get; set; } = [];
 	[Export] public string SourceItemId { get; set; } = "";
 	[Export] public int ProcessingLevel { get; set; }

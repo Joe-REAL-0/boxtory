@@ -1097,12 +1097,15 @@ public partial class FactoryBoard : Control
 		else if (definition.IsTransport)
 		{
 			var artScale = new Vector2(mirrored ? -scale : scale, scale);
-			canvas.DrawSetTransform(center, 0, Vector2.One * scale);
-			canvas.DrawTexture(MachineManager.Instance.JunctionArt, -Vector2.One * (CellSize / 2));
+			int state = definition.Kind == BuildingKind.Crossing
+				? definition.Variant
+				: 9 + (definition.TransportLevel - 1) * 8 + (placed == null ? 7 : JunctionOutputMask(placed));
 			canvas.DrawSetTransform(center, (rotation & 3) * Mathf.Pi / 2, artScale);
-			DrawJunction(canvas, definition, placed);
-			canvas.DrawSetTransform(center, 0, Vector2.One * scale);
-			DrawTransportLevel(canvas, definition.TransportLevel);
+			var texture = MachineManager.Instance.JunctionStates;
+			if (texture is null) throw new InvalidOperationException("MachineManager junction atlas is not assigned.");
+			int atlasColumns = texture.GetWidth() / CellSize;
+			var source = new Rect2((state % atlasColumns) * CellSize, (state / atlasColumns) * CellSize, CellSize, CellSize);
+			canvas.DrawTextureRectRegion(texture, new Rect2(-CellSize / 2, -CellSize / 2, CellSize, CellSize), source);
 		}
 		else
 		{
@@ -1119,93 +1122,12 @@ public partial class FactoryBoard : Control
 		canvas.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
 	}
 
-	private const int JunctionSignalWidth = 2;
-
-	private static void DrawJunction(CanvasItem canvas, BuildingDefinition definition, PlacedBuilding? placed = null)
+	private static int JunctionOutputMask(PlacedBuilding building)
 	{
-		const int edge = CellSize / 2;
-		bool crossing = definition.Kind == BuildingKind.Crossing;
-		for (int port = 0; port < definition.OutputPorts.Count; port++)
-		{
-			var input = (Vector2)definition.InputPorts[crossing ? port : 0].Facing;
-			var output = (Vector2)definition.OutputPorts[port].Facing;
-			if (placed != null && !placed.IsOutputEnabled(port))
-			{
-				var end = output * (edge - 3);
-				var cap = output.Orthogonal() * 5;
-				DrawTrack(canvas, end - cap, end + cap, 2, StyleManager.Instance.InkMuted);
-				continue;
-			}
-			var color = crossing && port == 1 ? StyleManager.Instance.SignalAmber : StyleManager.Instance.SignalCyan;
-			var arrowTip = output * (edge - 2);
-			// Separate the two corner tracks; the outlined upper track bridges straight crossings.
-			int trackWidth = crossing ? 6 : 10;
-			for (int pass = 0; pass < 3; pass++)
-			{
-				var stroke = pass == 0 ? StyleManager.Instance.OutlineHard : pass == 1 ? StyleManager.Instance.BorderStruct : color;
-				int width = pass == 0 ? trackWidth : pass == 1 ? trackWidth - 2 : JunctionSignalWidth;
-				var end = pass == 2 ? arrowTip : output * edge;
-				if (crossing && input != -output)
-				{
-					var a = input * (CellSize * CrossingLane.CornerInset);
-					var b = output * (CellSize * CrossingLane.CornerInset);
-					DrawTrack(canvas, input * edge, a, width, stroke);
-					DrawTrack(canvas, a, a + b, width, stroke);
-					DrawTrack(canvas, a + b, b, width, stroke);
-					DrawTrack(canvas, b, end, width, stroke);
-					DrawTrackJoint(canvas, a, width, stroke);
-					DrawTrackJoint(canvas, a + b, width, stroke);
-					DrawTrackJoint(canvas, b, width, stroke);
-				}
-				else
-				{
-					DrawTrack(canvas, input * edge, Vector2.Zero, width, stroke);
-					DrawTrack(canvas, Vector2.Zero, end, width, stroke);
-					DrawTrackJoint(canvas, Vector2.Zero, width, stroke);
-				}
-			}
-			DrawTrackArrow(canvas, arrowTip, output, color);
-		}
-		if (!crossing)
-		{
-			canvas.DrawRect(new Rect2(-4, -4, 8, 8), StyleManager.Instance.OutlineHard);
-			canvas.DrawRect(new Rect2(-2, -2, 4, 4), StyleManager.Instance.SignalAmber);
-		}
-	}
-
-	private static void DrawTransportLevel(CanvasItem canvas, int level)
-	{
-		var style = StyleManager.Instance;
-		var color = level switch { 1 => style.SignalCyan, 2 => style.SignalAmber, _ => style.SignalCoral };
-		canvas.DrawRect(new Rect2(-14, -14, 9, 5), style.OutlineHard);
-		for (int i = 0; i < level; i++)
-			canvas.DrawRect(new Rect2(-13 + i * 3, -13, 1, 3), color);
-	}
-
-	// Junction lanes are orthogonal; rectangles keep the tracks on whole pixels at native size.
-	private static void DrawTrack(CanvasItem canvas, Vector2 from, Vector2 to, int width, Color color)
-	{
-		var start = from.Min(to);
-		var size = (to - from).Abs();
-		var cross = size.X == 0 ? new Vector2(width, 0) : new Vector2(0, width);
-		canvas.DrawRect(new Rect2(start - cross * 0.5f, size + cross), color);
-	}
-
-	private static void DrawTrackJoint(CanvasItem canvas, Vector2 center, int width, Color color) =>
-		canvas.DrawRect(new Rect2(center - Vector2.One * (width / 2), Vector2.One * width), color);
-
-	private static void DrawTrackArrow(CanvasItem canvas, Vector2 tip, Vector2 direction, Color color)
-	{
-		var side = direction.Orthogonal();
-		var size = (direction * JunctionSignalWidth + side).Abs();
-		// The 2 px shaft straddles a pixel boundary. Mirror whole rows about that boundary.
-		for (int row = 1; row <= 4; row++)
-		{
-			var origin = tip - direction * (row + JunctionSignalWidth * 0.5f) - size * 0.5f;
-			var spread = side * (row + 0.5f);
-			canvas.DrawRect(new Rect2(origin + spread, size), color);
-			canvas.DrawRect(new Rect2(origin - spread, size), color);
-		}
+		int mask = 0;
+		for (int port = 0; port < building.OutputPorts.Count; port++)
+			if (building.IsOutputEnabled(port)) mask |= 1 << port;
+		return mask;
 	}
 
 	private static void DrawBoxBlueprint(CanvasItem canvas, Rect2 rect, BoxBlueprint blueprint, bool showLight = false)
@@ -1226,7 +1148,6 @@ public partial class FactoryBoard : Control
 		canvas.DrawString(style.UiFont, new Vector2(caption.Position.X, Mathf.Round(baseline)), blueprint.DisplayName,
 			HorizontalAlignment.Center, caption.Size.X, fontSize, style.InkPrimary);
 	}
-
 
 	private static void DrawBlueprintBoundaryPorts(CanvasItem canvas, int boxLevel)
 	{
