@@ -237,6 +237,7 @@ public sealed partial class SaveSelectPanel : Control
 					return;
 				}
 				GameManager.Instance.CurrentSaveName = name;
+				GameManager.Instance.PendingSessionIntro = SessionIntroKind.Loaded;
 				SessionLaunched?.Invoke(slotIndex);
 				GameManager.Instance.LaunchSessionInWorkshop();
 			}
@@ -295,6 +296,7 @@ public sealed partial class SaveSelectPanel : Control
 			return;
 		}
 		SessionLaunched?.Invoke(slotIndex);
+		GameManager.Instance.PendingSessionIntro = SessionIntroKind.New;
 		GameManager.Instance.LaunchSessionInWorkshop();
 	}
 

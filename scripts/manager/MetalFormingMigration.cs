@@ -74,7 +74,6 @@ internal static class MetalFormingMigration
 			RenameSlot(inventory.Hand); RenameSlots(inventory.Slots); RenameSlots(inventory.DeferredEngines);
 		}
 		foreach (var shipment in doc.World.InFlightDeliveries) RenameItem(shipment.Item);
-		if (doc.World.WaitingDocks != null) foreach (var dock in doc.World.WaitingDocks) dock.ItemId = Rename(dock.ItemId);
 		foreach (var building in doc.World.Buildings) UpgradeDevice(building, slowFoil);
 	}
 

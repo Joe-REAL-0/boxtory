@@ -155,6 +155,7 @@ public sealed partial class FactoryWorld
 		FillFootprint(building, building);
 		_buildings.Add(building);
 		if (building.PendingPurchase) _pendingPurchaseCount++;
+		BuildingPlaced?.Invoke(building);
 		building.RecipeSelectionChanged += InvalidateRecipeTopology;
 		_topologyDirty = true;
 	}

@@ -23,6 +23,9 @@ public sealed class GameSettingsData
 		(building.Definition.RequiresRecipeSelection || !building.ProcessingCores.IsEmpty);
 }
 
+/// <summary>Playback chosen for the next workshop session entry.</summary>
+public enum SessionIntroKind { None, Loaded, New }
+
 /// <summary>
 /// Global game state singleton managing economy (funds &amp; cumulative earnings),
 /// total playtime, active save slot, and runtime settings.
@@ -49,6 +52,8 @@ public partial class GameManager : Node
 	private int _currentSaveSlot = 1;
 	private string _currentSaveName = string.Empty;
 
+
+	internal SessionIntroKind PendingSessionIntro { get; set; } = SessionIntroKind.None;
 	public Credits StartingFunds { get; set; } = DefaultStartingFunds;
 	public int BoardWidth => ActiveWorld?.Width ?? FactoryWorld.DefaultWidth;
 	public int BoardHeight => ActiveWorld?.Height ?? FactoryWorld.DefaultHeight;
@@ -154,11 +159,19 @@ public partial class GameManager : Node
 		PlayTimeChanged?.Invoke(_playTimeTicks);
 	}
 
+	internal SessionIntroKind ConsumeSessionIntro()
+	{
+		var intro = PendingSessionIntro;
+		PendingSessionIntro = SessionIntroKind.None;
+		return intro;
+	}
+
 	public void EndSession()
 	{
 		_autosaveTimer.Stop();
 		IsPaused = false;
 		_isInSession = false;
+		PendingSessionIntro = SessionIntroKind.None;
 		TutorialManager.Instance.EndSession();
 		ActiveWorld?.BindToGameManager(false);
 		ActiveWorld = null;

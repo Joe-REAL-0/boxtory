@@ -353,40 +353,40 @@ msgstr "奇点芯片集成"
 
 #: data/research/t00.tres:9
 msgid "research.t00.description"
-msgstr "将初始厂区向四周扩建一格，从此你将拥有25平的空间了。"
+msgstr "将空间站核心区从 3×3 扩张至 5×5，已有设备保持原位。"
 
 #: data/research/t00.tres:8
 msgid "research.t00.name"
-msgstr "初始厂房扩建"
+msgstr "区域扩张 I"
 
 #: data/research/t01.tres:9
 msgid "research.t01.description"
-msgstr "获得两次地块购买机会，可在初始厂区周围任选未购买的地块。"
+msgstr "将空间站核心区从 5×5 扩张至 7×7。"
 
 #: data/research/t01.tres:8
 msgid "research.t01.name"
-msgstr "厂区扩建 I"
+msgstr "区域扩张 II"
 
 #: data/research/t02.tres:9
 msgid "research.t02.description"
-msgstr "再获得两次地块购买机会，可在初始厂区周围任选未购买的地块。"
+msgstr "将核心区扩张至 9×9，获得 3 次地块购买机会。可从核心区向四个方向逐块购买。"
 
 #: data/research/t02.tres:8
 msgid "research.t02.name"
-msgstr "厂区扩建 II"
+msgstr "区域扩张 III"
 
 #: data/research/t03.tres:9
 msgid "research.t03.description"
-msgstr "再获得两次地块购买机会，可在初始厂区周围任选未购买的地块。"
+msgstr "再获得 6 次地块购买机会，未使用的额度可累积。"
 
 #: data/research/t03.tres:8
 msgid "research.t03.name"
-msgstr "厂区扩建 III"
+msgstr "区域扩张 IV"
 
 #: data/research/t04.tres:9
 msgid "research.t04.description"
-msgstr "再获得两次地块购买机会，可在初始厂区周围任选未购买的地块。"
+msgstr "可沿各分支依次购买所有剩余地块，地价另付。"
 
 #: data/research/t04.tres:8
 msgid "research.t04.name"
-msgstr "厂区扩建 IV"
+msgstr "区域扩张 V"

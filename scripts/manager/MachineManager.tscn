@@ -19,6 +19,7 @@
 [ext_resource type="Texture2D" path="res://assets/machines/packer.png" id="Packer"]
 [ext_resource type="Texture2D" path="res://assets/machines/unpacker.png" id="Unpacker"]
 [ext_resource type="Texture2D" path="res://assets/machines/uploader.png" id="Uploader"]
+[ext_resource type="Texture2D" path="res://assets/machines/corridor_port.png" id="CorridorPort"]
 [ext_resource type="Texture2D" path="res://assets/machines/junction.png" id="junction"]
 [ext_resource type="Texture2D" path="res://assets/conveyors.png" id="belt1"]
 [ext_resource type="Texture2D" path="res://assets/conveyors_lv2.png" id="belt2"]
@@ -44,7 +45,8 @@ _machineArt = Dictionary[int, Texture2D]({
   14: ExtResource("ResearchLab"),
   15: ExtResource("Packer"),
   16: ExtResource("Unpacker"),
-  22: ExtResource("Uploader")
+  22: ExtResource("Uploader"),
+  23: ExtResource("CorridorPort")
 })
 _junctionArt = ExtResource("junction")
 _beltArt = Array[Texture2D]([ExtResource("belt1"), ExtResource("belt2"), ExtResource("belt3")])

@@ -16,6 +16,15 @@ public sealed class StyleManager
 	public Color BoardTileA { get; } = new("141D26");
 	public Color BoardTileB { get; } = new("17212B");
 	public Color BoardGridLine { get; } = new("22303F");
+	// Station deck plating for owned plots stays light against the starfield backdrop.
+	public Color PlotTileA { get; } = new("CFD9E2");
+	public Color PlotTileB { get; } = new("C7D2DC");
+	public Color PlotGridLine { get; } = new("9CAEC0");
+	public Color CorridorDeck { get; } = new("F7F8FA");
+	public Color CorridorDeckHighlight { get; } = new("FFFFFF");
+	public Color CorridorDeckShadow { get; } = new("DCE2E8");
+	public Color CorridorFlange { get; } = new("73889C");
+	public Color CorridorFlangeSeam { get; } = new("4B5C6D");
 	public Color SurfacePanel { get; } = new(0x11 / 255f, 0x18 / 255f, 0x21 / 255f, 0.96f);
 	public Color SurfacePanelSolid { get; } = new("111821");
 	public Color SurfaceRecessed { get; } = new("0A0F15");

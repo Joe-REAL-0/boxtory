@@ -2,8 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 
-public enum BuildingKind { Belt = 1, Processor, Market, Warehouse, Buyer, CopperSource, IronSource, Furnace, Crossing = 10, Splitter, BoxLv1, BoxLv2, ResearchLab, Packer, Unpacker, Assembler, SingularityOreSource, CarbonSource, GoldSource, SiliconSource, Uploader }
-
+public enum BuildingKind { Belt = 1, Processor, Market, Warehouse, Buyer, CopperSource, IronSource, Furnace, Crossing = 10, Splitter, BoxLv1, BoxLv2, ResearchLab, Packer, Unpacker, Assembler, SingularityOreSource, CarbonSource, GoldSource, SiliconSource, Uploader, CorridorPort = 23 }
 // Facing points out of the building on both input and output ports.
 public readonly record struct BuildingPort(Vector2I Cell, Vector2I Facing)
 {
@@ -52,9 +51,14 @@ public sealed class BuildingDefinition
     // Corner routing is a placement shape, not a separately priced or unlocked prototype.
     internal static bool HasCornerLayout(BuildingKind kind) => kind is BuildingKind.Furnace or BuildingKind.Processor;
     internal bool IsTransport => IsTransportKind(Kind);
-    internal static bool IsTransportKind(BuildingKind kind) => kind is BuildingKind.Belt or BuildingKind.Crossing or BuildingKind.Splitter;
+    internal static bool IsTransportKind(BuildingKind kind) => kind is BuildingKind.Belt or BuildingKind.Crossing or BuildingKind.Splitter or BuildingKind.CorridorPort;
     public int TransportLevel => TransportLevelFor(Kind, Variant);
-    internal static int TransportLevelFor(BuildingKind kind, int variant) => IsTransportKind(kind) ? (kind == BuildingKind.Crossing ? variant / 3 : variant) + 1 : 0;
+    internal static int TransportLevelFor(BuildingKind kind, int variant) => kind switch
+    {
+        BuildingKind.Crossing => variant / 3 + 1,
+        BuildingKind.Splitter or BuildingKind.Belt => variant + 1,
+        _ => 0,
+    };
     internal static int HalfTransferTicksFor(BuildingKind kind, int variant) => TransportLevelFor(kind, variant) switch
     {
         1 => 10,
@@ -78,7 +82,7 @@ public sealed class BuildingDefinition
     internal bool IsBox => Kind is BuildingKind.BoxLv1 or BuildingKind.BoxLv2;
     public int BoxLevel => Kind switch { BuildingKind.BoxLv1 => 1, BuildingKind.BoxLv2 => 2, _ => 0 };
     internal string BaseName { get; }
-    public string Name => IsTransport ? $"{L10n.Text(BaseName)} Lv.{TransportLevel}" : L10n.Text(BaseName);
+    public string Name => TransportLevel > 0 ? $"{L10n.Text(BaseName)} Lv.{TransportLevel}" : L10n.Text(BaseName);
     public int Price { get; }
     internal IReadOnlyList<ResourceAmount> InitialItems { get; }
     internal Credits PlacementPrice { get; }
@@ -187,7 +191,7 @@ public sealed class BuildingDefinition
 
     public bool Accepts(ItemDefinition item)
     {
-        if (Kind is BuildingKind.Uploader or BuildingKind.ResearchLab)
+        if (Kind is BuildingKind.Uploader or BuildingKind.ResearchLab or BuildingKind.CorridorPort)
             return true; // These sinks accept existing cargo regardless of grade or processing difficulty.
         if (Kind == BuildingKind.Packer) return item.PackingLevel < item.MaxPackingLevel && AcceptsSlot(item.Id);
         if (Kind == BuildingKind.Unpacker) return item.PackingLevel > 0 && AcceptsSlot(item.Id);

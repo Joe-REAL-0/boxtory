@@ -63,12 +63,16 @@ public sealed class BuildingSaveData
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public long BeltAReadyTick { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public long BeltIntakeReadyTick { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public int BeltNextInput { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public int BeltMotionVersion { get; set; }
 	public int BeltIntakePort { get; set; } = -1;
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public ItemSaveData?[]? SplitterOutputs { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public ItemSaveData?[]? PortOutputs { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public JunctionMotionSaveData?[]? JunctionMotions { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -150,23 +154,9 @@ public sealed class InFlightDeliverySaveData
 	public int? TravelTicks { get; set; }
 	public long Sequence { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-	public float DockDistance { get; set; }
-	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double RemainingArrivalSeconds { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double TravelSeconds { get; set; }
-}
-
-public sealed class DockMotionSaveData
-{
-	public int SenderX { get; set; }
-	public int SenderY { get; set; }
-	public string? SenderDevice { get; set; }
-	public int SenderPort { get; set; }
-	public string ItemId { get; set; } = string.Empty;
-	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-	public int PackingLevel { get; set; }
-	public long StartTick { get; set; }
 }
 
 /// <summary>JSON DTO for the factory board simulation world.</summary>
@@ -175,7 +165,7 @@ public sealed class FactoryWorldSaveData
 	public int Width { get; set; } = FactoryWorld.DefaultWidth;
 	public int Height { get; set; } = FactoryWorld.DefaultHeight;
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-	public byte? PurchasedPlots { get; set; }
+	public uint? PurchasedPlots { get; set; }
 	public Credits Money { get; set; } = FactoryWorld.StartingMoney;
 	public Credits Earned { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -199,8 +189,6 @@ public sealed class FactoryWorldSaveData
 	public double WorldTime { get; set; }
 	public List<BuildingSaveData> Buildings { get; set; } = new();
 	public List<InFlightDeliverySaveData> InFlightDeliveries { get; set; } = new();
-	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-	public List<DockMotionSaveData>? WaitingDocks { get; set; }
 }
 
 public readonly record struct MachineUnlockSaveData(BuildingKind Kind, int Variant, bool Unlocked);
@@ -273,7 +261,9 @@ public partial class SaveManager : Node
 	private const int SampleValueSaveVersion = 29;
 	private const int CentralPlotSaveVersion = 30;
 	private const int SessionValuesSaveVersion = 32;
-	public const int CurrentSaveVersion = 33;
+	private const int CrossLandSaveVersion = 34;
+	private const int StationLandSaveVersion = 35;
+	public const int CurrentSaveVersion = StationLandSaveVersion;
 	private static bool SupportsVersion(int version) => version is >= LegacyResearchSaveVersion and <= CurrentSaveVersion;
 
 	public static readonly JsonSerializerOptions JsonOptions = new()
@@ -561,6 +551,10 @@ public partial class SaveManager : Node
 					if (doc.ResearchValues != null)
 						foreach (var (id, value) in doc.ResearchValues) research.SetResearchValue(id, value);
 				}
+				if (doc.Version < CrossLandSaveVersion)
+					MigrateCrossLand(doc.World);
+				else if (doc.Version < StationLandSaveVersion && doc.World.PurchasedPlots.HasValue)
+					MigrateStationLand(doc.World);
 				var unlocks = doc.UnlockedResearch;
 				if (unlocks == null && doc.Version <= 21)
 				{
@@ -604,21 +598,93 @@ public partial class SaveManager : Node
 
 	private static void CenterLegacyFloor(FactoryWorldSaveData world)
 	{
-		const int offset = FactoryWorld.PlotSize;
-		if (world.Width != offset || world.Height != offset)
+		const int legacy = FactoryWorld.PlotSize;
+		if (world.Width != legacy || world.Height != legacy)
 			throw new InvalidDataException("Unexpected legacy factory dimensions.");
-		world.Width = world.Height = FactoryWorld.MapSize;
+		var offset = FactoryWorld.PlotCenter(0) - Vector2I.One * (legacy / 2);
+		world.Width = FactoryWorld.MapWidth;
+		world.Height = FactoryWorld.MapHeight;
 		world.PurchasedPlots = 0;
 		// Only outer-world addresses move. Nested box layouts use local coordinates.
-		foreach (var building in world.Buildings) { building.CellX += offset; building.CellY += offset; }
+		foreach (var building in world.Buildings) { building.CellX += offset.X; building.CellY += offset.Y; }
 		foreach (var shipment in world.InFlightDeliveries)
 		{
-			shipment.SenderX += offset; shipment.SenderY += offset;
-			shipment.ReceiverX += offset; shipment.ReceiverY += offset;
+			shipment.SenderX += offset.X; shipment.SenderY += offset.Y;
+			shipment.ReceiverX += offset.X; shipment.ReceiverY += offset.Y;
 		}
-		if (world.WaitingDocks != null)
-			foreach (var dock in world.WaitingDocks) { dock.SenderX += offset; dock.SenderY += offset; }
 	}
+
+	// The original 15×15 grid used clockwise purchase bits, starting at north.
+	private static void MigrateCrossLand(FactoryWorldSaveData world)
+	{
+		if (world.Width != FactoryWorld.PlotSize * 3 || world.Height != FactoryWorld.PlotSize * 3 || !world.PurchasedPlots.HasValue)
+			return;
+		static Vector2I Cell(Vector2I cell)
+		{
+			ReadOnlySpan<int> plotByLocation = [3, 9, 6, 4, 0, 7, 5, 10, 8];
+			var sector = cell / FactoryWorld.PlotSize;
+			int plot = plotByLocation[sector.Y * 3 + sector.X];
+			return FactoryWorld.PlotCenter(plot) + cell - sector * FactoryWorld.PlotSize - Vector2I.One * 2;
+		}
+		world.Width = FactoryWorld.MapWidth;
+		world.Height = FactoryWorld.MapHeight;
+		uint flags = world.PurchasedPlots.Value;
+		uint migrated = 0;
+		ReadOnlySpan<int> newIndexByOld = [9, 6, 7, 8, 10, 5, 4, 3];
+		for (int old = 0; old < 8; old++)
+			if ((flags & (1u << old)) != 0) migrated |= 1u << newIndexByOld[old];
+		world.PurchasedPlots = migrated;
+		MoveLandAddresses(world, Cell);
+	}
+
+	// Version 34: ten outer plots keep their bit numbers. Move live port inventories
+	// and switches with their corridor, not with the tile beside the old port.
+	private static void MigrateStationLand(FactoryWorldSaveData world)
+	{
+		if (world.Width != 43 || world.Height != 43) throw new InvalidDataException("Unexpected cross map dimensions.");
+		world.Width = FactoryWorld.MapWidth;
+		world.Height = FactoryWorld.MapHeight;
+		MoveLandAddresses(world, Cell);
+
+		static Vector2I Cell(Vector2I cell)
+		{
+			ReadOnlySpan<Vector2I> origins = [new(19, 19), new(14, 19), new(24, 19), new(0, 14), new(0, 19), new(0, 24),
+				new(38, 14), new(38, 19), new(38, 24), new(19, 5), new(19, 33)];
+			for (int i = 0; i < origins.Length; i++)
+			{
+				var offset = cell - origins[i];
+				if ((uint)offset.X < 5 && (uint)offset.Y < 5)
+					return FactoryWorld.PlotCenter(i) + offset - Vector2I.One * 2;
+			}
+			ReadOnlySpan<Vector2I> caps = [new(5, 20), new(13, 20), new(29, 20), new(37, 20),
+				new(20, 10), new(20, 18), new(20, 24), new(20, 32)];
+			for (int i = 0; i < caps.Length; i++)
+			{
+				var offset = cell - caps[i];
+				var corridor = FactoryWorld.CorridorAt(i / 2);
+				if (corridor.Horizontal ? offset.X == 0 && (uint)offset.Y < 3 : offset.Y == 0 && (uint)offset.X < 3)
+					return (i % 2 == 0 ? corridor.CapA : corridor.CapB) + offset;
+			}
+			throw new InvalidDataException($"Invalid cross map address {cell}.");
+		}
+	}
+
+	private static void MoveLandAddresses(FactoryWorldSaveData world, Func<Vector2I, Vector2I> move)
+	{
+		foreach (var building in world.Buildings)
+		{
+			var cell = move(new(building.CellX, building.CellY));
+			building.CellX = cell.X; building.CellY = cell.Y;
+		}
+		foreach (var shipment in world.InFlightDeliveries)
+		{
+			var sender = move(new(shipment.SenderX, shipment.SenderY));
+			var receiver = move(new(shipment.ReceiverX, shipment.ReceiverY));
+			shipment.SenderX = sender.X; shipment.SenderY = sender.Y;
+			shipment.ReceiverX = receiver.X; shipment.ReceiverY = receiver.Y;
+		}
+	}
+
 
 	public bool DeleteSave(int slotIndex)
 	{

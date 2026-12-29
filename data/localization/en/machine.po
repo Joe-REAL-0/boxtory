@@ -366,3 +366,9 @@ msgstr "Stores incoming goods and filters outgoing items by output."
 #: data/machines/warehouse.tres:85
 msgid "machine.warehouse.name"
 msgstr "Warehouse"
+
+msgid "machine.corridor_port.name"
+msgstr "Item Teleporter"
+
+msgid "machine.corridor_port.description"
+msgstr "Sends items to the paired device’s output slot in the same tick. Each side controls both input and output."

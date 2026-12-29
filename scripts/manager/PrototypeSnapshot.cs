@@ -238,7 +238,7 @@ public static class PrototypeCatalog
 		foreach (var r in nodes)
 		{
 			References(r.Items, items); References(r.Recipes, recipes); References(r.Prerequisites, research); References(r.Buildings, kinds);
-			foreach (var feature in Unique(r.Features))
+			foreach (var feature in r.Features)
 				if (!Enum.IsDefined(feature)) throw new ArgumentException($"Unknown research feature '{feature}' in '{r.Id}'.");
 			if (!Enum.IsDefined(r.Category) || r.Column < 0 || string.IsNullOrWhiteSpace(r.Description) ||
 				r.RequiredData < 0 || r.RequiredFunds < 0 || r.RequiredData > 0 && r.RequiredFunds > 0 ||

@@ -17,7 +17,7 @@ public partial class FactoryBoard
 		canvas.DrawRect(footprint.Grow(-1), BaseMetal);
 	}
 
-	private void PreparePortVisuals()
+	private void DrawBuildingPorts()
 	{
 		_portOccupants.Clear();
 		_portVisuals.Clear();
@@ -25,8 +25,10 @@ public partial class FactoryBoard
 		for (int i = 0; i < _world.Buildings.Count; i++)
 		{
 			var building = _world.Buildings[i];
+			if (IsBuildingHidden(building)) continue;
 			AddPortBuilding(building, i);
 		}
+		DrawPortVisuals(_ports!);
 	}
 
 	private void AddPortBuilding(PlacedBuilding building, int order)
@@ -50,12 +52,6 @@ public partial class FactoryBoard
 				_portVisuals[port] = new(order, input || alsoInput, !input);
 			}
 		}
-	}
-
-	private void DrawBuildingPorts()
-	{
-		PreparePortVisuals();
-		DrawPortVisuals(_ports!);
 	}
 
 	private static void DrawPreviewPorts(CanvasItem canvas, BuildingDefinition definition, Vector2I cell, int rotation,

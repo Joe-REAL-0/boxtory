@@ -353,40 +353,40 @@ msgstr "Singularity Chip Integration"
 
 #: data/research/t00.tres:9
 msgid "research.t00.description"
-msgstr "Expand your starting factory floor by one tile on each side. You've now got 25 square meters to work with!"
+msgstr "Expand the station core from 3×3 to 5×5 without moving equipment."
 
 #: data/research/t00.tres:8
 msgid "research.t00.name"
-msgstr "Initial Factory Expansion"
+msgstr "Area Expansion I"
 
 #: data/research/t01.tres:9
 msgid "research.t01.description"
-msgstr "Gain two plot purchases. Choose any unpurchased plots around the starting factory area."
+msgstr "Expand the station core from 5×5 to 7×7."
 
 #: data/research/t01.tres:8
 msgid "research.t01.name"
-msgstr "Factory Expansion I"
+msgstr "Area Expansion II"
 
 #: data/research/t02.tres:9
 msgid "research.t02.description"
-msgstr "Gain two more plot purchases. Choose any unpurchased plots around the starting factory area."
+msgstr "Expand the core to 9×9 and gain three plot purchases. Buy outward from the core in any direction."
 
 #: data/research/t02.tres:8
 msgid "research.t02.name"
-msgstr "Factory Expansion II"
+msgstr "Area Expansion III"
 
 #: data/research/t03.tres:9
 msgid "research.t03.description"
-msgstr "Gain two more plot purchases. Choose any unpurchased plots around the starting factory area."
+msgstr "Gain six more plot purchases. Unused purchases carry over."
 
 #: data/research/t03.tres:8
 msgid "research.t03.name"
-msgstr "Factory Expansion III"
+msgstr "Area Expansion IV"
 
 #: data/research/t04.tres:9
 msgid "research.t04.description"
-msgstr "Gain two more plot purchases. Choose any unpurchased plots around the starting factory area."
+msgstr "Buy all remaining plots in order along each branch. Land costs still apply."
 
 #: data/research/t04.tres:8
 msgid "research.t04.name"
-msgstr "Factory Expansion IV"
+msgstr "Area Expansion V"

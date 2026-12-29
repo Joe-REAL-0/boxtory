@@ -160,6 +160,7 @@ internal sealed class ProcessingStage
 	internal static readonly int LogisticsIntervalTicks = 2 * BuildingDefinition.HalfTransferTicksFor(BuildingKind.Belt, 0);
 	internal static double LogisticsItemsPerMinute => (double)(BuildingManager.TicksPerSecond * 60) / LogisticsIntervalTicks;
 	internal bool IsTradeStation => Definition.Kind is BuildingKind.Buyer or BuildingKind.Market;
+	internal bool HasOutputCooldown => !IsTradeStation && Definition.Kind is not (BuildingKind.Packer or BuildingKind.Unpacker);
 
 	private struct Slot
 	{
@@ -451,6 +452,9 @@ internal sealed class ProcessingStage
 			? (uint)index < _outputs.Length && _device.IsOutputEnabled(index) && _outputs[index].LogisticsReadyTick <= tick ? GetBufferedOutput(index) : null
 			: (Definition.Kind is BuildingKind.Packer or BuildingKind.Unpacker || _outputs[index].LogisticsReadyTick <= tick) ? GetBufferedOutput(index) : null;
 
+	internal float OutputProgress(int index, long tick, double fraction) =>
+		_device.MotionProgress(_outputs[index].LogisticsReadyTick, LogisticsIntervalTicks, tick, fraction);
+
 	internal void TakeStock(bool input, int index, int count)
 	{
 		ref var slot = ref (input ? ref _inputs[index] : ref _outputs[index]);
@@ -683,7 +687,7 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 	{
 		int index = Definition.Kind == BuildingKind.Buyer && (uint)outputIndex < _outputs.Length ? outputIndex : OutputSlotFor(item);
 		ref var slot = ref _outputs[index];
-		if (tick is long now && !IsTradeStation && Definition.Kind is not (BuildingKind.Packer or BuildingKind.Unpacker))
+		if (tick is long now && HasOutputCooldown)
 			slot.LogisticsReadyTick = checked(now + LogisticsIntervalTicks);
 		slot.Count--;
 		slot.Reserved++;
@@ -696,8 +700,8 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 		if ((uint)index >= _outputs.Length || !SameItem(GetDispatchableOutput(index, tick), item))
 			throw new InvalidOperationException("Processing link output is not ready for dispatch.");
 		ref var slot = ref _outputs[index];
-		if (!IsTradeStation && Definition.Kind is not (BuildingKind.Packer or BuildingKind.Unpacker))
-		slot.LogisticsReadyTick = checked(tick + LogisticsIntervalTicks);
+		if (HasOutputCooldown)
+			slot.LogisticsReadyTick = checked(tick + LogisticsIntervalTicks);
 		slot.Count--;
 		OutputCount--;
 	}
