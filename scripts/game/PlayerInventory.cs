@@ -7,8 +7,6 @@ public sealed class PlayerInventorySaveData
 {
 	public BufferSlotSaveData? Hand { get; set; }
 	public BufferSlotSaveData?[]? Slots { get; set; }
-	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-	public BufferSlotSaveData?[]? DeferredEngines { get; set; }
 }
 
 internal readonly record struct PlayerStack(ItemDefinition? Item, int Count)
@@ -31,9 +29,6 @@ internal sealed class PlayerInventory
 	internal int SlotCount => ResearchManager.Instance.BackpackSlotCount;
 	internal int StackCapacity => ResearchManager.Instance.BackpackStackCapacity;
 	private PlayerStack[] _slots = [];
-	// Legacy cargo waiting for real backpack space. Never available for construction here.
-	private PlayerStack[] _deferredEngines = [];
-	internal bool HasDeferredEngines => _deferredEngines.Length != 0;
 	internal PlayerStack Hand { get; private set; }
 	internal event Action? Changed;
 	internal PlayerStack Slot(int index) => (uint)index < _slots.Length ? _slots[index] : default;
@@ -164,35 +159,7 @@ internal sealed class PlayerInventory
 		return count - remaining;
 	}
 
-	private bool DeliverDeferredEngines()
-	{
-		if (!HasDeferredEngines) return false;
-		bool changed = false, waiting = false;
-		for (int i = 0; i < _deferredEngines.Length; i++)
-		{
-			var stack = _deferredEngines[i];
-			if (stack.Item == null) continue;
-			int moved = StoreLoose(stack.Item.Id, stack.Count, stack.Item);
-			_deferredEngines[i] = stack.Remove(moved);
-			changed |= moved != 0;
-			waiting |= moved < stack.Count;
-		}
-		if (!waiting) _deferredEngines = [];
-		return changed;
-	}
-
-	internal bool RetryDeferredEngines()
-	{
-		if (!DeliverDeferredEngines()) return false;
-		Changed?.Invoke();
-		return true;
-	}
-
-	internal void BagChanged()
-	{
-		DeliverDeferredEngines();
-		Changed?.Invoke();
-	}
+	internal void BagChanged() => Changed?.Invoke();
 
 	internal bool CanTakeStock(FactoryWorld world, StockLocation location)
 	{
@@ -313,15 +280,11 @@ internal sealed class PlayerInventory
 
 	internal PlayerInventorySaveData? Serialize()
 	{
-		if (!HasDeferredEngines && Hand.Item == null && Array.TrueForAll(_slots, static slot => slot.Item == null)) return null;
-		return new()
-		{
-			Hand = Hand.Serialize(), Slots = Array.ConvertAll(_slots, static slot => slot.Serialize()),
-			DeferredEngines = HasDeferredEngines ? Array.ConvertAll(_deferredEngines, static slot => slot.Serialize()) : null,
-		};
+		if (Hand.Item == null && Array.TrueForAll(_slots, static slot => slot.Item == null)) return null;
+		return new() { Hand = Hand.Serialize(), Slots = Array.ConvertAll(_slots, static slot => slot.Serialize()) };
 	}
 
-	internal void Restore(PlayerInventorySaveData? saved, EngineStock legacy = default)
+	internal void Restore(PlayerInventorySaveData? saved)
 	{
 		Hand = PlayerStack.Restore(saved?.Hand, HandCapacity);
 		if (saved?.Slots is { Length: > 0 } slots)
@@ -329,29 +292,6 @@ internal sealed class PlayerInventory
 			if (slots.Length > SlotCount) throw new ArgumentException("Too many backpack slots for current research.");
 			_slots = new PlayerStack[slots.Length];
 			for (int i = 0; i < slots.Length; i++) _slots[i] = PlayerStack.Restore(slots[i], StackCapacity);
-		}
-		if (!legacy.Covers(default)) throw new ArgumentException("Invalid legacy folding engines.");
-		if (saved?.DeferredEngines is { Length: > 0 } deferred)
-		{
-			if (deferred.Length > 2) throw new ArgumentException("Invalid deferred folding engines.");
-			foreach (var data in deferred)
-			{
-				var stack = PlayerStack.Restore(data, int.MaxValue);
-				if (stack.Item == null) continue;
-				legacy = stack.Item.Id switch
-				{
-					FoldingEngines.Level1Id => legacy with { Level1 = checked(legacy.Level1 + stack.Count) },
-					FoldingEngines.Level2Id => legacy with { Level2 = checked(legacy.Level2 + stack.Count) },
-					_ => throw new ArgumentException("Invalid deferred folding engines."),
-				};
-			}
-		}
-		if (legacy != default)
-		{
-			_deferredEngines = new PlayerStack[2];
-			if (legacy.Level1 > 0) _deferredEngines[0] = new(ItemManager.Instance.Create(FoldingEngines.Level1Id), legacy.Level1);
-			if (legacy.Level2 > 0) _deferredEngines[1] = new(ItemManager.Instance.Create(FoldingEngines.Level2Id), legacy.Level2);
-			DeliverDeferredEngines();
 		}
 	}
 }

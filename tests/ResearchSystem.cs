@@ -518,7 +518,7 @@ public partial class ResearchSystem : Node
 			Require(layout.Inventory.Slot(0).Item == null && previewUploader.InputCount == 1, "Workbench simulated a real backpack upload");
 			var blueprint = new BoxBlueprint { Id = "uploader", Level = 1, Buildings = BlueprintManager.ExportWorldBuildings(layout), Compiled = compiled.Compiled };
 			research.ImportUnlocks(AllMachineTechnologies);
-			var factory = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 1 });
+			var factory = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, Inventory = new() { Slots = [new() { ItemId = FoldingEngines.Level1Id, Count = 1 }] } });
 			var box = Place(factory, BuildingKind.BoxLv1, Vector2I.Right);
 			Require(factory.AssignBoxBlueprint(box, blueprint), "Could not deploy the uploader blueprint");
 			Place(factory, BuildingKind.CopperSource, Vector2I.Zero);
@@ -536,21 +536,7 @@ public partial class ResearchSystem : Node
 		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies]);
 		Require(!MachineManager.Instance.IsUnlocked(BuildingKind.Uploader), "Engine assembly granted the optional logistics uploader");
 		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "L02", "L06"]);
-		// A full legacy backpack cannot spend pending cargo, but freeing a slot must recover it once.
-		var fullSlots = Enumerable.Range(0, research.BackpackSlotCount)
-			.Select(_ => new BufferSlotSaveData { ItemId = ItemManager.IronOreId, Count = research.BackpackStackCapacity }).ToArray();
-		var legacy = FactoryWorld.Deserialize(new FactoryWorldSaveData { UploadedEnginesLv1 = 12, UploadedEnginesLv2 = 2,
-			Inventory = new() { Slots = fullSlots } });
-		legacy = FactoryWorld.Deserialize(legacy.Serialize());
-		Require(legacy.Inventory.HasDeferredEngines && legacy.AvailableParts.Engines == default && legacy.Inventory.TakeFromBag(0, bulk: true),
-			"Deferred engines became spendable without backpack space");
-		Require(legacy.Inventory.Slot(0) is { Count: 10, Item.Id: first } && legacy.Inventory.HasDeferredEngines,
-			"Clearing one backpack slot failed to recover a physical stack of legacy engines");
-		legacy = FactoryWorld.Deserialize(legacy.Serialize());
-		var deferred = legacy.Serialize().Inventory!.DeferredEngines!;
-		Require(deferred.Length == 2 && deferred[0] is { ItemId: first, Count: 2 } && deferred[1] is { ItemId: second, Count: 2 },
-			"Reload lost or duplicated the remaining legacy engines");
-		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 9 });
+		var world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, Inventory = new() { Slots = [new() { ItemId = first, Count = 9 }] } });
 		var a = Place(world, BuildingKind.Assembler, Vector2I.Zero);
 		var b = Place(world, BuildingKind.Assembler, new Vector2I(0, 2));
 		var belt = Place(world, BuildingKind.Belt, Vector2I.Right);
@@ -587,7 +573,7 @@ public partial class ResearchSystem : Node
 		Require(!Place(world, BuildingKind.BoxLv1, new(4, 4)).PendingPurchase, "Could not deploy an engine");
 
 		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04", "M23", "M24", "M30", "P07", "M19", "P06", "L02", "L06"]);
-		world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 10, UploadedEnginesLv2 = 2 });
+		world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, Inventory = new() { Slots = [new() { ItemId = first, Count = 10 }, new() { ItemId = second, Count = 2 }] } });
 		var preassembly = Place(world, BuildingKind.Assembler, Vector2I.Zero);
 		var finalAssembly = Place(world, BuildingKind.Assembler, Vector2I.Right);
 		uploader = Place(world, BuildingKind.Uploader, new Vector2I(2, 0));
@@ -635,7 +621,7 @@ public partial class ResearchSystem : Node
 
 		research.Reset();
 		research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04", .. AdvancedEngineTechnologies, "L02", "L06"]);
-		world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, UploadedEnginesLv1 = 8 });
+		world = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 400, Inventory = new() { Slots = [new() { ItemId = first, Count = 8 }] } });
 		var press = Place(world, BuildingKind.Processor, Vector2I.Zero);
 		var tuner = Place(world, BuildingKind.Assembler, Vector2I.Right);
 		var mk2 = Place(world, BuildingKind.Assembler, new Vector2I(2, 0));
@@ -1205,7 +1191,7 @@ public partial class ResearchSystem : Node
 			buyerId = (buyer ?? throw new InvalidOperationException("The saved buyer blueprint is missing")).Id;
 			RecipeManager.Instance.SetUnlocked(purchase, false);
 			research.ImportUnlocks([.. StationTechnologies, .. EngineTechnologies, "K04", "L02"]);
-			var trading = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 300, UploadedEnginesLv1 = 1 });
+			var trading = FactoryWorld.Deserialize(new FactoryWorldSaveData { Money = 300, Inventory = new() { Slots = [new() { ItemId = FoldingEngines.Level1Id, Count = 1 }] } });
 			manager.AttachSession(1, "blueprint technology gate", 0, trading);
 			var trader = Place(trading, BuildingKind.BoxLv1, new Vector2I(0, 0));
 			trading.AssignBoxBlueprint(trader, buyer);

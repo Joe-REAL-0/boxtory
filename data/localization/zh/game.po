@@ -219,10 +219,6 @@ msgstr "上"
 msgid "game.right"
 msgstr "右"
 
-#: scripts/game/FactoryWorld.cs:1203
-msgid "game.some_folding_engines_from_this_save_could_not_fit_in_the_backpack_unlock"
-msgstr "旧存档中的折叠引擎暂未全部放入背包。解锁背包或腾出格子后，剩余引擎会自动放入。"
-
 #: scripts/game/FactoryWorld.Land.cs:13
 msgid "game.south"
 msgstr "南"

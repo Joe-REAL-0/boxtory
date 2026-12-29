@@ -236,11 +236,8 @@ public sealed class CreditsJsonConverter : JsonConverter<Credits>
 {
 	public override Credits Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
 	{
-		if (reader.TokenType == JsonTokenType.String) return Credits.ParseExact(reader.GetString());
-		if (reader.TokenType != JsonTokenType.Number) throw new JsonException("Expected integer credits.");
-		if (reader.TryGetInt64(out long legacy)) return legacy;
-		using var number = JsonDocument.ParseValue(ref reader);
-		return Credits.ParseExact(number.RootElement.GetRawText());
+		if (reader.TokenType != JsonTokenType.String) throw new JsonException("Expected credits as an exact decimal string.");
+		return Credits.ParseExact(reader.GetString());
 	}
 	public override void Write(Utf8JsonWriter writer, Credits value, JsonSerializerOptions options) =>
 		writer.WriteStringValue(value.ToExactString());

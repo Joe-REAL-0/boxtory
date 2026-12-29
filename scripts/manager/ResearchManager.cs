@@ -38,7 +38,6 @@ public partial class ResearchManager : Node
 	internal const string DataStorageTechnology = "M29";
 	internal const int BaseStoredDataCapacity = 1000;
 	internal const int Tier1StoredDataCapacity = 3_000, Tier2StoredDataCapacity = 6_000, Tier3StoredDataCapacity = 10_000;
-	internal const int LegacyStoredDataCapacity = 5_000;
 	internal int StoredDataCapacity => HasFeature(ResearchFeature.DataStorageIII) ? Tier3StoredDataCapacity
 		: HasFeature(ResearchFeature.DataStorageII) ? Tier2StoredDataCapacity
 		: HasFeature(ResearchFeature.DataStorage) ? Tier1StoredDataCapacity : BaseStoredDataCapacity;
@@ -215,19 +214,11 @@ public partial class ResearchManager : Node
 	}
 	public void ImportPrototypeSnapshot(IReadOnlyList<ResearchPrototypeSnapshot> snapshot)
 	{
-		var baseline = CatalogLoader.Load().Research.ToDictionary(node => node.Id, StringComparer.Ordinal);
-		var text = new LegacyPrototypeText("research");
 		_nodes.Clear(); NodesById.Clear(); NodeByBuilding.Clear(); ClearUnlocked();
 		_queue.Clear(); _progress.Clear(); _currentProject = null; StoredData = 0;
 		foreach (var saved in snapshot)
 		{
-			string name = saved.Name, description = saved.Description;
-			if (baseline.TryGetValue(saved.Id, out var resource))
-			{
-				name = text.Normalize(name, resource.DisplayName);
-				description = text.Normalize(description, resource.Description);
-			}
-			var node = new ResearchNode(saved.Id, name, description, saved.Category, saved.Column, saved.RequiredData, saved.RequiredFunds,
+			var node = new ResearchNode(saved.Id, saved.Name, saved.Description, saved.Category, saved.Column, saved.RequiredData, saved.RequiredFunds,
 				saved.Buildings.AsReadOnly(), saved.Prerequisites.AsReadOnly(), saved.Items.AsReadOnly(), saved.Recipes.AsReadOnly(), saved.Features.AsReadOnly()).Copy();
 			_nodes.Add(node); NodesById.Add(node.Id, node);
 			foreach (var building in node.Buildings) NodeByBuilding.Add(building, node);
@@ -296,7 +287,7 @@ public partial class ResearchManager : Node
 		int index = _queue.IndexOf(id);
 		if (index < 0) return false;
 		_queue.RemoveAt(index);
-		// Migrated queues can include dependent projects before their prerequisites are completed.
+		// Queues can include dependent projects before their prerequisites are completed.
 		for (int i = index; i < _queue.Count;)
 		{
 			if (CanFollowQueue(NodesById[_queue[i]], i)) i++;
@@ -385,33 +376,21 @@ public partial class ResearchManager : Node
 	private static void NotifyResearchComplete(ResearchNode node) => SoundTriggers.Pulse(
 		node.Category == ResearchCategory.Main ? SoundCue.MilestoneComplete : SoundCue.ResearchComplete);
 
-	internal void ImportQueue(IReadOnlyList<string>? ids, int storedData, IReadOnlyDictionary<string, int>? progressById = null,
-		int legacyHeadProgress = 0, bool allowCreditProjects = true)
+	internal void ImportQueue(IReadOnlyList<string>? ids, int storedData, IReadOnlyDictionary<string, int>? progressById = null)
 	{
 		_queue.Clear();
 		_progress.Clear();
-		int capacity = StoredDataCapacity;
-		// Older saves could bank 5k / 10k / 50k. Surplus remains spendable but blocks new deposits.
-		int savedLimit = capacity switch
-		{
-			Tier1StoredDataCapacity => LegacyStoredDataCapacity,
-			Tier2StoredDataCapacity => 10_000,
-			Tier3StoredDataCapacity => 50_000,
-			_ => capacity
-		};
-		StoredData = Math.Clamp(storedData, 0, savedLimit);
+		StoredData = Math.Clamp(storedData, 0, StoredDataCapacity);
 		if (progressById != null)
 			foreach (var (id, progress) in progressById)
 				if (NodesById.TryGetValue(id, out var node) && !IsUnlocked(node)) RestoreProgress(node, progress);
 		if (ids == null || ids.Count == 0) return;
 		// The active world is attached after the saved queue has been restored.
 		foreach (var id in ids)
-			if (NodesById.TryGetValue(id, out var node) && IsResearchable(node) && (allowCreditProjects || node.RequiredFunds == 0) &&
+			if (NodesById.TryGetValue(id, out var node) && IsResearchable(node) &&
 				!_unlocked.Contains(id) && !_queue.Contains(id) &&
 				CanFollowQueue(node, _queue.Count))
 				_queue.Add(id);
-		// Never transfer a missing or invalid saved head's progress to a different project.
-		if (progressById == null && CurrentProject is { } head && head.Id == ids[0]) RestoreProgress(head, legacyHeadProgress);
 	}
 
 	private void RestoreProgress(ResearchNode node, int progress)

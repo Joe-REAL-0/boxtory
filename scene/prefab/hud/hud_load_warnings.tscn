@@ -3,7 +3,7 @@
 [ext_resource type="Font" path="res://assets/ui/ui_font.tres" id="ui_font"]
 
 [node name="LoadWarnings" type="AcceptDialog"]
-title = "ui.save_migration_notes"
+title = "ui.load_warnings"
 ok_button_text = "ui.got_it"
 visible = false
 

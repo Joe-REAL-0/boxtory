@@ -23,7 +23,7 @@ public partial class LocalizationCatalog : Node
 			tutorial.StatePath = Path.Combine(directory.FullName, "tutorial.json");
 			SaveManager.Instance.SaveDirectoryPath = directory.FullName;
 			tutorial.ResetAll();
-			CheckLegacyNames();
+			CheckPrototypeNames();
 			CheckStarterLine();
 			var main = GD.Load<PackedScene>("res://scene/main.tscn").Instantiate<MainScene>();
 			AddChild(main);
@@ -337,39 +337,20 @@ public partial class LocalizationCatalog : Node
 		Require(world.Money == 175, "Restocking the line did not earn 10 credits after ore costs.");
 	}
 
-	private static void CheckLegacyNames()
+	private static void CheckPrototypeNames()
 	{
 		var items = ItemManager.Instance.ExportPrototypeSnapshot();
 		var machines = MachineManager.Instance.ExportPrototypeSnapshot();
 		var research = ResearchManager.Instance.ExportPrototypeSnapshot();
-		var chineseItems = ResourceLoader.Load<Translation>("res://data/localization/zh/item.po");
-		var chineseMachines = ResourceLoader.Load<Translation>("res://data/localization/zh/machine.po");
-		var chineseResearch = ResourceLoader.Load<Translation>("res://data/localization/zh/research.po");
-		foreach (var item in items) item.Name = chineseItems.GetMessage(item.Name).ToString();
-		items.First(item => item.Id == "engine_housing").Name = "折叠光圈";
-		foreach (var machine in machines)
-		{
-			machine.Name = chineseMachines.GetMessage(machine.Name).ToString();
-			machine.Description = chineseMachines.GetMessage(machine.Description).ToString();
-		}
-		foreach (var node in research)
-		{
-			node.Name = chineseResearch.GetMessage(node.Name).ToString();
-			node.Description = chineseResearch.GetMessage(node.Description).ToString();
-		}
-		research.First(node => node.Id == "P06").Name = "折叠光圈装配";
+		items.First(item => item.Id == "iron_ore").Name = "玩家自定义矿石";
+		machines.First(machine => machine.Kind == BuildingKind.Furnace).Name = "Custom Furnace";
+		research.First(node => node.Id == "K00").Name = "Custom Research";
 		ItemManager.Instance.ImportPrototypeSnapshot(items);
 		MachineManager.Instance.ImportPrototypeSnapshot(machines);
 		ResearchManager.Instance.ImportPrototypeSnapshot(research);
-		TranslationServer.SetLocale(L10n.English);
-		Require(L10n.Text(ItemManager.Instance.GetInfo("iron_ore").Name) == "Iron Ore", "Legacy item name did not translate.");
-		Require(L10n.Text(ItemManager.Instance.GetInfo("engine_housing").Name) == L10n.Text("item.engine_housing.name") &&
-			L10n.Text(ResearchManager.GetNode("P06").Name) == L10n.Text("research.p06.name"), "Legacy stock or research name failed translation");
-		Require(!MachineManager.Instance.GetInfo(BuildingKind.Furnace).Name.Contains("machine."), "Legacy machine name leaked a key.");
-		Require(L10n.Text(ResearchManager.GetNode("K00").Name) != research.First(node => node.Id == "K00").Name, "Legacy research name did not translate.");
-		items.First(item => item.Id == "iron_ore").Name = "玩家自定义矿石";
-		ItemManager.Instance.ImportPrototypeSnapshot(items);
-		Require(L10n.Text(ItemManager.Instance.GetInfo("iron_ore").Name) == "玩家自定义矿石", "Custom prototype name was replaced.");
+		Require(L10n.Text(ItemManager.Instance.GetInfo("iron_ore").Name) == "玩家自定义矿石", "Custom item prototype name was replaced.");
+		Require(L10n.Text(MachineManager.Instance.GetInfo(BuildingKind.Furnace).Name) == "Custom Furnace", "Custom machine prototype name was replaced.");
+		Require(L10n.Text(ResearchManager.GetNode("K00").Name) == "Custom Research", "Custom research prototype name was replaced.");
 		PrototypeCatalog.ResetToResources();
 	}
 

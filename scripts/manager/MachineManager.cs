@@ -108,19 +108,11 @@ public partial class MachineManager : Node
 	}
 	public void ImportPrototypeSnapshot(IReadOnlyList<MachinePrototypeSnapshot> snapshot)
 	{
-		var baseline = CatalogLoader.Load().Machines.ToDictionary(machine => (machine.Kind, machine.Variant));
-		var text = new LegacyPrototypeText("machine");
 		var next = new Dictionary<(BuildingKind Kind, int Variant), BuildingDefinition>();
 		foreach (var saved in snapshot)
 		{
 			var key = (saved.Kind, saved.Variant);
-			string name = saved.Name, description = saved.Description;
-			if (baseline.TryGetValue(key, out var resource))
-			{
-				name = text.Normalize(name, resource.DisplayName);
-				description = text.Normalize(description, resource.Description);
-			}
-			next.Add(key, saved.Create(name, description));
+			next.Add(key, saved.Create(saved.Name, saved.Description));
 		}
 		_prototypes.Clear(); _variantCounts.Clear(); _unlocked.Clear();
 		foreach (var saved in snapshot)
@@ -142,14 +134,4 @@ public partial class MachineManager : Node
 		? kind == BuildingKind.Crossing ? 3 : 1
 		: VariantCount(kind);
 
-	internal static int RestoreWarehouseDirection(int legacyPort, int rotation, bool mirrored)
-	{
-		// Legacy filters and shipments used local left, up, right, down before the transform.
-		var ports = Instance._prototypes[(BuildingKind.Warehouse, 0)].OutputPorts;
-		var local = ports[(legacyPort + 3) % ports.Count];
-		return local.InWorld(Vector2I.Zero, Vector2I.One, rotation, mirrored).Facing switch
-		{
-			{ Y: -1 } => 0, { X: 1 } => 1, { Y: 1 } => 2, _ => 3,
-		};
-	}
 }

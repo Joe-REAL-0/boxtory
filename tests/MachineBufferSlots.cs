@@ -16,7 +16,7 @@ public partial class MachineBufferSlots : Node
             HandTransfers();
             HandJunctionIntake();
             PrimitiveRecipeSelection();
-            RestoreLegacyFurnace();
+            RestoreActiveFurnace();
             OutputBlockage();
             NullableInputFilter();
             AssemblerRecipeSlots();
@@ -26,7 +26,7 @@ public partial class MachineBufferSlots : Node
             SourceOutputConnections();
             ResearchEngineStudy();
             GD.Print("Machine logistics: exact 20-tick spacing, independent slots, reload and production during cooldown passed.");
-            GD.Print("Machine buffers: explicit recipe selection, reservation safety, scalar filters, assembly slots and legacy restoration passed.");
+            GD.Print("Machine buffers: explicit recipe selection, reservation safety, scalar filters, assembly slots and active restoration passed.");
             GetTree().Quit();
         }
         catch (Exception error)
@@ -227,25 +227,32 @@ public partial class MachineBufferSlots : Node
             "The completed job did not settle after the output shipment arrived");
     }
 
-    private static void RestoreLegacyFurnace()
+    private static void RestoreActiveFurnace()
     {
         var furnace = PlacedBuilding.Deserialize(new BuildingSaveData
         {
             Kind = BuildingKind.Furnace, CellX = FurnaceCell.X, CellY = FurnaceCell.Y,
+            SelectedRecipeId = RecipeManager.IronSmeltingId,
             Processing = new()
             {
                 Inputs = [new() { ItemId = ItemManager.IronOreId, Count = 2 }],
-                Jobs = [new() { RecipeId = RecipeManager.IronSmeltingId, ItemId = ItemManager.IronOreId, ElapsedTicks = 25, DurationTicks = 40 }],
+                Jobs = [new() { RecipeId = RecipeManager.IronSmeltingId, ItemId = ItemManager.IronOreId, InputAmounts = [2], ElapsedTicks = 25, DurationTicks = 40 }],
             },
         });
         Require(furnace.SelectedRecipeId == RecipeManager.IronSmeltingId && furnace.ProcessingElapsedTicks == 25 &&
-            furnace.GetInputSlot(0) is { Count: 2, Occupied: 1 }, "Legacy active work lost its recipe, stock or progress");
+            furnace.GetInputSlot(0) is { Count: 2, Occupied: 2 }, "Restored active work lost its recipe, stock or progress");
+        bool rejected = false;
+        var unidentified = furnace.Serialize();
+        unidentified.SelectedRecipeId = null;
+        try { PlacedBuilding.Deserialize(unidentified); }
+        catch (ArgumentException) { rejected = true; }
+        Require(rejected, "Saved job without a selected recipe was accepted");
         var malformed = furnace.Serialize();
         malformed.Processing!.Inputs.Add(new() { ItemId = ItemManager.CopperOreId, Count = 1 });
-        bool rejected = false;
+        rejected = false;
         try { PlacedBuilding.Deserialize(malformed); }
         catch (ArgumentException) { rejected = true; }
-        Require(rejected, "Incompatible legacy stock was silently discarded");
+        Require(rejected, "Incompatible saved stock was silently discarded");
     }
 
     private static void NullableInputFilter()
