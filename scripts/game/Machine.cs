@@ -2,28 +2,6 @@
 using System;
 using System.Collections.Generic;
 
-public sealed class MachineJobState
-{
-	public int RecipeIndex { get; set; }
-	public string? RecipeId { get; set; }
-	public double ElapsedSeconds { get; set; } // Legacy save field.
-}
-
-// Read-only legacy shape: old saves stored pooled recipe groups and shipment counts.
-public sealed class MachineState
-{
-	public Dictionary<string, int> Inputs { get; set; } = new(StringComparer.Ordinal);
-	public Dictionary<string, int> Outputs { get; set; } = new(StringComparer.Ordinal);
-	// Completed items currently in transit retain their output slots until the shipment settles.
-	public Dictionary<string, int> ReservedOutputs { get; set; } = new(StringComparer.Ordinal);
-	public bool KeepsActiveInputs { get; set; }
-	public List<MachineJobState?> Jobs { get; set; } = new();
-	public List<List<int>> RemainingBatches { get; set; } = new();
-	public List<int> NextRecipes { get; set; } = new();
-	public int NextGroup { get; set; }
-	public int PendingFunds { get; set; }
-}
-
 public sealed class ProcessingSlotSaveData
 {
 	public string ItemId { get; set; } = "";
@@ -49,10 +27,6 @@ public sealed class ProcessingJobSaveData
 	public int[]? InputAmounts { get; set; }
 	[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
 	public bool StreamingStudy { get; set; }
-	[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-	public double? ElapsedSeconds { get; set; }
-	[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-	public double? DurationSeconds { get; set; }
 }
 
 public sealed class ProcessingStageSaveData
@@ -130,8 +104,9 @@ internal sealed class ProcessOption
 	internal readonly Claim[] ActiveOutputs;
 	internal readonly int FundsCost;
 	internal readonly int FundsYield;
-	internal Credits FundsYieldAt(int packingLevel) => RecipeManager.Instance.ScalePacked(FundsYield, packingLevel);
-	internal double DisplayFundsYield => FundsYield * Math.Pow(RecipeManager.Instance.UnitsPerPack, Active ? PackingLevel : 0);
+	private int UnitYield => Recipe.Id == RecipeManager.SaleRecipeId && ActiveInputCount > 0 ? ActiveInputs[0].Item.BaseValue : FundsYield;
+	internal Credits FundsYieldAt(int packingLevel) => RecipeManager.Instance.ScalePacked(UnitYield, packingLevel);
+	internal double DisplayFundsYield => UnitYield * Math.Pow(RecipeManager.Instance.UnitsPerPack, Active ? PackingLevel : 0);
 	internal readonly bool LooseOnly;
 
 	internal ProcessOption(ProcessingStage stage, Recipe recipe, Claim[] inputs, Claim[] outputs, int fundsCost, int fundsYield)
@@ -710,22 +685,6 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 		return !SameItem(_outputs[index].Item, item) ? 0 : _outputs[index].Reserved;
 	}
 
-	internal bool RestoreLegacyShipment(ItemDefinition item, bool nativeSlotSave)
-	{
-		int index = OutputSlotFor(item);
-		if (index < 0) return false;
-		ref var slot = ref _outputs[index];
-		if ((slot.Count != 0 || slot.Reserved != 0) && !SameItem(slot.Item, item)) return false;
-		if (!nativeSlotSave && slot.Count != 0)
-		{
-			TakeOutput(item);
-			return true;
-		}
-		if (slot.Count + slot.Reserved >= OutputLimit(index)) return false;
-		slot.Item = ItemManager.Instance.Copy(item);
-		slot.Reserved++;
-		return true;
-	}
 
 	internal void CompleteOutput(ItemDefinition item, int outputIndex = -1)
 	{
@@ -1106,14 +1065,7 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 			if (job == null || FindRecipe(job.RecipeId) is not { } option || option.Active) throw InvalidState();
 			int duration = job.DurationTicks ?? option.Recipe.DurationTicks;
 			int elapsed = job.ElapsedTicks;
-			if (!job.DurationTicks.HasValue)
-			{
-				if (job.DurationSeconds is double durationSeconds)
-					duration = Math.Max(1, LegacyTicks(durationSeconds));
-				if (job.ElapsedSeconds is double elapsedSeconds)
-					elapsed = LegacyTicks(elapsedSeconds);
-			}
-			if (duration < 0 || elapsed < 0 || ((job.DurationTicks.HasValue || job.DurationSeconds.HasValue) && elapsed > duration))
+			if (duration < 0 || elapsed < 0 || (job.DurationTicks.HasValue && elapsed > duration))
 				throw InvalidState();
 			bool matchPacking = Definition.Kind == BuildingKind.Uploader || option.IsStudy;
 			bool inputsReady = InputsReady(option, string.IsNullOrEmpty(job.ItemId) ? null : job.ItemId,
@@ -1122,7 +1074,7 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 			bool claimsReady = inputsReady && PrepareClaims(option, out batchDuration, option.IsStudy && job.StreamingStudy ? duration : null);
 			bool identityMatches = string.IsNullOrEmpty(job.ItemId) || option.ActiveItemId == job.ItemId;
 			bool outputsFit = claimsReady && CanClaimOutputs(option, includeBuffered: false);
-			// Legacy batches emitted no data. Unprocessable samples remain available for pickup.
+			// Unprocessable samples remain available for pickup.
 			if (inputsReady && identityMatches && option.IsStudy && !job.StreamingStudy && !claimsReady) continue;
 			if (!inputsReady || !claimsReady || !identityMatches || !outputsFit)
 				throw new ArgumentException($"Invalid saved recipe '{job.RecipeId}': inputs={inputsReady}, claims={claimsReady}, identity={identityMatches}, outputs={outputsFit}.", "state");
@@ -1134,22 +1086,11 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 			}
 			Claim(option, Math.Min(elapsed, duration), duration);
 		}
-		// An old uploader slot can include its ten buffered engines plus the engine held by its retired job.
 		for (int i = 0; i < _inputs.Length; i++)
 		{
 			ref readonly var slot = ref _inputs[i];
-			int limit = InputLimit(i);
-			if (slot.Count - slot.Occupied > limit &&
-				!(Definition.Kind == BuildingKind.Uploader && FoldingEngines.Count(slot.Item) != 0 && slot.Count == limit + 1)) throw InvalidState();
+			if (slot.Count - slot.Occupied > InputLimit(i)) throw InvalidState();
 		}
-	}
-
-
-	private static int LegacyTicks(double seconds)
-	{
-		double ticks = Math.Round(seconds * BuildingManager.TicksPerSecond, MidpointRounding.AwayFromZero);
-		if (!double.IsFinite(seconds) || seconds < 0 || ticks > int.MaxValue) throw InvalidState();
-		return (int)ticks;
 	}
 
 	private int RestoreSlots(List<ProcessingSlotSaveData> saved, Slot[] slots, bool output,
@@ -1203,39 +1144,6 @@ private int ProcessGap(in Slot slot, long arrivalTick)
 		foreach (var option in _recipes)
 			if (option.Recipe.Id == id) return option;
 		return null;
-	}
-
-	internal void RestoreLegacy(MachineState legacy)
-	{
-		if (legacy.Inputs == null || legacy.Outputs == null || legacy.ReservedOutputs == null || legacy.Jobs == null)
-			throw InvalidState();
-		var state = new ProcessingStageSaveData { PendingFunds = legacy.PendingFunds };
-		var inputs = legacy.Inputs;
-		foreach (var job in legacy.Jobs)
-		{
-			if (job == null) continue;
-			var option = job.RecipeId != null ? FindRecipe(job.RecipeId)
-				: (uint)job.RecipeIndex < _recipes.Length ? _recipes[job.RecipeIndex] : null;
-			if (option == null) throw InvalidState();
-			// A migrated wildcard study binds its single saved sample, not the first catalog input candidate.
-			string expectedItem = !option.IsStudy && option.Inputs.Length > 0 ? option.Inputs[0].Item.Id : "";
-			state.Jobs.Add(new() { RecipeId = option.Recipe.Id, ItemId = expectedItem, ElapsedSeconds = job.ElapsedSeconds });
-			if (legacy.KeepsActiveInputs || option.Inputs.Length == 0) continue;
-			if (ReferenceEquals(inputs, legacy.Inputs)) inputs = new(legacy.Inputs, StringComparer.Ordinal);
-			foreach (var claim in option.Inputs)
-			{
-				string id = claim.Item.Id;
-				int saved = inputs.GetValueOrDefault(id);
-				if (saved < 0 || saved > InputLimit(claim.Slot)) throw InvalidState();
-				inputs[id] = saved + claim.Amount;
-			}
-		}
-		foreach (var (id, count) in inputs) state.Inputs.Add(new() { ItemId = id, Count = count });
-		foreach (var (id, count) in legacy.Outputs)
-			state.Outputs.Add(new() { ItemId = id, Count = count, Reserved = legacy.ReservedOutputs.GetValueOrDefault(id) });
-		foreach (var (id, reserved) in legacy.ReservedOutputs)
-			if (!legacy.Outputs.ContainsKey(id)) state.Outputs.Add(new() { ItemId = id, Reserved = reserved });
-		Restore(state);
 	}
 
 	private static ArgumentException InvalidState() => new("Invalid saved processing slots or jobs.", "state");

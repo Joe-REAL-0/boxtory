@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://kxfrgpxlm6gu"
-path="res://.godot/imported/transcendence_crystal_ore.png-fd81f1cb9d7ac50edff9fcf11c43aee1.ctex"
+uid="uid://bgtv37jdiqg5b"
+path="res://.godot/imported/engine_housing.png-10d1805ee44ae5ca75a076ac0c85e771.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/items/transcendence_crystal_ore.png"
-dest_files=["res://.godot/imported/transcendence_crystal_ore.png-fd81f1cb9d7ac50edff9fcf11c43aee1.ctex"]
+source_file="res://assets/items/engine_housing.png"
+dest_files=["res://.godot/imported/engine_housing.png-10d1805ee44ae5ca75a076ac0c85e771.ctex"]
 
 [params]
 

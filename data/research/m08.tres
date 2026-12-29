@@ -12,4 +12,4 @@ Column = 4
 RequiredData = 600
 Prerequisites = PackedStringArray("K03")
 Items = PackedStringArray("singularity_wafer")
-Recipes = PackedStringArray("singularity_wafer", "sale:singularity_wafer")
+Recipes = PackedStringArray("singularity_wafer")

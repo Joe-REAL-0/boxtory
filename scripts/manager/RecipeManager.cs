@@ -39,7 +39,7 @@ public sealed class Recipe
 		Id = resource.Id;
 		bool purchase = Id.StartsWith("purchase:", StringComparison.Ordinal);
 		// Trade is instantaneous even when an older prototype snapshot contains a delivery time.
-		DurationTicks = purchase || Id.StartsWith("sale:", StringComparison.Ordinal) ? 0 : resource.DurationTicks;
+		DurationTicks = purchase || Id == RecipeManager.SaleRecipeId ? 0 : resource.DurationTicks;
 		if (purchase && (resource.Inputs.Count != 1 || resource.Inputs[0].ResourceId != RecipeManager.FundsId ||
 			resource.Outputs.Count != 1 || string.IsNullOrEmpty(resource.Outputs[0].ResourceId) ||
 			resource.Outputs[0].ResourceId is RecipeManager.FundsId or RecipeManager.ResearchDataId))
@@ -121,6 +121,7 @@ public partial class RecipeManager : Node
 	public const string IronSmeltingId = "iron_smelting";
 	public const string CopperSmeltingId = "copper_smelting";
 	public const string PackId = "pack", UnpackId = "unpack";
+	public const string SaleRecipeId = "sale", SellableWildcard = "sellable";
 	public const string PackingLevelZeroWildcard = "packing_level_0", PackingLevelOneWildcard = "packing_level_1";
 	public const string ResearchValueNonzeroWildcard = "research_value_nonzero", AnyItemWildcard = "any_item";
 	public const string CanPackWildcard = "can_pack", CanUnpackWildcard = "can_unpack";
@@ -156,6 +157,7 @@ public partial class RecipeManager : Node
 		RegisterWildcard(ResearchValueNonzeroWildcard, item => ResearchManager.Instance.GetResearchValue(item) != 0);
 		RegisterWildcard(AnyItemWildcard, _ => true);
 		RegisterWildcard(CanPackWildcard, item => item.PackingLevel < item.MaxPackingLevel);
+		RegisterWildcard(SellableWildcard, item => item.BaseValue > 0);
 		RegisterWildcard(CanUnpackWildcard, item => item.PackingLevel > 0);
 		foreach (var resource in CatalogLoader.Load().Recipes) _recipes.Add(resource.Id, new(resource));
 	}
@@ -170,7 +172,7 @@ public partial class RecipeManager : Node
 		itemId != null && _recipes.TryGetValue(PurchaseId(itemId), out var recipe) ? recipe.Copy() : null;
 
 	public static string PurchaseId(string itemId) => "purchase:" + itemId;
-	public static string SaleId(string itemId) => "sale:" + itemId;
+	public static string SaleId(string itemId) => SaleRecipeId;
 	public const string StudyRecipeId = "study";
 	internal Recipe StudyRecipe => _recipes[StudyRecipeId];
 	internal int UnitsPerPack => _recipes[UnpackId].Outputs[0].Amount;

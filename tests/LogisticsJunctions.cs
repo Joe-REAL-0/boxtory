@@ -156,24 +156,12 @@ public partial class LogisticsJunctions : Node
                 dockDistance >= 0 && dockDistance <= 0.5f,
                 "With B blocked, the second item must wait at A and the third at the warehouse dock");
         }
-        for (int port = 0; port < 3; port++)
-        {
-            var inputs = new ItemSaveData?[3];
-            inputs[port] = new() { Id = ItemManager.CopperOreId };
-            var belt = PlacedBuilding.Deserialize(new BuildingSaveData
-            {
-                Kind = BuildingKind.Belt, BeltInputs = inputs, BeltOutputs = new ItemSaveData?[1],
-                BeltInputReadyTicks = [10, 10, 10], BeltMotionVersion = 3, Rotation = 1, Mirrored = true,
-            });
-            Require(belt.GetInputSlot(port).Item?.Id == ItemManager.CopperOreId &&
-                belt.BeltMovingInput == -1, "Legacy directional inputs or idle motion did not survive restore");
-        }
     }
 
 
     private static BuildingSaveData FullIntakeBelt(int tier) => new()
     {
-        Kind = BuildingKind.Belt, CellX = Center.X, CellY = Center.Y, Variant = tier, BeltMotionVersion = 3,
+        Kind = BuildingKind.Belt, CellX = Center.X, CellY = Center.Y, Variant = tier,
         BeltInputs = [new() { Id = ItemManager.IronOreId }], BeltOutputs = [new() { Id = ItemManager.IronOreId }],
     };
 
@@ -274,7 +262,8 @@ public partial class LogisticsJunctions : Node
         var pickup = FactoryWorld.Deserialize(new FactoryWorldSaveData
         {
             Buildings = [new() { Kind = BuildingKind.Furnace, CellX = Center.X - 1, CellY = Center.Y,
-                OutputSlots = [new() { ItemId = ItemManager.CopperIngotId, Count = 1 }] }, FullIntakeBelt(0)],
+                SelectedRecipeId = RecipeManager.CopperSmeltingId,
+                Processing = new() { Outputs = [new() { ItemId = ItemManager.CopperIngotId, Count = 1 }] } }, FullIntakeBelt(0)],
         });
         var furnace = pickup.At(Center + Vector2I.Left)!;
         pickup.AdvanceTicks(2);
@@ -293,8 +282,8 @@ public partial class LogisticsJunctions : Node
                 InputSlots = [new() { ItemId = ItemManager.CopperOreId, Count = 100 }],
                 OutputFilters = [null, ItemManager.CopperOreId, null, null], OutputSlots = new BufferSlotSaveData?[4] });
             for (int x = 1; x <= 3; x++) saved.Buildings.Add(new() { Kind = BuildingKind.Belt, Variant = tier, CellX = x, CellY = 1,
-                BeltMotionVersion = 3, BeltInputs = [new() { Id = ItemManager.CopperOreId }], BeltOutputs = [new() { Id = ItemManager.IronOreId }] });
-            saved.Buildings.Add(new() { Kind = BuildingKind.Market, CellX = 4, CellY = 1 });
+                BeltInputs = [new() { Id = ItemManager.CopperOreId }], BeltOutputs = [new() { Id = ItemManager.IronOreId }] });
+            saved.Buildings.Add(new() { Kind = BuildingKind.Market, CellX = 4, CellY = 1, Processing = new() });
             if (reverse != 0) saved.Buildings.Reverse();
             var world = FactoryWorld.Deserialize(saved);
             var schedule = new BuildingManager();
@@ -338,7 +327,6 @@ public partial class LogisticsJunctions : Node
             "Marked traversal repeated a shared branch or omitted a dead end, isolated belt or loop");
         var loopState = branched.Serialize();
         var loopSaveBelt = loopState.Buildings.Single(b => b.CellX == 5 && b.CellY == 5);
-        loopSaveBelt.BeltMotionVersion = 3;
         loopSaveBelt.BeltOutputs = [new() { Id = ItemManager.CopperOreId }];
         var loopWorld = FactoryWorld.Deserialize(loopState);
         bool loopMoved = false;
@@ -356,7 +344,6 @@ public partial class LogisticsJunctions : Node
         var fast = Place(mixed, BuildingKind.Belt, Center, 0, 2);
         var state = mixed.Serialize();
         var mixedBeltSave = state.Buildings.Single(b => b.Kind == BuildingKind.Belt);
-        mixedBeltSave.BeltMotionVersion = 3;
         mixedBeltSave.BeltOutputs = [new() { Id = ItemManager.IronOreId }];
         mixedBeltSave.BeltInputs = [new() { Id = ItemManager.CopperOreId }];
         mixed = FactoryWorld.Deserialize(state);
@@ -422,7 +409,7 @@ public partial class LogisticsJunctions : Node
             var blocked = FactoryWorld.Deserialize(new FactoryWorldSaveData
             {
                 Buildings = [new() { Kind = BuildingKind.Belt, Variant = tier, CellX = 2, CellY = 2,
-                    BeltMotionVersion = 3, BeltInputs = [new() { Id = ItemManager.IronOreId }], BeltOutputs = [new() { Id = ItemManager.CopperOreId }] }],
+                    BeltInputs = [new() { Id = ItemManager.IronOreId }], BeltOutputs = [new() { Id = ItemManager.CopperOreId }] }],
             });
             var sender = blocked.At(Center)!;
             var receiver = Place(blocked, BuildingKind.Warehouse, Center + Vector2I.Right, 0);
@@ -452,7 +439,7 @@ public partial class LogisticsJunctions : Node
             var world = FactoryWorld.Deserialize(new FactoryWorldSaveData
             {
                 Buildings = [new() { Kind = BuildingKind.Belt, Variant = tier, CellX = 1, CellY = 2,
-                    BeltMotionVersion = 3, BeltOutputs = [new() { Id = ItemManager.CopperOreId }],
+                    BeltOutputs = [new() { Id = ItemManager.CopperOreId }],
                     BeltInputs = [new() { Id = ItemManager.IronOreId }] }],
             });
             var upstream = world.At(new(1, 2))!;
@@ -878,7 +865,7 @@ public partial class LogisticsJunctions : Node
             Buildings = [new()
             {
                 Kind = BuildingKind.Belt, CellX = Center.X, CellY = Center.Y, Variant = tier,
-                BeltMotionVersion = 3, BeltOutputs = [new() { Id = ItemManager.IronOreId }], BeltInputs = [new() { Id = ItemManager.CopperOreId }],
+                BeltOutputs = [new() { Id = ItemManager.IronOreId }], BeltInputs = [new() { Id = ItemManager.CopperOreId }],
             }],
         });
         for (int tier = 0; tier < 3; tier++)
@@ -1001,14 +988,14 @@ public partial class LogisticsJunctions : Node
             Require(dispatch.ReceiverInputPort == ((sides & 1) != 0 ? 1 : 2),
                 "An empty rear inlet delayed or reordered the first ready side");
         }
-        // A waiting legacy splitter item commits to its priority market without claiming the rear inlet.
+        // A waiting splitter item commits to its priority market without claiming the rear inlet.
         var contested = FactoryWorld.Deserialize(new FactoryWorldSaveData { Buildings = [
             new() { Kind = BuildingKind.Belt, CellX = 2, CellY = 2 },
             new() { Kind = BuildingKind.Splitter, CellX = 1, CellY = 2, PriorityOutputPort = 1,
                 OutputBuffer = [new() { Id = ItemManager.CopperOreId }] },
             new() { Kind = BuildingKind.Market, CellX = 1, CellY = 3, Rotation = 1 },
             new() { Kind = BuildingKind.Belt, CellX = 2, CellY = 1, Rotation = 1,
-                BeltMotionVersion = BuildingSaveData.CurrentBeltMotionVersion, BeltOutputs = [new() { Id = ItemManager.IronOreId }] }
+                BeltOutputs = [new() { Id = ItemManager.IronOreId }] }
         ] });
         contested.AdvanceTicks(1);
         Require(contested.At(new(1, 2))!.TryGetJunctionMotion(1, contested.CurrentTick, 0, out _, out _) &&
@@ -1341,12 +1328,6 @@ public partial class LogisticsJunctions : Node
             var restored = PlacedBuilding.Deserialize(splitter.Serialize());
             Require(!restored.IsOutputEnabled(0) && restored.GetOutputAllowlist(1)!.SequenceEqual(ores) &&
                 restored.PriorityOutputPort == 0, "Splitter settings did not survive serialization");
-            var legacy = splitter.Serialize();
-            legacy.OutputAllowlists = null;
-            legacy.OutputFilters = [null, ItemManager.IronOreId, null];
-            var migrated = PlacedBuilding.Deserialize(legacy);
-            Require(migrated.GetOutputAllowlist(0) == null && migrated.GetOutputAllowlist(1)!.SequenceEqual([ItemManager.IronOreId]),
-                "Legacy singleton or unrestricted splitter filter changed");
             restored.SetOutputAllowlist(1, []);
             Require(PlacedBuilding.Deserialize(restored.Serialize()).GetOutputAllowlist(1) is { Count: 0 },
                 "An empty allowlist became unrestricted on reload");

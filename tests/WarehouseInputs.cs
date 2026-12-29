@@ -21,9 +21,6 @@ public partial class WarehouseInputs : Node
             for (int rotation = 0; rotation < 4; rotation++)
                 for (int mirror = 0; mirror < 2; mirror++) ConcurrentOutputs(rotation, mirror != 0);
             ScarceOutputs();
-            RestoreLegacyOutput();
-            RestoreLegacyBlueprintFilter();
-            LegacyWarehouse();
             GetTree().Quit();
         }
         catch (Exception error)
@@ -243,120 +240,6 @@ public partial class WarehouseInputs : Node
         }
         if (world.Earned != 20 || warehouse.InputCount + warehouse.OutputCount != 0) throw new Exception("Scarce wood was lost or duplicated");
         GD.Print("Ten single wood arrivals served three markets in order 0,1,2,0,1,2,0,1,2,0.");
-    }
-
-    private static void RestoreLegacyOutput()
-    {
-        // Mirroring local left gives right, then rotation 1 turns it down.
-        const int legacyPort = 0;
-        const int worldPort = 2;
-        var receiver = Center + Vector2I.Down;
-        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData
-        {
-            Buildings =
-            [
-                new()
-                {
-                    Kind = BuildingKind.Warehouse, CellX = Center.X, CellY = Center.Y,
-                    Rotation = 1, Mirrored = true, OutputFilters = [ItemManager.CopperOreId, null, null, null],
-                },
-                new() { Kind = BuildingKind.Belt, CellX = receiver.X, CellY = receiver.Y, Rotation = 1 },
-            ],
-            InFlightDeliveries =
-            [
-                new()
-                {
-                    SenderX = Center.X, SenderY = Center.Y, SenderPort = legacyPort,
-                    ReceiverX = receiver.X, ReceiverY = receiver.Y,
-                    Item = new() { Id = ItemManager.CopperOreId }, RemainingArrivalSeconds = 0.25,
-                },
-            ],
-        });
-        CheckLegacyOutput(world, worldPort);
-
-        var save = world.Serialize();
-        if (save.Buildings[0].InputSlots is not { Length: 10 } || save.Buildings[0].OutputSlots == null ||
-            save.InFlightDeliveries.Count != 1 || save.InFlightDeliveries[0].SenderPort != worldPort)
-            throw new Exception("Migrated save did not persist world-facing warehouse outputs");
-        world = FactoryWorld.Deserialize(save);
-        CheckLegacyOutput(world, worldPort);
-
-        world.TryRemove(receiver);
-        var warehouse = world.At(Center)!;
-        if (warehouse.InputCount != 1 || warehouse.OutputCount != 0 || Stock(warehouse, ItemManager.CopperOreId) != 1)
-            throw new Exception("Cancelling the reloaded legacy delivery did not return wood to unified storage");
-        world.AdvanceTicks(13);
-        var slot = warehouse.GetOutputSlot(worldPort);
-        if (world.HasMovingItems || slot.Item?.Id != ItemManager.CopperOreId || slot.Count != 1)
-            throw new Exception("Returned wood was not staged for its world-facing output");
-    }
-
-    private static void CheckLegacyOutput(FactoryWorld world, int worldPort)
-    {
-        var warehouse = world.At(Center)!;
-        for (int port = 0; port < WorldDirections.Length; port++)
-        {
-            bool expected = port == worldPort;
-            bool moving = world.TryGetDelivery(warehouse, port, out var item, out var offset);
-            if (warehouse.GetOutputFilter(port) != (expected ? ItemManager.CopperOreId : null) || moving != expected ||
-                (moving && (item.Id != ItemManager.CopperOreId || !offset.Normalized().IsEqualApprox(Vector2.Down))))
-                throw new Exception($"Legacy warehouse output was restored incorrectly on world port {port}");
-        }
-    }
-
-    private static void RestoreLegacyBlueprintFilter()
-    {
-        var blueprint = new BoxBlueprint
-        {
-            Buildings =
-            [
-                new()
-                {
-                    Kind = BuildingKind.Warehouse, X = Center.X, Y = Center.Y, Rotation = 1, Mirrored = true,
-                    WarehouseFilters = [ItemManager.CopperOreId, ItemManager.IronOreId, null, null],
-                },
-            ],
-        };
-        var world = BlueprintManager.Instance.InstantiateBlueprintWorld(blueprint);
-        world.At(Center)!.SetOutputEnabled(2, false);
-        var placement = BlueprintManager.ExportWorldBuildings(world)[0];
-        if (!placement.WarehouseFiltersUseWorldDirections ||
-            placement.WarehouseFilters is not [null, ItemManager.IronOreId, ItemManager.CopperOreId, null])
-            throw new Exception("Blueprint export did not migrate warehouse filters to world directions");
-        blueprint.Buildings = [placement];
-        var warehouse = BlueprintManager.Instance.InstantiateBlueprintWorld(blueprint).At(Center)!;
-        if (warehouse.GetOutputFilter(1) != ItemManager.IronOreId || warehouse.GetOutputFilter(2) != ItemManager.CopperOreId ||
-            warehouse.IsOutputEnabled(2) || !warehouse.IsOutputEnabled(1))
-            throw new Exception("Blueprint reload changed world-facing warehouse filters");
-    }
-
-    private static void LegacyWarehouse()
-    {
-        var world = FactoryWorld.Deserialize(new FactoryWorldSaveData
-        {
-            Buildings = [new()
-            {
-                Kind = BuildingKind.Warehouse, CellX = Center.X, CellY = Center.Y,
-                Inventory = new() { [ItemManager.CopperOreId] = 50, [ItemManager.IronOreId] = 13 },
-                InputSlots = [new() { ItemId = ItemManager.CopperOreId, Count = 49 }, null, null, null],
-                OutputSlots = [new() { ItemId = ItemManager.CopperOreId, Count = 1 }, null, null, null],
-                OutputFilters = [ItemManager.CopperOreId, null, null, null],
-            }],
-        });
-        var save = world.Serialize();
-        if (save.Buildings[0] is not { InputSlots.Length: 10, Inventory: null })
-            throw new Exception("Migrated warehouse stock was not serialized as unified stacks");
-        var snapshot = JsonSerializer.Serialize(save, SaveManager.JsonOptions);
-        world = FactoryWorld.Deserialize(JsonSerializer.Deserialize<FactoryWorldSaveData>(snapshot, SaveManager.JsonOptions)!);
-        var warehouse = world.At(Center)!;
-        if (warehouse.GetOutputSlot(0).Item?.Id != ItemManager.CopperOreId || warehouse.OutputCount != 1 ||
-            Stock(warehouse, ItemManager.IronOreId) != 13 || Stock(warehouse, ItemManager.CopperOreId) != 99)
-            throw new Exception("Migration lost the filtered output or mixed item types");
-        warehouse.SetOutputFilter(0, null);
-        if (warehouse.InputCount != 113 || warehouse.OutputCount != 0 ||
-            !warehouse.InputSlots.Any(slot => slot.Item?.Id == ItemManager.CopperOreId && slot.Count == 100))
-            throw new Exception("Legacy inventory, pending input and staged output did not merge without loss");
-        GD.Print("Migrated separate legacy inventory, input and output; round trip preserved the staged item's source stack.");
     }
 
     private static int Stock(PlacedBuilding warehouse, string id) =>

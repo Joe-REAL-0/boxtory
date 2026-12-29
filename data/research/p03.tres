@@ -13,4 +13,4 @@ RequiredFunds = 220
 Buildings = Array[int]([17])
 Prerequisites = PackedStringArray("P01")
 Items = PackedStringArray("iron_rotor", "copper_coil")
-Recipes = PackedStringArray("iron_rotor", "sale:iron_rotor", "copper_coil", "sale:copper_coil")
+Recipes = PackedStringArray("iron_rotor", "copper_coil")

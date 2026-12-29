@@ -12,4 +12,4 @@ Column = 5
 RequiredFunds = 420
 Prerequisites = PackedStringArray("P03")
 Items = PackedStringArray("electric_motor")
-Recipes = PackedStringArray("electric_motor", "sale:electric_motor")
+Recipes = PackedStringArray("electric_motor")

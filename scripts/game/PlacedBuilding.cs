@@ -22,9 +22,6 @@ public sealed class PlacedBuilding
 	private readonly BufferSlot[] _warehouseOutputs;
 	private int _warehouseInputCursor;
 	private int _sourceOutputCursor;
-	private bool _legacyWarehousePorts;
-	private bool _legacyBeltOutput;
-	private bool _legacyJunctionOutput;
 	private readonly List<ItemDefinition> _input;
 	// Warehouse reservations record their stack index + 1; other reservations record the item.
 	private readonly record struct InputReservation(ItemDefinition? Item = null, int WarehouseStack = 0)
@@ -414,17 +411,12 @@ public sealed class PlacedBuilding
 		for (int i = 0; i < filters.Length; i++) filters[i] = _machine.GetInputSlotFilter(i);
 		return filters;
 	}
-	internal void RestoreInputSlotFilters(string?[]? filters, string? legacyPurchaseItemId)
+	internal void RestoreInputSlotFilters(string?[]? filters)
 	{
-		if (filters is { Length: > 0 } && _machine != null)
-		{
-			// Older buyers had one virtual purchase selector, still stored at index zero.
-			if (filters.Length != _machine.InputSlotCount && !(Kind == BuildingKind.Buyer && filters.Length == 1))
-				throw new ArgumentException("Input filters do not match the machine's slots.");
-			for (int i = 0; i < filters.Length; i++) _machine.SetInputSlotFilter(i, filters[i]);
-		}
-		else if (Kind == BuildingKind.Buyer && RecipeManager.Instance.FindPurchaseForItem(legacyPurchaseItemId) != null)
-			_machine!.SetInputSlotFilter(0, legacyPurchaseItemId);
+		if (filters is not { Length: > 0 } || _machine == null) return;
+		if (filters.Length != _machine.InputSlotCount && !(Kind == BuildingKind.Buyer && filters.Length == 1))
+			throw new ArgumentException("Input filters do not match the machine's slots.");
+		for (int i = 0; i < filters.Length; i++) _machine.SetInputSlotFilter(i, filters[i]);
 	}
 	public string? GetOutputFilter(int portIndex) => _outputFilters[portIndex];
 	public void SetOutputFilter(int portIndex, string? itemId)
@@ -844,7 +836,7 @@ public sealed class PlacedBuilding
 			foreach (var device in _box.Devices.Values) device.ClearItems();
 	}
 
-	// Old saves can have both a waiting input and a queued shared output. Drain the older item first.
+	// A waiting input and a queued shared output can coexist; drain the queued output first.
 	internal ItemDefinition? SplitterRoutingItem(long tick) => _output.Count != 0 ? _output[0] :
 		tick >= _junctionInputReadyTicks[0] ? DisplayInput() : null;
 
@@ -1148,7 +1140,6 @@ internal ItemDefinition BeginDelivery(int portIndex, ItemDefinition item, long t
 			BeltOutputs = _beltState == null ? null : [_beltState.Output?.Serialize()],
 			BeltAReadyTick = _beltState?.ReadyTick ?? 0,
 			BeltNextInput = _beltState?.NextInput ?? 0,
-			BeltMotionVersion = _beltState == null ? 0 : BuildingSaveData.CurrentBeltMotionVersion,
 			BeltIntakePort = _beltState?.MovingPort ?? -1,
 			BeltMovingItem = _beltState?.MovingItem?.Serialize(),
 			SplitterOutputs = Kind == BuildingKind.Splitter ? SerializeSlotArray(_junctionOutputs) : null,
@@ -1197,7 +1188,6 @@ internal ItemDefinition BeginDelivery(int portIndex, ItemDefinition item, long t
 			_isProducing = !definition.IsBox && !definition.ProcessingLevel.HasValue && data.IsProducing,
 			PendingPurchasePrice = data.PendingPurchase ? data.PendingPurchasePrice ?? definition.PlacementPrice : null,
 			DeliveredParts = new(new(data.DeliveredEnginesLv1, data.DeliveredEnginesLv2), data.DeliveredSmallEngines, data.DeliveredTransceivers),
-			_legacyWarehousePorts = data.Kind == BuildingKind.Warehouse && data.OutputSlots == null,
 			_priorityOutputPort = data.Kind == BuildingKind.Splitter ? data.PriorityOutputPort : null,
 			_disabledOutputMask = data.DisabledOutputMask & ((1 << definition.OutputPorts.Count) - 1),
 			_logisticsInputOnly = data.Kind == BuildingKind.Belt && data.LogisticsInputOnly,
@@ -1205,23 +1195,20 @@ internal ItemDefinition BeginDelivery(int portIndex, ItemDefinition item, long t
 		};
 		if (definition.RequiresRecipeSelection)
 		{
-			string? id = data.SelectedRecipeId ?? InferLegacyRecipe(data, definition);
+			string? id = data.SelectedRecipeId;
 			if (id != null && !building.RestoreRecipeSelection(id)) throw new ArgumentException($"Unknown saved recipe '{id}' for {definition.Kind}.");
-			if (id == null && (data.Processing is { } processing && processing.PendingFunds != 0 || data.Machine is { PendingFunds: not 0 } || data.IsProducing))
+			if (id == null && (data.Processing is { } processing && (processing.PendingFunds != 0 || processing.Jobs is { Count: > 0 }) || data.IsProducing))
 				throw new ArgumentException("Saved manufacturing activity has no identifiable recipe.");
 		}
-		building.RestoreInputSlotFilters(data.InputSlotFilters, data.PurchaseItemId);
+		building.RestoreInputSlotFilters(data.InputSlotFilters);
 		building.RestoreUploadTargetSlot(data.UploadTargetSlot);
 
 		if (building._machine is { } machine)
 		{
 			if (data.Processing is { } state) machine.Restore(state);
-			else if (data.Machine is { } legacy) machine.RestoreLegacy(legacy);
-			else machine.Restore(MigrateMachineBuffers(data, machine));
 		}
 		else if (definition.SourceItemId is string sourceId)
 		{
-			int staged = 0;
 			if (data.OutputSlots is { } outputSlots && outputSlots.Length == building._sourceOutputs.Length)
 			{
 				for (int port = 0; port < outputSlots.Length; port++)
@@ -1230,35 +1217,9 @@ internal ItemDefinition BeginDelivery(int portIndex, ItemDefinition item, long t
 						!ItemManager.Instance.TryGetInfo(sourceId, out _)) continue;
 					int count = Math.Min(saved.Count, definition.OutputStackLimit);
 					building._sourceOutputs[port] = new(ItemManager.Instance.Create(sourceId, saved.PackingLevel), count);
-					staged += count;
 				}
 			}
-			else if (data.OutputBuffer is { Count: > 0 } && data.OutputBuffer[0]?.Id == sourceId &&
-				ItemDefinition.DeserializeOrNull(data.OutputBuffer[0]) is { } output)
-			{
-				building._output.Add(output);
-				if (building._sourceOutputs.Length != 0)
-				{
-					building._sourceOutputs[0] = new(output, Math.Min(1, definition.OutputStackLimit));
-					staged = building._sourceOutputs[0].Count;
-					building._output.Clear();
-				}
-			}
-			if (data.InputBuffer is { Count: > 0 } inputs)
-			{
-				foreach (var saved in inputs)
-				{
-					if (building._input.Count + building._output.Count + staged >= building.InputCapacity) break;
-					if (saved?.Id == sourceId && ItemDefinition.DeserializeOrNull(saved) is { } input) building._input.Add(input);
-				}
-			}
-			else
-			{
-				// Legacy saves held total stock, including the staged output, without individual inputs.
-				int count = Math.Clamp(data.RemainingStock - staged - building._output.Count, 0,
-					building.InputCapacity - staged - building._output.Count);
-				for (int i = 0; i < count; i++) building._input.Add(ItemManager.Instance.Create(sourceId));
-			}
+			RestoreItems(data.InputBuffer, building._input);
 		}
 		else if (!definition.IsBox && building.Kind is not (BuildingKind.Warehouse or BuildingKind.Belt))
 		{
@@ -1268,7 +1229,7 @@ internal ItemDefinition BeginDelivery(int portIndex, ItemDefinition item, long t
 
 		if (building._beltState is { } belt) building.RestoreBelt(data, belt);
 		DeserializeSlotArray(data.CrossingInputs, building._crossingInputs);
-		DeserializeSlotArray(data.SplitterOutputs ?? data.CrossingOutputs, building._junctionOutputs);
+		DeserializeSlotArray(definition.Kind == BuildingKind.Crossing ? data.CrossingOutputs : data.SplitterOutputs, building._junctionOutputs);
 		if (data.JunctionInputReadyTicks is { } inputsReady)
 			Array.Copy(inputsReady, building._junctionInputReadyTicks, Math.Min(inputsReady.Length, building._junctionInputReadyTicks.Length));
 		if (data.JunctionOutputReadyTicks is { } outputsReady)
@@ -1277,38 +1238,20 @@ internal ItemDefinition BeginDelivery(int portIndex, ItemDefinition item, long t
 		{
 			for (int port = 0; port < Math.Min(motions.Length, building._junctionMotions.Length); port++)
 				if (motions[port] is { } motion && ItemDefinition.DeserializeOrNull(motion.Item) is { } item)
-					// Previously junctions took a whole belt period per half-cell. Finish those motions at their saved speed.
-					building._junctionMotions[port] = new(item, motion.ReadyTick, motion.DurationTicks > 0 ? motion.DurationTicks : definition.TransferTicks);
+					building._junctionMotions[port] = new(item, motion.ReadyTick, motion.DurationTicks);
 		}
-		else building._legacyJunctionOutput = building._junctionOutputs.Length != 0;
 
 		if (building.Kind == BuildingKind.Warehouse) building.RestoreWarehouse(data);
 		else if (building.Kind == BuildingKind.Splitter)
 			for (int port = 0; port < building.OutputPorts.Count; port++)
-			{
 				if (data.OutputAllowlists != null && port < data.OutputAllowlists.Length)
 					building.SetOutputAllowlist(port, data.OutputAllowlists[port]);
-				else if (data.OutputFilters != null && port < data.OutputFilters.Length && data.OutputFilters[port] is string legacy)
-					building.SetOutputAllowlist(port, [legacy]);
-			}
 		if (definition.IsBox && !string.IsNullOrEmpty(data.BlueprintId))
 		{
 			var resolver = blueprintResolver ?? (id => BlueprintManager.Instance?.Get(id));
 			var blueprint = resolver(data.BlueprintId);
-			if (data.Box is { Definition: { } installed } snapshot && installed.Revision == snapshot.Revision &&
-				installed.Devices.Any(d => d.Layout.HasLegacyUploaderSlots))
-			{
-				if (blueprint != null) BlueprintCompiler.PreserveUploaderRevision(installed, blueprint.Compiled);
-				if (blueprint == null || blueprint.Compiled.LegacyUploaderRevision != snapshot.Revision)
-				{
-					// A deleted or revised library entry can leave the installed graph as the only copy.
-					BlueprintCompiler.UpgradeInstalledUploader(installed);
-					snapshot.Revision = installed.Revision;
-				}
-			}
 			if ((building.PendingPurchase || blueprint == null) && data.Box?.Definition is { } planned &&
-				planned.Revision == data.Box.Revision && blueprint?.Compiled.Revision != planned.Revision &&
-				(blueprint == null || !BlueprintCompiler.MatchesPreviousRevision(blueprint.Compiled, planned.Revision)))
+				planned.Revision == data.Box.Revision && blueprint?.Compiled.Revision != planned.Revision)
 				blueprint = new BoxBlueprint { Id = data.BlueprintId, Name = blueprint?.DisplayName ?? data.BlueprintId, Level = definition.BoxLevel, Compiled = planned };
 			if (blueprint != null && blueprint.Level == definition.BoxLevel)
 			{
@@ -1323,100 +1266,39 @@ internal ItemDefinition BeginDelivery(int portIndex, ItemDefinition item, long t
 		return building;
 	}
 
-	private static string? InferLegacyRecipe(BuildingSaveData data, BuildingDefinition definition)
-	{
-		if (data.Processing?.Jobs is { Count: > 0 } jobs) return jobs[0].RecipeId;
-		if (data.Machine?.Jobs.FirstOrDefault(job => job != null) is { } active)
-			return active.RecipeId ?? definition.Recipes[active.RecipeIndex].Id;
-		string? ingredient = data.Processing?.Inputs.FirstOrDefault()?.ItemId ?? data.Machine?.Inputs.Keys.FirstOrDefault()
-			?? data.InputSlots?.ElementAtOrDefault(data.ProcessingSlot)?.ItemId ?? data.InputBuffer?.FirstOrDefault()?.Id;
-		string? product = data.Processing?.Outputs.FirstOrDefault()?.ItemId ?? data.Machine?.Outputs.Keys.FirstOrDefault()
-			?? data.Machine?.ReservedOutputs.Keys.FirstOrDefault() ?? data.OutputSlots?.FirstOrDefault(s => s != null)?.ItemId ?? data.OutputBuffer?.FirstOrDefault()?.Id;
-		if (ingredient == null && product == null) return null;
-		foreach (var recipe in definition.Recipes)
-			if (ingredient != null ? recipe.Inputs.Any(a => a.ResourceId == ingredient) : recipe.Outputs.Any(a => a.ResourceId == product)) return recipe.Id;
-		throw new ArgumentException($"Saved inventory for {definition.Kind} does not match any supported recipe.");
-	}
+
 
 	private void RestoreBelt(BuildingSaveData data, BeltState belt)
 	{
-		int version = data.BeltMotionVersion;
-		_legacyBeltOutput = version < BuildingSaveData.CurrentBeltMotionVersion;
 		DeserializeSlotArray(data.BeltInputs, belt.Inputs);
-		int movingPort = data.BeltIntakePort;
-		if (version < 3)
-		{
-			// The old dual latch was [A,B]; the earlier list was [B,A].
-			belt.Output = ItemDefinition.DeserializeOrNull(data.BeltOutputs is { } pair
-				? pair.ElementAtOrDefault(1) : data.OutputBuffer?.ElementAtOrDefault(0));
-			belt.MovingItem = ItemDefinition.DeserializeOrNull(data.BeltOutputs is { } center
-				? center.ElementAtOrDefault(0) : data.OutputBuffer?.ElementAtOrDefault(1));
-			int next = Math.Clamp(data.NextInputPort, 0, 2);
-			movingPort = DirectionalPort((next + 2) % 3);
-			if (Mirrored) (belt.Inputs[1], belt.Inputs[2]) = (belt.Inputs[2], belt.Inputs[1]);
-			belt.NextInput = DirectionalPort(next);
-		}
-		else
-		{
-			belt.Output = ItemDefinition.DeserializeOrNull(data.BeltOutputs?.ElementAtOrDefault(0));
-			belt.NextInput = Math.Clamp(data.BeltNextInput, 0, 2);
-			if (version >= BuildingSaveData.CurrentBeltMotionVersion)
-				belt.MovingItem = ItemDefinition.DeserializeOrNull(data.BeltMovingItem);
-			else if ((uint)movingPort < belt.Inputs.Length && data.BeltAReadyTick > 0)
-			{
-				// Version 3 kept the moving item in the directional waiting slot.
-				belt.MovingItem = belt.Inputs[movingPort];
-				belt.Inputs[movingPort] = null;
-			}
-		}
+		belt.Output = ItemDefinition.DeserializeOrNull(data.BeltOutputs?.ElementAtOrDefault(0));
+		belt.NextInput = Math.Clamp(data.BeltNextInput, 0, 2);
+		belt.MovingItem = ItemDefinition.DeserializeOrNull(data.BeltMovingItem);
 		if (belt.MovingItem != null)
 		{
-			belt.MovingPort = (uint)movingPort < belt.Inputs.Length ? movingPort : 0;
+			belt.MovingPort = (uint)data.BeltIntakePort < belt.Inputs.Length ? data.BeltIntakePort : 0;
 			belt.ReadyTick = Math.Max(0, data.BeltAReadyTick);
 		}
 	}
 
 	private void RestoreWarehouse(BuildingSaveData data)
 	{
-		if (data.InputSlots is { } currentSlots && currentSlots.Length == _warehouseStock.Length)
-		{
-			for (int i = 0; i < currentSlots.Length; i++)
+		if (data.InputSlots is { } currentSlots)
+			for (int i = 0; i < Math.Min(currentSlots.Length, _warehouseStock.Length); i++)
 				if (currentSlots[i] is { Count: > 0, PackingLevel: >= 0 } saved && ItemManager.Instance.TryGetInfo(saved.ItemId, out _))
 					_warehouseStock[i] = new(ItemManager.Instance.Create(saved.ItemId, saved.PackingLevel), Math.Min(saved.Count, Definition.InputStackLimit));
-		}
-		else
-		{
-			// Merge the old main inventory and any stock waiting in its separate input buffer.
-			if (data.Inventory != null)
-				foreach (var (id, count) in data.Inventory) RestoreWarehouseStock(id, count);
-			if (data.InputSlots != null)
-			{
-				foreach (var saved in data.InputSlots)
-					if (saved != null) RestoreWarehouseStock(saved.ItemId, saved.Count, saved.PackingLevel);
-			}
-			else if (data.InputBuffer != null)
-			{
-				foreach (var saved in data.InputBuffer)
-					if (saved != null) RestoreWarehouseStock(saved.Id, 1, saved.PackingLevel);
-			}
-		}
 
 		if (data.NextOutputByItem != null)
 		{
 			foreach (var (id, nextPort) in data.NextOutputByItem)
 				if (ItemManager.Instance.TryGetInfo(id, out _))
-				{
-					int port = Math.Clamp(nextPort, 0, _warehouseOutputs.Length - 1);
-					_nextOutputByItem![id] = _legacyWarehousePorts
-						? (RestorePortIndex((port + _warehouseOutputs.Length - 1) % _warehouseOutputs.Length) + 1) % _warehouseOutputs.Length
-						: port;
-				}
+					_nextOutputByItem![id] = Math.Clamp(nextPort, 0, _warehouseOutputs.Length - 1);
 		}
 
 		if (data.OutputFilters != null)
 			for (int i = 0; i < Math.Min(data.OutputFilters.Length, _outputFilters.Length); i++)
 				if (data.OutputFilters[i] is string id && ItemManager.Instance.TryGetInfo(id, out _))
-					_outputFilters[RestorePortIndex(i)] = id;
+					_outputFilters[i] = id;
 
 		if (data.OutputSlots == null) return;
 		for (int port = 0; port < Math.Min(data.OutputSlots.Length, _warehouseOutputs.Length); port++)
@@ -1430,6 +1312,7 @@ internal ItemDefinition BeginDelivery(int portIndex, ItemDefinition item, long t
 				RestoreWarehouseStock(saved.ItemId, saved.Count, saved.PackingLevel);
 		}
 	}
+
 
 	private void RestoreWarehouseStock(string id, int count, int packingLevel = 0)
 	{
@@ -1493,93 +1376,21 @@ internal ItemDefinition BeginDelivery(int portIndex, ItemDefinition item, long t
 		return result;
 	}
 
-	private static ProcessingStageSaveData MigrateMachineBuffers(BuildingSaveData data, ProcessingStage machine)
-	{
-		var state = new ProcessingStageSaveData();
-		RestoreStacks(data.InputSlots, data.InputBuffer, state.Inputs);
-		RestoreStacks(data.OutputSlots, data.OutputBuffer, state.Outputs);
-		string? activeItem = data.InputSlots is { } slots
-			? (uint)data.ProcessingSlot < slots.Length ? slots[data.ProcessingSlot]?.ItemId : null
-			: data.InputBuffer is { Count: > 0 } items ? items[0]?.Id : null;
-		int activePackingLevel = data.InputSlots is { } inputSlots
-			? (uint)data.ProcessingSlot < inputSlots.Length ? inputSlots[data.ProcessingSlot]?.PackingLevel ?? 0 : 0
-			: data.InputBuffer is { Count: > 0 } inputItems ? inputItems[0]?.PackingLevel ?? 0 : 0;
-		if (activeItem == null || !(data.ProcessingDurationSeconds > 0) || !double.IsFinite(data.ProcessingElapsedSeconds) ||
-			!state.Inputs.Exists(slot => slot.ItemId == activeItem && slot.PackingLevel == activePackingLevel))
-			return state;
-		foreach (var option in machine.Recipes)
-		{
-			foreach (var ingredient in option.Recipe.Inputs)
-			{
-				if (!ingredient.Matches(ItemManager.Instance.Create(activeItem, activePackingLevel))) continue;
-				state.Jobs.Add(new() { RecipeId = option.Recipe.Id, ItemId = activeItem, PackingLevel = activePackingLevel,
-					ElapsedSeconds = Math.Max(0, data.ProcessingElapsedSeconds), DurationSeconds = data.ProcessingDurationSeconds });
-				return state;
-			}
-		}
-		return state;
 
-		static void RestoreStacks(BufferSlotSaveData?[]? slots, List<ItemSaveData>? items, List<ProcessingSlotSaveData> result)
-		{
-			if (slots != null)
-			{
-				foreach (var slot in slots)
-					if (slot is { Count: > 0, PackingLevel: >= 0 } && ItemManager.Instance.TryGetInfo(slot.ItemId, out _)) Add(result, slot.ItemId, slot.Count, slot.PackingLevel);
-			}
-			else if (items != null)
-			{
-				foreach (var item in items)
-					if (item is { Id.Length: > 0, PackingLevel: >= 0 } && ItemManager.Instance.TryGetInfo(item.Id, out _)) Add(result, item.Id, 1, item.PackingLevel);
-			}
-		}
-
-		static void Add(List<ProcessingSlotSaveData> slots, string id, int count, int packingLevel)
-		{
-			foreach (var slot in slots)
-				if (slot.ItemId == id && slot.PackingLevel == packingLevel)
-				{
-					slot.Count = checked(slot.Count + count);
-					return;
-				}
-			slots.Add(new() { ItemId = id, PackingLevel = packingLevel, Count = count });
-		}
-	}
-
-	internal int RestorePortIndex(int port) => _legacyWarehousePorts
-		? MachineManager.RestoreWarehouseDirection(port, Rotation, Mirrored) : port;
-
-	internal bool RestoreOutgoingDelivery(int port, ItemDefinition item, bool migrateMachine, bool nativeSlotSave, int? warehouseSource = null)
+	internal bool RestoreOutgoingDelivery(int port, ItemDefinition item, int? warehouseSource = null)
 	{
 		if (Definition.IsBox || (uint)port >= OutputPorts.Count) return false;
 		if (_machine is { } machine)
-			return migrateMachine ? machine.RestoreLegacyShipment(item, nativeSlotSave) : machine.ReservedShipmentCount(item) > 0;
-		if (_beltState is { Output: { } queued } belt)
-		{
-			if (!_legacyBeltOutput || !SameItem(queued, item)) return false;
-			// Old saves kept a copy of the outgoing shipment at B until arrival.
-			belt.Output = null;
-		}
-		if (_junctionOutputs.Length != 0)
-		{
-			var buffered = Kind == BuildingKind.Splitter && _legacyJunctionOutput && _output.Count != 0 ? _output[0] : _junctionOutputs[port];
-			if (buffered != null)
-			{
-				if (!_legacyJunctionOutput || !SameItem(buffered, item)) return false;
-				if (Kind == BuildingKind.Splitter) _output.Clear();
-				_junctionOutputs[port] = null;
-			}
-		}
-		if (Kind == BuildingKind.Warehouse &&
-			(_warehouseOutputs[port].Count != 0 || !RestoreWarehouseOutputReservation(port, item, warehouseSource))) return false;
+			return machine.ReservedShipmentCount(item) > 0;
+		if (_beltState is { Output: not null }) return false;
+		if (_junctionOutputs.Length != 0 && _junctionOutputs[port] != null) return false;
+		if (Kind == BuildingKind.Warehouse && !RestoreWarehouseOutputReservation(port, item, warehouseSource)) return false;
 		if (Definition.IsTransport || Kind == BuildingKind.Warehouse) _sendingRoutes |= 1 << port;
 		return true;
 	}
 
 	internal void FinishRestoring()
 	{
-		_legacyWarehousePorts = false;
-		_legacyBeltOutput = false;
-		_legacyJunctionOutput = false;
 		if (Definition.IsTransport) _isProducing = _sendingRoutes != 0;
 	}
 

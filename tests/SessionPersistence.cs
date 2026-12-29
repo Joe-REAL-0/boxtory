@@ -17,7 +17,7 @@ public partial class SessionPersistence : Node
             saves.SaveDirectoryPath = directory.FullName;
             var gm = GameManager.Instance;
             var defaults = JsonSerializer.Deserialize<GameSettingsData>("{}", SaveManager.JsonOptions)!;
-            Require(defaults.ShowProductionLights, "Legacy settings without a light preference should enable it");
+            Require(defaults.ShowProductionLights, "Default settings should enable production lights");
             gm.ApplySettings(new GameSettingsData { MasterVolume = 0.40, ShowProductionLights = false }, persist: false);
             var preferences = JsonSerializer.Deserialize<GameSettingsData>(JsonSerializer.Serialize(gm.Settings, SaveManager.JsonOptions), SaveManager.JsonOptions)!;
             Require(!preferences.ShowProductionLights, "The disabled light preference did not round-trip");
@@ -36,7 +36,6 @@ public partial class SessionPersistence : Node
             CheckResourceBoxPersistence();
             ResearchManager.Instance.ImportUnlocks(["K01", ResearchManager.BackpackTechnology]);
             CheckBackpackPersistence();
-            CheckSampleValueMigration(saves);
 
             CheckAutosaveOrdering(saves, gm);
             gm.StartingFunds = 8000;
@@ -68,18 +67,12 @@ public partial class SessionPersistence : Node
             world.AdvanceTicks(17);
             Require(research.TryWithdraw("L02") && research.CurrentProgress == 0 && world.Money == beforePause - 17 &&
                 saves.SaveCurrentGame(), "Could not save a withdrawn project with an empty queue");
-            // Existing M29 slots could save up to 5,000 data without any higher storage technology.
-            var oldStorage = saves.ReadSaveDocument(1)!;
-            oldStorage.StoredResearchData = 4123;
-            File.WriteAllBytes(saves.GetSlotFilePath(1), JsonSerializer.SerializeToUtf8Bytes(oldStorage, SaveManager.JsonOptions));
-            Require(saves.TryLoadGame(1, out _) && research.StoredData == 4123 && research.IsDataStorageFull &&
-                research.ApplyData(2) == 0 && !research.IsUnlocked(ResearchManager.GetNode("M31")) && !research.IsUnlocked(ResearchManager.GetNode("M32")),
-                "Loading an old M29 bank lost data, accepted a deposit or granted a higher tier");
-            world = gm.ActiveWorld!;
             Require(research.GetProgress(ResearchManager.GetNode("L02")) == 17 && research.Queue.Count == 0 && world.Money == beforePause - 17,
                 "An empty queue lost the saved credit progress or refunded its cost");
             Require(research.TryEnqueue("L04") && research.TryEnqueue("M30"), "Could not queue rollback fixture");
+            Require(research.ApplyData(3000) == 3000, "Could not bank data for the rollback fixture");
             ResearchSystem.SpendBank(123);
+            Require(research.ApplyData(123) == 123 && research.StoredData == 3000, "Could not refill the bank after the credit project tick");
             research.SetResearchValue("gravity_wave_transceiver", 91);
             Require(world.TryPlace(BuildingKind.Buyer, new(6, 8), 0), "Could not place saved buyer");
             gm.AdvancePlayTime(350);
@@ -95,31 +88,22 @@ public partial class SessionPersistence : Node
             Require(gm.CurrentSaveSlot == 1 && gm.CurrentSaveName == "Original" && gm.ActiveWorld == world && gm.Funds == world.Money && gm.PlayTimeTicks == 350 && gm.IsPaused, "Write failure changed the active session");
             Require(!MachineManager.Instance.Create(BuildingKind.Buyer).Locked && research.CurrentProject?.Id == "L04" &&
                 research.Queue.Count == 2 && research.Queue[1] == "M30" && research.CurrentProgress == 123 && research.GetProgress(ResearchManager.GetNode("L02")) == 17 &&
-                research.StoredDataCapacity == 3000 && research.StoredData == 4000 && research.GetResearchValue("gravity_wave_transceiver") == 91,
+                research.StoredDataCapacity == 3000 && research.StoredData == 3000 && research.GetResearchValue("gravity_wave_transceiver") == 91,
                 "Failed restart lost the active session's research state");
             Require(File.ReadAllBytes(saves.GetSlotFilePath(1)).AsSpan().SequenceEqual(oldBytes), "Write failure changed the original slot");
             Directory.Delete(blockedTarget);
             Require(saves.TrySaveCurrentGameAs(2, "Renamed") && gm.IsPaused && gm.ActiveWorld == world, "Retry did not preserve paused world");
             var committed = saves.ReadSaveDocument(2)!;
-            Require(committed.Version == SaveManager.CurrentSaveVersion && committed.Prototypes == null &&
+            Require(committed.Version == SaveManager.CurrentSaveVersion &&
                 committed.ResearchValues!["gravity_wave_transceiver"] == 91 && committed.ResearchValues[ItemManager.CopperOreId] == ItemManager.Instance.GetInfo(ItemManager.CopperOreId).ResearchValue,
                 "Current save did not isolate session research values from definitions");
-            committed.Version = 27;
-            const string legacySupply = "source:copper_ore";
-            committed.Prototypes = PrototypeCatalog.Capture();
-            committed.Prototypes.Recipes.Add(new() { Id = legacySupply, DurationTicks = 13, Outputs = [new() { ResourceId = ItemManager.CopperOreId, Amount = 1 }] });
-            foreach (var crate in committed.Prototypes.Machines.Where(machine => machine.Kind == BuildingKind.CopperSource)) crate.RecipeIds.Add(legacySupply);
-            committed.World.Buildings.Add(new() { Kind = BuildingKind.CopperSource, CellX = 9, CellY = 9, RemainingStock = 3 });
-            File.WriteAllText(saves.GetSlotFilePath(2), JsonSerializer.Serialize(committed, SaveManager.JsonOptions));
             Require(gm.CurrentSaveSlot == 2 && committed.SaveName == "Renamed" && committed.PlayTimeTicks == 350 && committed.World.Money == world.Money, "Save-as retry wrote the wrong session");
             Require(saves.TryLoadGame(2, out _) && research.TryEnqueue("L02") && research.TryWithdraw("M30") && research.CurrentProgress == 123 &&
                 research.TryWithdraw("L04") && research.CurrentProgress == 17 && research.GetProgress(ResearchManager.GetNode("L04")) == 123,
                 "Switching heads after save-as transferred or erased another node's progress");
-            Require(research.CentralPlotExpanded && !RecipeManager.Instance.TryGetInfo(legacySupply, out _) && gm.ActiveWorld!.At(new(9, 9)) is { RemainingStock: 3 } crateStock &&
-                crateStock.Definition.Recipes.Count == 0, "Loading the old 5×5 workshop lost floor space, crate stock or retired the wrong recipe");
             gm.ActiveWorld!.AdvanceTicks(1);
             Require(research.CurrentProgress == 18 && gm.Funds == world.Money - 1, "Resuming a credit project recharged old work");
-            Require(saves.TryLoadGame(2, out _) && research.StoredData == 4000, "Resaving or reloading lost the remaining legacy surplus");
+            Require(saves.TryLoadGame(2, out _), "Could not reload the saved session after advancing");
             world = gm.ActiveWorld!;
             gm.IsPaused = true;
 
@@ -145,41 +129,24 @@ public partial class SessionPersistence : Node
             Require(activeWorld.TryPlace(BuildingKind.Buyer, Vector2I.Zero, 0), "Could not place active buyer");
             var activeBuyer = activeWorld.At(Vector2I.Zero)!;
             activeBuyer.SetInputSlotFilter(0, ItemManager.CopperOreId);
-            // Restore an order paid under the old 13-tick rule; the new filter must not redirect it.
-            var oldOrder = activeWorld.Serialize();
-            var oldBuyer = oldOrder.Buildings.Single();
-            oldBuyer.Processing!.Jobs.Add(new() { RecipeId = RecipeManager.PurchaseId(ItemManager.CopperOreId), DurationTicks = 13, ElapsedTicks = 4 });
-            oldBuyer.Processing.Outputs.Add(new() { SlotIndex = 0, LogisticsReadyTick = 1000 });
-            activeWorld = FactoryWorld.Deserialize(oldOrder);
-            activeBuyer = activeWorld.At(Vector2I.Zero)!;
-            activeBuyer.SetInputSlotFilter(0, ItemManager.IronOreId);
-            var activeRestore = FactoryWorld.Deserialize(activeWorld.Serialize());
-            activeRestore.AdvanceTicks(1);
-            var restoredActiveBuyer = activeRestore.At(Vector2I.Zero)!;
-            Require(activeRestore.Money == activeWorld.Money - 3 * ItemManager.Instance.GetInfo(ItemManager.IronOreId).Value &&
-                restoredActiveBuyer.GetInputSlotFilter(0) == ItemManager.IronOreId && restoredActiveBuyer.OutputCount == 4 &&
-                restoredActiveBuyer.GetOutputSlot(0).Item?.Id == ItemManager.CopperOreId &&
-                Enumerable.Range(1, 3).All(port => restoredActiveBuyer.GetOutputSlot(port).Item?.Id == ItemManager.IronOreId),
-                "Expected one prepaid copper order and three new iron purchases");
-            restoredActiveBuyer.SetInputSlotFilter(0, null);
-            var bufferedRestore = FactoryWorld.Deserialize(activeRestore.Serialize());
+            activeWorld.AdvanceTicks(1);
+            var bufferedRestore = FactoryWorld.Deserialize(activeWorld.Serialize());
             bufferedRestore.AdvanceTicks(10);
-            Require(bufferedRestore.Money == activeRestore.Money &&
+            Require(bufferedRestore.Money == activeWorld.Money &&
                 bufferedRestore.At(Vector2I.Zero)!.DisplayOutput()?.Id == ItemManager.CopperOreId,
                 "Clearing buyer selection lost or charged again for its restored buffered purchase");
 
-            string legacyPath = saves.GetSlotFilePath(3);
-            File.WriteAllText(legacyPath, """
+            string unsupportedPath = saves.GetSlotFilePath(3);
+            File.WriteAllText(unsupportedPath, """
                 {"version":4,"playTimeSeconds":17.5,"tickDurationSeconds":2,"travelDurationSeconds":1,
                  "world":{"worldTime":1.25,"remainingToNextTickSeconds":0.1,"money":90}}
                 """);
-            byte[] legacyBytes = File.ReadAllBytes(legacyPath);
-            Require(!saves.TryLoadGame(3, out var rejected) && rejected == null, "Loaded a v4 session against the Demo catalog");
+            byte[] unsupportedBytes = File.ReadAllBytes(unsupportedPath);
+            Require(!saves.TryLoadGame(3, out var rejected) && rejected == null, "Loaded an unsupported save version");
             Require(gm.ActiveWorld == world && gm.IsPaused && gm.CurrentSaveSlot == 2 && gm.CurrentSaveName == "Renamed" &&
                 gm.PlayTimeTicks == 350 && research.CurrentProject?.Id == "L04" && research.CurrentProgress == 123,
-                "Rejecting a v4 session changed the active session");
-            Require(File.ReadAllBytes(legacyPath).AsSpan().SequenceEqual(legacyBytes), "Rejecting a v4 session rewrote its slot");
-            ResearchSystem.SpendBank(1000);
+                "Rejecting an unsupported save version changed the active session");
+            Require(File.ReadAllBytes(unsupportedPath).AsSpan().SequenceEqual(unsupportedBytes), "Rejecting an unsupported save version rewrote its slot");
             Require(research.StoredData == 3000 && research.ApplyData(2) == 0, "A tier-I bank accepted new data at its limit");
             ResearchSystem.SpendBank(1);
             Require(research.StoredData == 2999 && research.ApplyData(2) == 1 && research.StoredData == 3000,
@@ -198,7 +165,7 @@ public partial class SessionPersistence : Node
             Require(deliveredBelt.BeltMovingItem?.Id == ItemManager.CopperOreId && deliveredBelt.GetInputSlot(0).Count == 0,
                 "Restored in-flight purchase was rerouted to the newly selected recipe or failed to enter belt motion");
 
-            GD.Print("Session persistence: fixed ticks, legacy rejection, save-as rollback, resource stock and active/buffered/in-flight buyer restoration passed.");
+            GD.Print("Session persistence: fixed ticks, unsupported version rejection, save-as rollback, resource stock and active/buffered/in-flight buyer restoration passed.");
             GetTree().Quit();
         }
         catch (Exception error)
@@ -233,54 +200,6 @@ public partial class SessionPersistence : Node
         Require(saves.DeleteSave(2) && saves.ReadSaveDocument(2) == null, "An in-flight autosave recreated a deleted slot");
     }
 
-    private static void CheckSampleValueMigration(SaveManager saves)
-    {
-        const int slot = 3;
-        const string contacts = "gold_contacts", project = ResearchManager.DataStorageTechnology;
-        var research = ResearchManager.Instance;
-        research.ImportUnlocks(ResearchSystem.StationTechnologies);
-        var legacy = new GameSaveDocument
-        {
-            Version = 28, SlotIndex = slot, SaveName = "Sample values",
-            Prototypes = PrototypeCatalog.CaptureFactory(), UnlockedResearch = research.ExportUnlocks(),
-            StoredResearchData = 126, ResearchQueue = [project], ResearchProgress = new() { [project] = 37 },
-            World = new() { Money = 317, Buildings = [new() { Kind = BuildingKind.ResearchLab, Processing = new()
-            {
-                Inputs = [new() { SlotIndex = 0, ItemId = contacts, Count = 1 }],
-                Jobs = [new() { RecipeId = RecipeManager.StudyRecipeId, ItemId = contacts,
-                    StreamingStudy = true, ElapsedTicks = 11, DurationTicks = 120 }]
-            } }] }
-        };
-        var items = legacy.Prototypes.Items.ToDictionary(item => item.Id);
-        items[contacts].ResearchValue = 120; // Three completed studies from the old default of 150.
-        items["gold_ingot"].ResearchValue = 100;
-        items["gold_ore"].ResearchValue = 50;
-        items["silicon_ore"].ResearchValue = 0;
-        items["silicon_stock"].ResearchValue = 95; // Within the old range, but off the decay grid.
-        items["silicon_wafer"].ResearchValue = 160; // On the grid, but above the old default of 150.
-        items[ItemManager.CopperOreId].ResearchValue = 40;
-        File.WriteAllText(saves.GetSlotFilePath(slot), JsonSerializer.Serialize(legacy, SaveManager.JsonOptions));
-
-        Require(saves.TryLoadGame(slot, out var world), "Could not load the v28 sample snapshot");
-        CheckState(world!, 800);
-        // A current-version value can eventually fall back into the old range. Do not rebase it again.
-        research.SetResearchValue("gold_ore", 40);
-        Require(saves.SaveCurrentGame() && saves.ReadSaveDocument(slot)!.Version == SaveManager.CurrentSaveVersion &&
-            saves.TryLoadGame(slot, out world), "Could not round-trip migrated sample values");
-        CheckState(world!, 40);
-
-        void CheckState(FactoryWorld loaded, int oreValue)
-        {
-            Require(research.GetResearchValue(contacts) == 4970 && research.GetResearchValue("gold_ingot") == 2000 &&
-                research.GetResearchValue("gold_ore") == oreValue, "Migration lost previous sample decay or applied the bonus twice");
-            Require(research.GetResearchValue("silicon_ore") == 0 && research.GetResearchValue("silicon_stock") == 95 &&
-                research.GetResearchValue("silicon_wafer") == 160 && research.GetResearchValue(ItemManager.CopperOreId) == 40,
-                "Migration replenished an exhausted sample or changed a custom or unmodified value");
-            Require(loaded.Money == 317 && research.StoredData == 126 && research.CurrentProject?.Id == project &&
-                research.CurrentProgress == 37 && loaded.At(Vector2I.Zero) is { ProcessingDurationTicks: 120, ProcessingElapsedTicks: 11 },
-                "Sample migration changed the bank, project progress, or an active station's captured job");
-        }
-    }
 
     private static void CheckBackpackPersistence()
     {
@@ -349,8 +268,6 @@ public partial class SessionPersistence : Node
         var restored = FactoryWorld.Deserialize(JsonSerializer.Deserialize<FactoryWorldSaveData>(saved, SaveManager.JsonOptions)!);
         Require(restored.Money == power + 7 && restored.Earned == power - 1 && restored.TrySpend(power) && restored.Money == 7,
             "Saving a balance lost its low-order digits or prevented exact spending");
-        var legacy = JsonSerializer.Deserialize<FactoryWorldSaveData>("{\"money\":2147483647,\"earned\":90}", SaveManager.JsonOptions)!;
-        Require(legacy.Money == int.MaxValue && legacy.Earned == 90, "Legacy JSON integer credits were not restored");
     }
 
     private static void CheckResourceBoxPersistence()
@@ -366,7 +283,7 @@ public partial class SessionPersistence : Node
                 $"{kind} must charge for the ten items placed into its input slot");
 
             source = PlacedBuilding.Deserialize(new BuildingSaveData { Kind = kind, RemainingStock = 3,
-                InputBuffer = [new() { Id = id }, new() { Id = id }], OutputBuffer = [new() { Id = id }] });
+				InputBuffer = [new() { Id = id }, new() { Id = id }], OutputSlots = [new() { ItemId = id, Count = 1 }, null, null, null] });
             Require(source.GetInputSlot(0).Count == 2 && source.GetOutputSlot(0).Count == 1 &&
                 source.RemainingStock == 3 && source.StoredItemValue == 3 * unitValue,
                 $"{kind} did not restore its staged item separately from its input stock");
@@ -425,7 +342,7 @@ public partial class SessionPersistence : Node
         {
             world.AdvanceTicks(1);
             Require(warehouse.InputCount == received && source.OutputCount == 1 && world.TryGetDelivery(source, 0, out _, out _),
-                $"{kind} did not deliver and dispatch on consecutive ticks after loading a legacy cooldown");
+                $"{kind} did not deliver and dispatch on consecutive ticks after loading a saved cooldown");
         }
     }
 

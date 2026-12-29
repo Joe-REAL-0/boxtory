@@ -12,5 +12,5 @@ Column = 10
 RequiredFunds = 600
 Prerequisites = PackedStringArray("M12", "K01")
 Items = PackedStringArray("gravity_wave_transceiver")
-Recipes = PackedStringArray("gravity_wave_transceiver", "sale:gravity_wave_transceiver")
+Recipes = PackedStringArray("gravity_wave_transceiver")
 

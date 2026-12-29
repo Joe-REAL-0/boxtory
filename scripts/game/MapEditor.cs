@@ -55,7 +55,7 @@ internal sealed class MapEditor(FactoryBoard board, Func<Vector2, Vector2I> cell
 				if (item.Kind != BuildingKind.Warehouse) continue;
 				// Unlike local machine ports, warehouse output slots are indexed N, E, S, W.
 				item.DisabledOutputMask = ((item.DisabledOutputMask << 1) & 15) | ((item.DisabledOutputMask >> 3) & 1);
-				if (item.WarehouseFiltersUseWorldDirections && item.WarehouseFilters is { Length: 4 } f)
+				if (item.WarehouseFilters is { Length: 4 } f)
 					(f[0], f[1], f[2], f[3]) = (f[3], f[0], f[1], f[2]);
 			}
 			foreach (var item in rotated) item.X += height;

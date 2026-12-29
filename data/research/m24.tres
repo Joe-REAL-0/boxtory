@@ -12,4 +12,4 @@ Column = 8
 RequiredData = 900
 Prerequisites = PackedStringArray("M23")
 Items = PackedStringArray("silicon_wafer", "etched_singularity_circuit")
-Recipes = PackedStringArray("silicon_wafer", "sale:silicon_wafer", "etched_singularity_circuit", "sale:etched_singularity_circuit")
+Recipes = PackedStringArray("silicon_wafer", "etched_singularity_circuit")

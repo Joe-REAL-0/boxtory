@@ -14,13 +14,9 @@ internal sealed record BlueprintDeletion(string[] BlueprintIds, string[] FolderI
 /// </summary>
 public partial class BlueprintManager : Node
 {
-	private const int WildcardStudyLibraryVersion = 1;
-	private const int CargoDriveLibraryVersion = 2;
-	private const int TargetedUploadLibraryVersion = 3;
-	private const int BuiltInBlueprintsLibraryVersion = 4;
 	internal const string BuiltInTripleFurnaceId = "builtin_triple_furnace";
 	private const string BuiltInTripleFurnaceName = "ui.builtin_triple_furnace_blueprint";
-	private sealed record LibraryData(IReadOnlyList<BoxBlueprint> Blueprints, IReadOnlyCollection<BlueprintFolder> Folders, int Version);
+	private sealed record LibraryData(IReadOnlyList<BoxBlueprint> Blueprints, IReadOnlyCollection<BlueprintFolder> Folders);
 
 	private static readonly JsonSerializerOptions JsonOptions = new()
 	{
@@ -104,11 +100,11 @@ public partial class BlueprintManager : Node
 
 		var affected = FindDependents([id]);
 		// Publish child edits only if enclosing layouts still meet their depth limits and the save succeeds.
-		var originals = affected.Count > 1 ? new List<(BoxBlueprint Blueprint, CompiledBoxData Compiled, CompiledBoxData? Legacy)>() : null;
+		var originals = affected.Count > 1 ? new List<(BoxBlueprint Blueprint, CompiledBoxData Compiled)>() : null;
 		RecompileLayouts(affected, alreadyCompiled: id, originals: originals);
 		string? failure = null;
 		if (originals != null)
-			foreach (var (parent, old, _) in originals)
+			foreach (var (parent, old) in originals)
 			{
 				int limit = BoxGeometry.MaxNestingDepth(parent.Level), depth = parent.Compiled.NestingDepth;
 				if (depth <= limit || depth <= old.NestingDepth) continue;
@@ -120,7 +116,7 @@ public partial class BlueprintManager : Node
 		if (failure != null)
 		{
 			if (originals != null)
-				foreach (var (parent, compiled, legacy) in originals) (parent.Compiled, parent.LegacyUploaderDefinition) = (compiled, legacy);
+				foreach (var (parent, compiled) in originals) parent.Compiled = compiled;
 			if (previous != null) _blueprints[id] = previous;
 			else { _blueprints.Remove(id); _order.Remove(id); }
 			return result with { Ok = false, Message = failure };
@@ -286,21 +282,8 @@ public partial class BlueprintManager : Node
 		return affected;
 	}
 
-	// Shared libraries load before a slot's unlocks. Rebuild migrated graphs against those saved
-	// prototypes before restoring installed devices, including nested layouts with a locked recipe at startup.
-	internal void RefreshMigratedLayouts()
-	{
-		if (_blueprints.Values.Any(HasMigratedLayout))
-			RecompileLayouts(_order.Where(id => HasMigratedLayout(_blueprints[id])), loadingLibrary: true);
-
-		static bool HasMigratedLayout(BoxBlueprint bp) => bp.LegacyUploaderDefinition != null || bp.Compiled.PreBackpackUploadRevision != null ||
-			bp.Compiled.PreWildcardStudyRevision != null || bp.Compiled.PreCargoDriveRevision != null || bp.Compiled.PreTargetedUploadRevision != null ||
-			bp.Compiled.PreAutoSaleRevision != null;
-	}
-
-	private void RecompileLayouts(IEnumerable<string> ids, string? alreadyCompiled = null, bool loadingLibrary = false,
-		bool preWildcardStudy = false, bool preCargoDrive = false, bool preTargetedUpload = false,
-		List<(BoxBlueprint, CompiledBoxData, CompiledBoxData?)>? originals = null)
+	private void RecompileLayouts(IEnumerable<string> ids, string? alreadyCompiled = null,
+		List<(BoxBlueprint Blueprint, CompiledBoxData Compiled)>? originals = null)
 	{
 		var visiting = new HashSet<string>(StringComparer.Ordinal);
 		var compiled = new HashSet<string>(StringComparer.Ordinal);
@@ -312,49 +295,10 @@ public partial class BlueprintManager : Node
 			if (compiled.Contains(blueprint.Id) || !visiting.Add(blueprint.Id)) return;
 			foreach (var placement in blueprint.Buildings)
 				if (Get(placement.BlueprintId) is { } child) Recompile(child);
-			var previous = blueprint.Compiled;
-			originals?.Add((blueprint, previous, blueprint.LegacyUploaderDefinition));
-			bool legacyFilters = false;
-			if (loadingLibrary)
-			{
-				foreach (var layout in blueprint.Buildings)
-				{
-					if (layout.HasLegacySaleFilter) layout.InputSlotFilters![0] = null;
-					legacyFilters |= ResearchSaveMigration.UpgradeLayoutFilters(layout);
-				}
-				// A nested layout's compiled state is flattened, so its own placements need not mention the upgraded device.
-				foreach (var device in previous.Devices)
-				{
-					// Keep the original engine-slot graph intact for revision validation, including nested uploaders.
-					if (device.Layout.HasLegacyUploaderSlots) legacyFilters = true;
-					else legacyFilters |= ResearchSaveMigration.UpgradeLayoutFilters(device.Layout);
-				}
-				if (preCargoDrive)
-					foreach (var layout in blueprint.Buildings) ResearchSaveMigration.UpgradeIrisLayout(layout);
-			}
+			originals?.Add((blueprint, blueprint.Compiled));
 			blueprint.Compiled = blueprint.Level is 1 or 2
 				? BlueprintCompiler.Compile(InstantiateBlueprintWorld(blueprint), blueprint.Level, Get, blueprint.Id, blueprint.AdmissionOverrides).Compiled
 				: new CompiledBoxData();
-			// Only a library reload may carry the old revision forward. Player edits (including edits to a child)
-			// must still invalidate installed state and follow the normal rebind/purchase path.
-			if (loadingLibrary)
-			{
-				blueprint.Compiled.PreAutoSaleRevision = previous.Devices.Exists(d => d.Layout.HasLegacySaleFilter)
-					? previous.Revision : previous.PreAutoSaleRevision;
-				blueprint.Compiled.PreBackpackUploadRevision = legacyFilters ? previous.Revision : previous.PreBackpackUploadRevision;
-				blueprint.Compiled.PreWildcardStudyRevision = preWildcardStudy && previous.Devices.Exists(d => d.Layout.Kind == BuildingKind.ResearchLab)
-					? previous.Revision : previous.PreWildcardStudyRevision;
-				blueprint.Compiled.PreCargoDriveRevision = preCargoDrive && previous.Devices.Exists(d => d.Layout.SelectedRecipeId == "folding_engine_iris")
-					? previous.Revision : previous.PreCargoDriveRevision;
-				blueprint.Compiled.PreTargetedUploadRevision = preTargetedUpload && previous.Devices.Exists(d => d.Layout.Kind == BuildingKind.Uploader)
-					? previous.Revision : previous.PreTargetedUploadRevision;
-				if (blueprint.LegacyUploaderDefinition is { } old) BlueprintCompiler.PreserveUploaderRevision(old, blueprint.Compiled);
-			}
-			else
-			{
-				// Editing a child invalidates the enclosing layout's historical revision as well.
-				blueprint.LegacyUploaderDefinition = null;
-			}
 			visiting.Remove(blueprint.Id);
 			compiled.Add(blueprint.Id);
 		}
@@ -371,49 +315,45 @@ public partial class BlueprintManager : Node
 	public string SerializeToJson()
 	{
 		// Compiled graphs are derived from the layout, not trusted as save input.
-		return JsonSerializer.Serialize(new LibraryData(GetAll(), Folders, BuiltInBlueprintsLibraryVersion), JsonOptions);
+		return JsonSerializer.Serialize(new LibraryData(GetAll(), Folders), JsonOptions);
 	}
 
 	public void DeserializeFromJson(string json) => DeserializeFromJsonCore(json);
 
-	private bool DeserializeFromJsonCore(string json)
+	private void DeserializeFromJsonCore(string json)
 	{
 		_blueprints.Clear();
 		_order.Clear();
 		_folders.Clear();
-		if (string.IsNullOrWhiteSpace(json)) return SeedBuiltInBlueprints();
-		// Older libraries were a bare array and had no folders.
-		IReadOnlyList<BoxBlueprint>? list;
-		int version = 0;
-		if (json.AsSpan().TrimStart().StartsWith("[", StringComparison.Ordinal))
-			list = JsonSerializer.Deserialize<List<BoxBlueprint>>(json, JsonOptions);
-		else
+		if (string.IsNullOrWhiteSpace(json)) { SeedBuiltInBlueprints(); return; }
+		var library = JsonSerializer.Deserialize<LibraryData>(json, JsonOptions);
+		if (library == null) return;
+		foreach (var folder in library.Folders)
+			_folders.TryAdd(folder.Id, folder);
+		if (library.Blueprints == null) return;
+		foreach (var bp in library.Blueprints)
 		{
-			var library = JsonSerializer.Deserialize<LibraryData>(json, JsonOptions);
-			if (library == null) return false;
-			foreach (var folder in library.Folders)
-				_folders.TryAdd(folder.Id, folder);
-			list = library.Blueprints;
-			version = library.Version;
-		}
-		if (list == null) return false;
-		foreach (var bp in list)
-		{
-			if (bp.Level is not (1 or 2) || bp.Buildings.Any(b =>
-					!Enum.IsDefined(b.Kind) || (uint)b.Variant >= MachineManager.Instance.DemoVariantCount(b.Kind) ||
-					!PlacedBuilding.IsValidUploadTarget(b.Kind, b.UploadTargetSlot))) continue;
-			if (bp.Compiled.Devices.Any(device => device.Layout.HasLegacyUploaderSlots)) bp.LegacyUploaderDefinition = bp.Compiled;
-			MetalFormingMigration.UpgradeBlueprint(bp);
+			if (bp.Level is not (1 or 2) || bp.Buildings.Any(b => !IsValidLayout(b))) continue;
 			bp.FolderId = FindFolderId(bp.FolderId);
 			if (bp.AdmissionOverrides == null) bp.AdmissionOverrides = new();
 			if (_blueprints.TryAdd(bp.Id, bp)) _order.Add(bp.Id);
 		}
+		RecompileLayouts(_order);
+	}
 
-		bool upgraded = version < BuiltInBlueprintsLibraryVersion;
-		if (upgraded) SeedBuiltInBlueprints();
-		RecompileLayouts(_order, loadingLibrary: true, preWildcardStudy: version < WildcardStudyLibraryVersion,
-			preCargoDrive: version < CargoDriveLibraryVersion, preTargetedUpload: version < TargetedUploadLibraryVersion);
-		return upgraded;
+	private static bool IsValidLayout(BlueprintBuildingData building)
+	{
+		if (!Enum.IsDefined(building.Kind) || (uint)building.Variant >= MachineManager.Instance.DemoVariantCount(building.Kind) ||
+			!PlacedBuilding.IsValidUploadTarget(building.Kind, building.UploadTargetSlot)) return false;
+		var definition = MachineManager.Instance.GetInfo(building.Kind, building.Variant);
+		if (building.SelectedRecipeId is { } recipeId && (!definition.RequiresRecipeSelection || definition.FindRecipe(recipeId) == null)) return false;
+		if (building.InputSlotFilters is { } inputFilters)
+			foreach (string? itemId in inputFilters)
+				if (itemId != null && (!ItemManager.Instance.TryGetInfo(itemId, out _) ||
+					building.Kind == BuildingKind.Buyer && RecipeManager.Instance.FindPurchaseForItem(itemId) == null)) return false;
+		if (building.WarehouseFilters != null && building.WarehouseFilters.Any(id => id != null && !ItemManager.Instance.TryGetInfo(id, out _))) return false;
+		return building.SplitterAllowlists == null ||
+			building.SplitterAllowlists.All(items => items == null || items.All(id => ItemManager.Instance.TryGetInfo(id, out _)));
 	}
 
 	private bool SeedBuiltInBlueprints()
@@ -466,7 +406,7 @@ public partial class BlueprintManager : Node
 			using (var stream = new System.IO.FileStream(temporary, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write, System.IO.FileShare.None))
 			{
 				ownedTemp = temporary;
-				JsonSerializer.Serialize(stream, new LibraryData(GetAll(), Folders, BuiltInBlueprintsLibraryVersion), JsonOptions);
+				JsonSerializer.Serialize(stream, new LibraryData(GetAll(), Folders), JsonOptions);
 			}
 			System.IO.File.Move(temporary, destination, overwrite: true);
 			ownedTemp = null;
@@ -502,7 +442,7 @@ public partial class BlueprintManager : Node
 			}
 			using var file = FileAccess.Open(path, FileAccess.ModeFlags.Read);
 			if (file == null) return;
-			if (DeserializeFromJsonCore(file.GetAsText())) TrySaveToFile(path);
+			DeserializeFromJsonCore(file.GetAsText());
 		}
 		catch (Exception ex)
 		{

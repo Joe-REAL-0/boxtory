@@ -2,22 +2,22 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dib3r8kt4e5h4"
-path="res://.godot/imported/folding_iris.png-32c06613d75c3328c36b7067365ceec6.ctex"
+uid="uid://dky13d0xv188g"
+path="res://.godot/imported/junction_states.png-dabfcdd8bf7dd77cf29c79f09fde2cff.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/items/folding_iris.png"
-dest_files=["res://.godot/imported/folding_iris.png-32c06613d75c3328c36b7067365ceec6.ctex"]
+source_file="res://assets/machines/junction_states.png"
+dest_files=["res://.godot/imported/junction_states.png-dabfcdd8bf7dd77cf29c79f09fde2cff.ctex"]
 
 [params]
 
 compress/mode=0
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.0
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
