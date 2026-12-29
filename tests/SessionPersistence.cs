@@ -136,17 +136,17 @@ public partial class SessionPersistence : Node
                 bufferedRestore.At(Vector2I.Zero)!.DisplayOutput()?.Id == ItemManager.CopperOreId,
                 "Clearing buyer selection lost or charged again for its restored buffered purchase");
 
-            string legacyPath = saves.GetSlotFilePath(3);
-            File.WriteAllText(legacyPath, """
+            string unsupportedPath = saves.GetSlotFilePath(3);
+            File.WriteAllText(unsupportedPath, """
                 {"version":4,"playTimeSeconds":17.5,"tickDurationSeconds":2,"travelDurationSeconds":1,
                  "world":{"worldTime":1.25,"remainingToNextTickSeconds":0.1,"money":90}}
                 """);
-            byte[] legacyBytes = File.ReadAllBytes(legacyPath);
-            Require(!saves.TryLoadGame(3, out var rejected) && rejected == null, "Loaded a v4 session against the Demo catalog");
+            byte[] unsupportedBytes = File.ReadAllBytes(unsupportedPath);
+            Require(!saves.TryLoadGame(3, out var rejected) && rejected == null, "Loaded an unsupported save version");
             Require(gm.ActiveWorld == world && gm.IsPaused && gm.CurrentSaveSlot == 2 && gm.CurrentSaveName == "Renamed" &&
                 gm.PlayTimeTicks == 350 && research.CurrentProject?.Id == "L04" && research.CurrentProgress == 123,
-                "Rejecting a v4 session changed the active session");
-            Require(File.ReadAllBytes(legacyPath).AsSpan().SequenceEqual(legacyBytes), "Rejecting a v4 session rewrote its slot");
+                "Rejecting an unsupported save version changed the active session");
+            Require(File.ReadAllBytes(unsupportedPath).AsSpan().SequenceEqual(unsupportedBytes), "Rejecting an unsupported save version rewrote its slot");
             Require(research.StoredData == 3000 && research.ApplyData(2) == 0, "A tier-I bank accepted new data at its limit");
             ResearchSystem.SpendBank(1);
             Require(research.StoredData == 2999 && research.ApplyData(2) == 1 && research.StoredData == 3000,
@@ -165,7 +165,7 @@ public partial class SessionPersistence : Node
             Require(deliveredBelt.BeltMovingItem?.Id == ItemManager.CopperOreId && deliveredBelt.GetInputSlot(0).Count == 0,
                 "Restored in-flight purchase was rerouted to the newly selected recipe or failed to enter belt motion");
 
-            GD.Print("Session persistence: fixed ticks, legacy rejection, save-as rollback, resource stock and active/buffered/in-flight buyer restoration passed.");
+            GD.Print("Session persistence: fixed ticks, unsupported version rejection, save-as rollback, resource stock and active/buffered/in-flight buyer restoration passed.");
             GetTree().Quit();
         }
         catch (Exception error)

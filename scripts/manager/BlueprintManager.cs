@@ -333,14 +333,27 @@ public partial class BlueprintManager : Node
 		if (library.Blueprints == null) return;
 		foreach (var bp in library.Blueprints)
 		{
-			if (bp.Level is not (1 or 2) || bp.Buildings.Any(b =>
-					!Enum.IsDefined(b.Kind) || (uint)b.Variant >= MachineManager.Instance.DemoVariantCount(b.Kind) ||
-					!PlacedBuilding.IsValidUploadTarget(b.Kind, b.UploadTargetSlot))) continue;
+			if (bp.Level is not (1 or 2) || bp.Buildings.Any(b => !IsValidLayout(b))) continue;
 			bp.FolderId = FindFolderId(bp.FolderId);
 			if (bp.AdmissionOverrides == null) bp.AdmissionOverrides = new();
 			if (_blueprints.TryAdd(bp.Id, bp)) _order.Add(bp.Id);
 		}
 		RecompileLayouts(_order);
+	}
+
+	private static bool IsValidLayout(BlueprintBuildingData building)
+	{
+		if (!Enum.IsDefined(building.Kind) || (uint)building.Variant >= MachineManager.Instance.DemoVariantCount(building.Kind) ||
+			!PlacedBuilding.IsValidUploadTarget(building.Kind, building.UploadTargetSlot)) return false;
+		var definition = MachineManager.Instance.GetInfo(building.Kind, building.Variant);
+		if (building.SelectedRecipeId is { } recipeId && (!definition.RequiresRecipeSelection || definition.FindRecipe(recipeId) == null)) return false;
+		if (building.InputSlotFilters is { } inputFilters)
+			foreach (string? itemId in inputFilters)
+				if (itemId != null && (!ItemManager.Instance.TryGetInfo(itemId, out _) ||
+					building.Kind == BuildingKind.Buyer && RecipeManager.Instance.FindPurchaseForItem(itemId) == null)) return false;
+		if (building.WarehouseFilters != null && building.WarehouseFilters.Any(id => id != null && !ItemManager.Instance.TryGetInfo(id, out _))) return false;
+		return building.SplitterAllowlists == null ||
+			building.SplitterAllowlists.All(items => items == null || items.All(id => ItemManager.Instance.TryGetInfo(id, out _)));
 	}
 
 	private bool SeedBuiltInBlueprints()

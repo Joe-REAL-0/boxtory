@@ -2079,12 +2079,12 @@ public partial class ResearchSystem : Node
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
 			string path = saveManager.GetSlotFilePath(1);
-			var legacy = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(path))!.AsObject();
-			Require(legacy["version"]!.GetValue<int>() == SaveManager.CurrentSaveVersion, "New saves must identify the current catalog version");
-			legacy["version"] = 10;
-			string oldDocument = legacy.ToJsonString();
+			var document = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(path))!.AsObject();
+			Require(document["version"]!.GetValue<int>() == SaveManager.CurrentSaveVersion, "New saves must identify the current catalog version");
+			document["version"] = 10;
+			string oldDocument = document.ToJsonString();
 			System.IO.File.WriteAllText(path, oldDocument);
-			Require(!saveManager.TryLoadGame(1, out var legacyWorld) && legacyWorld == null && manager.ActiveWorld == loaded &&
+			Require(!saveManager.TryLoadGame(1, out var rejectedWorld) && rejectedWorld == null && manager.ActiveWorld == loaded &&
 				research.Queue.SequenceEqual(new[] { "K05", "L05" }) && research.CurrentProgress == 1087 && Unlocked("K03") &&
 				research.GetResearchValue(SampleId) == 15 && System.IO.File.ReadAllText(path) == oldDocument,
 				"An incompatible catalog was loaded, altered the active session or rewrote the save");

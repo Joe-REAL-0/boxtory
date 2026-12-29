@@ -177,7 +177,8 @@ public sealed class BlueprintBuildingData
 	internal void Configure(PlacedBuilding building)
 	{
 		building.SetLayoutPower(PoweredOff);
-		if (SelectedRecipeId != null) building.RestoreRecipeSelection(SelectedRecipeId);
+		if (SelectedRecipeId != null && !building.RestoreRecipeSelection(SelectedRecipeId))
+			throw new ArgumentException($"Unknown blueprint recipe '{SelectedRecipeId}' for {Kind}.");
 		building.RestoreInputSlotFilters(InputSlotFilters);
 		building.RestoreUploadTargetSlot(UploadTargetSlot);
 		if (Kind == BuildingKind.Warehouse && WarehouseFilters != null)

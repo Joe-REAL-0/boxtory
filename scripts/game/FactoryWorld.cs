@@ -43,7 +43,7 @@ public sealed partial class FactoryWorld
 	private readonly Dictionary<Outlet, Delivery> _inFlight = new();
 	private readonly record struct ProcessCargo(PlacedBuilding Owner, Outlet Outlet, Delivery Delivery);
 	private readonly PriorityQueue<ProcessCargo, (long Tick, long Sequence)> _processCargo = new();
-	// Old saves can contain physical belt cargo. Stop feeding those routes until they drain.
+	// Cargo already on a process route stops that route from folding until it drains.
 	private readonly List<(BoxRuntime Box, BlueprintProcessRoute Route)> _drainingRoutes = new();
 	private long _deliverySequence;
 	private bool _topologyDirty = true;
