@@ -59,14 +59,14 @@ internal static class BgmMixRegression
 		SoundTriggers.Loop(SoundCue.IndustrialWork, cell, true);
 		try
 		{
-			var live = sounds.GetChildren().OfType<AudioStreamPlayer2D>().Single(p => p.Stream?.ResourcePath == "res://data/sfx/industrial_work.wav");
+			var live = sounds.GetChildren().OfType<AudioStreamPlayer2D>().Single(p => p.Stream?.ResourcePath == "res://assets/sfx/industrial_work.wav");
 			await Until(() => live.GetPlaybackPosition() > 0, "Gameplay loop never started");
 			using var machine = live.GetStreamPlayback();
 			press(Key.F2);
 			Check(test.GetTree().Paused, "Console did not pause gameplay for mix test");
 			run("/sfx play industrial_work research_data_flow research_complete");
 			var preview = DebugManager.Instance!.GetNode("SfxPreview");
-			AudioStreamPlayer Voice(string id) => preview.GetChildren().OfType<AudioStreamPlayer>().Single(p => p.Playing && p.Stream.ResourcePath == $"res://data/sfx/{id}.wav");
+			AudioStreamPlayer Voice(string id) => preview.GetChildren().OfType<AudioStreamPlayer>().Single(p => p.Playing && p.Stream.ResourcePath == $"res://assets/sfx/{id}.wav");
 			var industrial = Voice("industrial_work");
 			var dataFlow = Voice("research_data_flow");
 			var shot = Voice("research_complete");

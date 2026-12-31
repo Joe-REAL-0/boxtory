@@ -3,12 +3,12 @@
 importer="wav"
 type="AudioStreamWAV"
 uid="uid://c8go2i8mjv7fo"
-path="res://.godot/imported/industrial_work.wav-ec903f0ef88713e0f4bef762d41c3071.sample"
+path="res://.godot/imported/industrial_work.wav-f6f883de66493dd3aa401fd3874f3842.sample"
 
 [deps]
 
-source_file="res://data/sfx/industrial_work.wav"
-dest_files=["res://.godot/imported/industrial_work.wav-ec903f0ef88713e0f4bef762d41c3071.sample"]
+source_file="res://assets/sfx/industrial_work.wav"
+dest_files=["res://.godot/imported/industrial_work.wav-f6f883de66493dd3aa401fd3874f3842.sample"]
 
 [params]
 

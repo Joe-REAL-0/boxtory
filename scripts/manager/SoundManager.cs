@@ -6,7 +6,7 @@ using Godot;
 /// <summary>Loads the cue catalogue once and plays the committed gameplay events.</summary>
 public sealed partial class SoundManager : Node
 {
-	private const string Directory = "res://data/sfx/";
+	private const string Directory = "res://assets/sfx/";
 	private const int MaxOneShots = 12;
 	private const float FadeSeconds = 0.12f;
 	internal const float LoopGain = 0.32f;

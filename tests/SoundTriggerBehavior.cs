@@ -45,7 +45,8 @@ public partial class SoundTriggerBehavior : Node
 	internal static async System.Threading.Tasks.Task WaitForSilence(Node test)
 	{
 		var sounds = test.GetNode<SoundManager>("/root/SoundManager");
-		ulong deadline = Time.GetTicksMsec() + 2000;
+		// Leave time for the full research chime and its reverb after work stops.
+		ulong deadline = Time.GetTicksMsec() + 5000;
 		while (sounds.GetChildren().Any(node => node is AudioStreamPlayer { Playing: true } or AudioStreamPlayer2D { Playing: true }))
 		{
 			Require(Time.GetTicksMsec() < deadline, "A workshop voice was still playing after all work stopped");
@@ -324,7 +325,7 @@ public partial class SoundTriggerBehavior : Node
 		AudioStreamWav Sample(string name)
 		{
 			var wav = new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format8Bits, MixRate = 8000, Data = pcm };
-			wav.TakeOverPath($"res://data/sfx/{name}.ogg");
+			wav.TakeOverPath($"res://assets/sfx/{name}.ogg");
 			return wav;
 		}
 		var work = Sample("industrial_work");

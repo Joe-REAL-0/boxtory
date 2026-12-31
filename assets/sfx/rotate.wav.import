@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://chwbv35ylxnpa"
-path="res://.godot/imported/box_deploy.wav-1777c6036d8de2a2602fbac2af0229a0.sample"
+uid="uid://cs6q8spjfuxvx"
+path="res://.godot/imported/rotate.wav-2c4c5eb3cacffa38931c44160568f771.sample"
 
 [deps]
 
-source_file="res://data/sfx/box_deploy.wav"
-dest_files=["res://.godot/imported/box_deploy.wav-1777c6036d8de2a2602fbac2af0229a0.sample"]
+source_file="res://assets/sfx/rotate.wav"
+dest_files=["res://.godot/imported/rotate.wav-2c4c5eb3cacffa38931c44160568f771.sample"]
 
 [params]
 

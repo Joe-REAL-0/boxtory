@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://cs8q4omedm1ec"
-path="res://.godot/imported/ghost_place.wav-190a03f779fdacbd0e76f59dfbfbbb37.sample"
+uid="uid://c6v4qlw23vj2q"
+path="res://.godot/imported/belt_place.wav-097a54271c16d0af0e7d40ddfb341e6a.sample"
 
 [deps]
 
-source_file="res://data/sfx/ghost_place.wav"
-dest_files=["res://.godot/imported/ghost_place.wav-190a03f779fdacbd0e76f59dfbfbbb37.sample"]
+source_file="res://assets/sfx/belt_place.wav"
+dest_files=["res://.godot/imported/belt_place.wav-097a54271c16d0af0e7d40ddfb341e6a.sample"]
 
 [params]
 
