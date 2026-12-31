@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/GlobalSessionUI.cs" id="GlobalSessionUI"]
-[ext_resource type="Texture2D" path="res://assets/ui/pause_frame.svg" id="pause_frame"]
+[ext_resource type="Script" path="res://scripts/ui/PauseGlow.cs" id="PauseGlow"]
 [ext_resource type="Font" path="res://assets/ui/ui_bold_font.tres" id="ui_bold"]
 [ext_resource type="Script" path="res://scripts/ui/TactileTabButton.cs" id="TactileTabButton"]
 [ext_resource type="Script" path="res://scripts/ui/RecessedSlotContainer.cs" id="RecessedSlotContainer"]
@@ -14,6 +14,7 @@
 [ext_resource type="PackedScene" path="res://scene/prefab/menu/escape_menu.tscn" id="escape_menu"]
 [ext_resource type="Script" path="res://scripts/ui/TutorialDialog.cs" id="TutorialDialog"]
 [ext_resource type="Font" path="res://assets/ui/ui_font.tres" id="ui_font"]
+[ext_resource type="Shader" path="res://assets/ui/pause_glow.gdshader" id="pause_glow"]
 
 [sub_resource type="StyleBoxFlat" id="Status"]
 bg_color = Color(0.0392157, 0.0588235, 0.0823529, 1)
@@ -26,18 +27,6 @@ border_width_top = 1
 content_margin_top = 0.0
 border_width_bottom = 1
 content_margin_bottom = 0.0
-
-[sub_resource type="StyleBoxFlat" id="Paused"]
-bg_color = Color(0.0392157, 0.0588235, 0.0823529, 1)
-border_color = Color(0.219608, 0.168627, 0.0705882, 1)
-border_width_left = 1
-content_margin_left = 10.0
-border_width_right = 1
-content_margin_right = 10.0
-border_width_top = 1
-content_margin_top = 2.0
-border_width_bottom = 1
-content_margin_bottom = 2.0
 
 [sub_resource type="StyleBoxFlat" id="TutorialPanel"]
 bg_color = Color(0.0666667, 0.0941176, 0.129412, 0.96)
@@ -61,6 +50,13 @@ content_margin_right = 4.0
 content_margin_top = 1.0
 content_margin_bottom = 1.0
 
+[sub_resource type="ShaderMaterial" id="PauseGlowMaterial"]
+shader = ExtResource("pause_glow")
+shader_parameter/glow_color = Color(0.286275, 0.615686, 1, 1)
+shader_parameter/edge_alpha = 0.55
+shader_parameter/spread = 150.0
+shader_parameter/area = Vector2(1080, 720)
+
 [node name="GlobalUI" type="CanvasLayer" node_paths=PackedStringArray("FundsReadout", "ResearchReadout", "ResearchCapacityReadout", "ResearchBalanceRow")]
 layer = 10
 script = ExtResource("GlobalSessionUI")
@@ -72,25 +68,25 @@ BuildCaption = "ui.build_mode"
 DemolishCaption = "ui.demolish_mode"
 PowerCaption = "ui.power_control_mode"
 
+[node name="PauseGlowLayer" type="CanvasLayer" parent="."]
+layer = 0
+
+[node name="PauseFrame" type="ColorRect" parent="PauseGlowLayer"]
+visible = false
+material = SubResource("PauseGlowMaterial")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 1, 1, 1)
+script = ExtResource("PauseGlow")
+
 [node name="SessionOverlay" type="Control" parent="."]
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
-
-[node name="PauseFrame" type="NinePatchRect" parent="SessionOverlay"]
-mouse_filter = 2
-texture = ExtResource("pause_frame")
-patch_margin_left = 26
-patch_margin_right = 26
-patch_margin_top = 26
-patch_margin_bottom = 26
-visible = false
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 3.0
-offset_top = 3.0
-offset_right = -3.0
-offset_bottom = -3.0
 
 [node name="WorkspaceTabs" type="Control" parent="SessionOverlay"]
 unique_name_in_owner = true
@@ -102,11 +98,11 @@ offset_right = 126.0
 offset_bottom = 56.0
 
 [node name="Plate" type="Polygon2D" parent="SessionOverlay/WorkspaceTabs"]
-polygon = PackedVector2Array(1, 0, 251, 0, 233, 32, 19, 32)
+polygon = PackedVector2Array(0, 0, 252, 0, 252, 30, 0, 30)
 color = Color(0.0666667, 0.0941176, 0.129412, 1)
 
 [node name="Rim" type="Line2D" parent="SessionOverlay/WorkspaceTabs"]
-points = PackedVector2Array(1, 0, 251, 0, 233, 32, 19, 32)
+points = PackedVector2Array(0, 0, 252, 0, 252, 30, 0, 30)
 closed = true
 width = 1.0
 default_color = Color(0.168627, 0.231373, 0.305882, 1)
@@ -118,22 +114,24 @@ mouse_filter = 2
 theme_override_font_sizes/font_size = 11
 theme_override_colors/font_color = Color(0.560784, 0.639216, 0.721569, 1)
 theme_override_fonts/font = ExtResource("ui_bold")
+theme_override_styles/normal = SubResource("Status")
 text = "ui.inspect_mode"
-offset_left = 19.0
+offset_left = 24.0
 offset_top = 32.0
-offset_right = 233.0
+offset_right = 228.0
 offset_bottom = 56.0
 horizontal_alignment = 1
 vertical_alignment = 1
-theme_override_styles/normal = SubResource("Status")
+
 
 [node name="Tabs" type="HBoxContainer" parent="SessionOverlay/WorkspaceTabs"]
 mouse_filter = 2
 theme_override_constants/separation = 4
-offset_left = 20.0
-offset_top = 4.0
-offset_right = 232.0
-offset_bottom = 32.0
+alignment = 1
+offset_left = 0.0
+offset_top = 1.0
+offset_right = 252.0
+offset_bottom = 29.0
 
 [node name="BlueprintTab" type="Button" parent="SessionOverlay/WorkspaceTabs/Tabs"]
 unique_name_in_owner = true
@@ -195,10 +193,12 @@ metadata/_boxtory_hover_title = "ui.credits"
 metadata/_boxtory_hover_body = "ui.shows_net_income_over_the_last_second_expenses_count_as_negative"
 
 [node name="Icon" type="TextureRect" parent="SessionOverlay/GlobalResources/Funds/Readout/Rows/Balance"]
-mouse_filter = 2
+custom_minimum_size = Vector2(16, 16)
+size_flags_vertical = 4
 texture_filter = 1
 stretch_mode = 4
 texture = ExtResource("funds")
+
 
 [node name="Value" type="Label" parent="SessionOverlay/GlobalResources/Funds/Readout/Rows/Balance"]
 mouse_filter = 2
@@ -256,7 +256,8 @@ metadata/_boxtory_hover_title = "ui.research_data_stored_capacity"
 metadata/_boxtory_hover_body = "ui.shows_how_many_research_points_the_factory_advances_per_second"
 
 [node name="Icon" type="TextureRect" parent="SessionOverlay/GlobalResources/ResearchData/Readout/Rows/Balance"]
-mouse_filter = 2
+custom_minimum_size = Vector2(16, 16)
+size_flags_vertical = 4
 texture_filter = 1
 stretch_mode = 4
 texture = ExtResource("research_data")
@@ -420,8 +421,8 @@ autowrap_mode = 3
 [node name="PausedLabel" type="Label" parent="SessionOverlay"]
 unique_name_in_owner = true
 mouse_filter = 2
-theme_override_font_sizes/font_size = 12
-theme_override_colors/font_color = Color(0.960784, 0.72549, 0.258824, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_fonts/font = ExtResource("ui_bold")
 text = "ui.paused"
 visible = false
@@ -433,7 +434,6 @@ offset_right = 70.0
 offset_bottom = 128.0
 horizontal_alignment = 1
 vertical_alignment = 1
-theme_override_styles/normal = SubResource("Paused")
 
 [node name="EmergencyLoanDialog" parent="SessionOverlay" instance=ExtResource("emergency_loan_dialog")]
 visible = false
