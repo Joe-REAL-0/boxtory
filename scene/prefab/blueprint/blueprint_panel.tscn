@@ -37,11 +37,10 @@ anchor_bottom = 1.0
 offset_left = 16.0
 offset_top = 64.0
 offset_right = 272.0
-offset_bottom = -16.0
+offset_bottom = -56.0
 mouse_filter = 0
 script = ExtResource("ChamferPanelContainer")
 Cut = 8.0
-SpineColor = Color(0.9607843, 0.7254902, 0.2588235, 1)
 
 [node name="Padding" type="MarginContainer" parent="."]
 mouse_filter = 2
@@ -84,6 +83,7 @@ mouse_default_cursor_shape = 2
 text = "ui.box_size_lv1"
 script = ExtResource("TactileTabButton")
 size_flags_horizontal = 3
+SolidBar = true
 
 [node name="TierLv2" type="Button" parent="Padding/Content/Tier"]
 unique_name_in_owner = true
@@ -92,6 +92,7 @@ mouse_default_cursor_shape = 2
 text = "ui.box_size_lv2"
 script = ExtResource("TactileTabButton")
 size_flags_horizontal = 3
+SolidBar = true
 
 [node name="NestingDepth" type="Label" parent="Padding/Content"]
 unique_name_in_owner = true
@@ -125,31 +126,34 @@ theme_override_colors/font_placeholder_color = Color(0.5607843, 0.6392157, 0.721
 theme_override_styles/normal = SubResource("InputNormal")
 theme_override_styles/focus = SubResource("InputFocus")
 
-[node name="Actions" type="HBoxContainer" parent="Padding/Content"]
+[node name="Actions" type="VBoxContainer" parent="Padding/Content"]
 theme_override_constants/separation = 6
 
 [node name="SaveBlueprint" type="Button" parent="Padding/Content/Actions"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(110, 30)
+custom_minimum_size = Vector2(0, 32)
 mouse_default_cursor_shape = 2
 text = "ui.save_blueprint"
 script = ExtResource("TactileTabButton")
+SolidBar = true
 size_flags_horizontal = 3
 Active = true
 
 [node name="NewBlueprint" type="Button" parent="Padding/Content/Actions"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(84, 30)
+custom_minimum_size = Vector2(0, 32)
 mouse_default_cursor_shape = 2
 text = "ui.new_blank"
 script = ExtResource("TactileTabButton")
+SolidBar = true
 
 [node name="DeleteBlueprint" type="Button" parent="Padding/Content"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 28)
+custom_minimum_size = Vector2(0, 32)
 mouse_default_cursor_shape = 2
 text = "ui.delete_blueprint"
 script = ExtResource("TactileTabButton")
+SolidBar = true
 visible = false
 
 [node name="ScanDivider" type="ColorRect" parent="Padding/Content"]
@@ -227,3 +231,4 @@ custom_minimum_size = Vector2(0, 32)
 mouse_default_cursor_shape = 2
 text = "ui.open_blueprint_library"
 script = ExtResource("TactileTabButton")
+SolidBar = true

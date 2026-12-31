@@ -11,9 +11,14 @@ public sealed partial class ResearchTree : Control
 	private const float MinZoom = 0.25f;
 	private const float DefaultZoom = 0.65f;
 	private const float MaxZoom = 1.8f;
-	private const float FramePadding = 10;
-	private const float DividerThickness = 2f; // Render pixels, independent of map zoom.
 	private const string WelcomeTechnology = "K00";
+	private const float FramePadding = 10;
+	private const float LeftGutter = 88f; // Screen pixels reserved left of the map for lane labels and breathing room.
+	private const float BottomGutter = 58f; // Screen pixels reserved above the legend strip for the map.
+	private const float RightGutter = 16f; // Screen pixels between the map and the floating detail panel's right edge.
+	private const float DetailGap = 8f;
+	private const float DetailWidth = 264f;
+	private const float DividerThickness = 2f; // Render pixels, independent of map zoom.
 	private static readonly ResearchCategory[] Lanes = [ResearchCategory.Main, ResearchCategory.Industry, ResearchCategory.Resource, ResearchCategory.Logistics, ResearchCategory.Trade];
 	private static readonly Color DefaultRouteColor = new("394149");
 	private static readonly Color ReadyColor = new("A6DBFF");
@@ -45,10 +50,10 @@ public sealed partial class ResearchTree : Control
 	private bool _refreshOnShow;
 	private FactoryWorld? _world;
 	private int _shownZoom = -1;
-	private ChamferPanelContainer _mapFrame = null!;
-	private Label _mapSummary = null!;
 	private Label _zoomReadout = null!;
 	private Control _mapViewport = null!;
+	private Control _mapClip = null!;
+	private Control _legendFrame = null!;
 	private readonly Label[] _laneLabels = new Label[Lanes.Length];
 	private readonly Control[] _laneDividers = new Control[Lanes.Length - 1];
 	private Vector2 _cardSize;
@@ -106,6 +111,7 @@ public sealed partial class ResearchTree : Control
 		PopulateMap();
 		LayoutPanes();
 		_mapViewport.Resized += FrameCamera;
+		_mapViewport.Resized += LayoutPanes;
 		var research = ResearchManager.Instance;
 		ResearchNode? lastMain = null;
 		foreach (var node in _nodes)
@@ -154,10 +160,10 @@ public sealed partial class ResearchTree : Control
 
 	private void BindChart()
 	{
-		_mapFrame = GetNode<ChamferPanelContainer>("%ResearchChart");
-		_mapSummary = GetNode<Label>("%MapSummary");
 		_zoomReadout = GetNode<Label>("%ZoomReadout");
 		_mapViewport = GetNode<Control>("%MapViewport");
+		_mapClip = GetNode<Control>("%MapClip");
+		_legendFrame = GetNode<Control>("%LegendFrame");
 		_map = GetNode<Control>("%ResearchMap");
 		for (int i = 0; i < Lanes.Length; i++)
 		{
@@ -251,9 +257,8 @@ public sealed partial class ResearchTree : Control
 		_detail = GetNode<ChamferPanelContainer>("%ResearchDetail");
 		GetNode<BlueprintActionButton>("%CloseDetail").Pressed += () => TryCloseDetail();
 		_detailScroll = GetNode<ScrollContainer>("%DetailScroll");
+		StyleManager.Instance.StyleScrollContainer(_detailScroll);
 		_detailSheet = _detailScroll.GetNode<Control>("Sheet");
-		_detailSheet.MinimumSizeChanged += FitDetail;
-		_detail.MinimumSizeChanged += FitDetail;
 		_mapViewport.Resized += FitDetail;
 		_detailTitle = GetNode<Label>("%DetailTitle");
 		_description = GetNode<Label>("%Description");
@@ -370,8 +375,8 @@ public sealed partial class ResearchTree : Control
 			{
 				_cameraMoved = true;
 				_camera.MoveTo(_camera.Center + Vector2.Right * ((card.End.X - inspector.Position.X) / _camera.Zoom));
-				ApplyCamera();
 			}
+			ApplyCamera();
 		}
 	}
 
@@ -463,7 +468,6 @@ public sealed partial class ResearchTree : Control
 		_shownQueue.Clear();
 		_shownQueue.AddRange(research.Queue);
 		LayoutPanes();
-		_mapSummary.Text = research.PhaseOneComplete ? L10n.Text("game.phase_one_complete_you_can_keep_playing") : L10n.Format("ui.unlocked_042fad", _shownUnlocks, _nodes.Count);
 		foreach (var card in _cards.Values)
 		{
 			var node = card.Node;
@@ -490,7 +494,7 @@ public sealed partial class ResearchTree : Control
 					L10n.Text(node.RequiredFunds > 0 ? "ui.open_the_details_to_add_this_project_to_the_queue" : "ui.click_for_details_double_click_to_queue"));
 			}
 			Color color = StateColor(card.State);
-			card.Panel.Modulate = card.State == NodeState.Unavailable ? new Color(0.65f, 0.65f, 0.65f) : Colors.White;
+			// Unavailable degrades text only; the card keeps its normal surface and icon colors.
 			if (!revealed) continue;
 			if (node.Id == WelcomeTechnology)
 			{
@@ -508,8 +512,7 @@ public sealed partial class ResearchTree : Control
 			bool isSelected = card.Node == _selected;
 			bool prerequisite = _selected?.Prerequisites.Contains(card.Node.Id) ?? false;
 			card.Panel.HighlightBorder = isSelected ? selectedColor : null;
-			card.Panel.GradientBorder = isSelected ? selectedColor!.Value.Lightened(0.2f)
-				: prerequisite ? selectedColor : StyleManager.Instance.BevelLight;
+			card.Panel.BorderColor = isSelected ? null : prerequisite ? selectedColor : null;
 			card.Panel.QueueRedraw();
 		}
 		_map.QueueRedraw();
@@ -558,6 +561,7 @@ public sealed partial class ResearchTree : Control
 			NodeState.Running => RunningColor,
 			NodeState.Queued => style.ToggleBlue,
 			NodeState.Ready => ReadyColor,
+			NodeState.Unavailable => style.InkMuted,
 			_ => style.InkSecondary
 		};
 	}
@@ -584,18 +588,39 @@ public sealed partial class ResearchTree : Control
 
 	private void LayoutPanes()
 	{
-		_mapFrame.OffsetTop = _sessionUi.ResearchContentTop;
+		_mapViewport.OffsetTop = _sessionUi.ResearchContentTop;
+		_mapClip.OffsetLeft = LeftGutter;
+		_mapClip.OffsetRight = -RightReserve;
+		_mapClip.OffsetBottom = -BottomReserve;
 		FitDetail();
+		ApplyCamera();
+	}
+
+	// Space reserved at the bottom for the legend strip: its height plus a small gap.
+	private float BottomReserve
+	{
+		get
+		{
+			float legendTop = _legendFrame.Position.Y;
+			return legendTop > 0 ? _mapViewport.Size.Y - legendTop + FramePadding : BottomGutter;
+		}
 	}
 
 	private void FitDetail()
 	{
-		if (!_detail.Visible) return;
-		float chrome = _detail.GetCombinedMinimumSize().Y - _detailScroll.GetCombinedMinimumSize().Y;
-		float available = Mathf.Max(0, _mapViewport.Size.Y - _detail.OffsetTop - FramePadding - chrome);
-		var minimum = new Vector2(0, Mathf.Min(_detailSheet.GetCombinedMinimumSize().Y, available));
-		if (_detailScroll.CustomMinimumSize != minimum) _detailScroll.CustomMinimumSize = minimum;
-		_detail.OffsetBottom = _detail.OffsetTop + _detail.GetCombinedMinimumSize().Y;
+		_detail.OffsetRight = -RightGutter;
+		_detail.OffsetLeft = -RightGutter - DetailWidth;
+		_detailScroll.CustomMinimumSize = Vector2.Zero;
+		// Start below the global research queue when it is showing, and fill down to the legend strip.
+		float top = 0f;
+		if (_sessionUi.ResearchQueue.IsVisibleInTree())
+		{
+			float queueBottom = _sessionUi.ResearchQueue.GetGlobalRect().End.Y - _mapViewport.GetGlobalRect().Position.Y + FramePadding;
+			if (queueBottom > 0) top = queueBottom;
+		}
+		float bottom = Mathf.Max(top, _legendFrame.Position.Y > 0 ? _legendFrame.Position.Y - FramePadding : _mapViewport.Size.Y - BottomGutter);
+		_detail.OffsetTop = top;
+		_detail.OffsetBottom = bottom;
 	}
 
 	public override void _Process(double delta)
@@ -694,11 +719,11 @@ public sealed partial class ResearchTree : Control
 	public override void _Input(InputEvent e)
 	{
 		if (MapInputBlocked || !WorkspaceCamera.TryGetZoomPointer(e, out var pointer)) return;
-		var viewport = _mapViewport.GetGlobalRect();
+		var viewport = _mapClip.GetGlobalRect();
 		if (!viewport.HasPoint(pointer) || (_detail.Visible && _detail.GetGlobalRect().HasPoint(pointer)) ||
 			_sessionUi.BlocksWorld(pointer)) return;
 		// The screen-space gutter changes size in map units when zooming. Clamp after the new zoom is known.
-		if (_camera.ZoomAt(e, pointer - viewport.GetCenter(), new Rect2(Vector2.Zero, MapExtent(MinZoom))))
+		if (_camera.ZoomAt(e, pointer - viewport.GetCenter(), new Rect2(Vector2.One * -1e5f, Vector2.One * 2e5f)))
 		{
 			_cameraMoved = true;
 			ApplyCamera();
@@ -713,7 +738,7 @@ public sealed partial class ResearchTree : Control
 		if (!TryCloseDetail()) SwitchStandaloneWorkspace(WorkspaceKind.Factory);
 	}
 
-	private Vector2 CameraOrigin() => _mapViewport.Size * 0.5f;
+	private Vector2 CameraOrigin() => _mapClip.Size * 0.5f;
 
 	private void FrameCamera()
 	{
@@ -758,13 +783,23 @@ public sealed partial class ResearchTree : Control
 			_zoomReadout.Text = $"{percent}%";
 		}
 	}
-	private Vector2 MapExtent(float zoom) => _map.Size + Vector2.Right * ((_detail.Size.X - _detail.OffsetRight) / zoom);
+	private float RightReserve => _detail.Visible ? RightGutter + DetailWidth + DetailGap : 0f;
+
 	private Rect2 CameraBounds()
 	{
-		var inset = (CameraOrigin() - Vector2.One * FramePadding) / _camera.Zoom;
-		var extent = MapExtent(_camera.Zoom);
-		var min = inset.Min(extent / 2);
-		return new Rect2(min, extent - min * 2);
+		var origin = CameraOrigin();
+		var zoom = _camera.Zoom;
+		var (minX, maxX) = AxisRange(_map.Size.X, origin.X, zoom);
+		var (minY, maxY) = AxisRange(_map.Size.Y, origin.Y, zoom);
+		return new Rect2(minX, minY, maxX - minX, maxY - minY);
+	}
+
+	// Keep the whole map inside the clip rect; when it fits, center it and stop panning.
+	private static (float Min, float Max) AxisRange(float mapSize, float origin, float zoom)
+	{
+		float inset = (origin - FramePadding) / zoom;
+		float min = Mathf.Min(inset, mapSize * 0.5f);
+		return (min, mapSize - min);
 	}
 	private void DrawRoutes()
 	{

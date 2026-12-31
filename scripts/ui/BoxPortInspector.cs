@@ -59,6 +59,7 @@ internal sealed partial class BoxPortInspector : VBoxContainer
 		_hint = GetNode<Label>("Hint");
 		_defaultHint = _hint.Text;
 		_graphScroll = GraphPage.Instantiate<ScrollContainer>();
+		StyleManager.Instance.StyleScrollContainer(_graphScroll);
 		_graph = _graphScroll.GetNode<BoxRouteGraph>("BoxRouteGraph");
 		_graph.Bind(SelectCore, SelectPort, SelectLink);
 		_sidePanel.AddPage(_graphScroll, GraphPageTitle);

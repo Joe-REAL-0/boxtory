@@ -102,6 +102,7 @@ public partial class SearchDropdown : CanvasLayer
 		var content = _panel.GetNode<VBoxContainer>("Padding/Content");
 		_search = content.GetNode<LineEdit>("Search");
 		_scroll = content.GetNode<ScrollContainer>("Scroll");
+		StyleManager.Instance.StyleScrollContainer(_scroll);
 		_grid = _scroll.GetNode<GridContainer>("Options");
 		_results = content.GetNode<Label>("Header/Results");
 		_noMatches = content.GetNode<Label>("NoMatches");

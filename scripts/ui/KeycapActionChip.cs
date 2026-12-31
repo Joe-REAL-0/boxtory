@@ -94,41 +94,38 @@ internal sealed partial class KeycapActionChip : Control
 		float keyWidth = Mathf.Max(24f, KeyText.Length * 8f + 12f);
 		if ((int)keyWidth % 2 != 0) keyWidth += 1f;
 
-		// Backing plate behind chip so bottom-right legend stays legible over any world state
-		var pillRect = new Rect2(0, 1f, Size.X, Size.Y - 2f);
-		DrawRect(pillRect, new Color(StyleManager.Instance.SurfacePanelSolid, 0.88f));
-		DrawRect(pillRect, _activeAccent ?? StyleManager.Instance.BorderStruct, false, 1f);
+		var sm = StyleManager.Instance;
+		// Opaque backing plate so the legend stays legible over any world state.
+		var plateRect = new Rect2(0, 0, Size.X, Size.Y);
+		sm.DrawFlatPanel(this, plateRect, sm.SurfacePanelSolid, sm.BorderStruct, sm.OutlineHard);
 
 		var capRect = new Rect2(2f, 2f, keyWidth, Size.Y - 4f);
-		var capFill = _activeAccent.HasValue
-			? (_activeAccent.Value == StyleManager.Instance.SignalCoral
-				? StyleManager.Instance.SignalCoralBacking
-				: (_activeAccent.Value == StyleManager.Instance.SignalAmber
-					? StyleManager.Instance.SignalAmberBacking
-					: StyleManager.Instance.SurfaceActive))
-			: (_hovered && Clickable ? StyleManager.Instance.SurfaceHover : StyleManager.Instance.SurfaceKeycap);
-		var capBorder = _activeAccent ?? (_hovered && Clickable ? StyleManager.Instance.SignalCyan : StyleManager.Instance.BorderStruct);
-		var capTop = _activeAccent ?? StyleManager.Instance.BevelLight;
+		var capFill = _pressed ? sm.SignalCyan
+			: _activeAccent == sm.SignalCoral ? sm.SignalCoralBacking
+			: _activeAccent == sm.SignalAmber ? sm.SignalAmberBacking
+			: _activeAccent.HasValue ? sm.SurfaceActive
+			: _hovered && Clickable ? sm.SurfaceHover : sm.SurfaceKeycap;
+		var capBorder = _pressed ? sm.SignalCyan
+			: _activeAccent ?? (_hovered && Clickable ? sm.BorderStrong : sm.BorderStruct);
+		sm.DrawKeycap(this, capRect, capFill, capBorder);
 
-		StyleManager.Instance.DrawKeycap(this, capRect, capFill, capBorder, capTop, StyleManager.Instance.BevelDark, topRightCut: 2f, pressed: _pressed);
-
-		float shift = _pressed ? 2f : 0f;
+		var keyCol = _pressed ? sm.OutlineHard : _activeAccent ?? sm.InkPrimary;
 		DrawString(
-			StyleManager.Instance.MonoBoldFont,
-			new Vector2(capRect.Position.X, 17f + shift),
+			sm.MonoBoldFont,
+			new Vector2(capRect.Position.X, 18f),
 			KeyText,
 			HorizontalAlignment.Center,
 			capRect.Size.X,
-			StyleManager.Instance.SizeMicroTag,
-			_activeAccent ?? StyleManager.Instance.InkPrimary);
+			sm.SizeMicroTag,
+			keyCol);
 
 		DrawString(
-			StyleManager.Instance.UiFont,
+			sm.UiFont,
 			new Vector2(capRect.End.X + 6f, 18f),
 			_displayAction,
 			HorizontalAlignment.Left,
 			Size.X - capRect.End.X - 6f,
-			StyleManager.Instance.SizeBodyMeta,
-			_activeAccent ?? (_hovered && Clickable ? StyleManager.Instance.InkPrimary : StyleManager.Instance.InkSecondary));
+			sm.SizeBodyMeta,
+			_pressed ? sm.OutlineHard : _activeAccent ?? (_hovered && Clickable ? sm.InkPrimary : sm.InkSecondary));
 	}
 }

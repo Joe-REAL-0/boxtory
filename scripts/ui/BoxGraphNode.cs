@@ -26,7 +26,7 @@ internal sealed partial class BoxGraphNode : BaseButton
 		var style = StyleManager.Instance;
 		var rect = new Rect2(Vector2.Zero, Size);
 		bool highlighted = Active || HasFocus() || IsHovered();
-		style.DrawKeycap(this, rect.Grow(-1), Active ? style.SurfaceActive : IsHovered() ? style.SurfaceHover : style.SurfaceKeycap,
-			highlighted ? style.SignalCyan : style.BorderStruct, style.BevelLight, style.BevelDark, topRightCut: 0f, pressed: IsPressed());
+		style.DrawKeycap(this, rect, Active ? style.SurfaceActive : IsHovered() ? style.SurfaceHover : style.SurfaceKeycap,
+			highlighted ? style.SignalCyan : style.BorderStruct, IsPressed());
 	}
 }

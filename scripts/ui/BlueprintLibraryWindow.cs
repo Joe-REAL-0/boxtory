@@ -64,6 +64,7 @@ internal sealed partial class BlueprintLibraryWindow : Control
 		_blueprintDetails = GetNode<VBoxContainer>("%BlueprintDetails");
 		_grid = GetNode<GridContainer>("%BlueprintBrowserGrid");
 		_scroll = GetNode<ScrollContainer>("%BlueprintBrowserScroll");
+		StyleManager.Instance.StyleScrollContainer(_scroll);
 		_nameInput = GetNode<LineEdit>("%LibraryBlueprintName");
 		_folderInput = GetNode<LineEdit>("%BlueprintFolderName");
 		_empty = GetNode<Label>("%Empty");

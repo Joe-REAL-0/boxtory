@@ -77,7 +77,7 @@ public partial class WorkshopHud : Control
 
 	// Module C: Placement Strip
 	private HBoxContainer _placementStripAnchor = null!;
-	private ChamferPanelContainer _placementStrip = null!;
+	private Control _placementStrip = null!;
 	private KeycapActionChip _variantChip = null!;
 	private KeycapActionChip _reselectChip = null!, _rotateChip = null!;
 	private BuildingVariantStrip _variantStrip = null!;
@@ -209,9 +209,10 @@ public partial class WorkshopHud : Control
 		_cardPanel = GetNode<ChamferPanelContainer>("FloatingBuildDockAnchor/BuildCardStrip");
 		_categoryPanel = GetNode<ChamferPanelContainer>("FloatingBuildDockAnchor/BuildCategoryBar");
 		_cardScroll = GetNode<ScrollContainer>("FloatingBuildDockAnchor/BuildCardStrip/Margin/Carousel/CardScroll");
+		StyleManager.Instance.StyleScrollContainer(_cardScroll);
 		_cardRow = GetNode<HBoxContainer>("FloatingBuildDockAnchor/BuildCardStrip/Margin/Carousel/CardScroll/BuildCards");
 		_placementStripAnchor = GetNode<HBoxContainer>("PlacementStripAnchor");
-		_placementStrip = GetNode<ChamferPanelContainer>("PlacementStripAnchor/PlacementStrip");
+		_placementStrip = GetNode<Control>("PlacementStripAnchor/PlacementStrip");
 		_variantChip = GetNode<KeycapActionChip>("PlacementStripAnchor/PlacementStrip/Margin/Hints/Variant");
 		_rotateChip = GetNode<KeycapActionChip>("PlacementStripAnchor/PlacementStrip/Margin/Hints/Rotate");
 		_reselectChip = GetNode<KeycapActionChip>("PlacementStripAnchor/PlacementStrip/Margin/Hints/Reselect");
@@ -225,6 +226,7 @@ public partial class WorkshopHud : Control
 		_inspector = GetNode<ChamferPanelContainer>("BuildingInspectorAnchor/BuildingInspector");
 		_subInfo = GetNode<InspectorSubPanel>("BuildingInspectorAnchor/SubInfoPanel");
 		_inspectorScroll = GetNode<ScrollContainer>("BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent/InspectorScroll");
+		StyleManager.Instance.StyleScrollContainer(_inspectorScroll);
 		_inspectorBody = GetNode<VBoxContainer>("BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent/InspectorScroll/Body");
 		_inspectTitle = GetNode<Label>("BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent/Header/Title");
 		_inspectStatusText = GetNode<Label>("BuildingInspectorAnchor/BuildingInspector/Margin/InspectorContent/Header/Status");
@@ -302,7 +304,7 @@ public partial class WorkshopHud : Control
 
 		_buildKeyChip.ActiveAccent = mode == HudMode.Build ? StyleManager.Instance.SignalCyan : null;
 		_demolishKeyChip.ActiveAccent = mode == HudMode.Demolish ? StyleManager.Instance.SignalCoral : null;
-		_powerKeyChip.ActiveAccent = mode == HudMode.Power ? StyleManager.Instance.SignalCyan : null;
+		_powerKeyChip.ActiveAccent = mode == HudMode.Power ? StyleManager.Instance.SignalAmber : null;
 		_returnKeyChip.Visible = mode is HudMode.Demolish or HudMode.Power;
 		_operationHints.Visible = mode != HudMode.Build;
 		UpdateBottomModules(animate && changed, userInitiated: animate && changed);

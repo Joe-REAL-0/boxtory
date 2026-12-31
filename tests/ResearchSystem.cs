@@ -1544,7 +1544,7 @@ public partial class ResearchSystem : Node
 				"Research did not retain the global resource controls or show inspection mode");
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			var mapViewport = (Control)tree.FindChild("MapViewport", true, false);
-			var map = mapViewport.GetNode<Control>("ResearchMap");
+			var map = mapViewport.FindChild("ResearchMap", true, false) as Control ?? throw new InvalidOperationException();
 			Button Card(string id) => (Button)map.FindChild(id, true, false);
 			var cards = ResearchManager.Nodes.Select(node => Card(node.Id)).ToArray();
 			Control Frame(string id) => (Control)Card(id).GetParent();
@@ -1598,7 +1598,7 @@ public partial class ResearchSystem : Node
 			var overlayQueue = main.GetNode<GlobalResearchQueue>("GlobalUI/SessionOverlay/ResearchQueue");
 			var enqueue = (Button)tree.FindChild("Enqueue", true, false);
 			var withdraw = tree.GetNode<Button>("%Withdraw");
-			var chart = tree.GetNode<Control>("ResearchChart");
+			var chart = tree.GetNode<Control>("%MapViewport");
 			float emptyMapTop = chart.OffsetTop;
 			Require(!overlayQueue.IsVisibleInTree(), "Empty queue was visible");
 			var requiredLabel = (Label)tree.FindChild("RequiredData", true, false);
@@ -1618,17 +1618,17 @@ public partial class ResearchSystem : Node
 				string state = research.IsUnlocked(selected) ? "Unlocked" : research.CurrentProject?.Id == id ? "Running" :
 					research.Queue.Contains(id) ? "Queued" : research.IsRevealed(selected) &&
 					(selected.RequiredData == 0 || research.HasResearchStation) ? "Ready" : "Locked";
-				Color selectedColor = tree.GetNode<Label>($"ResearchChart/Inset/Body/Legend/{state}/Caption").GetThemeColor("font_color");
+				Color selectedColor = tree.GetNode<Label>($"MapViewport/LegendFrame/Inset/Legend/{state}/Caption").GetThemeColor("font_color");
 				foreach (var node in ResearchManager.Nodes)
 				{
 					var panel = (ChamferPanelContainer)Frame(node.Id);
 					Color? solid = node.Id == id ? selectedColor : null;
-					Color gradient = node.Id == id ? selectedColor.Lightened(0.2f)
-						: selected.Prerequisites.Contains(node.Id) ? selectedColor : StyleManager.Instance.BevelLight;
+					Color? prerequisiteBorder = node.Id != id && selected.Prerequisites.Contains(node.Id) ? selectedColor : null;
 					Require(panel.HighlightBorder.HasValue == solid.HasValue &&
 						(!solid.HasValue || panel.HighlightBorder.GetValueOrDefault().IsEqualApprox(solid.Value)) &&
-						panel.GradientBorder.HasValue && panel.GradientBorder.Value.IsEqualApprox(gradient),
-						$"Selecting {id} gave {node.Id} incorrect solid or gradient border colors");
+						panel.BorderColor.HasValue == prerequisiteBorder.HasValue &&
+						(!prerequisiteBorder.HasValue || panel.BorderColor.Value.IsEqualApprox(prerequisiteBorder.Value)),
+						$"Selecting {id} gave {node.Id} incorrect highlight or prerequisite border colors");
 				}
 			}
 			async System.Threading.Tasks.Task Pick(string id)
@@ -1913,7 +1913,7 @@ public partial class ResearchSystem : Node
 				viewport.PushInput(new InputEventMouseMotion { Position = to, Relative = to - from, ButtonMask = MouseButtonMask.Left }, true);
 				viewport.PushInput(new InputEventMouseButton { Position = to, ButtonIndex = MouseButton.Left }, true);
 				var last = cards.MaxBy(card => card.GlobalPosition.X)!.GetParent<Control>().GetGlobalRect();
-				Require(last.End.X < detail.GetGlobalRect().Position.X && last.Position.X >= mapViewport.GlobalPosition.X,
+				Require(last.End.X <= mapViewport.GetGlobalRect().End.X && !last.Intersects(detail.GetGlobalRect()),
 					$"Rightmost technology is hidden at {map.Scale.X:P0} zoom: card={last}, inspector={detail.GetGlobalRect()}");
 			}
 			Click(viewport, factoryTab);

@@ -54,6 +54,7 @@ public sealed class StyleManager
 	public Color InkPrimary { get; } = new("ECF2F8");
 	public Color InkSecondary { get; } = new("8FA3B8");
 	public Color InkMuted { get; } = new("52657A");
+	public Color BorderStrong { get; } = new("52657A");
 
 	// 5. Typography Sizes
 	public int SizeDataHero => 20;
@@ -155,68 +156,125 @@ public sealed class StyleManager
 		if (highlightBorder.HasValue) canvas.DrawPolyline(closed, highlightBorder.Value, 2f, false);
 	}
 
+	public enum ButtonState { Normal, Hover, Pressed, Selected, Disabled }
+
+	/// <summary>Flat rectangular panel: solid fill + 1px structural border, optional 1px outer outline.</summary>
+	public void DrawFlatPanel(CanvasItem canvas, Rect2 rect, Color fill, Color border, Color? outerOutline = null)
+	{
+		if (rect.Size.X <= 2 || rect.Size.Y <= 2) return;
+		canvas.DrawRect(rect, outerOutline ?? fill);
+		var body = outerOutline.HasValue ? rect.Grow(-1f) : rect;
+		canvas.DrawRect(body, fill);
+		canvas.DrawRect(body.Grow(-0.5f), border, false, 1f);
+	}
+
 	/// <summary>
-	/// Draws a二级 tactile keycap (top-right 4px chamfer, 2px top bevel highlight, 2px bottom dark thickness,
-	/// and 2px downward physical sink when pressed).
+	/// Station Console outlined button (Section 5.1). Returns the text color for the state.
+	/// No displacement, no bevel, no chamfer.
+	/// </summary>
+	public Color DrawOutlinedButton(
+		CanvasItem canvas,
+		Rect2 rect,
+		ButtonState state,
+		bool primary = false,
+		bool danger = false,
+		bool secondary = false)
+	{
+		Color fill, border, text;
+		if (danger)
+		{
+			fill = state == ButtonState.Pressed ? SignalCoral : state == ButtonState.Hover ? SignalCoralBacking : SurfacePanelSolid;
+			border = SignalCoral;
+			text = state == ButtonState.Pressed ? OutlineHard : SignalCoral;
+			if (state == ButtonState.Disabled) { fill = SurfacePanelSolid; border = BorderStruct; text = InkMuted; }
+		}
+		else if (primary)
+		{
+			fill = state == ButtonState.Hover ? SignalCyan.Lightened(0.08f) : SignalCyan;
+			border = state == ButtonState.Hover ? InkPrimary : SignalCyan;
+			text = OutlineHard;
+			if (state == ButtonState.Disabled) { fill = SurfacePanelSolid; border = BorderStruct; text = InkMuted; }
+		}
+		else if (secondary)
+		{
+			fill = state == ButtonState.Hover ? SurfaceHover : Colors.Transparent;
+			border = state == ButtonState.Pressed ? SignalCyan : BorderStrong;
+			text = state == ButtonState.Pressed ? SignalCyan : state == ButtonState.Hover ? InkPrimary : InkSecondary;
+			if (state == ButtonState.Disabled) { fill = Colors.Transparent; border = BorderStruct; text = InkMuted; }
+		}
+		else
+		{
+			switch (state)
+			{
+				case ButtonState.Hover:
+					fill = SurfaceHover; border = BorderStrong; text = InkPrimary; break;
+				case ButtonState.Pressed:
+					fill = SignalCyan; border = SignalCyan; text = OutlineHard; break;
+				case ButtonState.Selected:
+					fill = SurfaceActive; border = SignalCyan; text = SignalCyan; break;
+				case ButtonState.Disabled:
+					fill = SurfacePanelSolid; border = BorderStruct; text = InkMuted; break;
+				default:
+					fill = SurfaceKeycap; border = BorderStruct; text = InkPrimary; break;
+			}
+		}
+
+		if (fill.A > 0)
+		{
+			canvas.DrawRect(rect, fill);
+			canvas.DrawRect(rect.Grow(-0.5f), border, false, 1f);
+		}
+		else
+		{
+			canvas.DrawRect(rect.Grow(-0.5f), border, false, 1f);
+		}
+		return text;
+	}
+
+	/// <summary>
+	/// Station Console flat control surface (no keycap bevel, no chamfer, no press sink).
 	/// </summary>
 	public void DrawKeycap(
 		CanvasItem canvas,
 		Rect2 rect,
 		Color fill,
 		Color border,
-		Color topBevel,
-		Color bottomThickness,
-		float topRightCut = 4f,
 		bool pressed = false)
 	{
-		float yOffset = pressed ? 2f : 0f;
-		var capRect = new Rect2(rect.Position.X, rect.Position.Y + yOffset, rect.Size.X, rect.Size.Y - yOffset);
-		if (capRect.Size.X <= 2 || capRect.Size.Y <= 2) return;
-
-		// Hard 1px outer black outline
-		var outerPoly = BuildChamferPolygon(capRect.Grow(1f), 0f, topRightCut > 0 ? topRightCut + 1f : 0f, 0f, 0f);
-		canvas.DrawColoredPolygon(outerPoly, OutlineHard);
-
-		// Fill body
-		var bodyPoly = BuildChamferPolygon(capRect, 0f, topRightCut, 0f, 0f);
-		canvas.DrawColoredPolygon(bodyPoly, fill);
-
-		if (!pressed)
-		{
-			// 2px top bevel highlight along flat top & chamfer
-			float topSpan = capRect.Size.X - topRightCut - 2f;
-			if (topSpan > 0)
-				canvas.DrawRect(new Rect2(capRect.Position.X + 1f, capRect.Position.Y + 1f, topSpan, 2f), topBevel);
-			// 2px bottom physical thickness band
-			canvas.DrawRect(new Rect2(capRect.Position.X + 1f, capRect.End.Y - 3f, capRect.Size.X - 2f, 2f), bottomThickness);
-		}
-
-		// Structural border
-		var strokePts = BuildChamferPolygon(capRect.Grow(-0.5f), 0f, topRightCut, 0f, 0f);
-		var closed = new Vector2[strokePts.Length + 1];
-		strokePts.CopyTo(closed, 0);
-		closed[^1] = strokePts[0];
-		canvas.DrawPolyline(closed, border, 1f, false);
+		if (rect.Size.X <= 2 || rect.Size.Y <= 2) return;
+		canvas.DrawRect(rect, fill);
+		if (pressed) canvas.DrawRect(rect.Grow(-1f), SignalCyan, false, 2f);
+		canvas.DrawRect(rect.Grow(-0.5f), border, false, 1f);
 	}
 
 	/// <summary>
-	/// Draws a recessed well (icon box, inventory slot, numeric readout) with 2px BevelDark top inner shadow
-	/// and 1px BorderStruct bottom rim.
+	/// Recessed well (icon box, inventory slot, numeric readout): darker solid fill + 1px structural border, no inner shadow.
 	/// </summary>
 	public void DrawRecessedWell(CanvasItem canvas, Rect2 rect, Color? fillOverride = null, Color? borderOverride = null)
 	{
 		if (rect.Size.X <= 2 || rect.Size.Y <= 2) return;
-		var fill = fillOverride ?? SurfaceRecessed;
-		var rim = borderOverride ?? BorderStruct;
+		canvas.DrawRect(rect, fillOverride ?? SurfaceRecessed);
+		canvas.DrawRect(rect.Grow(-0.5f), borderOverride ?? BorderStruct, false, 1f);
+	}
 
-		canvas.DrawRect(rect, OutlineHard);
-		var inner = rect.Grow(-1f);
-		canvas.DrawRect(inner, fill);
-		// 2px top inner shadow
-		if (inner.Size.Y > 3f)
-			canvas.DrawRect(new Rect2(inner.Position.X, inner.Position.Y, inner.Size.X, 2f), BevelDark);
-		// 1px bottom structural rim
-		canvas.DrawRect(new Rect2(rect.Position.X, rect.End.Y - 1f, rect.Size.X, 1f), rim);
+	/// <summary>Flat scrollbar: SurfaceRecessed track, BorderStrong square grabber; hover and press use InkSecondary.</summary>
+	public void StyleScrollContainer(ScrollContainer scroll)
+	{
+		foreach (var bar in new ScrollBar[] { scroll.GetVScrollBar(), scroll.GetHScrollBar() })
+		{
+			bar.AddThemeStyleboxOverride("scroll", MakeScrollBarBox(SurfaceRecessed));
+			bar.AddThemeStyleboxOverride("scroll_focus", MakeScrollBarBox(SurfaceRecessed));
+			bar.AddThemeStyleboxOverride("grabber", MakeScrollBarBox(BorderStrong));
+			bar.AddThemeStyleboxOverride("grabber_highlight", MakeScrollBarBox(InkSecondary));
+			bar.AddThemeStyleboxOverride("grabber_pressed", MakeScrollBarBox(InkSecondary));
+		}
+	}
+
+	private static StyleBoxFlat MakeScrollBarBox(Color bg)
+	{
+		var box = new StyleBoxFlat { BgColor = bg, ContentMarginLeft = 3, ContentMarginRight = 3, ContentMarginTop = 3, ContentMarginBottom = 3 };
+		box.SetCornerRadiusAll(0);
+		return box;
 	}
 
 	/// <summary>
@@ -274,6 +332,15 @@ public sealed class StyleManager
 		// Bottom-Right
 		canvas.DrawLine(br, br + new Vector2(-arm, 0), color, thickness, false);
 		canvas.DrawLine(br, br + new Vector2(0, -arm), color, thickness, false);
+	}
+
+	/// <summary>Stops Godot's built-in Button text from drawing under a custom _Draw label.</summary>
+	public void HideButtonText(Button button)
+	{
+		foreach (string name in new[] { "font_color", "font_hover_color", "font_pressed_color",
+			"font_hover_pressed_color", "font_focus_color", "font_disabled_color", "font_outline_color" })
+			button.AddThemeColorOverride(name, Colors.Transparent);
+		button.AddThemeConstantOverride("outline_size", 0);
 	}
 
 	/// <summary>Applies typography token overrides to a Label.</summary>

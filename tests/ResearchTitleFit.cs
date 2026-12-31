@@ -23,7 +23,7 @@ public partial class ResearchTitleFit : Node
 				TranslationServer.SetLocale(locale);
 				await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 				await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-				var legend = tree.GetNode<Control>("ResearchChart/Inset/Body/Legend");
+				var legend = tree.GetNode<Control>("MapViewport/LegendFrame/Inset/Legend");
 				foreach (var (state, key) in new[] { ("Unlocked", "ui.unlocked_59c3ed"), ("Ready", "ui.ready"),
 					("Queued", "ui.queued"), ("Running", "ui.researching"), ("Locked", "ui.locked_7bf7f8") })
 				{

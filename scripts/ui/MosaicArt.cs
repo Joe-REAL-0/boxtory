@@ -67,23 +67,68 @@ internal static class MosaicArt
 		return id != null && Tiles.TryGetValue(id, out tile);
 	}
 
-	internal static void Draw(CanvasItem canvas, Rect2 bounds, BlueprintMosaic mosaic, bool markEmpty = false)
+	internal static int Count(BlueprintMosaic mosaic)
+	{
+		int count = 0;
+		for (int i = 0; i < 4; i++)
+			if (TryGet(mosaic.At(i), out _)) count++;
+		return count;
+	}
+
+	internal static Rect2 Area(Rect2 bounds)
+	{
+		float side = Mathf.Min(bounds.Size.X, bounds.Size.Y);
+		return new Rect2(bounds.GetCenter() - Vector2.One * (side * .5f), Vector2.One * side);
+	}
+
+	internal static void Draw(CanvasItem canvas, Rect2 bounds, BlueprintMosaic mosaic)
 	{
 		var style = StyleManager.Instance;
-		float side = Mathf.Min(bounds.Size.X, bounds.Size.Y) * .5f;
-		var origin = bounds.GetCenter() - Vector2.One * side;
-		canvas.DrawRect(new Rect2(origin, Vector2.One * (side * 2)), style.SurfaceRecessed);
+		var area = Area(bounds);
+		canvas.DrawRect(area, style.SurfaceRecessed);
+		int count = 0;
+		Tile first = default, second = default, third = default;
 		for (int i = 0; i < 4; i++)
 		{
-			var rect = new Rect2(origin + new Vector2(i % 2, i / 2) * side, Vector2.One * side);
-			if (TryGet(mosaic.At(i), out var tile)) tile.Draw(canvas, rect);
-			else if (markEmpty)
-			{
-				var font = style.MonoBoldFont;
-				const int fontSize = 16;
-				float baseline = rect.GetCenter().Y + (font.GetAscent(fontSize) - font.GetDescent(fontSize)) * .5f;
-				canvas.DrawString(font, new Vector2(rect.Position.X, baseline), "+", HorizontalAlignment.Center, side, fontSize, style.InkSecondary);
-			}
+			if (!TryGet(mosaic.At(i), out var tile)) continue;
+			if (count == 0) first = tile;
+			else if (count == 1) second = tile;
+			else if (count == 2) third = tile;
+			count++;
 		}
+		Vector2 half = Vector2.One * (area.Size.X * .5f);
+		switch (count)
+		{
+			case 0: return;
+			case 1:
+				first.Draw(canvas, area);
+				return;
+			case 2:
+				first.Draw(canvas, area);
+				var corner = new Rect2(area.End - half, half);
+				canvas.DrawRect(corner, style.SurfaceRecessed);
+				second.Draw(canvas, corner);
+				return;
+			case 3:
+				first.Draw(canvas, new Rect2(area.Position + new Vector2(half.X * .5f, 0), half));
+				second.Draw(canvas, new Rect2(area.Position + new Vector2(0, half.Y), half));
+				third.Draw(canvas, new Rect2(area.Position + half, half));
+				return;
+			default:
+				for (int i = 0; i < 4; i++)
+					if (TryGet(mosaic.At(i), out var tile))
+						tile.Draw(canvas, new Rect2(area.Position + new Vector2(i % 2, i / 2) * half, half));
+				return;
+		}
+	}
+
+	internal static void DrawGrid(CanvasItem canvas, Rect2 bounds, BlueprintMosaic mosaic)
+	{
+		var area = Area(bounds);
+		canvas.DrawRect(area, StyleManager.Instance.SurfaceRecessed);
+		Vector2 half = Vector2.One * (area.Size.X * .5f);
+		for (int i = 0; i < 4; i++)
+			if (TryGet(mosaic.At(i), out var tile))
+				tile.Draw(canvas, new Rect2(area.Position + new Vector2(i % 2, i / 2) * half, half));
 	}
 }

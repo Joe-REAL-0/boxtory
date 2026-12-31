@@ -283,22 +283,22 @@ public partial class ItemInfo : BaseButton
 		var rect = new Rect2(Vector2.Zero, Size);
 		var style = StyleManager.Instance;
 		bool selected = ToggleMode && ButtonPressed;
-		bool highlighted = (!Disabled && IsHovered()) || HasFocus();
-		Color? fill = selected ? style.SignalCyanBacking : highlighted ? style.SurfaceActive : new Color("111821");
-		style.DrawRecessedWell(this, rect, fillOverride: fill);
-		if (selected || highlighted)
-			DrawRect(rect.Grow(-1), style.SignalCyan, false, selected ? 2f : 1f);
-		else
-		{
-			DrawRect(new Rect2(2, 3, 4, 1), style.BorderStruct);
-			DrawRect(new Rect2(2, 3, 1, 4), style.BorderStruct);
-		}
+		bool hovered = !Disabled && IsHovered();
+		bool focused = HasFocus();
+		// Selected slot: 2px semantic border replaces the 1px structural border; never a second fill layer.
+		Color border = Disabled ? style.BorderStruct
+			: selected ? style.SignalCyan
+			: hovered || focused ? style.BorderStrong
+			: style.BorderStruct;
+		style.DrawRecessedWell(this, rect, borderOverride: border);
+		if (selected) DrawRect(rect.Grow(-1), style.SignalCyan, false, 2f);
+		else if (focused) DrawRect(rect.Grow(-2), style.SignalCyan, false, 2f);
 		if (_itemId == null && _acceptedItemIds is not { Count: > 0 } && _emptyMark.Length > 0)
 		{
 			int fontSize = style.SizeTitlePanel;
 			float baseline = Mathf.Round((Size.Y + style.UiBoldFont.GetAscent(fontSize) - style.UiBoldFont.GetDescent(fontSize)) / 2f);
 			DrawString(style.UiBoldFont, new Vector2(0, baseline), _emptyMark, HorizontalAlignment.Center, Size.X,
-				fontSize, highlighted ? style.InkPrimary : style.InkSecondary);
+				fontSize, hovered || focused ? style.InkPrimary : style.InkSecondary);
 		}
 	}
 

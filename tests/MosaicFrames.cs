@@ -24,6 +24,9 @@ public partial class MosaicFrames : Node
 			previews.Draw += () =>
 			{
 				MosaicArt.Draw(previews, new Rect2(70, 0, 32, 32), mosaic);
+				MosaicArt.Draw(previews, new Rect2(110, 0, 32, 32), new BlueprintMosaic("red", null, null, null));
+				MosaicArt.Draw(previews, new Rect2(150, 0, 32, 32), new BlueprintMosaic("red", "blue", null, null));
+				MosaicArt.Draw(previews, new Rect2(190, 0, 32, 32), new BlueprintMosaic("red", "blue", "green", null));
 				for (int i = 0; i < machines.Count; i++) machines[i].Draw(previews, MachineRect(i));
 			};
 			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -31,6 +34,13 @@ public partial class MosaicFrames : Node
 			using var frame = viewport.GetTexture().GetImage();
 			CheckMosaic(frame, Vector2I.Zero, 60);
 			CheckMosaic(frame, new(70, 0), 32);
+			CheckPixel(frame, 110 + 4, 4, 0xef555cffu);
+			CheckPixel(frame, 110 + 27, 27, 0xef555cffu);
+			CheckPixel(frame, 150 + 8, 8, 0xef555cffu);
+			CheckPixel(frame, 150 + 24, 24, 0x5a93faffu);
+			CheckPixel(frame, 190 + 16, 8, 0xef555cffu);
+			CheckPixel(frame, 190 + 8, 24, 0x5a93faffu);
+			CheckPixel(frame, 190 + 24, 24, 0x60cc72ffu);
 			for (int i = 0; i < machines.Count; i++)
 			{
 				using var icon = frame.GetRegion((Rect2I)MachineRect(i));
@@ -43,6 +53,12 @@ public partial class MosaicFrames : Node
 	}
 
 	private static Rect2 MachineRect(int i) => new(i % 10 * 42, 76 + i / 10 * 42, 32, 32);
+
+	private static void CheckPixel(Image image, int x, int y, uint expected)
+	{
+		uint actual = image.GetPixel(x, y).ToRgba32();
+		if (actual != expected) throw new InvalidOperationException($"Mosaic pixel ({x},{y}): {actual:x8}, expected {expected:x8}");
+	}
 
 	private static void CheckMosaic(Image image, Vector2I origin, int size)
 	{
