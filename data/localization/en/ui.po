@@ -158,6 +158,10 @@ msgstr "Blueprint check\nErrors: {0} / Warnings: {1}"
 msgid "ui.blueprint_contains_locked_buildings_production_starts_once_unlocked"
 msgstr "Blueprint contains locked buildings. Production starts once unlocked."
 
+#: scripts/manager/BlueprintManager.cs:184
+msgid "ui.blueprint_copy_name"
+msgstr "{0} Copy"
+
 #: scene/prefab/blueprint/blueprint_panel.tscn:185
 msgid "ui.blueprint_deleted"
 msgstr "Blueprint deleted"
@@ -432,15 +436,7 @@ msgstr "\nContains locked buildings"
 
 #: scripts/manager/BlueprintManager.cs:164
 msgid "ui.copy"
-msgstr "{0} Copy"
-
-#: scene/prefab/blueprint/blueprint_library_window.tscn:175
-msgid "ui.copy_4edd1d"
 msgstr "Copy"
-
-#: scene/prefab/blueprint/blueprint_library_window.tscn:177
-msgid "ui.copy_ctrl_c"
-msgstr "Copy (Ctrl/⌘+C)"
 
 #: scene/prefab/box/box_graph_node.tscn:25
 msgid "ui.core"

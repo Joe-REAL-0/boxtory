@@ -181,7 +181,7 @@ public partial class BlueprintManager : Node
 			var copy = new BoxBlueprint
 			{
 				Id = Guid.NewGuid().ToString("N")[..12],
-				Name = L10n.Format("ui.copy", source.DisplayName),
+				Name = L10n.Format("ui.blueprint_copy_name", source.DisplayName),
 				FolderId = folderId,
 				Level = source.Level,
 				Mosaic = source.Mosaic,
