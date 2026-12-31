@@ -16,7 +16,8 @@ public sealed partial class DebugManager
 	private static SortedDictionary<string, SoundCue> BuildSfxIds()
 	{
 		var ids = new SortedDictionary<string, SoundCue>(StringComparer.OrdinalIgnoreCase);
-		foreach (var cue in Enum.GetValues<SoundCue>()) ids.Add(cue.ToString().ToSnakeCase(), cue);
+		foreach (var cue in Enum.GetValues<SoundCue>())
+			if (SoundManager.AssetFor(cue) == cue) ids.Add(cue.ToString().ToSnakeCase(), cue);
 		return ids;
 	}
 

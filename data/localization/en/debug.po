@@ -215,65 +215,32 @@ msgstr "Playing manual sounds: {0}"
 msgid "ui.sfx_cue_industrial_work"
 msgstr "Industrial machine running"
 
-msgid "ui.sfx_cue_service_work"
-msgstr "Service machine running"
-
 msgid "ui.sfx_cue_machine_place"
-msgstr "Place a machine"
+msgstr "Place a building or purchase land"
 
 msgid "ui.sfx_cue_belt_place"
 msgstr "Place a conveyor belt"
 
 msgid "ui.sfx_cue_ghost_place"
-msgstr "Place a blueprint ghost"
+msgstr "Reserve a building site"
 
 msgid "ui.sfx_cue_box_deploy"
 msgstr "Deploy a box"
 
 msgid "ui.sfx_cue_rotate"
-msgstr "Rotate"
-
-msgid "ui.sfx_cue_mirror"
-msgstr "Mirror"
-
-msgid "ui.sfx_cue_variant"
-msgstr "Change variant"
+msgstr "Adjust orientation or configuration"
 
 msgid "ui.sfx_cue_rejected"
 msgstr "Action rejected"
 
-msgid "ui.sfx_cue_item_take"
-msgstr "Take an item"
-
 msgid "ui.sfx_cue_item_put"
-msgstr "Put an item away"
+msgstr "Move or feed an item"
 
 msgid "ui.sfx_cue_income"
-msgstr "Receive income"
-
-msgid "ui.sfx_cue_land_purchase"
-msgstr "Purchase land"
-
-msgid "ui.sfx_cue_panel_open"
-msgstr "Open a panel"
-
-msgid "ui.sfx_cue_configure"
-msgstr "Change configuration"
-
-msgid "ui.sfx_cue_research_queued"
-msgstr "Queue research"
+msgstr "Manual sale or demolition income"
 
 msgid "ui.sfx_cue_research_complete"
 msgstr "Complete research"
-
-msgid "ui.sfx_cue_milestone_complete"
-msgstr "Reach a milestone"
-
-msgid "ui.sfx_cue_save_success"
-msgstr "Save successful"
-
-msgid "ui.sfx_cue_save_failure"
-msgstr "Save failed"
 
 msgid "ui.sfx_cue_research_data_flow"
 msgstr "Research data flowing"

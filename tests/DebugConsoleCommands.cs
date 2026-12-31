@@ -91,7 +91,7 @@ public partial class DebugConsoleCommands : Node
 			Run("/research lock 碳矿加工");
 			bool Unlocked(string id) => research.IsUnlocked(ResearchManager.GetNode(id));
 			Check(Unlocked("K03") && !Unlocked("M09") && !Unlocked("T01") && !ItemManager.Instance.IsUnlocked("graphite"), "Research jumped by catalog order rather than the visible column");
-			Run("/research unlock Factory Expansion I");
+			Run("/research unlock Area Expansion II");
 			Check(Unlocked("M09") && Unlocked("T01") && !Unlocked("K07") && ItemManager.Instance.IsUnlocked("graphite"), "Unlock omitted a peer or unlocked later projects");
 			Run("/research lock Global Storage");
 			Check(Unlocked("L02") && world.Inventory.Slot(1).Count == 10, "Jump stranded backpack items");
@@ -142,7 +142,7 @@ public partial class DebugConsoleCommands : Node
 			Expect(line, 1, 7, TutorialGoal.Read);
 			await Click(body.GetGlobalRect().GetCenter());
 			Expect(line, 2, 7, TutorialGoal.PlaceIronSource);
-			var furnace = new Vector2I(7, 7);
+			var furnace = new Vector2I(board.World.Width / 2, board.World.Height / 2);
 			var market = furnace + Vector2I.Right;
 			workshop.Select((int)BuildingKind.IronSource);
 			await Click(Cell(furnace + Vector2I.Left));
@@ -174,11 +174,7 @@ public partial class DebugConsoleCommands : Node
 			Check(tutorial.FocusCell == furnace && tutorial.IsPlayed("first_income"), "Resuming the compound placement page lost its furnace or failed to persist first_income");
 			Press(Key.F2); Run("/tutorial first_income");
 			Expect("first_income", 1, 3, TutorialGoal.Read);
-			// Gameplay cues from the research commands may still be paused behind F2.
-			// Let the final one-shot finish before shutting down the audio engine.
-			foreach (Node voice in GetNode<SoundManager>("/root/SoundManager").GetChildren())
-				if (voice is AudioStreamPlayer { Playing: true } shot)
-					await ToSignal(shot, AudioStreamPlayer.SignalName.Finished);
+			await SoundTriggerBehavior.WaitForSilence(this);
 			GD.Print("Debug console passed: completion, resources, items, research, logs, paused audio mix and immediate tutorial replay with resumed guidance.");
 			GetTree().Quit();
 		}

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 public partial class SoundTriggerBehavior : Node
@@ -20,7 +21,9 @@ public partial class SoundTriggerBehavior : Node
 			SameKindOrientation();
 			ResearchDataFlow();
 			ResearchQueue();
+			CheckCatalogue();
 			await Playback();
+			await WaitForSilence(this);
 			GD.Print($"Sound: {bus.Name}.{SoundTriggers.SignalName.Triggered} — gameplay cues, preview silence and stream playback passed.");
 			GetTree().Quit();
 		}
@@ -37,6 +40,18 @@ public partial class SoundTriggerBehavior : Node
 		return count;
 	}
 	private static void Require(bool ok, string why) { if (!ok) throw new InvalidOperationException(why); }
+
+	// Allow both world and UI one-shots to finish before the audio server shuts down.
+	internal static async System.Threading.Tasks.Task WaitForSilence(Node test)
+	{
+		var sounds = test.GetNode<SoundManager>("/root/SoundManager");
+		ulong deadline = Time.GetTicksMsec() + 2000;
+		while (sounds.GetChildren().Any(node => node is AudioStreamPlayer { Playing: true } or AudioStreamPlayer2D { Playing: true }))
+		{
+			Require(Time.GetTicksMsec() < deadline, "A workshop voice was still playing after all work stopped");
+			await test.ToSignal(test.GetTree(), SceneTree.SignalName.ProcessFrame);
+		}
+	}
 
 	private void TradeAndWorkspace()
 	{
@@ -63,15 +78,18 @@ public partial class SoundTriggerBehavior : Node
 		int receipts = 0;
 		world.FundsGained += (building, amount) => { if (building == market && amount > 0) receipts++; };
 		buyer.SetInputSlotFilter(0, ItemManager.CopperOreId);
+		var mixer = new SoundManager();
+		AddChild(mixer);
 		_heard.Clear();
 		world.AdvanceTicks(50);
 		Require(Count(SoundCue.ServiceWork, "start") == 2 && Count(SoundCue.ServiceWork, "stop") == 0 &&
 			_heard.Contains((nameof(SoundCue.ServiceWork), "start", Vector2I.Zero)) &&
 			_heard.Contains((nameof(SoundCue.ServiceWork), "start", market.Cell)),
-			"Repeated trades must keep both station loops running");
+			"Repeated trades must keep both station activity signals active");
 		Require(receipts > 1 && Count(SoundCue.Income, "pulse") == receipts &&
 			_heard.TrueForAll(e => e.Cue != nameof(SoundCue.Income) || e.Cell == market.Cell),
-			"Each automatic settlement must play the manual sale cue once at the market, not at the buyer");
+			"Automatic sales must still publish one income event at the market for tutorial listeners");
+		Require(mixer.GetChildCount() == 0, "Station loops and automatic income must be silent");
 		_heard.Clear();
 		workshop.SetTimePaused(true);
 		Require(_heard.Count == 2 && Count(SoundCue.ServiceWork, "stop") == 2, "Pause left voices running or made a one-shot");
@@ -93,7 +111,10 @@ public partial class SoundTriggerBehavior : Node
 		Require(receipts > 0 && _heard.Count == 0, "Background trade or workbench preview leaked audio triggers");
 		workshop.ShowWorkspace(WorkspaceKind.Factory);
 		world.Inventory.Restore(new() { Hand = new() { ItemId = ItemManager.IronOreId, Count = 3 } });
-		Require(world.Inventory.Sell(world) && Count(SoundCue.Income, "pulse") == 1, "Manual sale did not confirm once for the whole stack");
+		Require(world.Inventory.Sell(world, market.Cell) && Count(SoundCue.Income, "pulse") == 1, "Manual sale did not confirm once for the whole stack");
+		Require(mixer.GetChildCount() == 1 && mixer.GetChild<AudioStreamPlayer2D>(0).Stream.ResourcePath.EndsWith("/income.wav"),
+			"Manual sales at the same market cell must play the income sound");
+		mixer.Free();
 		workshop.SetMode((int)HudMode.Demolish);
 		factoryBoard.GroupSelection = [buyer, world.At(Vector2I.Right)!];
 		_heard.Clear();
@@ -129,7 +150,7 @@ public partial class SoundTriggerBehavior : Node
 		Require(world.Earned > 0 && _heard.TrueForAll(e => e.Cue is nameof(SoundCue.IndustrialWork) or nameof(SoundCue.ServiceWork) or nameof(SoundCue.Income)),
 			"Ore must reach the market without a sound for dispensing, moving or arriving");
 		Require(Count(SoundCue.ServiceWork, "start") == 1 && Count(SoundCue.ServiceWork, "stop") == 1,
-			"A regularly supplied market must not restart its noise for each item arriving on a level-one belt");
+			"A regularly supplied market must not restart its activity signal for each item");
 		Require(_heard.Contains((nameof(SoundCue.IndustrialWork), "start", smelter)) && _heard.Contains((nameof(SoundCue.IndustrialWork), "stop", smelter)),
 			"Working smelter did not stop after its output blocked");
 		world.SetSoundMonitoring(false);
@@ -258,6 +279,41 @@ public partial class SoundTriggerBehavior : Node
 		Require(research.IsUnlocked(ResearchManager.GetNode("M08")) && _heard.Count == 2 && _heard[1].Cue == nameof(SoundCue.ResearchComplete),
 			"Only the committed enqueue and unlock should trigger, in that order");
 		GameManager.Instance.EndSession();
+	}
+
+	private void CheckCatalogue()
+	{
+		var mixer = new SoundManager();
+		AddChild(mixer);
+		int assets = 0, loops = 0;
+		foreach (var cue in Enum.GetValues<SoundCue>())
+		{
+			if (!mixer.TryGetCue(cue, out var stream, out bool loop)) continue;
+			assets++;
+			Require(stream.GetLength() > 0 && loop == (cue is SoundCue.IndustrialWork or SoundCue.ResearchDataFlow),
+				$"Invalid sound or loop mode for {cue}");
+			if (loop) loops++;
+		}
+		Require(assets == 11 && loops == 2, "Expected two workshop loops and nine one-shots");
+		foreach (var cue in new[] { SoundCue.PanelOpen, SoundCue.ResearchQueued, SoundCue.SaveSuccess })
+			SoundTriggers.Pulse(cue);
+		Require(mixer.GetChildCount() == 0, "Muted UI events created a player");
+
+		void CheckShared(SoundCue cue, SoundCue source)
+		{
+			int before = mixer.GetChildCount();
+			SoundTriggers.Pulse(cue);
+			Require(mixer.GetChildCount() == before + 1 && mixer.TryGetCue(source, out var expected, out _) &&
+				mixer.GetChild<AudioStreamPlayer>(-1).Stream == expected, $"{cue} did not reuse {source}");
+		}
+		CheckShared(SoundCue.Mirror, SoundCue.Rotate);
+		CheckShared(SoundCue.Variant, SoundCue.Rotate);
+		CheckShared(SoundCue.Configure, SoundCue.Rotate);
+		CheckShared(SoundCue.ItemTake, SoundCue.ItemPut);
+		CheckShared(SoundCue.LandPurchase, SoundCue.MachinePlace);
+		CheckShared(SoundCue.MilestoneComplete, SoundCue.ResearchComplete);
+		CheckShared(SoundCue.SaveFailure, SoundCue.Rejected);
+		mixer.Free();
 	}
 
 	private async System.Threading.Tasks.Task Playback()

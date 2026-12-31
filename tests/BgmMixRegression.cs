@@ -64,33 +64,33 @@ internal static class BgmMixRegression
 			using var machine = live.GetStreamPlayback();
 			press(Key.F2);
 			Check(test.GetTree().Paused, "Console did not pause gameplay for mix test");
-			run("/sfx play industrial_work service_work milestone_complete");
+			run("/sfx play industrial_work research_data_flow research_complete");
 			var preview = DebugManager.Instance!.GetNode("SfxPreview");
 			AudioStreamPlayer Voice(string id) => preview.GetChildren().OfType<AudioStreamPlayer>().Single(p => p.Playing && p.Stream.ResourcePath == $"res://data/sfx/{id}.wav");
 			var industrial = Voice("industrial_work");
-			var service = Voice("service_work");
-			var shot = Voice("milestone_complete");
+			var dataFlow = Voice("research_data_flow");
+			var shot = Voice("research_complete");
 			using var first = industrial.GetStreamPlayback();
-			using var second = service.GetStreamPlayback();
+			using var second = dataFlow.GetStreamPlayback();
 			using var pulse = shot.GetStreamPlayback();
-			run("/sfx play research_data_flow unknown_cue"); run("/sfx stop unknown_cue");
+			run("/sfx play income unknown_cue"); run("/sfx stop unknown_cue");
 			Check(preview.GetChildren().OfType<AudioStreamPlayer>().Count(p => p.Playing) == 3 &&
-				industrial.GetStreamPlayback() == first && service.GetStreamPlayback() == second && shot.GetStreamPlayback() == pulse,
+				industrial.GetStreamPlayback() == first && dataFlow.GetStreamPlayback() == second && shot.GetStreamPlayback() == pulse,
 				"Invalid SFX id changed preview voices");
-			float m = music.GetPlaybackPosition(), a = industrial.GetPlaybackPosition(), b = service.GetPlaybackPosition(), c = shot.GetPlaybackPosition();
-			await Until(() => music.GetPlaybackPosition() > m && industrial.GetPlaybackPosition() > a && service.GetPlaybackPosition() > b && shot.GetPlaybackPosition() > c,
+			float m = music.GetPlaybackPosition(), a = industrial.GetPlaybackPosition(), b = dataFlow.GetPlaybackPosition(), c = shot.GetPlaybackPosition();
+			await Until(() => music.GetPlaybackPosition() > m && industrial.GetPlaybackPosition() > a && dataFlow.GetPlaybackPosition() > b && shot.GetPlaybackPosition() > c,
 				"Music, both preview loops and one-shot did not advance together during pause");
 			run("/bgm volume 0");
-			Check(Mathf.IsZeroApprox(music.VolumeLinear) && service.Playing && service.VolumeLinear > 0, "Music mute affected SFX");
+			Check(Mathf.IsZeroApprox(music.VolumeLinear) && dataFlow.Playing && dataFlow.VolumeLinear > 0, "Music mute affected SFX");
 			run("/bgm volume 20");
-			run("/sfx play service_work");
-			Check(Voice("service_work").GetStreamPlayback() == second, "Replaying an active loop stacked or restarted it");
+			run("/sfx play research_data_flow");
+			Check(Voice("research_data_flow").GetStreamPlayback() == second, "Replaying an active loop stacked or restarted it");
 			run("/sfx stop industrial_work");
 			Check(!preview.GetChildren().OfType<AudioStreamPlayer>().Any(p => p.Playing && p.Stream == live.Stream) &&
-				service.GetStreamPlayback() == second && music.GetStreamPlayback() == song, "Targeted stop affected the wrong voices");
+				dataFlow.GetStreamPlayback() == second && music.GetStreamPlayback() == song, "Targeted stop affected the wrong voices");
 			run("/bgm stop");
 			await Until(() => !music.Playing, "Stop did not finish fading out");
-			Check(!music.Playing && service.GetStreamPlayback() == second, "Music stop changed the SFX loop");
+			Check(!music.Playing && dataFlow.GetStreamPlayback() == second, "Music stop changed the SFX loop");
 			run("/bgm play before_shift");
 			Check(music.Stream?.ResourcePath == "res://assets/music/before_shift.wav", "Track ID did not select the title track");
 			run("/bgm auto");

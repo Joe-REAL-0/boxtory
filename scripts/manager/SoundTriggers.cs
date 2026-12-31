@@ -14,6 +14,8 @@ public enum SoundCue
 public sealed partial class SoundTriggers : Node
 {
 	[Signal] public delegate void TriggeredEventHandler(StringName cue, StringName phase, Vector2I cell);
+	// Tutorials and tracing still receive the public signal for silent settlements.
+	internal event Action<SoundCue, StringName, Vector2I>? PlaybackRequested;
 
 	// Factory cells are zero-based. Global/UI actions do not have a source cell.
 	public static readonly Vector2I NoCell = new(-1, -1);
@@ -30,10 +32,13 @@ public sealed partial class SoundTriggers : Node
 	public override void _EnterTree() => _instance = this;
 	public override void _ExitTree() => _instance = null;
 
-	internal static void Pulse(SoundCue cue, Vector2I? cell = null) => Emit(cue, OneShot, cell ?? NoCell);
+	internal static void Pulse(SoundCue cue, Vector2I? cell = null, bool audible = true) => Emit(cue, OneShot, cell ?? NoCell, audible);
 	internal static void Loop(SoundCue cue, Vector2I cell, bool active) => Emit(cue, active ? Start : Stop, cell);
-	internal static StringName NameOf(SoundCue cue) => CueNames[(int)cue];
 
-	private static void Emit(SoundCue cue, StringName phase, Vector2I cell) =>
-		_instance?.EmitSignal(SignalName.Triggered, NameOf(cue), phase, cell);
+	private static void Emit(SoundCue cue, StringName phase, Vector2I cell, bool audible = true)
+	{
+		if (_instance is not { } bus) return;
+		if (audible) bus.PlaybackRequested?.Invoke(cue, phase, cell);
+		bus.EmitSignal(SignalName.Triggered, CueNames[(int)cue], phase, cell);
+	}
 }

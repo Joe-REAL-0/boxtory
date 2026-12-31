@@ -215,65 +215,32 @@ msgstr "正在手动播放音效：{0}"
 msgid "ui.sfx_cue_industrial_work"
 msgstr "工业机器运转"
 
-msgid "ui.sfx_cue_service_work"
-msgstr "服务机器运转"
-
 msgid "ui.sfx_cue_machine_place"
-msgstr "放置机器"
+msgstr "建筑落地与扩地"
 
 msgid "ui.sfx_cue_belt_place"
 msgstr "铺设传送带"
 
 msgid "ui.sfx_cue_ghost_place"
-msgstr "放置蓝图虚影"
+msgstr "放置待建虚影"
 
 msgid "ui.sfx_cue_box_deploy"
 msgstr "部署盒子"
 
 msgid "ui.sfx_cue_rotate"
-msgstr "旋转"
-
-msgid "ui.sfx_cue_mirror"
-msgstr "镜像翻转"
-
-msgid "ui.sfx_cue_variant"
-msgstr "切换变体"
+msgstr "调整朝向与配置"
 
 msgid "ui.sfx_cue_rejected"
 msgstr "操作被拒绝"
 
-msgid "ui.sfx_cue_item_take"
-msgstr "取出物品"
-
 msgid "ui.sfx_cue_item_put"
-msgstr "放入物品"
+msgstr "取放物品与投料"
 
 msgid "ui.sfx_cue_income"
-msgstr "获得收益"
-
-msgid "ui.sfx_cue_land_purchase"
-msgstr "购买土地"
-
-msgid "ui.sfx_cue_panel_open"
-msgstr "打开面板"
-
-msgid "ui.sfx_cue_configure"
-msgstr "更改配置"
-
-msgid "ui.sfx_cue_research_queued"
-msgstr "研究加入队列"
+msgstr "手动出售与拆除入账"
 
 msgid "ui.sfx_cue_research_complete"
 msgstr "研究完成"
 
-msgid "ui.sfx_cue_milestone_complete"
-msgstr "达成里程碑"
-
-msgid "ui.sfx_cue_save_success"
-msgstr "存档成功"
-
-msgid "ui.sfx_cue_save_failure"
-msgstr "存档失败"
-
 msgid "ui.sfx_cue_research_data_flow"
-msgstr "研究数据传输"
+msgstr "研究站数据流"
