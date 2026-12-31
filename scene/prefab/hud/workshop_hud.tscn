@@ -224,17 +224,14 @@ offset_top = -16.0
 offset_bottom = -16.0
 grow_vertical = 0
 mouse_filter = 2
-alignment = 1
+alignment = 0
 
 [node name="PlacementStrip" type="PanelContainer" parent="PlacementStripAnchor" unique_id=1342703175]
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
-size_flags_horizontal = 4
+size_flags_horizontal = 0
 size_flags_vertical = 8
 theme_override_styles/panel = SubResource("StyleBoxEmpty_iam55")
-script = ExtResource("ChamferPanelContainer")
-AllCorners = true
-SpineColor = Color(0.235294, 0.886275, 0.752941, 1)
 
 [node name="Margin" type="MarginContainer" parent="PlacementStripAnchor/PlacementStrip" unique_id=101641729]
 layout_mode = 2
@@ -367,7 +364,6 @@ size_flags_horizontal = 8
 size_flags_vertical = 0
 theme_override_styles/panel = SubResource("StyleBoxEmpty_hhdob")
 script = ExtResource("ChamferPanelContainer")
-SpineColor = Color(0.235294, 0.886275, 0.752941, 1)
 
 [node name="Margin" type="MarginContainer" parent="BuildingInspectorAnchor/BuildingInspector" unique_id=905697530]
 layout_mode = 2

@@ -65,7 +65,7 @@ public sealed partial class GlobalSessionUI : CanvasLayer
 	public override void _EnterTree()
 	{
 		_overlay = GetNode<Control>("SessionOverlay");
-		_pauseFrame = _overlay.GetNode<Control>("PauseFrame");
+		_pauseFrame = GetNode<Control>("PauseGlowLayer/PauseFrame");
 		_pausedLabel = _overlay.GetNode<Label>("PausedLabel");
 		ResearchQueue = _overlay.GetNode<GlobalResearchQueue>("ResearchQueue");
 		_guidance = _overlay.GetNode<Control>("TutorialLayer/Guidance");

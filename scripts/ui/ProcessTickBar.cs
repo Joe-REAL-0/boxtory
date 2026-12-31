@@ -43,8 +43,8 @@ internal sealed partial class ProcessTickBar : Control
 			float width = Mathf.Floor((col + 1) * pitch) - Gap - x;
 			var block = new Rect2(x, i / columns * (float)(BlockHeight + Gap), width, BlockHeight);
 			bool complete = (long)i * _duration < (long)_elapsed * DisplayTicks;
-			DrawRect(block, complete ? style.SignalCyan : style.SurfaceRecessed);
-			DrawRect(new Rect2(block.Position.X, block.End.Y - 1, width, 1), complete ? style.SignalCyanBacking : style.BorderStruct);
+			style.DrawRecessedWell(this, block, complete ? style.SignalCyan : (Color?)null,
+				complete ? style.SignalCyan : style.BorderStruct);
 		}
 	}
 }

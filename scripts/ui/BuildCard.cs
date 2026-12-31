@@ -102,26 +102,16 @@ public partial class BuildCard : Button
 		var def = Definition;
 		bool hovered = IsHovered();
 		bool pressed = IsPressed();
+		var cardRect = new Rect2(0, 2f, CardWidth, CardHeight);
+		var style = StyleManager.Instance;
 
-		// Reserve 2px top headroom so hover float (-2px) stays crisp and unclipped
-		float floatOffset = pressed ? 0f : (hovered ? -2f : 0f);
-		var cardRect = new Rect2(0, 2f + floatOffset, CardWidth, CardHeight);
+		var fill = hovered ? style.SurfaceHover : style.SurfaceKeycap;
+		var border = hovered ? style.BorderStrong : style.BorderStruct;
+		style.DrawKeycap(this, cardRect, fill, border, pressed);
+		if (HasFocus())
+			DrawRect(cardRect.Grow(-2f), style.SignalCyan, false, 2f);
 
-		var fill = hovered ? StyleManager.Instance.SurfaceHover : StyleManager.Instance.SurfaceKeycap;
-		var border = hovered ? StyleManager.Instance.SignalCyan : StyleManager.Instance.BorderStruct;
-		var topBevel = hovered ? StyleManager.Instance.SignalCyan.Darkened(0.25f) : StyleManager.Instance.BevelLight;
-
-		StyleManager.Instance.DrawKeycap(
-			this,
-			cardRect,
-			fill,
-			border,
-			topBevel,
-			StyleManager.Instance.BevelDark,
-			topRightCut: 4f,
-			pressed: pressed);
-
-		float contentShift = pressed ? 2f : 0f;
+		float contentShift = 0f;
 		float topY = cardRect.Position.Y + contentShift;
 
 		// The shortcut sits beside the art; it does not get a separate header row.
@@ -159,9 +149,8 @@ public partial class BuildCard : Button
 		}
 		var priceRect = new Rect2(_content.Position + _price.Position, _price.Size);
 
-		var style = StyleManager.Instance;
 		style.DrawRecessedWell(this, priceRect, _hasFunds ? null : style.SignalCoralBacking,
-			_hasFunds ? null : style.SignalCoral.Darkened(0.4f));
+			_hasFunds ? null : style.SignalCoral);
 		if (!_hasFunds)
 			style.DrawHazardHatching(this, priceRect.Grow(-2f), new Color(style.SignalCoral, 0.18f), 8f, 2f);
 	}

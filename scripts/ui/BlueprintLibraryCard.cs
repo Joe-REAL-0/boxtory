@@ -70,8 +70,8 @@ internal sealed partial class BlueprintLibraryCard : Button
 		}
 		MouseEntered += QueueRedraw;
 		MouseExited += QueueRedraw;
-		ButtonDown += () => MoveThumbnail(2);
-		ButtonUp += () => MoveThumbnail(-2);
+		ButtonDown += QueueRedraw;
+		ButtonUp += QueueRedraw;
 
 		_thumbnail = GetNode<Control>("Thumbnail");
 		_thumbnail.GetNode<Panel>("Folder").Visible = IsFolder;
@@ -137,10 +137,17 @@ internal sealed partial class BlueprintLibraryCard : Button
 	public override void _Draw()
 	{
 		if (!IsNodeReady()) return;
+		var style = StyleManager.Instance;
 		bool hover = !Disabled && IsHovered();
 		bool pressed = !Disabled && IsPressed();
-		var fill = Disabled ? DisabledFill : _active ? ActiveFill : hover ? HoverFill : NormalFill;
-		var border = _active ? ActiveBorder : hover ? BevelLight : NormalBorder;
-		StyleManager.Instance.DrawKeycap(this, new Rect2(Vector2.Zero, Size), fill, border, BevelLight, BevelDark, CornerCut, pressed);
+		var rect = new Rect2(Vector2.Zero, Size);
+		if (Disabled)
+		{
+			style.DrawOutlinedButton(this, rect, StyleManager.ButtonState.Disabled);
+			return;
+		}
+		var fill = _active ? ActiveFill : hover ? HoverFill : NormalFill;
+		var border = _active ? ActiveBorder : hover ? style.BorderStrong : NormalBorder;
+		style.DrawKeycap(this, rect, fill, border, pressed);
 	}
 }

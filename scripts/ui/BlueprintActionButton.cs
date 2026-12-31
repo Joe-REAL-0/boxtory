@@ -30,6 +30,7 @@ public sealed partial class BlueprintActionButton : Button
 	public override void _Ready()
 	{
 		Flat = true;
+		StyleManager.Instance.HideButtonText(this);
 		FocusMode = Disabled ? FocusModeEnum.None : FocusModeEnum.All;
 		MouseDefaultCursorShape = Disabled ? CursorShape.Arrow : CursorShape.PointingHand;
 		MouseEntered += QueueRedraw;
@@ -54,76 +55,21 @@ public sealed partial class BlueprintActionButton : Button
 		var rect = new Rect2(Vector2.Zero, Size);
 		bool hovered = !Disabled && IsHovered();
 		bool pressed = !Disabled && IsPressed();
+		var state = Disabled ? StyleManager.ButtonState.Disabled
+			: pressed ? StyleManager.ButtonState.Pressed
+			: hovered ? StyleManager.ButtonState.Hover
+			: StyleManager.ButtonState.Normal;
 
-		Color fill;
-		Color border;
-		Color topBevel;
-		Color textCol;
-		Color? spineCol = null;
-
-		if (Disabled)
-		{
-			fill = sm.SurfaceRecessed;
-			border = sm.BorderStruct.Darkened(0.25f);
-			topBevel = sm.BevelDark;
-			textCol = sm.InkMuted;
-		}
-		else
-		{
-			switch (_accent)
-			{
-				case AccentKind.Primary:
-					fill = hovered ? sm.SignalCyanBacking.Lightened(0.10f) : sm.SurfaceActive;
-					border = sm.SignalCyan;
-					topBevel = sm.SignalCyan.Darkened(0.30f);
-					textCol = hovered ? sm.InkPrimary : sm.SignalCyan;
-					spineCol = sm.SignalCyan;
-					break;
-				case AccentKind.Amber:
-					fill = hovered ? sm.SignalAmberBacking.Lightened(0.08f) : sm.SignalAmberBacking;
-					border = sm.SignalAmber;
-					topBevel = sm.SignalAmber.Darkened(0.35f);
-					textCol = hovered ? sm.InkPrimary : sm.SignalAmber;
-					spineCol = sm.SignalAmber;
-					break;
-				case AccentKind.Danger:
-					fill = hovered ? sm.SignalCoralBacking.Lightened(0.08f) : sm.SignalCoralBacking;
-					border = sm.SignalCoral;
-					topBevel = sm.SignalCoral.Darkened(0.35f);
-					textCol = hovered ? sm.InkPrimary : sm.SignalCoral;
-					spineCol = sm.SignalCoral;
-					break;
-				default:
-					fill = hovered ? sm.SurfaceHover : sm.SurfaceKeycap;
-					border = hovered ? sm.BevelLight : sm.BorderStruct;
-					topBevel = sm.BevelLight;
-					textCol = hovered ? sm.InkPrimary : sm.InkSecondary;
-					break;
-			}
-		}
-
-		if (SquareStyle)
-		{
-			DrawRect(rect, fill);
-			DrawRect(new Rect2(0.5f, 0.5f, Mathf.Max(0, Size.X - 1), Mathf.Max(0, Size.Y - 1)), border, false, 1f);
-		}
-		else
-			sm.DrawKeycap(this, rect, fill, border, topBevel, sm.BevelDark, topRightCut: 6f, pressed: pressed);
-		if (!SquareStyle && spineCol is Color spine)
-		{
-			float yOff = pressed ? 2f : 0f;
-			DrawRect(new Rect2(1f, 3f + yOff, 3f, Mathf.Max(4f, Size.Y - 6f - yOff)), spine);
-		}
-
-		if (!SquareStyle && _accent == AccentKind.Danger && !Disabled)
-		{
-			sm.DrawHazardHatching(this, rect.Grow(-2f), new Color(sm.SignalCoral, 0.14f), 10f, 2f);
-		}
+		Color textCol = sm.DrawOutlinedButton(this, rect, state,
+			primary: _accent == AccentKind.Primary,
+			danger: _accent == AccentKind.Danger);
+		if (_accent == AccentKind.Amber && !Disabled && !pressed)
+			textCol = sm.SignalAmber;
 
 		int fontSize = SquareStyle ? Math.Min(sm.SizeTitlePanel, Mathf.RoundToInt(Mathf.Min(Size.X, Size.Y) * 0.5f)) : sm.SizeTitlePanel;
 		float baselineY = SquareStyle
 			? Mathf.Round((Size.Y + sm.UiBoldFont.GetAscent(fontSize) - sm.UiBoldFont.GetDescent(fontSize)) * 0.5f)
-			: Mathf.Round(Size.Y * 0.5f + 5f) + (pressed ? 2f : 0f);
+			: Mathf.Round(Size.Y * 0.5f + 5f);
 		DrawString(
 			sm.UiBoldFont,
 			new Vector2(0, baselineY),
@@ -145,7 +91,7 @@ public sealed partial class BlueprintActionButton : Button
 				Disabled ? sm.InkMuted : new Color(textCol, 0.75f));
 		}
 
-		if (!SquareStyle && HasFocus() && !Disabled)
-			sm.DrawCornerBrackets(this, rect.Grow(-4f), sm.InkPrimary, 7f, 2f);
+		if (HasFocus() && !Disabled)
+			DrawRect(rect.Grow(-2f), _accent == AccentKind.Danger ? sm.SignalCoral : state == StyleManager.ButtonState.Pressed ? sm.OutlineHard : sm.SignalCyan, false, 2f);
 	}
 }

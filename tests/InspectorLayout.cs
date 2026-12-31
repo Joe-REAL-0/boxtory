@@ -273,18 +273,22 @@ public partial class InspectorLayout : Node
 		var ui = GD.Load<PackedScene>("res://scene/global_ui.tscn").Instantiate<GlobalSessionUI>();
 		AddChild(ui);
 		ui.GetNode<Control>("SessionOverlay").Show();
+		var workspace = ui.GetNode<Control>("SessionOverlay/WorkspaceTabs");
 		var tabs = ui.GetNode<HBoxContainer>("SessionOverlay/WorkspaceTabs/Tabs");
 		var status = ui.GetNode<Label>("%ModeStatus");
 		foreach (string locale in new[] { L10n.English, L10n.Chinese })
 		{
 			TranslationServer.SetLocale(locale);
 			await SettleLayout();
-			var seam = status.GetGlobalRect();
+			var bounds = workspace.GetGlobalRect();
+			var statusRect = status.GetGlobalRect();
+			if (statusRect.Position.X <= bounds.Position.X || statusRect.End.X >= bounds.End.X || statusRect.Size.X >= bounds.Size.X)
+				throw new InvalidOperationException($"Mode status is not narrower than the workspace header in {locale}: {statusRect} / {bounds}.");
 			foreach (Button tab in tabs.GetChildren())
 			{
 				var rect = tab.GetGlobalRect();
-				if (rect.Position.X < seam.Position.X || rect.End.X > seam.End.X || rect.End.Y > seam.Position.Y)
-					throw new InvalidOperationException($"{tab.Name} sticks out of the workspace header in {locale}: {rect}.");
+				if (rect.End.Y > statusRect.Position.Y)
+					throw new InvalidOperationException($"{tab.Name} overlaps the mode status in {locale}: {rect}.");
 			}
 		}
 	}

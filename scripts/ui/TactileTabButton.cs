@@ -1,11 +1,12 @@
 #nullable enable
 using Godot;
-
-/// <summary>Category segmented button with bottom 2px SignalCyan indicator bar and tactile press feedback.</summary>
+/// <summary>Station Console tab: no frame, 2px bottom SignalCyan underline when active; hover shows 1px BorderStrong underline.</summary>
 [Tool]
 internal sealed partial class TactileTabButton : Button
 {
 	[Export] public bool SquareStyle { get; set; }
+	/// <summary>Solid full-width bar button (panel actions): filled body, 1px border, no underline.</summary>
+	[Export] public bool SolidBar { get; set; }
 	private bool _active;
 	[Export] public bool Active
 	{
@@ -16,6 +17,7 @@ internal sealed partial class TactileTabButton : Button
 	public override void _Ready()
 	{
 		Flat = true;
+		StyleManager.Instance.HideButtonText(this);
 		FocusMode = FocusModeEnum.None;
 		MouseDefaultCursorShape = Disabled ? CursorShape.Arrow : CursorShape.PointingHand;
 		if (CustomMinimumSize == Vector2.Zero) CustomMinimumSize = new Vector2(58, 30);
@@ -36,32 +38,30 @@ internal sealed partial class TactileTabButton : Button
 	public override void _Draw()
 	{
 		bool hovered = !Disabled && IsHovered();
-		bool pressed = !Disabled && IsPressed();
 		var rect = new Rect2(Vector2.Zero, Size);
 		var style = StyleManager.Instance;
 
-		var fill = Disabled ? style.SurfaceRecessed
-			: _active ? style.SurfaceActive : (hovered ? style.SurfaceHover : style.SurfaceKeycap);
-		var border = Disabled ? style.BorderStruct.Darkened(0.25f)
-			: _active ? style.SignalCyan : (hovered ? style.BevelLight : style.BorderStruct);
-		var topBevel = Disabled ? style.BevelDark : _active ? style.SignalCyan.Darkened(0.35f) : style.BevelLight;
-
-		if (SquareStyle)
-			DrawRect(rect, pressed ? style.SurfaceRecessed : fill);
-		else
-			style.DrawKeycap(this, rect, fill, border, topBevel, style.BevelDark, topRightCut: 4f, pressed: pressed);
-
-		if (_active && !Disabled)
+		if (SolidBar)
 		{
-			float inset = SquareStyle ? 0f : 3f;
-			float barY = rect.End.Y - (SquareStyle || pressed ? 2f : 3f);
-			DrawRect(new Rect2(inset, barY, Size.X - 2f * inset, 2f), style.SignalCyan);
+			var state = Disabled ? StyleManager.ButtonState.Disabled
+				: _active ? StyleManager.ButtonState.Pressed
+				: hovered ? StyleManager.ButtonState.Hover
+				: StyleManager.ButtonState.Normal;
+			Color textCol = style.DrawOutlinedButton(this, rect, state, primary: _active && !Disabled);
+			var barFont = _active && !Disabled ? style.UiBoldFont : style.UiFont;
+			float barY = (Size.Y - barFont.GetHeight(style.SizeLabelControl)) * 0.5f + barFont.GetAscent(style.SizeLabelControl) - 1f;
+			DrawString(barFont, new Vector2(0f, barY), Atr(Text), HorizontalAlignment.Center, Size.X, style.SizeLabelControl, textCol);
+			return;
 		}
 
+		if (!Disabled && hovered && !_active)
+			DrawRect(new Rect2(0f, Size.Y - 1f, Size.X, 1f), style.BorderStrong);
+
+		if (_active && !Disabled)
+			DrawRect(new Rect2(0f, Size.Y - 2f, Size.X, 2f), style.SignalCyan);
+
 		var font = _active && !Disabled ? style.UiBoldFont : style.UiFont;
-		float textY = SquareStyle
-			? (Size.Y - font.GetHeight(style.SizeLabelControl)) * 0.5f + font.GetAscent(style.SizeLabelControl)
-			: 20f + (pressed ? 2f : 0f);
+		float textY = (Size.Y - font.GetHeight(style.SizeLabelControl)) * 0.5f + font.GetAscent(style.SizeLabelControl) - 1f;
 		DrawString(
 			font,
 			new Vector2(0f, textY),

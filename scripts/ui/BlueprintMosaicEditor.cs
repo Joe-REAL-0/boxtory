@@ -54,7 +54,12 @@ public partial class BlueprintMosaicEditor : GridContainer
 		for (int i = 0; i < _buttons.Length; i++) Refresh(i);
 	}
 
-	public override void _Draw() => MosaicArt.Draw(this, new Rect2(Vector2.Zero, Size), _mosaic);
+	public override void _Draw()
+	{
+		var rect = new Rect2(Vector2.Zero, Size);
+		if (_buttons[0] == null) MosaicArt.Draw(this, rect, _mosaic);
+		else MosaicArt.DrawGrid(this, rect, _mosaic);
+	}
 
 	private void Populate(SearchDropdown menu)
 	{
