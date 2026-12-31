@@ -6,7 +6,7 @@ using Godot;
 /// <summary>Loads the cue catalogue once and plays the committed gameplay events.</summary>
 public sealed partial class SoundManager : Node
 {
-	private const string Directory = "res://data/sfx/";
+	private const string Directory = "res://assets/sfx/";
 	private const int MaxOneShots = 12;
 	private const float FadeSeconds = 0.12f;
 	internal const float LoopGain = 0.32f;
@@ -27,42 +27,54 @@ public sealed partial class SoundManager : Node
 		internal bool Active;
 	}
 
-	private readonly Dictionary<StringName, Clip> _clips = new();
-	private readonly Dictionary<(StringName, Vector2I), Voice> _loops = new();
-	private readonly List<(StringName, Vector2I)> _finished = new();
+	private readonly Dictionary<SoundCue, Clip> _clips = new();
+	private readonly Dictionary<(SoundCue, Vector2I), Voice> _loops = new();
+	private readonly List<(SoundCue, Vector2I)> _finished = new();
 	private readonly List<AudioStreamPlayer2D> _worldShots = new();
 	private readonly List<AudioStreamPlayer> _uiShots = new();
 	private SoundTriggers _triggers = null!;
+
+	// Only independent assets are loaded and listed by the preview console.
+	internal static SoundCue? AssetFor(SoundCue cue) => cue switch
+	{
+		SoundCue.ServiceWork or SoundCue.PanelOpen or SoundCue.ResearchQueued or SoundCue.SaveSuccess => null,
+		SoundCue.Mirror or SoundCue.Variant or SoundCue.Configure => SoundCue.Rotate,
+		SoundCue.ItemTake => SoundCue.ItemPut,
+		SoundCue.LandPurchase => SoundCue.MachinePlace,
+		SoundCue.MilestoneComplete => SoundCue.ResearchComplete,
+		SoundCue.SaveFailure => SoundCue.Rejected,
+		_ => cue,
+	};
 
 	public override void _Ready()
 	{
 		foreach (var cue in Enum.GetValues<SoundCue>())
 		{
-			string name = cue.ToString();
-			string stem = Directory + name.ToSnakeCase();
+			if (AssetFor(cue) != cue) continue;
+			string stem = Directory + cue.ToString().ToSnakeCase();
 			foreach (string ext in Extensions)
 			{
 				string path = $"{stem}.{ext}";
 				if (!ResourceLoader.Exists(path)) continue;
 				var stream = ResourceLoader.Load<AudioStream>(path);
 				if (stream == null) break;
-				bool loops = cue is SoundCue.IndustrialWork or SoundCue.ServiceWork or SoundCue.ResearchDataFlow;
+				bool loops = cue is SoundCue.IndustrialWork or SoundCue.ResearchDataFlow;
 				SetLoopMode(stream, loops);
-				_clips.Add(name, new Clip(stream, loops));
+				_clips.Add(cue, new Clip(stream, loops));
 				break;
 			}
 		}
 		_triggers = GetNode<SoundTriggers>("/root/SoundTriggers");
-		_triggers.Triggered += OnTrigger;
+		_triggers.PlaybackRequested += OnTrigger;
 		SetProcess(false);
 	}
 
-	public override void _ExitTree() => _triggers.Triggered -= OnTrigger;
+	public override void _ExitTree() => _triggers.PlaybackRequested -= OnTrigger;
 
 	// Preview the already loaded, loop-configured asset without emitting a gameplay event.
 	internal bool TryGetCue(SoundCue cue, out AudioStream stream, out bool loops)
 	{
-		if (_clips.TryGetValue(SoundTriggers.NameOf(cue), out var clip))
+		if (_clips.TryGetValue(cue, out var clip))
 		{
 			stream = clip.Stream;
 			loops = clip.Loops;
@@ -90,9 +102,9 @@ public sealed partial class SoundManager : Node
 		}
 	}
 
-	private void OnTrigger(StringName cue, StringName phase, Vector2I cell)
+	private void OnTrigger(SoundCue cue, StringName phase, Vector2I cell)
 	{
-		if (!_clips.TryGetValue(cue, out var clip)) return; // Missing assets never suppress the signal itself.
+		if (AssetFor(cue) is not { } asset || !_clips.TryGetValue(asset, out var clip)) return;
 		if (!clip.Loops)
 		{
 			if (phase == Pulse) PlayOneShot(clip.Stream, cell);

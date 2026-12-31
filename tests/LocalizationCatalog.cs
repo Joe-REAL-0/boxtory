@@ -252,6 +252,7 @@ public partial class LocalizationCatalog : Node
 			Require(!tutorial.HasActiveTutorial, "A skipped tutorial replayed.");
 			await CheckEmptySlotTooltip(main);
 			await CheckBlueprintCaptions(main.GetNode<Node>("SceneContent").GetChild<Workshop>(0));
+			await SoundTriggerBehavior.WaitForSilence(this);
 			GD.Print("Localization catalog passed: guided tutorials, fallback, replay, skip, persistence, empty-slot tooltips and blueprint captions.");
 			GetTree().Quit();
 		}

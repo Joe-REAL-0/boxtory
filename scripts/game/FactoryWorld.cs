@@ -868,7 +868,7 @@ public sealed partial class FactoryWorld
 		if (income == 0) return false;
 		CreditFunds(owner, income);
 		if (income > 0) MachineSold?.Invoke(owner.Cell);
-		if (_sounds != null) SoundTriggers.Pulse(SoundCue.Income, owner.Cell);
+		if (_sounds != null) SoundTriggers.Pulse(SoundCue.Income, owner.Cell, audible: false);
 		return true;
 	}
 
